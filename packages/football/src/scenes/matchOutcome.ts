@@ -12,6 +12,8 @@ import { detailForKind, type MatchRuntime } from './matchController';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
 import { bannerKindForText, buildBroadcastBanner, buildResultCard } from '../ui/hud';
+import { claimBowlCompletion } from '../modes/bowlHandoff';
+import { tallySnap } from '../modes/bowlRun';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
 import { isCpuControlled, TEAMS } from './playerControl';
 
@@ -134,6 +136,26 @@ export function commitOutcome(s: MatchRuntime): void {
 
   if (s.pendingHazardHits.length > 0) snap.hazards = [...s.pendingHazardHits];
   const res = s.session.snap(snap as Parameters<GameSession['snap']>[0]);
+  const bowl = s.bowl;
+  if (bowl) {
+    bowl.tally = tallySnap(
+      bowl.tally,
+      {
+        touchdown: res.touchdown,
+        scoringTeam: res.scoringTeam,
+        kind: res.kind,
+        casualties: res.casualties.map((casualty) => ({ team: casualty.team })),
+      },
+      {
+        home: s.session.roster.home.faction.toLowerCase() as Parameters<
+          typeof tallySnap
+        >[2]['home'],
+        away: s.session.roster.away.faction.toLowerCase() as Parameters<
+          typeof tallySnap
+        >[2]['away'],
+      },
+    );
+  }
   showBanner(s, res.banner);
   s.audio?.playResult(res, Boolean(r.tackler));
   if (r.tackler) kickShake(s.shake, 'TACKLE');
@@ -170,6 +192,17 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   if (s.gameOver) {
     s.bannerTimer -= dt;
     if (s.bannerTimer > 0) return;
+    if (s.bowl) {
+      // Bowl result: A/START/C (or the card's button) returns to the bracket.
+      // There is deliberately no abandon key here: K means "change teams" in
+      // exhibition, and the bracket's own Abandon action is explicit.
+      const human = TEAMS.find((team) => !isCpuControlled(s.controllers, team));
+      if (!human) return;
+      if (s.pressedBtn('A', human) || s.pressedBtn('START', human) || s.pressedBtn('C', human)) {
+        bowlComplete(s);
+      }
+      return;
+    }
     // CHANGE TEAMS (B) is checked first: on main, B alone navigated back to the
     // setup screen and the result card still advertises "[K=B]". Accept B from
     // any human team (P2's K included in 2P); a CPU-controlled team never does.
@@ -269,6 +302,18 @@ export function changeTeams(): void {
   window.location.assign(new URL('.', window.location.href).pathname);
 }
 
+/** Report the bowl result once, then hand the screen back. */
+function bowlComplete(s: MatchRuntime): void {
+  const bowl = s.bowl;
+  if (!bowl || !claimBowlCompletion(bowl)) return;
+  bowl.onComplete({
+    slot: bowl.slot,
+    homeScore: s.session.score.home,
+    awayScore: s.session.score.away,
+    tally: { ...bowl.tally },
+  });
+}
+
 /** Replace the `#banner` content with the final-result card. */
 function renderResultCard(s: MatchRuntime): void {
   const host = document.getElementById('banner');
@@ -284,8 +329,9 @@ function renderResultCard(s: MatchRuntime): void {
         awayName: roster.away.faction,
         reason: endReason,
         forfeitLoser,
+        mode: s.bowl ? 'bowl' : 'exhibition',
       },
-      changeTeams,
+      s.bowl ? () => bowlComplete(s) : changeTeams,
     ),
   );
 }

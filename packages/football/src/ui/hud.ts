@@ -375,6 +375,8 @@ export interface ResultState {
   reason: 'SCORE' | 'TIE' | 'FORFEIT_BY_CARNAGE' | null;
   /** The team that forfeited (lost all monsters), else null. */
   forfeitLoser: 'home' | 'away' | null;
+  /** L6: bowl results return to the bracket instead of rematching. */
+  mode?: 'exhibition' | 'bowl';
 }
 
 /** Compose the one-line reason for the result screen (FINAL vs forfeit detail). */
@@ -406,11 +408,18 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
 
   const hint = el('span', 'gsn-result__hint');
   hint.setAttribute('data-testid', 'result-hint');
-  hint.textContent = 'PRESS [START=P] OR [C=L] TO RESTART';
+  const bowl = s.mode === 'bowl';
+  hint.textContent = bowl
+    ? 'PRESS [J] TO RETURN TO THE BRACKET'
+    : 'PRESS [START=P] OR [C=L] TO RESTART';
 
-  const change = el('button', 'gsn-result__change', 'CHANGE TEAMS [K=B]');
+  const change = el(
+    'button',
+    'gsn-result__change',
+    bowl ? 'BACK TO BRACKET [J]' : 'CHANGE TEAMS [K=B]',
+  );
   change.type = 'button';
-  change.dataset.testid = 'change-teams';
+  change.dataset.testid = bowl ? 'back-to-bracket' : 'change-teams';
   change.addEventListener('click', () => onChangeTeams?.());
 
   card.append(head, score, reason, hint, change);

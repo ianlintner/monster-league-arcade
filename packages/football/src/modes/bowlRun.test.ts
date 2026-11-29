@@ -197,3 +197,27 @@ describe('save round-trip and validation', () => {
     expect(loadBowlRun(JSON.stringify(badBowl))).toBeNull();
   });
 });
+
+describe('bowl match handoff tally', () => {
+  it('merges per-match deltas exactly once (a seeded total would double-count)', () => {
+    const run = startBowlRun('reapers', { seed: 1993 });
+    // football.ts hands each match a fresh, empty tally; the scene accumulates
+    // only that match's snaps and the page merges the reported delta once.
+    recordHumanResult(run, 21, 14, touchdownTally());
+    expect(run.mvpTally['reapers:Skully McBones']?.td).toBe(1);
+
+    const finalDelta = tallySnap(
+      {},
+      { touchdown: true, scoringTeam: 'home', kind: 'RUN', casualties: [] },
+      HOME_AWAY,
+    );
+    recordHumanResult(run, 27, 20, finalDelta);
+    expect(run.mvpTally['reapers:Rib Rodriguez']?.td).toBe(1);
+    // Seeding the handoff with run.mvpTally and then merging again made the
+    // semi TD count twice: total td = 3 instead of 2 (the reviewer's probe).
+    const totalTd = Object.values(run.mvpTally).reduce((sum, e) => sum + e.td, 0);
+    expect(totalTd).toBe(2);
+    const best = Math.max(...Object.values(run.mvpTally).map((e) => e.td * 6 + e.cas * 2));
+    expect(run.bowl.mvp?.stat).toBe(best);
+  });
+});
