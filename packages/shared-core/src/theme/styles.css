@@ -1539,9 +1539,10 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   padding: 18px;
   border: 3px solid var(--gsn-void-black);
   background:
-    linear-gradient(160deg, rgb(157 78 221 / 12%), transparent 55%),
-    var(--gsn-crypt-slate);
-  box-shadow: inset 0 0 0 1px var(--gsn-iron-bezel), 0 12px 32px rgb(11 7 17 / 70%);
+    linear-gradient(160deg, rgb(157 78 221 / 12%), transparent 55%), var(--gsn-crypt-slate);
+  box-shadow:
+    inset 0 0 0 1px var(--gsn-iron-bezel),
+    0 12px 32px rgb(11 7 17 / 70%);
   color: var(--gsn-aged-parchment);
   font-family: var(--gsn-font-ui);
 }

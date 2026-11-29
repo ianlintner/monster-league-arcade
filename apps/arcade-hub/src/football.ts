@@ -4,11 +4,22 @@ import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import {
   bootFootball,
   buildScorebug,
+  discardBowlRun,
   loadSavedSetup,
+  mountBracketScreen,
   mountSetupScreen,
+  nextHumanMatch,
+  normalizeSetup,
+  readBowlRun,
+  recordHumanResult,
   saveSetup,
   setupFromSearch,
   shouldShowSetup,
+  simulateRemaining,
+  startBowlRun,
+  writeBowlRun,
+  type BowlHandoff,
+  type BowlRun,
   type MatchSetup,
 } from '@monster-league/football';
 import type { HudState } from '@monster-league/football';
@@ -46,8 +57,33 @@ audio.attachAutoUnlock();
 wireMuteControls(audio);
 
 const host = document.getElementById('game');
-function startMatch(setup: MatchSetup): void {
-  saveSetup(setup, window.localStorage);
+const storage = window.localStorage;
+let game: ReturnType<typeof bootFootball> | null = null;
+let activeScreen: { close(): void } | null = null;
+const urlSetup = setupFromSearch(window.location.search);
+const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
+
+/** Tear down the previous match before showing a setup or bracket screen. */
+function stopMatch(): void {
+  window.removeEventListener('resize', applyIntegerScale);
+  game?.destroy(true);
+  game = null;
+  document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
+  document.getElementById('banner')?.replaceChildren();
+  if (host) {
+    host.hidden = true;
+    host.replaceChildren();
+  }
+}
+
+function closeScreen(): void {
+  activeScreen?.close();
+  activeScreen = null;
+}
+
+function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
+  closeScreen();
+  saveSetup(setup, storage);
   document.getElementById('scorebug')?.replaceChildren(buildScorebug(initialHud(setup)));
   if (!host) return;
   host.hidden = false;
@@ -55,7 +91,13 @@ function startMatch(setup: MatchSetup): void {
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
   mountTouchControls({ input });
-  bootFootball(host, { production: import.meta.env.PROD, audio, input, setup });
+  game = bootFootball(host, {
+    production: import.meta.env.PROD,
+    audio,
+    input,
+    setup,
+    bowl: bowl ?? null,
+  });
   // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
   requestAnimationFrame(() => {
     applyIntegerScale();
@@ -63,19 +105,93 @@ function startMatch(setup: MatchSetup): void {
   });
 }
 
-const urlSetup = setupFromSearch(window.location.search);
-if (host && shouldShowSetup(window.location.search, window.localStorage)) {
+/** Display the setup screen, including the L6 Monster Bowl mode switch. */
+function showSetup(): void {
+  stopMatch();
+  closeScreen();
   const setupHost = document.getElementById('setup');
-  host.hidden = true;
-  if (setupHost) {
-    mountSetupScreen({
-      host: setupHost,
-      initial: loadSavedSetup(window.localStorage) ?? urlSetup,
-      onKickoff: startMatch,
-    });
-  } else {
-    startMatch(urlSetup);
-  }
+  if (!setupHost) return;
+  activeScreen = mountSetupScreen({
+    host: setupHost,
+    initial: loadSavedSetup(storage) ?? urlSetup,
+    initialMode: bowlEntry ? 'bowl' : undefined,
+    onKickoff: (setup, mode) => {
+      if (mode !== 'bowl') {
+        startMatch(setup);
+        return;
+      }
+      const run = startBowlRun(setup.home, { difficulty: setup.difficulty, arena: 'home' });
+      writeBowlRun(run, storage);
+      showBracket(run);
+    },
+  });
+}
+
+/** Display a bowl run's bracket and own every button's side effect. */
+function showBracket(run: BowlRun, resume = false): void {
+  stopMatch();
+  closeScreen();
+  const setupHost = document.getElementById('setup');
+  if (!setupHost) return;
+  activeScreen = mountBracketScreen({
+    host: setupHost,
+    run,
+    resume,
+    onPrimary: () => {
+      if (resume) {
+        showBracket(run);
+        return;
+      }
+      if (run.stage === 'complete') {
+        discardBowlRun(storage);
+        showSetup();
+        return;
+      }
+      if (run.stage === 'eliminated') {
+        const done = simulateRemaining(run);
+        writeBowlRun(done, storage);
+        showBracket(done);
+        return;
+      }
+      const next = nextHumanMatch(run);
+      if (!next) {
+        showBracket(run);
+        return;
+      }
+      const setup = normalizeSetup({
+        home: next.home,
+        away: next.away,
+        arena: next.arena,
+        players: 1,
+        difficulty: run.difficulty,
+      });
+      startMatch(setup, {
+        slot: next.slot,
+        tally: run.mvpTally,
+        onComplete: (result) => {
+          const updated = recordHumanResult(run, result.homeScore, result.awayScore, result.tally);
+          writeBowlRun(updated, storage);
+          // Destroy Phaser outside its own update loop.
+          requestAnimationFrame(() => showBracket(updated));
+        },
+        onAbandon: () => {
+          discardBowlRun(storage);
+          requestAnimationFrame(showSetup);
+        },
+      });
+    },
+    onSecondary: () => {
+      discardBowlRun(storage);
+      showSetup();
+    },
+  });
+}
+
+const savedRun = readBowlRun(storage);
+if (savedRun) {
+  showBracket(savedRun, true);
+} else if (host && shouldShowSetup(window.location.search, storage)) {
+  showSetup();
 } else {
   startMatch(urlSetup);
 }

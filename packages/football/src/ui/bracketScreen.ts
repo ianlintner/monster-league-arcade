@@ -37,8 +37,10 @@ interface Matchup {
 }
 
 function matchup(run: BowlRun, slot: BracketSlotId): Matchup {
-  if (slot === 'semi-1') return { home: run.bowl.semifinals[0]?.[0] ?? null, away: run.bowl.semifinals[0]?.[1] ?? null };
-  if (slot === 'semi-2') return { home: run.bowl.semifinals[1]?.[0] ?? null, away: run.bowl.semifinals[1]?.[1] ?? null };
+  if (slot === 'semi-1')
+    return { home: run.bowl.semifinals[0]?.[0] ?? null, away: run.bowl.semifinals[0]?.[1] ?? null };
+  if (slot === 'semi-2')
+    return { home: run.bowl.semifinals[1]?.[0] ?? null, away: run.bowl.semifinals[1]?.[1] ?? null };
   const winner = (s: BracketSlotId): BracketTeam | null => run.bowl.winners[s] ?? null;
   return { home: winner('semi-1'), away: winner('semi-2') };
 }
@@ -49,7 +51,12 @@ function scoreFor(run: BowlRun, slot: BracketSlotId, side: 'home' | 'away'): str
   return String(side === 'home' ? result.homeScore : result.awayScore);
 }
 
-function teamRow(run: BowlRun, slot: BracketSlotId, team: BracketTeam | null, side: 'home' | 'away'): HTMLElement {
+function teamRow(
+  run: BowlRun,
+  slot: BracketSlotId,
+  team: BracketTeam | null,
+  side: 'home' | 'away',
+): HTMLElement {
   const row = el('div', 'gsn-bracket__team');
   const you = team?.factionId === run.humanFaction;
   if (you) row.classList.add('is-you');
@@ -135,11 +142,7 @@ export function mountBracketScreen(opts: BracketScreenOptions): BracketScreenHan
   screen.append(head);
 
   const rounds = el('div', 'gsn-bracket__rounds');
-  rounds.append(
-    matchCard(run, 'semi-1'),
-    matchCard(run, 'semi-2'),
-    matchCard(run, 'championship'),
-  );
+  rounds.append(matchCard(run, 'semi-1'), matchCard(run, 'semi-2'), matchCard(run, 'championship'));
   screen.append(rounds);
 
   const crown = ceremony(run);

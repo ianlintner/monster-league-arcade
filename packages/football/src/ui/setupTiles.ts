@@ -68,22 +68,11 @@ export function optionTile(
 }
 
 /** Row ids shared by the keyboard state machine and the option helpers. */
-export type SetupRowId =
-  | 'mode'
-  | 'home'
-  | 'away'
-  | 'arena'
-  | 'players'
-  | 'difficulty'
-  | 'kickoff';
+export type SetupRowId = 'mode' | 'home' | 'away' | 'arena' | 'players' | 'difficulty' | 'kickoff';
 export type SetupOptionRowId = Exclude<SetupRowId, 'kickoff'>;
 
 /** The value a row highlights, given the setup and the L6 mode switch. */
-export function setupValueOf(
-  id: SetupOptionRowId,
-  state: MatchSetup,
-  mode: SetupMode,
-): string {
+export function setupValueOf(id: SetupOptionRowId, state: MatchSetup, mode: SetupMode): string {
   if (id === 'mode') return mode;
   if (id === 'home') return state.home;
   if (id === 'away') return state.away;

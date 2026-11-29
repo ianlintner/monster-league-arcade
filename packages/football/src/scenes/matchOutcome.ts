@@ -146,8 +146,12 @@ export function commitOutcome(s: MatchRuntime): void {
         casualties: res.casualties.map((casualty) => ({ team: casualty.team })),
       },
       {
-        home: s.session.roster.home.faction.toLowerCase() as Parameters<typeof tallySnap>[2]['home'],
-        away: s.session.roster.away.faction.toLowerCase() as Parameters<typeof tallySnap>[2]['away'],
+        home: s.session.roster.home.faction.toLowerCase() as Parameters<
+          typeof tallySnap
+        >[2]['home'],
+        away: s.session.roster.away.faction.toLowerCase() as Parameters<
+          typeof tallySnap
+        >[2]['away'],
       },
     );
   }
@@ -191,11 +195,7 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
       // Bowl result: A/START/C returns to the bracket; B abandons the run.
       const human = TEAMS.find((team) => !isCpuControlled(s.controllers, team));
       if (!human) return;
-      if (
-        s.pressedBtn('A', human) ||
-        s.pressedBtn('START', human) ||
-        s.pressedBtn('C', human)
-      ) {
+      if (s.pressedBtn('A', human) || s.pressedBtn('START', human) || s.pressedBtn('C', human)) {
         bowlComplete(s);
         return;
       }
@@ -330,9 +330,7 @@ function renderResultCard(s: MatchRuntime): void {
         forfeitLoser,
         mode: s.bowl ? 'bowl' : 'exhibition',
       },
-      s.bowl
-        ? () => bowlComplete(s)
-        : changeTeams,
+      s.bowl ? () => bowlComplete(s) : changeTeams,
     ),
   );
 }

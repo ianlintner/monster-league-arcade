@@ -206,7 +206,12 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   makeRow('away', 'AWAY FACTION', 'A / D to change', setupOptionButtons('away', pick));
   makeRow('arena', 'ARENA', 'A / D to change', setupOptionButtons('arena', pick));
   makeRow('players', 'PLAYERS', 'A / D to change', setupOptionButtons('players', pick));
-  makeRow('difficulty', 'CPU DIFFICULTY', 'A / D to change', setupOptionButtons('difficulty', pick));
+  makeRow(
+    'difficulty',
+    'CPU DIFFICULTY',
+    'A / D to change',
+    setupOptionButtons('difficulty', pick),
+  );
   const kickRow = el('div', 'gsn-setup__row gsn-setup__row--action');
   kickRow.dataset.row = 'kickoff';
   kickRow.dataset.testid = 'row-kickoff';
