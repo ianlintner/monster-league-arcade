@@ -78,12 +78,12 @@ test('setup screen picks Nasty by keyboard and boots with difficulty=nasty', asy
   const screen = page.getByTestId('setup-screen');
   await expect(screen).toBeVisible();
 
-  // Row 0 (home) -> 1 (away) -> 2 (arena) -> 3 (difficulty) -> Nasty.
-  await press(page, P1.down, 3);
+  // Row 0 (home) -> 1 (away) -> 2 (arena) -> 3 (players, stay 1P) -> 4 (difficulty) -> Nasty.
+  await press(page, P1.down, 4);
   await press(page, P1.right);
   await expect(page.getByTestId('option-difficulty-nasty')).toHaveAttribute('aria-pressed', 'true');
 
-  // Row 4 (kickoff) and confirm.
+  // Row 5 (kickoff) and confirm.
   await press(page, P1.down);
   await press(page, P1.A);
   await expect(screen).toHaveCount(0);

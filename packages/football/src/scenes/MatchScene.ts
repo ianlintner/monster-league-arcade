@@ -15,10 +15,17 @@ import { HALLOWEEN_MIDNIGHT_PALETTE as P } from '@monster-league/shared-core';
 import {
   InputManager,
   assetUrl,
+  emptySnapshot,
   type InputSnapshot,
   type ArcadeButton,
 } from '@monster-league/shared-core';
-import { GameSession, type AudibleController, type Button, type NastyKind } from '../sim/index';
+import {
+  GameSession,
+  type AudibleController,
+  type Button,
+  type NastyKind,
+  type TeamId,
+} from '../sim/index';
 import { resetNotice, resetRouter, type NastyNoticeKind } from './preSnapRouter';
 import { drawFieldSprites, drawField, drawHazards, hazardStateKey } from './fieldRenderer';
 import type { DrawSurface } from './fieldRenderer';
@@ -49,6 +56,14 @@ import { ActorPresenter, type PresentScene, type BallMarker } from './actorPrese
 import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
 import { cpuOnOffense } from './cpuOpponent';
+import {
+  CONTROLLERS_1P,
+  activeTeamFor,
+  controllersFor,
+  sampleTeamInput,
+  shouldRearmPassLatch,
+  type ControllerMap,
+} from './playerControl';
 import { quarterSecondsFromSearch, casualtiesFromSearch } from './matchConfig';
 import { DEFAULT_SETUP, toSimFaction, type MatchSetup } from './matchSetup';
 import { mountOnboarding, type Onboarding } from '../ui/onboarding';
@@ -254,15 +269,25 @@ export class MatchScene extends Phaser.Scene {
   /** Unified Genesis 3-button + 360° input (keyboard/gamepad/touch). All game
    *  input flows through this one source of truth — no raw Phaser key polling. */
   private inputManager = MatchScene.inputOverride ?? new InputManager();
-  /** Latest polled snapshot for the human player (P1, slot 0). */
-  playerInput: InputSnapshot = {
-    x: 0,
-    y: 0,
-    buttons: { A: false, B: false, C: false, START: false },
-    pressed: { A: false, B: false, C: false, START: false },
+  /** Latest polled snapshots, one per team slot. P1 is always slot 0; in 2P P2
+   *  is slot 1 (keyboard Arrows/Z-X-C, touch slot 1, second gamepad). */
+  inputs: Record<TeamId, InputSnapshot> = { home: emptySnapshot(), away: emptySnapshot() };
+  private prevInputs: Record<TeamId, InputSnapshot> = {
+    home: emptySnapshot(),
+    away: emptySnapshot(),
   };
-  /** Snapshot as of the previous poll, for hold/release edge detection. */
-  private prevInput: InputSnapshot = this.playerInput;
+  /** Per-match controller assignment (decision L4), derived at session start. */
+  controllers: ControllerMap = CONTROLLERS_1P;
+  /** Team whose player owns this down's pre-snap combos. */
+  routerTeam: TeamId = 'home';
+  /** Alias for the possession team's snapshot, kept for the debug/tests surface. */
+  get playerInput(): InputSnapshot {
+    return this.inputs[this.session?.possession ?? 'home'];
+  }
+  /** Sample from the team's own slot (cached once per 60 Hz poll). */
+  activeInputFor(team: TeamId): InputSnapshot {
+    return this.inputs[team] ?? emptySnapshot();
+  }
 
   constructor() {
     super('match');
@@ -380,6 +405,9 @@ export class MatchScene extends Phaser.Scene {
   /** Bootstrap a session to the first huddle: home receives the opening kick.
    *  `?quarter=<seconds>` (clamped 10..180) is a test seam for short matches. */
   private newSession(): GameSession {
+    // L4: one controller map per match, derived from the setup's player count.
+    this.controllers = controllersFor(MatchScene.setup.players);
+    this.routerTeam = 'home';
     const session = new GameSession({
       seed: 1993,
       homeFaction: toSimFaction(MatchScene.setup.home),
@@ -463,7 +491,7 @@ export class MatchScene extends Phaser.Scene {
           // human-catalog pick — the CPU calls its own play on its own beat. The
           // penalty yards are already applied by `tickPlayClock`; the AI coach will
           // call the next down from the backed-up spot.
-          if (!cpuOnOffense(this.session)) {
+          if (!cpuOnOffense(this.session, this.controllers)) {
             this.match.confirmPlay(this.selectedPlayIndex);
           }
         } else if (this.mode === 'PRE_SNAP') {
@@ -517,53 +545,53 @@ export class MatchScene extends Phaser.Scene {
     // `JustDown` path, which only saw a key if it was held across two frames).
     this.inputPollTimer -= dt;
     if (this.inputPollTimer > 0) {
-      // We are between 60 Hz polls: keep the held-button level state for steering
-      // and hold-to-throw, but zero the *edge* latches so a press is delivered
-      // exactly once. Without this, the stale `pressed` flags would be re-read by
-      // every consumer on each render frame — a single C tap would both confirm a
-      // play (PICK) and snap it (PRE_SNAP) across two frames, skipping PRE_SNAP.
-      this.playerInput = {
-        ...this.playerInput,
-        pressed: { A: false, B: false, C: false, START: false },
-      };
-      // Advance `prevInput` too so release/stick edges (releasedBtn /
-      // steerLeftEdge / steerRightEdge) are not re-derived from the same stale
-      // prev/current pair on every render frame — a release would otherwise fire
-      // once per frame until the next real poll.
-      this.prevInput = this.playerInput;
+      // Between 60 Hz polls: keep levels for steering/holds, zero edges exactly
+      // as before, for BOTH slots so neither player's tap fires twice.
+      for (const team of ['home', 'away'] as const) {
+        this.inputs[team] = {
+          ...this.inputs[team]!,
+          pressed: { A: false, B: false, C: false, START: false },
+        };
+        this.prevInputs[team] = this.inputs[team]!;
+      }
       return;
     }
     this.inputPollTimer = 1 / 60;
 
-    this.prevInput = this.playerInput;
-    this.playerInput = this.inputManager.poll(0);
-
-    // A *fresh* C press re-arms the pass-window consume (and throw-to-C) latch: the
-    // opening press consumed itself, and a genuinely new C keydown must be allowed
-    // to throw to receiver C. Edge-detect here so the latch holds exactly one press.
-    if (this.playerInput.pressed.C) this.windowOpenPressConsumed = false;
+    for (const team of ['home', 'away'] as const) {
+      this.prevInputs[team] = this.inputs[team]!;
+      this.inputs[team] = sampleTeamInput(this.controllers, team, (slot) =>
+        this.inputManager.poll(slot),
+      );
+      if (shouldRearmPassLatch(team, this.session.possession, this.inputs[team]!)) {
+        this.windowOpenPressConsumed = false;
+      }
+    }
   }
 
   /** Button held this poll (level, for steering/turbo/hold-to-throw). */
-  buttonHeld(b: ArcadeButton): boolean {
-    return this.playerInput.buttons[b];
+  buttonHeld(b: ArcadeButton, team: TeamId = this.session.possession): boolean {
+    return this.activeInputFor(team).buttons[b];
   }
   /** Button freshly pressed this poll (edge — a tap, consumed exactly once). */
-  pressedBtn(b: ArcadeButton): boolean {
-    return this.playerInput.pressed[b];
+  pressedBtn(b: ArcadeButton, team: TeamId = this.session.possession): boolean {
+    return this.activeInputFor(team).pressed[b];
   }
   /** Button released this poll (level true → false, for hold-to-throw/kick lock). */
-  releasedBtn(b: ArcadeButton): boolean {
-    return this.prevInput.buttons[b] && !this.playerInput.buttons[b];
+  releasedBtn(b: ArcadeButton, team: TeamId = this.session.possession): boolean {
+    const prev = this.prevInputs[team] ?? emptySnapshot();
+    return prev.buttons[b] && !this.activeInputFor(team).buttons[b];
   }
 
   /** D-pad/stick left as a fresh edge (analog level crossing -0.5 from above). */
-  steerLeftEdge(): boolean {
-    return this.prevInput.x > -0.5 && this.playerInput.x <= -0.5;
+  steerLeftEdge(team: TeamId = this.session.possession): boolean {
+    const prev = this.prevInputs[team] ?? emptySnapshot();
+    return prev.x > -0.5 && this.activeInputFor(team).x <= -0.5;
   }
   /** D-pad/stick right as a fresh edge. */
-  steerRightEdge(): boolean {
-    return this.prevInput.x < 0.5 && this.playerInput.x >= 0.5;
+  steerRightEdge(team: TeamId = this.session.possession): boolean {
+    const prev = this.prevInputs[team] ?? emptySnapshot();
+    return prev.x < 0.5 && this.activeInputFor(team).x >= 0.5;
   }
 
   // ------------------------------------------------------------- rendering
@@ -638,6 +666,8 @@ export class MatchScene extends Phaser.Scene {
       windowsOpen: this.windowsOpen,
       nastyNotice: this.nastyNotice,
       nastyNoticeKind: this.nastyNoticeKind,
+      controllers: this.controllers,
+      activeTeam: activeTeamFor(this.controllers, this.session.possession),
     };
     const { readyText, controlLine, promptLine } = composeReadyLine(hudState);
     this.huddleFingerprint = hudState.huddleFingerprint;
@@ -658,6 +688,8 @@ export class MatchScene extends Phaser.Scene {
       huddleFingerprint: this.huddleFingerprint,
       nastyNotice: this.nastyNotice,
       nastyNoticeKind: this.nastyNoticeKind,
+      controllers: this.controllers,
+      activeTeam: activeTeamFor(this.controllers, this.session.possession),
     };
     updateScorebug(document, this.session);
     syncHud(document, this.session);
@@ -696,6 +728,7 @@ export class MatchScene extends Phaser.Scene {
       lastResult: () => this.session?.lastResult ?? null,
       hazardManager: () => this.hazardManager,
       setup: () => MatchScene.setup,
+      controllers: () => this.controllers,
       spriteSheets: () => ({ home: this.homeSheet, away: this.awaySheet }),
       spriteBackedActorCount: () => this.spriteBackedActorCount,
       ballMarker: () => this.ballMarker,

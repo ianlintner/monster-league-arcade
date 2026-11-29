@@ -24,6 +24,7 @@ import {
   type MatchSetup,
 } from '../scenes/matchSetup';
 import { FACTION_SHEET } from '../scenes/spriteRenderer';
+import { optionTile, PLAYER_OPTIONS, statDetail } from './setupTiles';
 
 /** Last confirmed setup: `{ "v": 1, ...MatchSetup }`. */
 export const SETUP_STORAGE_KEY = 'monster-league:setup:v1';
@@ -74,55 +75,20 @@ export function saveSetup(setup: MatchSetup, storage: WriteStorage): void {
   }
 }
 
-type RowId = 'home' | 'away' | 'arena' | 'difficulty' | 'kickoff';
-const ROWS: readonly RowId[] = ['home', 'away', 'arena', 'difficulty', 'kickoff'];
-const OPTION_ROWS: readonly Exclude<RowId, 'kickoff'>[] = ['home', 'away', 'arena', 'difficulty'];
+type RowId = 'home' | 'away' | 'arena' | 'players' | 'difficulty' | 'kickoff';
+const ROWS: readonly RowId[] = ['home', 'away', 'arena', 'players', 'difficulty', 'kickoff'];
+const OPTION_ROWS: readonly Exclude<RowId, 'kickoff'>[] = [
+  'home',
+  'away',
+  'arena',
+  'players',
+  'difficulty',
+];
 const DIFFICULTIES: readonly { id: MatchDifficulty; name: string; detail: string }[] = [
   { id: 'easy', name: 'Easy', detail: 'No nasties · slower pursuit' },
   { id: 'normal', name: 'Normal', detail: 'Balanced · classic arcade' },
   { id: 'nasty', name: 'Nasty', detail: 'Full nasties · fast pursuit' },
 ];
-
-function statDetail(
-  species: string,
-  stats: { speed: number; power: number; passing: number; defense: number },
-): HTMLElement {
-  const wrap = el('span', 'gsn-setup__tile-stats', `${species} · `);
-  for (const [key, value] of Object.entries(stats)) {
-    wrap.append(
-      el(
-        'span',
-        'gsn-setup__stat',
-        `${key.slice(0, 3).toUpperCase()} ${'▮'.repeat(value)}${'▯'.repeat(10 - value)}`,
-      ),
-    );
-  }
-  return wrap;
-}
-
-function optionTile(
-  testId: string,
-  value: string,
-  name: string,
-  image: string | null,
-  detail: HTMLElement,
-  onPick: () => void,
-): HTMLButtonElement {
-  const tile = el('button', 'gsn-setup__tile');
-  tile.type = 'button';
-  tile.dataset.value = value;
-  tile.dataset.testid = testId;
-  if (image !== null) {
-    const icon = el('img');
-    icon.src = image;
-    icon.alt = '';
-    icon.decoding = 'async';
-    tile.append(icon);
-  }
-  tile.append(el('span', 'gsn-setup__tile-name', name), detail);
-  tile.addEventListener('click', onPick);
-  return tile;
-}
 
 export interface SetupScreenOptions {
   host: HTMLElement;
@@ -231,6 +197,26 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
       ),
     ),
   );
+  // 2P decides the away controller; the Difficulty row below becomes inert.
+  makeRow(
+    'players',
+    'PLAYERS',
+    'A / D to change',
+    PLAYER_OPTIONS.map((option) =>
+      optionTile(
+        `option-players-${option.id}`,
+        option.id,
+        option.name,
+        null,
+        el('span', 'gsn-setup__tile-stats', option.detail),
+        () => {
+          state.players = option.id === '2' ? 2 : 1;
+          row = 3;
+          render(true);
+        },
+      ),
+    ),
+  );
   makeRow(
     'difficulty',
     'CPU DIFFICULTY',
@@ -244,7 +230,7 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
         el('span', 'gsn-setup__tile-stats', diff.detail),
         () => {
           state.difficulty = diff.id;
-          row = 3;
+          row = 4;
           render(true);
         },
       ),
@@ -272,13 +258,17 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
         ? state.away
         : id === 'arena'
           ? state.arena
-          : state.difficulty;
+          : id === 'players'
+            ? String(state.players)
+            : state.difficulty;
   const optionsFor = (id: RowId): string[] =>
     id === 'arena'
       ? ARENAS.map((a) => a.id)
       : id === 'difficulty'
         ? DIFFICULTIES.map((d) => d.id)
-        : FACTIONS.map((f) => f.id);
+        : id === 'players'
+          ? PLAYER_OPTIONS.map((p) => p.id)
+          : FACTIONS.map((f) => f.id);
 
   function render(focus = false): void {
     const active = ROWS[row]!;
@@ -286,14 +276,20 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     screen.dataset.home = state.home;
     screen.dataset.away = state.away;
     screen.dataset.arena = state.arena;
+    screen.dataset.players = String(state.players);
     screen.dataset.difficulty = state.difficulty;
     for (const id of OPTION_ROWS) {
+      // 2P is CPU-free: the Difficulty tiles stay visible but cannot be picked.
+      const disabled = id === 'difficulty' && state.players === 2;
       for (const tile of tiles[id] ?? []) {
         const selected = tile.dataset.value === valueOf(id);
         tile.setAttribute('aria-pressed', String(selected));
+        tile.setAttribute('aria-disabled', String(disabled));
+        tile.disabled = disabled;
         tile.classList.toggle('is-selected', selected);
       }
       rowEls[id]?.classList.toggle('is-active', id === active);
+      rowEls[id]?.classList.toggle('is-disabled', disabled);
     }
     rowEls.kickoff?.classList.toggle('is-active', active === 'kickoff');
     const conflict = state.home === state.away;
@@ -325,7 +321,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   }
 
   const moveRow = (delta: number): void => {
-    row = (row + delta + ROWS.length) % ROWS.length;
+    // 2P skips the disabled Difficulty row entirely in keyboard navigation.
+    const nav = ROWS.filter((id) => id !== 'difficulty' || state.players === 1);
+    const at = Math.max(0, nav.indexOf(ROWS[row]!));
+    row = ROWS.indexOf(nav[(at + delta + nav.length) % nav.length]!);
     render(true);
   };
   const cycle = (delta: number): void => {
@@ -336,6 +335,7 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     const next = options[(index + delta + options.length) % options.length]!;
     if (id === 'arena') state.arena = next as ArenaId;
     else if (id === 'difficulty') state.difficulty = next as MatchDifficulty;
+    else if (id === 'players') state.players = next === '2' ? 2 : 1;
     else if (id === 'home') {
       state.home = next as FactionId;
       state.arena = FACTIONS.find((f) => f.id === next)?.homeArena ?? state.arena;

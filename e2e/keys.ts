@@ -20,6 +20,18 @@ export const P1 = {
   START: 'KeyP',
 } as const;
 
+/** P2 (player 1) keyboard map: `@monster-league/shared-core` `KEY_MAPS[1]`. */
+export const P2 = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  A: 'KeyZ',
+  B: 'KeyX',
+  C: 'KeyC',
+  START: 'Enter',
+} as const;
+
 /**
  * Tap a key for ~30 ms so it registers as a *press* (edge), not a hold. A tap
  * this short falls entirely between two consecutive 60 Hz input polls; the

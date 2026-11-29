@@ -6,6 +6,7 @@
  * onto it and keeps the `highlightDefender` index the presenter rings.
  */
 import type { LivePlay } from '../field/LivePlay';
+import type { TeamId } from '../sim/index';
 import type { MatchRuntime } from './matchController';
 
 const defendersOf = (live: LivePlay) => live.actors.filter((a) => a.side === 'DEFENSE');
@@ -42,12 +43,12 @@ export function controlledDefenderId(s: Pick<MatchRuntime, 'live'>): string | nu
 }
 
 /** Per-frame edge handling: B switches to nearest, A latches a dive tackle. */
-export function updateDefenseButtons(s: MatchRuntime, live: LivePlay): void {
-  if (s.pressedBtn('B')) {
+export function updateDefenseButtons(s: MatchRuntime, live: LivePlay, team: TeamId): void {
+  if (s.pressedBtn('B', team)) {
     // Nearest defender to the carrier other than the one already controlled, so
     // a tap always changes who you steer (PLAN §3.2 "switch to nearest").
     const next = nearestDefenderIndex(live, live.carrier.x, live.carrier.y, s.highlightDefender);
     if (next >= 0) controlDefender(s, live, next);
   }
-  if (s.pressedBtn('A')) live.defenderDive();
+  if (s.pressedBtn('A', team)) live.defenderDive();
 }

@@ -188,7 +188,7 @@ export function buildScorebug(state: HudState): HTMLElement {
 
 /** The Genesis-style pre-snap huddle overlay (split-panel CRT + play cards). */
 export interface HuddlePlayCard {
-  label: 'A' | 'B' | 'C';
+  label: 'A' | 'B' | 'C' | 'Z' | 'X' | 'Y';
   name: string;
   kind: 'RUN' | 'PASS' | 'PUNT' | 'FIELD_GOAL';
   formation: string;
@@ -234,9 +234,19 @@ export function buildHuddleOverlay(opts: {
   availableNasties: (NastyKind | NastyDrawerEntry)[];
   /** Hidden P2 selection is obscured, but the card still renders for the tests. */
   hideSelection?: boolean;
+  /** Active player label in 2P, e.g. "P2 — arrows + Z/X/C". */
+  player?: string;
 }): HTMLElement {
   const overlay = el('div', 'gsn-huddle');
   overlay.setAttribute('data-testid', 'huddle-overlay');
+
+  if (opts.player) {
+    const head = el('div', 'gsn-huddle__player', opts.player);
+    head.setAttribute('data-testid', 'huddle-player');
+    head.style.cssText =
+      'position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#fff;font:700 16px monospace;white-space:nowrap;text-shadow:0 1px 2px #000';
+    overlay.append(head);
+  }
 
   // Left panel: formation selector.
   const formPanel = el('div', 'gsn-huddle__formations');

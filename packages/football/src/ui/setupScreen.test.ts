@@ -73,4 +73,12 @@ describe('setup screen persistence', () => {
       loadSavedSetup(store({ [SETUP_STORAGE_KEY]: '{"v":1,"difficulty":"bogus"}' }))?.difficulty,
     ).toBe('normal');
   });
+
+  it('persists 2P hot-seat and normalizes invalid player counts', () => {
+    const memory = store();
+    const twoPlayers: MatchSetup = { ...chosen, players: 2 };
+    saveSetup(twoPlayers, memory);
+    expect(loadSavedSetup(memory)).toEqual(twoPlayers);
+    expect(loadSavedSetup(store({ [SETUP_STORAGE_KEY]: '{"v":1,"players":3}' }))?.players).toBe(1);
+  });
 });

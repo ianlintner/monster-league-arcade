@@ -19,10 +19,10 @@ import {
   losLabel,
 } from '../ui/hud';
 import type { FactionId } from '@monster-league/shared-core';
-import type { GameSession, NastyKind } from '../sim/index';
+import type { GameSession, NastyKind, TeamId } from '../sim/index';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import { NASTY_INFO, getOffensePlay, nastyMenu } from '../sim/index';
-import { HUMAN_TEAM } from './preSnapRouter';
+import { CONTROLLERS_1P, PLAYER_HINTS, playerHint, type ControllerMap } from './playerControl';
 
 /** Play kind, mirroring MatchScene's `PlayKind` (kept local to avoid importing the
  *  scene just for a type). */
@@ -48,6 +48,26 @@ export interface HudState {
   /** Nasty callout line (empty = hidden) and its kind. */
   nastyNotice?: string;
   nastyNoticeKind?: 'call' | 'refuse' | null;
+  /** Per-match controller map; absent = 1P legacy (P1 home / CPU away). */
+  controllers?: ControllerMap;
+  /** Team whose player is currently choosing play/nasty; defaults to possession. */
+  activeTeam?: TeamId;
+}
+
+/** Team whose player is currently making a playcall or combo choice. */
+export function choosingTeam(s: HudState): TeamId {
+  return s.activeTeam ?? s.session.possession;
+}
+
+function twoPlayer(s: HudState): boolean {
+  return s.controllers?.away === 'P2';
+}
+
+/** Keyboard key bound to a face button for the human owning `team`. */
+export function keyFor(s: HudState, team: TeamId, b: 'A' | 'B' | 'C'): string {
+  const controller = (s.controllers ?? CONTROLLERS_1P)[team];
+  if (controller === 'CPU') return { A: 'J', B: 'K', C: 'L' }[b];
+  return PLAYER_HINTS[controller].buttons.split('/')[{ A: 0, B: 1, C: 2 }[b]]!;
 }
 
 /** The `readyText` prompt caption plus the composed control-bar line. */
@@ -73,6 +93,7 @@ export function composeReadyLine(s: HudState): ReadyLine {
 /** The per-mode instruction line. Only lists inputs the scene actually handles. */
 function composePrompt(s: HudState, down: string): string {
   const onDefense = s.session.possession === 'away';
+  if (twoPlayer(s)) return composeTwoPlayerPrompt(s, onDefense, down);
   switch (s.mode) {
     case 'PICK': {
       if (s.cpuPlayId) {
@@ -103,6 +124,52 @@ function composePrompt(s: HudState, down: string): string {
     case 'BANNER':
       return s.session.phase === 'GAME_OVER'
         ? 'FINAL · Press [START=P] or [C=L] to play again'
+        : s.bannerText;
+  }
+}
+
+/** 2P hot-seat prompts name the player whose keys are live and use their binds. */
+function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: string): string {
+  // In 2P both teams are human: the active player is the one with the ball, not
+  // the old 1P "away is always CPU" inverse. Defence prompts stay available if
+  // the active team ever differs from the possessing team.
+  const team: TeamId = choosingTeam(s);
+  const onDefense = team !== s.session.possession;
+  const owner = s.controllers![team];
+  const lead = `${playerHint(s.controllers!, team)} · `;
+  const a = keyFor(s, team, 'A');
+  const b = keyFor(s, team, 'B');
+  const c = keyFor(s, team, 'C');
+  const start = PLAYER_HINTS[owner === 'CPU' ? 'P1' : owner].start;
+
+  switch (s.mode) {
+    case 'PICK': {
+      const cat = catalogForDown(s.session.down);
+      return `${lead}Call the play — [A=${a}] ${cat[0]!.label} · [B=${b}] ${cat[1]!.label} · [C=${c}] ${cat[2]!.label}`;
+    }
+    case 'PRE_SNAP':
+      return onDefense
+        ? `${lead}Defense: [A=${a}] Audible · [${a}→${c} → ${a}/${b}/${c}] Nasty · [B=${b} → ${a}/${b}] Ref · ${down}`
+        : `${lead}Pre-Snap: [C=${c}] Hike · [A=${a}] Audible · [${a}→${c} → ${a}/${b}/${c}] Nasty · [B=${b} → ${a}/${b}] Ref · ${down}`;
+    case 'LIVE':
+      if (s.isKickPlay) {
+        return s.kickLocked === null
+          ? `${lead}Hold [C=${c}] to sweep the kick meter, release to lock · ${down}`
+          : `${lead}Kick locked · ${down}`;
+      }
+      if (onDefense) {
+        const move = owner === 'P2' ? 'arrows' : 'WASD';
+        return `${lead}Defense: ${move} steer defender · [B=${b}] switch · [A=${a}] dive tackle`;
+      }
+      if (s.isPassPlay) {
+        return s.windowsOpen
+          ? `${lead}Passing: [A=${a}] [B=${b}] [C=${c}] throw to receiver (hold = bullet)`
+          : `${lead}Passing: [C=${c}] open receiver windows · ${owner === 'P2' ? 'arrows' : 'WASD'} move`;
+      }
+      return `${lead}Live: ${owner === 'P2' ? 'arrows' : 'WASD'} run · [A=${a}] Dive · [C=${c}] Turbo`;
+    case 'BANNER':
+      return s.session.phase === 'GAME_OVER'
+        ? `FINAL · Press [START=${start}] or [C=${c}] to play again`
         : s.bannerText;
   }
 }
@@ -244,31 +311,40 @@ export function syncHuddle(doc: Document, s: HudState): void {
     return;
   }
   const cat = catalogForDown(s.session.down);
+  const team = choosingTeam(s);
+  const isP2 = twoPlayer(s) && team === 'away';
   const plays = cat.map((p, i) => ({
-    label: (['A', 'B', 'C'] as const)[i]!,
+    label: (isP2 ? (['Z', 'X', 'C'] as const) : (['A', 'B', 'C'] as const))[i]!,
     name: p.label,
     kind: p.kind,
     formation: p.kind === 'PASS' ? 'SHOTGUN' : 'I-FORM',
   }));
-  const availableNasties = huddleDrawerEntries(s.session);
+  const availableNasties = huddleDrawerEntries(s.session, team);
   const formations = [...new Set(plays.map((p) => p.formation))];
+  const player = twoPlayer(s) ? playerHint(s.controllers!, team) : undefined;
   const fingerprint = JSON.stringify({
     down: s.session.down,
     plays: cat.map((p) => p.id),
     formations,
     nasties: availableNasties,
+    player,
   });
   if (fingerprint === s.huddleFingerprint) return;
   s.huddleFingerprint = fingerprint;
 
-  host.replaceChildren(buildHuddleOverlay({ formations, plays, availableNasties }));
+  host.replaceChildren(
+    buildHuddleOverlay({ formations, plays, availableNasties, ...(player ? { player } : {}) }),
+  );
   host.hidden = false;
 }
 
 /** Drawer rows for the human side: one per menu slot with its remaining half charge.
  *  `playKind` null = play not chosen yet (huddle) → list both Pumpkin (pass) and Dynamite (run). */
-export function drawerEntries(session: GameSession, playKind: PlayKind | null): NastyDrawerEntry[] {
-  const team = HUMAN_TEAM;
+export function drawerEntries(
+  session: GameSession,
+  playKind: PlayKind | null,
+  team: TeamId = 'home',
+): NastyDrawerEntry[] {
   const side = session.possession === team ? 'OFFENSE' : 'DEFENSE';
   const rows: NastyDrawerEntry[] = [];
   const menus =
@@ -291,8 +367,8 @@ export function drawerEntries(session: GameSession, playKind: PlayKind | null): 
   return rows;
 }
 
-function huddleDrawerEntries(session: GameSession): NastyDrawerEntry[] {
-  return drawerEntries(session, null);
+function huddleDrawerEntries(session: GameSession, team: TeamId = 'home'): NastyDrawerEntry[] {
+  return drawerEntries(session, null, team);
 }
 
 /** In-canvas NASTY callout + pre-snap dirty-tricks drawer (hidden outside PRE_SNAP). */
@@ -311,9 +387,10 @@ export function syncNastyOverlay(doc: Document, s: HudState): void {
     host.hidden = true;
     return;
   }
-  const id = s.session.possession === HUMAN_TEAM ? s.session.selectedOffensePlayId : null;
+  const chooser = choosingTeam(s);
+  const id = s.session.possession === chooser ? s.session.selectedOffensePlayId : null;
   const kind = id ? getOffensePlay(id).kind : null;
-  const entries = drawerEntries(s.session, kind);
+  const entries = drawerEntries(s.session, kind, chooser);
   const fp = JSON.stringify(entries);
   if (host.getAttribute('data-fp') === fp && !host.hidden) return;
   host.setAttribute('data-fp', fp);

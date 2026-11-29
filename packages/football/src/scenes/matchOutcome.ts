@@ -13,6 +13,7 @@ import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
 import { bannerKindForText, buildBroadcastBanner, buildResultCard } from '../ui/hud';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
+import { isCpuControlled, TEAMS } from './playerControl';
 
 /** Show the play-over banner and enter the BANNER presentation state. */
 export function showBanner(s: MatchRuntime, text: string): void {
@@ -168,10 +169,28 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // cannot skip the result).
   if (s.gameOver) {
     s.bannerTimer -= dt;
-    if (s.bannerTimer <= 0 && (s.pressedBtn('START') || s.pressedBtn('C') || s.pressedBtn('B'))) {
-      if (s.pressedBtn('B')) changeTeams();
-      else s.restartMatch();
+    if (s.bannerTimer > 0) return;
+    // CHANGE TEAMS (B) is checked first: on main, B alone navigated back to the
+    // setup screen and the result card still advertises "[K=B]". Accept B from
+    // any human team (P2's K included in 2P); a CPU-controlled team never does.
+    // It must precede the START/C restart branch so a bare B is not swallowed.
+    const changeTeam = TEAMS.find(
+      (team) => !isCpuControlled(s.controllers, team) && s.pressedBtn('B', team),
+    );
+    if (changeTeam) {
+      changeTeams();
+      return;
     }
+    // The FINAL prompt is composed from `choosingTeam(s)`: in 2P that can be
+    // P2, so its advertised Enter/C must restart just like P1's P/L. Accept
+    // the keys from every human team; a CPU-controlled team never restarts.
+    const restartTeam = TEAMS.find(
+      (team) =>
+        !isCpuControlled(s.controllers, team) &&
+        (s.pressedBtn('START', team) || s.pressedBtn('C', team)),
+    );
+    if (!restartTeam) return;
+    s.restartMatch();
     return;
   }
   s.bannerTimer -= dt;

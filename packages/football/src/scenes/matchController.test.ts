@@ -11,6 +11,8 @@ import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
 import { cpuOnOffense } from './cpuOpponent';
+import { CONTROLLERS_1P, controllersFor, type ControllerMap } from './playerControl';
+import type { TeamId } from '../sim/index';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
 
 /**
@@ -84,6 +86,14 @@ function makeRuntime(session: GameSession): MatchRuntime {
     ballHolderId: null,
     shake: { amplitude: 0, remaining: 0, duration: 0, phase: 0 },
     forfeitWarned: new Set<string>(),
+    controllers: CONTROLLERS_1P,
+    routerTeam: 'home',
+    activeInputFor: () => ({
+      x: 0,
+      y: 0,
+      buttons: { A: false, B: false, C: false, START: false },
+      pressed: { A: false, B: false, C: false, START: false },
+    }),
     playerInput: {
       x: 0,
       y: 0,
@@ -383,5 +393,127 @@ describe('CPU difficulty wiring in MatchController', () => {
     new MatchController(nastyRuntime).updateMode(0.016);
     expect(nastyRuntime.cpuPlayId).not.toBeNull();
     expect(nastyRuntime.cpuNasty).not.toBeNull();
+  });
+});
+
+describe('2P hot-seat pre-snap routing', () => {
+  it('lets P2 pick and snap on away possession while P1 keys are ignored', () => {
+    const s = makeRuntime(awaySession());
+    s.controllers = controllersFor(2);
+    s.nastyFields = new NastyFieldEffects();
+    let pickerTeam: TeamId = 'home';
+    s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === pickerTeam;
+    const c = new MatchController(s);
+
+    // P1's A is ignored while the away team has the ball: no play, no CPU call.
+    c.updateMode(0);
+    expect(s.mode).toBe('PICK');
+    expect(s.cpuPlayId).toBeNull();
+
+    // P2's A picks the away play with the same catalog path as 1P.
+    pickerTeam = 'away';
+    c.updateMode(0);
+    expect(s.mode).toBe('PRE_SNAP');
+    expect(s.session.selectedOffensePlayId).not.toBeNull();
+    expect(s.cpuPlayId).toBeNull();
+
+    // The router asks the away player for A/B/C, never P1; a bare C from P2 hikes.
+    const queried: TeamId[] = [];
+    s.pressedBtn = (b, team) => {
+      if (b === 'C') queried.push((team ?? 'home') as TeamId);
+      return b === 'C' && (team ?? 'home') === 'away';
+    };
+    c.updateMode(0.016);
+    expect(s.mode).toBe('LIVE');
+    expect(queried).toContain('away');
+    expect(queried).not.toContain('home');
+    expect(s.cpuPlayId).toBeNull();
+  });
+});
+
+describe('GAME_OVER restart keys (PR #38 review fix)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function finalRuntime(controllers: ControllerMap) {
+    const s = makeRuntime(new GameSession({ seed: 7 }));
+    s.controllers = controllers;
+    s.gameOver = true;
+    s.bannerTimer = 0;
+    return s;
+  }
+
+  it('lets P2 restart with the advertised Enter/C keys on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'away' && (b === 'START' || b === 'C');
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('still lets P1 restart with its own keys on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'home' && (b === 'START' || b === 'C');
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('never lets the CPU team restart on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (_b, team) => (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('changes teams when P2 presses B alone on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    // changeTeams clears the setup-skip marker before navigating; jsdom makes
+    // window.location.assign non-configurable and localStorage is a Proxy, so
+    // assert removal via Storage.prototype.
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(restart).not.toHaveBeenCalled();
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+  });
+
+  it('changes teams when P1 presses B alone on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(restart).not.toHaveBeenCalled();
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+  });
+
+  it('prioritizes B over the restart keys when both are pressed on the same tick', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'away' && (b === 'B' || b === 'START');
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('never lets the CPU team change teams on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (_b, team) => (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(cleared).not.toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
   });
 });
