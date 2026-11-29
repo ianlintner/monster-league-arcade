@@ -85,24 +85,61 @@ function drawGeyserSprite(g: DrawSurface, s: Spot, armed: boolean, frac: number)
   g.lineStyle(u, toPhaserColor('IRON_BEZEL'), 1);
   g.strokeEllipse(s.x, s.y, 10 * u, 7 * u);
   if (armed) {
-    g.fillStyle(toPhaserColor('VAMPIRE_CRIMSON'), 0.95);
-    g.fillEllipse(s.x, s.y, 7 * u, 5 * u);
+    // ERUPTION: a tall, unmistakable lava plume above the vent. Distinct from
+    // the low telegraph ring even at a glance in a 640×360 frame.
+    g.fillStyle(toPhaserColor('VOID_BLACK'), 1);
+    g.fillTriangle(s.x - 6 * u, s.y - u, s.x + 6 * u, s.y - u, s.x, s.y - 24 * u);
     g.fillStyle(toPhaserColor('HELLFIRE_AMBER'), 1);
-    g.fillEllipse(s.x, s.y - u, 4 * u, 2 * u);
-    // Magma cracks radiating from the vent.
-    g.lineStyle(u, toPhaserColor('HELLFIRE_AMBER'), 0.9);
-    g.lineBetween(s.x - 11 * u, s.y - 4 * u, s.x - 6 * u, s.y - 2 * u);
-    g.lineBetween(s.x + 6 * u, s.y + 2 * u, s.x + 11 * u, s.y + 4 * u);
-    g.lineBetween(s.x - 2 * u, s.y + 6 * u, s.x, s.y + 9 * u);
+    g.fillTriangle(s.x - 5 * u, s.y - 2 * u, s.x + 5 * u, s.y - 2 * u, s.x, s.y - 22 * u);
+    g.fillStyle(toPhaserColor('VAMPIRE_CRIMSON'), 0.95);
+    g.fillTriangle(s.x - 2 * u, s.y - 2 * u, s.x + 2 * u, s.y - 2 * u, s.x, s.y - 15 * u);
+    g.fillStyle(toPhaserColor('BONE_WHITE'), 0.9);
+    g.fillRect(s.x - u / 2, s.y - 19 * u, u, 3 * u);
   } else {
-    // Telegraph: a filling core and a rising ember the player can read before
-    // the eruption. `frac` goes 0→1 as the countdown runs out.
-    g.lineStyle(u, toPhaserColor('HELLFIRE_AMBER'), 0.8);
+    // TELEGRAPH: a flat warning ring with four countdown pips — no plume. The
+    // pips fill left-to-right as `frac` approaches 1 (i.e. the eruption nears).
+    g.lineStyle(u, toPhaserColor('HELLFIRE_AMBER'), 0.9);
     g.strokeEllipse(s.x, s.y, 8 * u, 5 * u);
     g.fillStyle(toPhaserColor('VAMPIRE_CRIMSON'), 0.25 + 0.3 * frac);
     g.fillEllipse(s.x, s.y, 7 * u * (0.35 + 0.65 * frac), 4 * u * (0.35 + 0.65 * frac));
-    g.fillStyle(toPhaserColor('HELLFIRE_AMBER'), 0.9);
-    g.fillRect(s.x - u, s.y - 6 * u - 2 * u * frac, 2 * u, 2 * u * frac);
+    for (let i = 0; i < 4; i++) {
+      const lit = (i + 1) / 4 <= frac + 0.001;
+      g.fillStyle(toPhaserColor(lit ? 'HELLFIRE_AMBER' : 'IRON_BEZEL'), lit ? 1 : 0.7);
+      g.fillRect(s.x - 5 * u + i * 3 * u, s.y - 9 * u, 2 * u, 2 * u);
+    }
+  }
+}
+
+/** BOG: a wide, calm water stain with ripples — transparent, harmless, green. */
+function drawBogSprite(g: DrawSurface, s: Spot): void {
+  const u = Math.max(1, s.scale);
+  g.fillStyle(toPhaserColor('VOID_BLACK'), 1);
+  g.fillEllipse(s.x, s.y, 13 * u, 10 * u);
+  g.fillStyle(toPhaserColor('ECTO_GREEN'), 0.32);
+  g.fillEllipse(s.x, s.y, 12 * u, 9 * u);
+  g.lineStyle(u, toPhaserColor('ECTO_GREEN'), 0.85);
+  g.strokeEllipse(s.x, s.y, 9 * u, 6 * u);
+  g.lineStyle(u, toPhaserColor('BONE_WHITE'), 0.5);
+  g.lineBetween(s.x - 5 * u, s.y, s.x + 5 * u, s.y);
+  g.lineBetween(s.x - 3 * u, s.y + 3 * u, s.x + 3 * u, s.y + 3 * u);
+}
+
+/** SLUDGE: a smaller purple poison pool with bright crimson bubbles — harmful. */
+function drawSludgeSprite(g: DrawSurface, s: Spot): void {
+  const u = Math.max(1, s.scale);
+  g.fillStyle(toPhaserColor('VOID_BLACK'), 1);
+  g.fillEllipse(s.x, s.y, 10 * u, 8 * u);
+  g.fillStyle(toPhaserColor('HEX_PURPLE'), 0.75);
+  g.fillEllipse(s.x, s.y, 9 * u, 7 * u);
+  g.lineStyle(u, toPhaserColor('VAMPIRE_CRIMSON'), 0.9);
+  g.strokeEllipse(s.x, s.y, 7 * u, 5 * u);
+  for (const [bx, by, r] of [
+    [-3, -1, 1.4],
+    [2, -2, 1],
+    [1, 2, 1.7],
+  ] as const) {
+    g.fillStyle(toPhaserColor('VAMPIRE_CRIMSON'), 0.95);
+    g.fillEllipse(s.x + bx * u, s.y + by * u, r * u, r * u);
   }
 }
 
@@ -133,12 +170,10 @@ export function drawHazards(g: DrawSurface, manager: HazardManager): void {
         drawGeyserSprite(g, s, h.armed, 1 - Math.max(0, Math.min(1, h.telegraphSeconds)));
         break;
       case 'BOG':
+        drawBogSprite(g, s);
+        break;
       case 'SLUDGE':
-        g.fillStyle(
-          h.kind === 'BOG' ? toPhaserColor('ECTO_GREEN') : toPhaserColor('IRON_BEZEL'),
-          0.4,
-        );
-        g.fillEllipse(s.x, s.y, 12 * s.scale, 9 * s.scale);
+        drawSludgeSprite(g, s);
         break;
     }
   }

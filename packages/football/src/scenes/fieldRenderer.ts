@@ -8,7 +8,7 @@
  * projection and palette come from `shared-core`, and the yard-number label from
  * `fieldTextures`, so this module stays unit-testable without booting Phaser.
  */
-import { projectToScreen, toPhaserColor } from '@monster-league/shared-core';
+import { projectToScreen, toPhaserColor, type ArenaId } from '@monster-league/shared-core';
 import { yardNumberCells, yardNumberLabel } from './fieldTextures';
 import type { DrawSurface } from './drawSurface';
 
@@ -35,23 +35,30 @@ export const FIELD_CANVAS_HEIGHT = 360;
  * the x=10/110 goal lines, so the end-zone and field-of-play textures never
  * bleed across each other.
  */
-export function drawFieldSprites(scene: {
-  textures: { exists(key: string): boolean };
-  add: {
-    tileSprite(
-      x: number,
-      y: number,
-      width: number,
-      height: number,
-      key: string,
-    ): {
-      setOrigin(x: number, y: number): { setDepth(d: number): unknown };
-      setDepth(d: number): unknown;
+export function drawFieldSprites(
+  scene: {
+    textures: { exists(key: string): boolean };
+    add: {
+      tileSprite(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        key: string,
+      ): {
+        setOrigin(x: number, y: number): { setDepth(d: number): unknown };
+        setDepth(d: number): unknown;
+      };
     };
-  };
-}): void {
-  const turf = 'cursed_graveyard_turf';
-  const endzone = 'cursed_graveyard_endzone';
+  },
+  arena: ArenaId = 'cursed-graveyard',
+): void {
+  // Arena ids use hyphens; the preloaded art keys use underscores. All three
+  // turf/endzone pairs are in the atlas, so no extra art load is needed here.
+  let prefix = arena.replace(/-/g, '_');
+  if (!scene.textures.exists(`${prefix}_turf`)) prefix = 'cursed_graveyard';
+  const turf = `${prefix}_turf`;
+  const endzone = `${prefix}_endzone`;
   if (!scene.textures.exists(turf)) return;
 
   // Slice the field height (53 yd) into thin bands. Each band is a full-width

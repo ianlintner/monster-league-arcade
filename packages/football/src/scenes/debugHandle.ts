@@ -13,6 +13,7 @@ import type { GameSession } from '../sim/index';
 import { decideCoachPlay } from '../ai/AICoach';
 import type { LivePlay } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
+import type { MatchSetup } from './matchSetup';
 
 /** Read/write surface the scene satisfies to expose its debug seam. */
 export interface DebugHandleSurface {
@@ -26,6 +27,8 @@ export interface DebugHandleSurface {
   cpuPlayId: () => string | null;
   lastResult: () => GameSession['lastResult'] | null;
   hazardManager: () => HazardManager | null;
+  setup: () => MatchSetup;
+  spriteSheets: () => { home: string; away: string };
   spriteBackedActorCount: () => number;
   carrierScreen: () => { px: number; py: number; scale: number } | null;
   /** Read-only position/kind of the last-rendered ball marker. */
@@ -142,8 +145,16 @@ export function installDebugHandle(s: DebugHandleSurface): void {
     get lastCasualties() {
       return lastResult()?.casualties.length ?? 0;
     },
+    /** Read-only arena/hazard view for assertions; the scene owns the manager. */
+    hazardManager: () => hazardManager(),
     get hazards() {
       return hazardManager()?.snapshot() ?? [];
+    },
+    /** Read-only active match setup (factions + arena + carried ticket-3/4 fields). */
+    setup: () => s.setup(),
+    /** Read-only resolved sprite sheet keys for the two teams. */
+    get spriteSheets() {
+      return s.spriteSheets();
     },
     get bannerKind() {
       return bannerKind();

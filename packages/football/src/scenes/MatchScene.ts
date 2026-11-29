@@ -50,6 +50,7 @@ import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
 import { cpuOnOffense } from './cpuOpponent';
 import { quarterSecondsFromSearch, casualtiesFromSearch } from './matchConfig';
+import { DEFAULT_SETUP, toSimFaction, type MatchSetup } from './matchSetup';
 import { mountOnboarding, type Onboarding } from '../ui/onboarding';
 import { MatchAudio, type AudioSink } from './matchAudio';
 
@@ -57,6 +58,9 @@ export const CANVAS_WIDTH = 640;
 export const CANVAS_HEIGHT = 360;
 
 export class MatchScene extends Phaser.Scene {
+  /** Set once by `bootFootball` from the page's setup (query seam today, setup
+   *  screen in ticket 2). Read-only during a match; restart reuses it. */
+  static setup: MatchSetup = DEFAULT_SETUP;
   /** Set by `bootFootball(_, { production: true })` from the app entry; gates the
    *  on-canvas instruction/debug text overlay (game state lives in the HUD). */
   static isProduction = false;
@@ -330,11 +334,11 @@ export class MatchScene extends Phaser.Scene {
     this.awaySheet = FACTION_SHEET[this.session.roster.away.faction];
     this.runDist.clear();
 
-    // Hazard terrain derived from the home faction's arena; graveyard for now.
-    this.hazardManager = new HazardManager('cursed-graveyard', 1993);
+    // Hazard terrain and turf come from the chosen arena (setup seam today).
+    this.hazardManager = new HazardManager(MatchScene.setup.arena, 1993);
 
     this.fieldGfx = this.add.graphics();
-    drawFieldSprites(this);
+    drawFieldSprites(this, MatchScene.setup.arena);
     drawField(this.fieldGfx as unknown as DrawSurface);
     this.hazardGfx = this.add.graphics();
     drawHazards(this.hazardGfx as unknown as DrawSurface, this.hazardManager);
@@ -374,8 +378,8 @@ export class MatchScene extends Phaser.Scene {
   private newSession(): GameSession {
     const session = new GameSession({
       seed: 1993,
-      homeFaction: 'REAPERS',
-      awayFaction: 'DEADSKINS',
+      homeFaction: toSimFaction(MatchScene.setup.home),
+      awayFaction: toSimFaction(MatchScene.setup.away),
       quarterSeconds: quarterSecondsFromSearch(window.location.search),
       initialCasualties: casualtiesFromSearch(window.location.search),
     });
@@ -683,6 +687,8 @@ export class MatchScene extends Phaser.Scene {
       cpuPlayId: () => this.cpuPlayId,
       lastResult: () => this.session?.lastResult ?? null,
       hazardManager: () => this.hazardManager,
+      setup: () => MatchScene.setup,
+      spriteSheets: () => ({ home: this.homeSheet, away: this.awaySheet }),
       spriteBackedActorCount: () => this.spriteBackedActorCount,
       ballMarker: () => this.ballMarker,
       carrierScreen: () => this.carrierScreen,
