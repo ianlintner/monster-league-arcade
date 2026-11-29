@@ -1,17 +1,15 @@
 /**
- * DOM setup screen shown before the football match boots (ML-LEAGUE ticket 2).
+ * DOM setup screen shown before the football match boots (ML-LEAGUE tickets 2 & 6).
  *
  * The pure helpers at the top of this module keep the versioned save and the L2
  * bypass seam independent of the DOM, so both can be unit-tested. The interactive
  * screen is mounted only when the URL carries no setup parameter and the e2e
- * skip key is absent.
+ * skip key is absent; an explicit `?mode=bowl` always opens the bowl setup.
  */
 import {
-  ARENAS,
   FACTIONS,
   InputManager,
   KEY_MAPS,
-  assetUrl,
   type ArenaId,
   type FactionId,
 } from '@monster-league/shared-core';
@@ -19,12 +17,17 @@ import { el } from '@monster-league/shared-core/ui';
 import {
   DEFAULT_SETUP,
   normalizeSetup,
-  toSimFaction,
   type MatchDifficulty,
   type MatchSetup,
 } from '../scenes/matchSetup';
-import { FACTION_SHEET } from '../scenes/spriteRenderer';
-import { optionTile, PLAYER_OPTIONS, statDetail } from './setupTiles';
+import {
+  setupOptionButtons,
+  setupOptionsFor,
+  setupValueOf,
+  type SetupMode,
+  type SetupOptionRowId,
+  type SetupRowId,
+} from './setupTiles';
 
 /** Last confirmed setup: `{ "v": 1, ...MatchSetup }`. */
 export const SETUP_STORAGE_KEY = 'monster-league:setup:v1';
@@ -39,6 +42,9 @@ const SETUP_PARAMS = ['home', 'away', 'arena', 'players', 'difficulty', 'mode'];
 
 export function shouldShowSetup(search: string, storage: ReadStorage): boolean {
   const params = new URLSearchParams(search);
+  // L6: an explicit Monster Bowl entry (?mode=bowl) opens the bowl setup even
+  // with the gameplay skip seam set (the e2e spec uses ?mode=bowl&quarter=10…).
+  if (params.get('mode') === 'bowl') return true;
   if (SETUP_PARAMS.some((key) => params.has(key))) return false;
   try {
     if (storage?.getItem(SKIP_SETUP_KEY) === '1') return false;
@@ -75,26 +81,34 @@ export function saveSetup(setup: MatchSetup, storage: WriteStorage): void {
   }
 }
 
-type RowId = 'home' | 'away' | 'arena' | 'players' | 'difficulty' | 'kickoff';
-const ROWS: readonly RowId[] = ['home', 'away', 'arena', 'players', 'difficulty', 'kickoff'];
-const OPTION_ROWS: readonly Exclude<RowId, 'kickoff'>[] = [
+/** Keyboard rows; Monster Bowl hides away/arena/players at runtime (L6). */
+const ROWS: readonly SetupRowId[] = [
+  'home',
+  'away',
+  'arena',
+  'players',
+  'difficulty',
+  // L6: the mode switch is pointer/KeyM-accessible but deliberately outside
+  // the arrow-row order, keeping Exhibition's keyboard flow byte-identical.
+  'mode',
+  'kickoff',
+];
+const OPTION_ROWS: readonly SetupOptionRowId[] = [
+  'mode',
   'home',
   'away',
   'arena',
   'players',
   'difficulty',
 ];
-const DIFFICULTIES: readonly { id: MatchDifficulty; name: string; detail: string }[] = [
-  { id: 'easy', name: 'Easy', detail: 'No nasties · slower pursuit' },
-  { id: 'normal', name: 'Normal', detail: 'Balanced · classic arcade' },
-  { id: 'nasty', name: 'Nasty', detail: 'Full nasties · fast pursuit' },
-];
 
 export interface SetupScreenOptions {
   host: HTMLElement;
   initial?: MatchSetup;
+  /** L6: opening the bowl directly skips the Exhibition mode tile. */
+  initialMode?: SetupMode;
   win?: Window;
-  onKickoff: (setup: MatchSetup) => void;
+  onKickoff: (setup: MatchSetup, mode: SetupMode) => void;
 }
 
 export interface SetupScreenHandle {
@@ -106,9 +120,25 @@ export interface SetupScreenHandle {
 export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   const win = opts.win ?? window;
   const state: MatchSetup = normalizeSetup(opts.initial ?? DEFAULT_SETUP);
+  let mode: SetupMode = opts.initialMode ?? 'exhibition';
   let row = 0;
   let raf = 0;
   let closed = false;
+
+  // Rows are indices into ROWS so pointer and keyboard share one state.
+  const visibleRows = (): SetupRowId[] => {
+    if (mode === 'bowl') return ['home', 'difficulty', 'kickoff'];
+    // 2P is CPU-free: arrow navigation skips the disabled Difficulty row.
+    return mode === 'exhibition' && state.players === 2
+      ? ['home', 'away', 'arena', 'players', 'kickoff']
+      : ['home', 'away', 'arena', 'players', 'difficulty', 'kickoff'];
+  };
+  const isShown = (id: SetupRowId): boolean =>
+    mode !== 'bowl' || (id !== 'away' && id !== 'arena' && id !== 'players');
+  const goRow = (id: SetupRowId): void => {
+    row = ROWS.indexOf(id);
+    render(true);
+  };
 
   const screen = el('section', 'gsn-setup');
   screen.dataset.testid = 'setup-screen';
@@ -127,14 +157,19 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   screen.append(head);
 
   const rows = el('div', 'gsn-setup__rows');
-  const tiles: Partial<Record<RowId, HTMLButtonElement[]>> = {};
-  const rowEls: Partial<Record<RowId, HTMLElement>> = {};
+  const tiles: Partial<Record<SetupRowId, HTMLButtonElement[]>> = {};
+  const rowEls: Partial<Record<SetupRowId, HTMLElement>> = {};
   const kickoff = el('button', 'gsn-setup__kick');
   kickoff.type = 'button';
   kickoff.dataset.testid = 'setup-kickoff';
   kickoff.append(el('span', undefined, 'KICK OFF'), el('small', undefined, 'J / SPACE'));
 
-  function makeRow(id: RowId, label: string, hint: string, options: HTMLButtonElement[]): void {
+  function makeRow(
+    id: SetupOptionRowId,
+    label: string,
+    hint: string,
+    options: HTMLButtonElement[],
+  ): void {
     const rowEl = el('div', 'gsn-setup__row');
     rowEl.dataset.row = id;
     rowEl.dataset.testid = `row-${id}`;
@@ -151,91 +186,27 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     rowEls[id] = rowEl;
   }
 
-  const factionOptions = (side: 'home' | 'away'): HTMLButtonElement[] =>
-    FACTIONS.map((faction) => {
-      const sheet = FACTION_SHEET[toSimFaction(faction.id)];
-      return optionTile(
-        `option-${side}-${faction.id}`,
-        faction.id,
-        faction.name,
-        assetUrl(`assets/sprites/crest_${sheet}.png`),
-        statDetail(faction.species, faction.stats),
-        () => {
-          if (side === 'home') {
-            state.home = faction.id;
-            state.arena = faction.homeArena;
-            if (state.away === faction.id)
-              state.away =
-                DEFAULT_SETUP.away === faction.id ? DEFAULT_SETUP.home : DEFAULT_SETUP.away;
-          } else {
-            state.away = faction.id;
-          }
-          row = side === 'home' ? 0 : 1;
-          render(true);
-        },
-      );
-    });
+  // L6: Exhibition keeps every row; Bowl asks only for faction + difficulty.
+  const pick = (id: SetupOptionRowId, value: string): void => {
+    if (id === 'mode') mode = value as SetupMode;
+    else if (id === 'home') {
+      state.home = value as FactionId;
+      state.arena = FACTIONS.find((f) => f.id === value)?.homeArena ?? state.arena;
+      if (state.away === value)
+        state.away = DEFAULT_SETUP.away === value ? DEFAULT_SETUP.home : DEFAULT_SETUP.away;
+    } else if (id === 'away') state.away = value as FactionId;
+    else if (id === 'arena') state.arena = value as ArenaId;
+    else if (id === 'players') state.players = value === '2' ? 2 : 1;
+    else state.difficulty = value as MatchDifficulty;
+    goRow(id);
+  };
 
-  makeRow('home', 'HOME FACTION', 'A / D to change', factionOptions('home'));
-  makeRow('away', 'AWAY FACTION', 'A / D to change', factionOptions('away'));
-  makeRow(
-    'arena',
-    'ARENA',
-    'A / D to change',
-    ARENAS.map((arena) =>
-      optionTile(
-        `option-arena-${arena.id}`,
-        arena.id,
-        arena.name,
-        assetUrl(`assets/arenas/${arena.id.replaceAll('-', '_')}_turf.png`),
-        el('span', 'gsn-setup__tile-stats', arena.hazards.join(' · ')),
-        () => {
-          state.arena = arena.id;
-          row = 2;
-          render(true);
-        },
-      ),
-    ),
-  );
-  // 2P decides the away controller; the Difficulty row below becomes inert.
-  makeRow(
-    'players',
-    'PLAYERS',
-    'A / D to change',
-    PLAYER_OPTIONS.map((option) =>
-      optionTile(
-        `option-players-${option.id}`,
-        option.id,
-        option.name,
-        null,
-        el('span', 'gsn-setup__tile-stats', option.detail),
-        () => {
-          state.players = option.id === '2' ? 2 : 1;
-          row = 3;
-          render(true);
-        },
-      ),
-    ),
-  );
-  makeRow(
-    'difficulty',
-    'CPU DIFFICULTY',
-    'A / D to change',
-    DIFFICULTIES.map((diff) =>
-      optionTile(
-        `option-difficulty-${diff.id}`,
-        diff.id,
-        diff.name,
-        null,
-        el('span', 'gsn-setup__tile-stats', diff.detail),
-        () => {
-          state.difficulty = diff.id;
-          row = 4;
-          render(true);
-        },
-      ),
-    ),
-  );
+  makeRow('mode', 'MODE', 'A / D to change', setupOptionButtons('mode', pick));
+  makeRow('home', 'HOME FACTION', 'A / D to change', setupOptionButtons('home', pick));
+  makeRow('away', 'AWAY FACTION', 'A / D to change', setupOptionButtons('away', pick));
+  makeRow('arena', 'ARENA', 'A / D to change', setupOptionButtons('arena', pick));
+  makeRow('players', 'PLAYERS', 'A / D to change', setupOptionButtons('players', pick));
+  makeRow('difficulty', 'CPU DIFFICULTY', 'A / D to change', setupOptionButtons('difficulty', pick));
   const kickRow = el('div', 'gsn-setup__row gsn-setup__row--action');
   kickRow.dataset.row = 'kickoff';
   kickRow.dataset.testid = 'row-kickoff';
@@ -248,56 +219,50 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   warning.hidden = true;
   screen.append(
     warning,
-    el('footer', 'gsn-setup__foot', 'W/S row · A/D option · J/SPACE confirm · K back · or tap'),
+    el(
+      'footer',
+      'gsn-setup__foot',
+      'W/S row · A/D option · J/SPACE confirm · K back · M mode · or tap',
+    ),
   );
-
-  const valueOf = (id: RowId): string =>
-    id === 'home'
-      ? state.home
-      : id === 'away'
-        ? state.away
-        : id === 'arena'
-          ? state.arena
-          : id === 'players'
-            ? String(state.players)
-            : state.difficulty;
-  const optionsFor = (id: RowId): string[] =>
-    id === 'arena'
-      ? ARENAS.map((a) => a.id)
-      : id === 'difficulty'
-        ? DIFFICULTIES.map((d) => d.id)
-        : id === 'players'
-          ? PLAYER_OPTIONS.map((p) => p.id)
-          : FACTIONS.map((f) => f.id);
 
   function render(focus = false): void {
     const active = ROWS[row]!;
     screen.dataset.activeRow = active;
+    screen.dataset.mode = mode;
     screen.dataset.home = state.home;
     screen.dataset.away = state.away;
     screen.dataset.arena = state.arena;
     screen.dataset.players = String(state.players);
     screen.dataset.difficulty = state.difficulty;
     for (const id of OPTION_ROWS) {
+      const shown = isShown(id);
+      const rowEl = rowEls[id];
+      if (rowEl) rowEl.hidden = !shown;
       // 2P is CPU-free: the Difficulty tiles stay visible but cannot be picked.
       const disabled = id === 'difficulty' && state.players === 2;
       for (const tile of tiles[id] ?? []) {
-        const selected = tile.dataset.value === valueOf(id);
+        const selected = tile.dataset.value === setupValueOf(id, state, mode);
         tile.setAttribute('aria-pressed', String(selected));
         tile.setAttribute('aria-disabled', String(disabled));
         tile.disabled = disabled;
         tile.classList.toggle('is-selected', selected);
       }
-      rowEls[id]?.classList.toggle('is-active', id === active);
-      rowEls[id]?.classList.toggle('is-disabled', disabled);
+      rowEl?.classList.toggle('is-active', shown && id === active);
+      rowEl?.classList.toggle('is-disabled', disabled);
     }
     rowEls.kickoff?.classList.toggle('is-active', active === 'kickoff');
-    const conflict = state.home === state.away;
+    const conflict = mode === 'exhibition' && state.home === state.away;
     warning.hidden = !conflict;
     kickoff.disabled = conflict;
     kickoff.setAttribute('aria-disabled', String(conflict));
     if (focus) {
-      const tile = (tiles[active] ?? []).find((t) => t.dataset.value === valueOf(active));
+      const activeOption = active === 'kickoff' ? null : active;
+      const tile = activeOption
+        ? (tiles[activeOption] ?? []).find(
+            (t) => t.dataset.value === setupValueOf(activeOption, state, mode),
+          )
+        : undefined;
       if (active === 'kickoff') kickoff.focus({ preventScroll: true });
       else tile?.focus({ preventScroll: true });
     }
@@ -312,41 +277,31 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   }
 
   function kickoffNow(): void {
-    if (state.home === state.away) {
+    if (mode === 'exhibition' && state.home === state.away) {
       render(true);
       return;
     }
     close();
-    opts.onKickoff({ ...state });
+    opts.onKickoff({ ...state }, mode);
   }
 
   const moveRow = (delta: number): void => {
-    // 2P skips the disabled Difficulty row entirely in keyboard navigation.
-    const nav = ROWS.filter((id) => id !== 'difficulty' || state.players === 1);
+    const nav = visibleRows();
     const at = Math.max(0, nav.indexOf(ROWS[row]!));
-    row = ROWS.indexOf(nav[(at + delta + nav.length) % nav.length]!);
+    const next = nav[(at + delta + nav.length) % nav.length]!;
+    row = ROWS.indexOf(next);
     render(true);
   };
   const cycle = (delta: number): void => {
     const id = ROWS[row]!;
     if (id === 'kickoff') return;
-    const options = optionsFor(id);
-    const index = options.indexOf(valueOf(id));
+    const options = setupOptionsFor(id);
+    const index = options.indexOf(setupValueOf(id, state, mode));
     const next = options[(index + delta + options.length) % options.length]!;
-    if (id === 'arena') state.arena = next as ArenaId;
-    else if (id === 'difficulty') state.difficulty = next as MatchDifficulty;
-    else if (id === 'players') state.players = next === '2' ? 2 : 1;
-    else if (id === 'home') {
-      state.home = next as FactionId;
-      state.arena = FACTIONS.find((f) => f.id === next)?.homeArena ?? state.arena;
-      if (state.away === next) {
-        state.away = DEFAULT_SETUP.away === next ? DEFAULT_SETUP.home : DEFAULT_SETUP.away;
-      }
-    } else state.away = next as FactionId;
-    render(true);
+    pick(id, next);
   };
   const confirm = (): void => {
-    if (row === ROWS.length - 1) kickoffNow();
+    if (ROWS[row] === 'kickoff') kickoffNow();
     else moveRow(1);
   };
   const back = (): void => {
@@ -363,6 +318,12 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     [map.B, back],
   ];
   function onKey(event: KeyboardEvent): void {
+    if (event.code === 'KeyM' && !event.repeat) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pick('mode', mode === 'bowl' ? 'exhibition' : 'bowl');
+      return;
+    }
     const action = actions.find(([codes]) => codes.includes(event.code));
     if (!action || event.repeat) return;
     event.preventDefault();
