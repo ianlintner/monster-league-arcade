@@ -129,12 +129,12 @@ function composePrompt(s: HudState, down: string): string {
 }
 
 /** 2P hot-seat prompts name the player whose keys are live and use their binds. */
-function composeTwoPlayerPrompt(s: HudState, onDefense: boolean, down: string): string {
-  const team: TeamId = onDefense
-    ? s.session.possession === 'home'
-      ? 'away'
-      : 'home'
-    : s.session.possession;
+function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: string): string {
+  // In 2P both teams are human: the active player is the one with the ball, not
+  // the old 1P "away is always CPU" inverse. Defence prompts stay available if
+  // the active team ever differs from the possessing team.
+  const team: TeamId = choosingTeam(s);
+  const onDefense = team !== s.session.possession;
   const owner = s.controllers![team];
   const lead = `${playerHint(s.controllers!, team)} · `;
   const a = keyFor(s, team, 'A');

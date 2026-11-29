@@ -14,6 +14,7 @@ import { decideCoachPlay } from '../ai/AICoach';
 import type { LivePlay } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
 import type { MatchSetup } from './matchSetup';
+import type { ControllerMap } from './playerControl';
 
 /** Read/write surface the scene satisfies to expose its debug seam. */
 export interface DebugHandleSurface {
@@ -28,6 +29,8 @@ export interface DebugHandleSurface {
   lastResult: () => GameSession['lastResult'] | null;
   hazardManager: () => HazardManager | null;
   setup: () => MatchSetup;
+  /** Read-only per-team controller map for 1P/2P assertions. */
+  controllers: () => ControllerMap;
   spriteSheets: () => { home: string; away: string };
   spriteBackedActorCount: () => number;
   carrierScreen: () => { px: number; py: number; scale: number } | null;
@@ -153,6 +156,7 @@ export function installDebugHandle(s: DebugHandleSurface): void {
     },
     /** Read-only active match setup (factions + arena + carried ticket-3/4 fields). */
     setup: () => s.setup(),
+    controllers: () => s.controllers(),
     /** Read-only resolved sprite sheet keys for the two teams. */
     get spriteSheets() {
       return s.spriteSheets();

@@ -724,6 +724,7 @@ export class MatchScene extends Phaser.Scene {
       lastResult: () => this.session?.lastResult ?? null,
       hazardManager: () => this.hazardManager,
       setup: () => MatchScene.setup,
+      controllers: () => this.controllers,
       spriteSheets: () => ({ home: this.homeSheet, away: this.awaySheet }),
       spriteBackedActorCount: () => this.spriteBackedActorCount,
       ballMarker: () => this.ballMarker,

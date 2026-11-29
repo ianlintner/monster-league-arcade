@@ -1362,6 +1362,15 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   background: rgb(57 255 20 / 6%);
 }
 
+/* 2P hot-seat has no CPU: the Difficulty row stays visible but is inert. */
+.gsn-setup__row.is-disabled {
+  opacity: 0.38;
+}
+
+.gsn-setup__row.is-disabled .gsn-setup__tile {
+  cursor: not-allowed;
+}
+
 .gsn-setup__label {
   display: grid;
   gap: 4px;

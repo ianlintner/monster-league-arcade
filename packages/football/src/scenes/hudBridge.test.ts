@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameSession } from '../sim/index';
 import { composeReadyLine, type HudState } from './hudBridge';
+import { CONTROLLERS_2P } from './playerControl';
 
 function hudState(yardsToGo: number): HudState {
   return {
@@ -23,5 +24,15 @@ describe('composeReadyLine', () => {
 
   it('shows INCHES for less than a yard, matching the scorebug label', () => {
     expect(composeReadyLine(hudState(0.4)).readyText).toContain('DOWN 4 · INCHES TO GO');
+  });
+
+  it('names P2 and arrow/ZXC binds when the away team has the ball in 2P', () => {
+    const s = hudState(10);
+    s.session = { ...s.session, possession: 'away' } as unknown as GameSession;
+    s.controllers = CONTROLLERS_2P;
+    const line = composeReadyLine(s).promptLine;
+    expect(line).toContain('P2 — arrows + Z/X/C');
+    expect(line).toContain('[A=Z]');
+    expect(line).not.toContain('WASD');
   });
 });
