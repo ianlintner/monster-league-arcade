@@ -95,6 +95,10 @@ export class MatchScene extends Phaser.Scene {
   get isBowl(): boolean {
     return MatchScene.bowl !== null;
   }
+  /** Runtime view of the page-owned handoff used by the outcome modules. */
+  get bowl(): BowlHandoff | null {
+    return MatchScene.bowl;
+  }
 
   /** Cue player over the sink; also the read-only `__mlf.audio()` source. */
   audio: MatchAudio = new MatchAudio(MatchScene.audioSink);
