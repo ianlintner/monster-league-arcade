@@ -14,10 +14,23 @@ export interface BowlMatchCompletion extends BowlMatchResult {
 
 export interface BowlHandoff {
   slot: BowlMatchResult['slot'];
-  /** Accumulated by the scene from every snap; owned by the bowl page. */
+  /**
+   * Starts EMPTY for each match: the scene accumulates only this match's delta.
+   * The page owns the run's accumulated total and merges the reported delta once.
+   */
   tally: MvpTally;
   /** Records the result and returns to the bracket. */
   onComplete: (result: BowlMatchCompletion) => void;
-  /** Leaves the match without recording (abandon). */
-  onAbandon: () => void;
+  /** Set by `claimBowlCompletion`; guards the button + key double-fire. */
+  reported?: boolean;
+}
+
+/**
+ * Returns true only for the first caller. The result card's button click and the
+ * A/START/C keyboard edge can both fire before teardown, but a match reports once.
+ */
+export function claimBowlCompletion(bowl: BowlHandoff): boolean {
+  if (bowl.reported) return false;
+  bowl.reported = true;
+  return true;
 }

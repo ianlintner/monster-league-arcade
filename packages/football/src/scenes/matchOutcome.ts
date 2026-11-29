@@ -12,6 +12,7 @@ import { detailForKind, type MatchRuntime } from './matchController';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
 import { bannerKindForText, buildBroadcastBanner, buildResultCard } from '../ui/hud';
+import { claimBowlCompletion } from '../modes/bowlHandoff';
 import { tallySnap } from '../modes/bowlRun';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
 import { isCpuControlled, TEAMS } from './playerControl';
@@ -192,14 +193,14 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
     s.bannerTimer -= dt;
     if (s.bannerTimer > 0) return;
     if (s.bowl) {
-      // Bowl result: A/START/C returns to the bracket; B abandons the run.
+      // Bowl result: A/START/C (or the card's button) returns to the bracket.
+      // There is deliberately no abandon key here: K means "change teams" in
+      // exhibition, and the bracket's own Abandon action is explicit.
       const human = TEAMS.find((team) => !isCpuControlled(s.controllers, team));
       if (!human) return;
       if (s.pressedBtn('A', human) || s.pressedBtn('START', human) || s.pressedBtn('C', human)) {
         bowlComplete(s);
-        return;
       }
-      if (s.pressedBtn('B', human)) s.bowl.onAbandon();
       return;
     }
     // CHANGE TEAMS (B) is checked first: on main, B alone navigated back to the
@@ -301,10 +302,10 @@ export function changeTeams(): void {
   window.location.assign(new URL('.', window.location.href).pathname);
 }
 
-/** Report the bowl result to the page once, then hand the screen back. */
+/** Report the bowl result once, then hand the screen back. */
 function bowlComplete(s: MatchRuntime): void {
   const bowl = s.bowl;
-  if (!bowl) return;
+  if (!bowl || !claimBowlCompletion(bowl)) return;
   bowl.onComplete({
     slot: bowl.slot,
     homeScore: s.session.score.home,

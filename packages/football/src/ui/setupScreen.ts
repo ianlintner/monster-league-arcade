@@ -136,7 +136,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   const isShown = (id: SetupRowId): boolean =>
     mode !== 'bowl' || (id !== 'away' && id !== 'arena' && id !== 'players');
   const goRow = (id: SetupRowId): void => {
-    row = ROWS.indexOf(id);
+    const nav = visibleRows();
+    // 'mode' is pointer/KeyM-only and is not an arrow row. A clicked Mode tile
+    // must leave the keyboard cursor on a real row (Home), not jump past it.
+    row = nav.includes(id) ? ROWS.indexOf(id) : ROWS.indexOf(nav[0]!);
     render(true);
   };
 
@@ -244,8 +247,9 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
       const shown = isShown(id);
       const rowEl = rowEls[id];
       if (rowEl) rowEl.hidden = !shown;
-      // 2P is CPU-free: the Difficulty tiles stay visible but cannot be picked.
-      const disabled = id === 'difficulty' && state.players === 2;
+      // 2P is CPU-free in Exhibition; Monster Bowl is always 1P, so its
+      // Difficulty tiles stay pickable even when a saved 2P setup was loaded.
+      const disabled = id === 'difficulty' && mode === 'exhibition' && state.players === 2;
       for (const tile of tiles[id] ?? []) {
         const selected = tile.dataset.value === setupValueOf(id, state, mode);
         tile.setAttribute('aria-pressed', String(selected));

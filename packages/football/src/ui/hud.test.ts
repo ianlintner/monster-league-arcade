@@ -250,6 +250,21 @@ describe('Result card', () => {
     expect(calls).toBe(1);
   });
 
+  it('bowl result points only to the bracket, never to team change or abandon', () => {
+    let calls = 0;
+    const el = buildResultCard({ ...base, mode: 'bowl' }, () => {
+      calls += 1;
+    });
+    expect(el.querySelector('[data-testid="result-hint"]')?.textContent).toBe(
+      'PRESS [J] TO RETURN TO THE BRACKET',
+    );
+    expect(el.querySelector('[data-testid="change-teams"]')).toBeNull();
+    const button = el.querySelector<HTMLButtonElement>('[data-testid="back-to-bracket"]');
+    expect(button?.textContent).toBe('BACK TO BRACKET [J]');
+    button?.click();
+    expect(calls).toBe(1);
+  });
+
   it('names the forfeiting team when the match ends by carnage', () => {
     const s = {
       ...base,

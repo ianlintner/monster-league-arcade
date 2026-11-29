@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   loadSavedSetup,
+  mountSetupScreen,
   saveSetup,
   shouldShowSetup,
   SETUP_STORAGE_KEY,
@@ -80,5 +81,39 @@ describe('setup screen persistence', () => {
     saveSetup(twoPlayers, memory);
     expect(loadSavedSetup(memory)).toEqual(twoPlayers);
     expect(loadSavedSetup(store({ [SETUP_STORAGE_KEY]: '{"v":1,"players":3}' }))?.players).toBe(1);
+  });
+});
+
+describe('setup screen bowl mode', () => {
+  function host(): HTMLElement {
+    const node = document.createElement('div');
+    document.body.append(node);
+    return node;
+  }
+
+  it('keeps Difficulty pickable in bowl mode even from a saved 2P setup', () => {
+    const node = host();
+    const handle = mountSetupScreen({
+      host: node,
+      initial: { ...chosen, players: 2 },
+      initialMode: 'bowl',
+      onKickoff: () => {},
+    });
+    const tile = node.querySelector<HTMLButtonElement>('[data-testid="option-difficulty-easy"]');
+    expect(tile).not.toBeNull();
+    expect(tile?.disabled).toBe(false);
+    tile?.click();
+    expect(handle.element.dataset.difficulty).toBe('easy');
+    handle.close();
+    node.remove();
+  });
+
+  it('leaves the keyboard cursor on Home after clicking a Mode tile', () => {
+    const node = host();
+    const handle = mountSetupScreen({ host: node, initial: chosen, onKickoff: () => {} });
+    node.querySelector<HTMLButtonElement>('[data-testid="option-mode-bowl"]')?.click();
+    expect(handle.element.dataset.activeRow).toBe('home');
+    handle.close();
+    node.remove();
   });
 });

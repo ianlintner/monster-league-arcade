@@ -167,16 +167,16 @@ function showBracket(run: BowlRun, resume = false): void {
       });
       startMatch(setup, {
         slot: next.slot,
-        tally: run.mvpTally,
+        // The run owns the accumulated MVP total. Each match starts the scene
+        // with an EMPTY tally so it reports only this match's delta, which
+        // `recordHumanResult` merges into `run.mvpTally` exactly once. Seeding
+        // this with the running total double-counts every score from the semi.
+        tally: {},
         onComplete: (result) => {
           const updated = recordHumanResult(run, result.homeScore, result.awayScore, result.tally);
           writeBowlRun(updated, storage);
           // Destroy Phaser outside its own update loop.
           requestAnimationFrame(() => showBracket(updated));
-        },
-        onAbandon: () => {
-          discardBowlRun(storage);
-          requestAnimationFrame(showSetup);
         },
       });
     },
