@@ -12,6 +12,7 @@ export * from './field/index';
 export * from './ai/AICoach';
 export * from './modes/MonsterBowl';
 export * from './ui/hud';
+export * from './ui/setupScreen';
 
 export type { AudioSink } from './scenes/matchAudio';
 export { cuesForPlayResult, cuesForNasty, MatchAudio } from './scenes/matchAudio';

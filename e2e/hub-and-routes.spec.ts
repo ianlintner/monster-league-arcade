@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { trackErrors } from './errors';
 
+// Route/chrome checks exercise gameplay pages, not the pre-match setup screen.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('mla.football.skipSetup', '1');
+  });
+});
+
 for (const [path, title] of [
   ['/', 'Monster League Arcade'],
   ['/football/', 'Football'],

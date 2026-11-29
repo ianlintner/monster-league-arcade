@@ -8,6 +8,15 @@ import { P1, tap } from './keys';
 // Real keys only; `window.__mlf` is read for assertions, never to act.
 test.use({ viewport: { width: 1280, height: 720 } });
 
+// These specs test the first-run controls card, not the pre-match setup screen.
+// Seed only the explicit L2 setup bypass so gameplay boots as before; the
+// controls-card key is deliberately left unset.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('mla.football.skipSetup', '1');
+  });
+});
+
 const mode = (page: Page): Promise<string> =>
   page.evaluate(() => (window as unknown as { __mlf: { mode: string } }).__mlf.mode);
 

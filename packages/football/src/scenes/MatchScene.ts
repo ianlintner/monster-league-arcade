@@ -679,7 +679,11 @@ export class MatchScene extends Phaser.Scene {
     return {
       session: () => this.session ?? null,
       live: () => this.live,
-      mode: () => this.mode,
+      // The handle exists from the constructor so specs can poll it, but PICK
+      // is only truthful once create() has attached input and built the session.
+      // Reporting PICK during preload let fast key taps vanish before the scene
+      // was ready under parallel e2e load.
+      mode: () => (this.session ? this.mode : 'LOADING'),
       isPassPlay: () => this.isPassPlay,
       windowsOpen: () => this.windowsOpen,
       ballInFlight: () => this.ballFlight !== null,

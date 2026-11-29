@@ -1,35 +1,41 @@
 import { AudioManager, InputManager, mountTouchControls } from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
-import { bootFootball, buildScorebug, setupFromSearch } from '@monster-league/football';
+import {
+  bootFootball,
+  buildScorebug,
+  loadSavedSetup,
+  mountSetupScreen,
+  saveSetup,
+  setupFromSearch,
+  shouldShowSetup,
+  type MatchSetup,
+} from '@monster-league/football';
 import type { HudState } from '@monster-league/football';
 
 initChrome();
 
-// Mount the enriched GSN 66.6 scorebug once; MatchScene syncs its live value
+// Mount the enriched GSN 66.6 scorebug at boot; MatchScene syncs its live value
 // cells (score, clock, play clock, down/distance, casualty skulls, bribe badge)
-// in place every frame via the debug-handle session state. The L2 query seam
-// feeds the initial factions until ticket 2 puts the DOM setup screen in front
-// of the boot.
-const setup = setupFromSearch(window.location.search);
-
-const initial: HudState = {
-  home: { faction: setup.home, score: 0, casualties: 0 },
-  away: { faction: setup.away, score: 0, casualties: 0 },
-  quarter: 1,
-  clockSeconds: 180,
-  playClockSeconds: 25,
-  possession: 'home',
-  down: 1,
-  yardsToGo: 10,
-  los: 25,
-  bribedRefTeam: null,
-  demonRefActive: false,
-  availableNasties: ['PUMPKIN_BOMB_PASS', 'DYNAMITE_PITCH', 'BRIBE_REF'],
-  banner: '',
-};
-
-document.getElementById('scorebug')?.append(buildScorebug(initial));
+// in place every frame via the debug-handle session state. The setup screen
+// (or the L2 query seam) decides which factions the scorebug starts with.
+function initialHud(setup: MatchSetup): HudState {
+  return {
+    home: { faction: setup.home, score: 0, casualties: 0 },
+    away: { faction: setup.away, score: 0, casualties: 0 },
+    quarter: 1,
+    clockSeconds: 180,
+    playClockSeconds: 25,
+    possession: 'home',
+    down: 1,
+    yardsToGo: 10,
+    los: 25,
+    bribedRefTeam: null,
+    demonRefActive: false,
+    availableNasties: ['PUMPKIN_BOMB_PASS', 'DYNAMITE_PITCH', 'BRIBE_REF'],
+    banner: '',
+  };
+}
 
 // One AudioManager for the page. No AudioContext exists until the first real
 // gesture (keydown/pointer/gamepad) unlocks it, so autoplay policy is respected.
@@ -39,12 +45,38 @@ audio.attachAutoUnlock();
 wireMuteControls(audio);
 
 const host = document.getElementById('game');
-if (host) {
+function startMatch(setup: MatchSetup): void {
+  saveSetup(setup, window.localStorage);
+  document.getElementById('scorebug')?.replaceChildren(buildScorebug(initialHud(setup)));
+  if (!host) return;
+  host.hidden = false;
   // One manager per page: the scene polls it, the on-screen pad presses it, and
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
   mountTouchControls({ input });
   bootFootball(host, { production: import.meta.env.PROD, audio, input, setup });
+  // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
+  requestAnimationFrame(() => {
+    applyIntegerScale();
+    window.addEventListener('resize', applyIntegerScale);
+  });
+}
+
+const urlSetup = setupFromSearch(window.location.search);
+if (host && shouldShowSetup(window.location.search, window.localStorage)) {
+  const setupHost = document.getElementById('setup');
+  host.hidden = true;
+  if (setupHost) {
+    mountSetupScreen({
+      host: setupHost,
+      initial: loadSavedSetup(window.localStorage) ?? urlSetup,
+      onKickoff: startMatch,
+    });
+  } else {
+    startMatch(urlSetup);
+  }
+} else {
+  startMatch(urlSetup);
 }
 
 // Integer-scale the 640×360 backing canvas to the largest nearest-neighbour
@@ -95,9 +127,3 @@ function applyIntegerScale(): void {
   canvas.style.width = bezelInnerW > 0 ? `${bezelInnerW}px` : '100%';
   canvas.style.height = 'auto';
 }
-// The canvas mounts inside `#game` synchronously at `bootFootball` creation, but
-// defer one frame so Phaser has the element in the DOM before we restyle it.
-requestAnimationFrame(() => {
-  applyIntegerScale();
-  window.addEventListener('resize', applyIntegerScale);
-});

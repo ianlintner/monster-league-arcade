@@ -17,6 +17,7 @@ const contexts = (page: Page): Promise<number> =>
 test.beforeEach(async ({ page }) => {
   // Count AudioContext constructions (the autoplay-policy evidence).
   await page.addInitScript(() => {
+    window.localStorage.setItem('mla.football.skipSetup', '1');
     const w = window as unknown as { __ctxCount: number; AudioContext: typeof AudioContext };
     w.__ctxCount = 0;
     const Real = w.AudioContext;

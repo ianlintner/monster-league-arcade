@@ -222,6 +222,17 @@ describe('Result card', () => {
     expect(el.querySelector('[data-testid="result-hint"]')?.textContent).toContain('START=P');
   });
 
+  it('offers a Change teams button that returns to setup', () => {
+    let calls = 0;
+    const el = buildResultCard(base, () => {
+      calls += 1;
+    });
+    const button = el.querySelector<HTMLButtonElement>('[data-testid="change-teams"]');
+    expect(button?.textContent).toContain('CHANGE TEAMS');
+    button?.click();
+    expect(calls).toBe(1);
+  });
+
   it('names the forfeiting team when the match ends by carnage', () => {
     const s = {
       ...base,
