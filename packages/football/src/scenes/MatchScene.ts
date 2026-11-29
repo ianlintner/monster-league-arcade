@@ -19,7 +19,13 @@ import {
   type InputSnapshot,
   type ArcadeButton,
 } from '@monster-league/shared-core';
-import { GameSession, type AudibleController, type Button, type NastyKind, type TeamId } from '../sim/index';
+import {
+  GameSession,
+  type AudibleController,
+  type Button,
+  type NastyKind,
+  type TeamId,
+} from '../sim/index';
 import { resetNotice, resetRouter, type NastyNoticeKind } from './preSnapRouter';
 import { drawFieldSprites, drawField, drawHazards, hazardStateKey } from './fieldRenderer';
 import type { DrawSurface } from './fieldRenderer';
@@ -50,7 +56,13 @@ import { ActorPresenter, type PresentScene, type BallMarker } from './actorPrese
 import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
 import { cpuOnOffense } from './cpuOpponent';
-import { CONTROLLERS_1P, activeTeamFor, controllersFor, inputSlot, type ControllerMap } from './playerControl';
+import {
+  CONTROLLERS_1P,
+  activeTeamFor,
+  controllersFor,
+  inputSlot,
+  type ControllerMap,
+} from './playerControl';
 import { quarterSecondsFromSearch, casualtiesFromSearch } from './matchConfig';
 import { DEFAULT_SETUP, toSimFaction, type MatchSetup } from './matchSetup';
 import { mountOnboarding, type Onboarding } from '../ui/onboarding';

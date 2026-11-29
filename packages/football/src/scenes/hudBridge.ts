@@ -130,7 +130,11 @@ function composePrompt(s: HudState, down: string): string {
 
 /** 2P hot-seat prompts name the player whose keys are live and use their binds. */
 function composeTwoPlayerPrompt(s: HudState, onDefense: boolean, down: string): string {
-  const team: TeamId = onDefense ? (s.session.possession === 'home' ? 'away' : 'home') : s.session.possession;
+  const team: TeamId = onDefense
+    ? s.session.possession === 'home'
+      ? 'away'
+      : 'home'
+    : s.session.possession;
   const owner = s.controllers![team];
   const lead = `${playerHint(s.controllers!, team)} · `;
   const a = keyFor(s, team, 'A');
@@ -328,7 +332,9 @@ export function syncHuddle(doc: Document, s: HudState): void {
   if (fingerprint === s.huddleFingerprint) return;
   s.huddleFingerprint = fingerprint;
 
-  host.replaceChildren(buildHuddleOverlay({ formations, plays, availableNasties, ...(player ? { player } : {}) }));
+  host.replaceChildren(
+    buildHuddleOverlay({ formations, plays, availableNasties, ...(player ? { player } : {}) }),
+  );
   host.hidden = false;
 }
 
