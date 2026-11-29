@@ -12,8 +12,13 @@ import type { TeamId } from '../sim/Roster';
  * `callNasty`) so the AI can never cheat the rules engine.
  */
 
+/** A CPU difficulty level; `'normal'` is exactly the pre-difficulty behaviour. */
+export type CoachAggression = 'easy' | 'normal' | 'nasty';
+
 /** The AI's read of the game at huddle time. Keep this a shallow value type. */
 export interface CoachSituation {
+  /** CPU difficulty; omitted means `'normal'` for full backwards compatibility. */
+  aggression?: CoachAggression;
   down: number;
   yardsToGo: number;
   los: number;
@@ -88,6 +93,15 @@ function trailingLate(s: CoachSituation): boolean {
 function chooseOffensePlay(s: CoachSituation): string {
   const { down, yardsToGo, los } = s;
   const diff = scoreDiff(s);
+  const aggression = s.aggression ?? 'normal';
+
+  // Easy plays it safe: no field-goal gamble, just punt on every fourth down.
+  if (aggression === 'easy' && down >= 4) return PUNT;
+
+  // Nasty hunts short yardage past midfield instead of kicking.
+  if (aggression === 'nasty' && down >= 4 && yardsToGo <= 2 && los > 50) {
+    return pick(SHORT_RUN_PLAYS, down + los);
+  }
 
   // 4th down: always punt or kick — never "go for it" for the base AI.
   if (down >= 4) {
@@ -142,7 +156,7 @@ function chooseDefensePlay(s: CoachSituation, guessedRun: boolean): string {
  *   6. On defense, counter a likely pass → PHANTOM_SHROUD / HEX_OF_CONFUSION.
  *   7. Tight game late → BRIBE_REF for a corrupt edge.
  */
-function chooseNasty(s: CoachSituation, offenseIsRun: boolean): NastyKind | null {
+function chooseNastyDefault(s: CoachSituation, offenseIsRun: boolean): NastyKind | null {
   const can = (k: NastyKind): boolean => s.availableNasties.includes(k);
 
   if (!s.demonRefActive) {
@@ -182,6 +196,36 @@ function chooseNasty(s: CoachSituation, offenseIsRun: boolean): NastyKind | null
 }
 
 /**
+ * Difficulty-aware wrapper. Easy never arms anything; nasty always spends a
+ * legal offensive charge when it has one; normal is byte-identical to the base
+ * decision engine above. CPU defensive nasties stay out of scope (L3).
+ */
+function chooseNasty(
+  s: CoachSituation,
+  offenseIsRun: boolean,
+  offKind: 'RUN' | 'PASS' | 'PUNT' | 'FIELD_GOAL',
+): NastyKind | null {
+  const aggression = s.aggression ?? 'normal';
+  if (aggression === 'easy') return null;
+
+  const normalChoice = chooseNastyDefault(s, offenseIsRun);
+  if (normalChoice || aggression !== 'nasty' || !s.aiIsOffense) return normalChoice;
+
+  const usable = (k: NastyKind): boolean =>
+    s.availableNasties.includes(k) &&
+    !(s.demonRefActive && (k === 'BRIBE_REF' || k === 'KILL_REF'));
+
+  const preference: NastyKind[] = [];
+  // "Prefers bribing the ref when trailing" — ahead of any field-effect nasty.
+  if (scoreDiff(s) < 0) preference.push('BRIBE_REF');
+  if (offKind === 'PASS') preference.push('PUMPKIN_BOMB_PASS');
+  if (offKind === 'RUN') preference.push('DYNAMITE_PITCH');
+  preference.push('BAT_WING_JET_BOOST', 'GHOUL_GAS');
+  if (offKind !== 'PUNT' && offKind !== 'FIELD_GOAL') preference.push('KILL_REF');
+  return preference.find(usable) ?? null;
+}
+
+/**
  * Produce a full AI play-call for the current situation. The returned decision is
  * what the scene then feeds to `session.selectPlays(...)` (+ `callNasty(...)`).
  */
@@ -198,7 +242,7 @@ export function decideCoachPlay(s: CoachSituation): CoachDecision {
   const offenseIsRun = offKind === 'RUN' || offKind === 'PUNT';
   const defensePlayId = chooseDefensePlay(s, offenseIsRun);
 
-  const nasty = chooseNasty(s, offenseIsRun);
+  const nasty = chooseNasty(s, offenseIsRun, offKind);
 
   const reason = [
     `down ${s.down} & ${s.yardsToGo}`,

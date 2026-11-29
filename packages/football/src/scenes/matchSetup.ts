@@ -14,6 +14,19 @@ export type { ArenaId, FactionId };
 export type MatchDifficulty = 'easy' | 'normal' | 'nasty';
 export type PlayerCount = 1 | 2;
 
+/**
+ * The one table of CPU difficulty knobs (decision L3). `normal` is exactly the
+ * pre-ticket behaviour: default aggression and a 1.0 pursuit multiplier.
+ */
+export const DIFFICULTY_TUNING: Record<
+  MatchDifficulty,
+  { aggression: MatchDifficulty; cpuPursuitMult: number }
+> = {
+  easy: { aggression: 'easy', cpuPursuitMult: 0.88 },
+  normal: { aggression: 'normal', cpuPursuitMult: 1 },
+  nasty: { aggression: 'nasty', cpuPursuitMult: 1.1 },
+};
+
 export interface MatchSetup {
   home: FactionId;
   away: FactionId;

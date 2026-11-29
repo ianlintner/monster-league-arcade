@@ -26,6 +26,7 @@ import { decideCoachPlay, type CoachDecision, type CoachSituation } from '../ai/
 import { resolvePass, buildFlight } from '../field/Ballistics';
 import type { DeflectorSpec } from '../field/Ballistics';
 import type { LivePlay } from '../field/LivePlay';
+import { DIFFICULTY_TUNING, type MatchDifficulty } from './matchSetup';
 
 /** The team the human (P1) controls; the CPU controls the other side. */
 export const HUMAN_TEAM = 'home' as const;
@@ -41,9 +42,13 @@ export function cpuOnOffense(session: GameSession): boolean {
  * inputs the `__mlf.aiDecision` debug probe built, so the CPU's live play-call
  * is indistinguishable from "what the AI coach would call" in the probe.
  */
-export function cpuSituation(session: GameSession): CoachSituation {
+export function cpuSituation(
+  session: GameSession,
+  difficulty: MatchDifficulty = 'normal',
+): CoachSituation {
   const team = CPU_TEAM;
   return {
+    aggression: DIFFICULTY_TUNING[difficulty].aggression,
     down: session.down,
     yardsToGo: session.yardsToGo,
     los: session.los,
@@ -60,8 +65,11 @@ export function cpuSituation(session: GameSession): CoachSituation {
 }
 
 /** The CPU's offense play-call; `.nasty` is the trick the coach wants armed (spent by the scene). */
-export function cpuCallOffense(session: GameSession): CoachDecision {
-  return decideCoachPlay(cpuSituation(session));
+export function cpuCallOffense(
+  session: GameSession,
+  difficulty: MatchDifficulty = 'normal',
+): CoachDecision {
+  return decideCoachPlay(cpuSituation(session, difficulty));
 }
 
 /**

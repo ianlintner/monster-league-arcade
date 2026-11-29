@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETUP,
+  DIFFICULTY_TUNING,
   isArenaId,
   isFactionId,
   normalizeSetup,
@@ -94,5 +95,18 @@ describe('setupFromSearch', () => {
     });
     // A same-faction URL is invalid setup, not a crash.
     expect(setupFromSearch('?home=ghouls&away=ghouls').away).not.toBe('ghouls');
+  });
+});
+
+describe('DIFFICULTY_TUNING', () => {
+  it('keeps normal byte-identical and brackets it with easy and nasty', () => {
+    expect(DIFFICULTY_TUNING.normal).toEqual({
+      aggression: 'normal',
+      cpuPursuitMult: 1,
+    });
+    expect(DIFFICULTY_TUNING.easy.cpuPursuitMult).toBeLessThan(1);
+    expect(DIFFICULTY_TUNING.nasty.cpuPursuitMult).toBeGreaterThan(1);
+    expect(DIFFICULTY_TUNING.easy.aggression).toBe('easy');
+    expect(DIFFICULTY_TUNING.nasty.aggression).toBe('nasty');
   });
 });

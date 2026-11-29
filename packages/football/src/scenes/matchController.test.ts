@@ -371,3 +371,17 @@ describe('per-match presentation reset', () => {
     expect(s.shake).toEqual({ ...INITIAL_SHAKE });
   });
 });
+
+describe('CPU difficulty wiring in MatchController', () => {
+  it('arms a nasty on 1st & 10 in nasty difficulty and suppresses it in easy', () => {
+    const easyRuntime: MatchRuntime = { ...makeRuntime(awaySession()), difficulty: 'easy' };
+    new MatchController(easyRuntime).updateMode(0.016);
+    expect(easyRuntime.cpuPlayId).not.toBeNull();
+    expect(easyRuntime.cpuNasty).toBeNull();
+
+    const nastyRuntime: MatchRuntime = { ...makeRuntime(awaySession()), difficulty: 'nasty' };
+    new MatchController(nastyRuntime).updateMode(0.016);
+    expect(nastyRuntime.cpuPlayId).not.toBeNull();
+    expect(nastyRuntime.cpuNasty).not.toBeNull();
+  });
+});

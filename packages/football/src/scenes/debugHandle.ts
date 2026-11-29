@@ -87,6 +87,7 @@ export function installDebugHandle(s: DebugHandleSurface): void {
       refBribedAgainst: sess.ref.isBribed && sess.ref.bribedBy !== team,
       demonRefActive: sess.ref.kind === 'DEMON_REF',
       availableNasties: sess.charges.remaining(team, sess.half),
+      aggression: s.setup().difficulty,
     });
   };
   (window as unknown as Record<string, unknown>).__mlf = {

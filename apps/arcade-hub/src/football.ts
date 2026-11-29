@@ -34,6 +34,7 @@ function initialHud(setup: MatchSetup): HudState {
     demonRefActive: false,
     availableNasties: ['PUMPKIN_BOMB_PASS', 'DYNAMITE_PITCH', 'BRIBE_REF'],
     banner: '',
+    difficulty: setup.difficulty,
   };
 }
 

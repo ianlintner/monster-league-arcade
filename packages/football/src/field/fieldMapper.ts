@@ -102,6 +102,7 @@ export function buildLivePlayInput(
   offensePlayId: string,
   defensePlayId: string,
   seed: number,
+  cpuPursuitMult?: number,
 ): LivePlayInput {
   const offPlay: OffensePlay = getOffensePlay(offensePlayId);
   const defPlay: DefensePlay = getDefensePlay(defensePlayId);
@@ -166,7 +167,7 @@ export function buildLivePlayInput(
     if (a && a.route.length > 0) routes[`${offense}-${slot}`] = a.route.map(toLiveWaypoint);
   }
 
-  return { actors, carrierId, carrierRoute, routes, seed, los: session.los };
+  return { actors, carrierId, carrierRoute, routes, seed, los: session.los, cpuPursuitMult };
 }
 
 /**

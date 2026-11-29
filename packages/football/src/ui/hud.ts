@@ -10,6 +10,7 @@ import { FACTIONS, type FactionId } from '@monster-league/shared-core';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import type { NastyKind } from '../sim/Playbook';
 import { NASTY_INFO } from '../sim/DirtyTricks';
+import type { MatchDifficulty } from '../scenes/matchSetup';
 
 /** Serialisable snapshot of everything the broadcast HUD displays. */
 export interface HudState {
@@ -30,6 +31,8 @@ export interface HudState {
   availableNasties: NastyKind[];
   /** Last result banner line (empty when no banner is showing). */
   banner: string;
+  /** Active CPU difficulty (defaults to 'normal' when omitted). */
+  difficulty?: MatchDifficulty;
 }
 
 /** Format `MM:SS` (and `SS` for a short play clock). */
@@ -142,7 +145,11 @@ export function buildScorebug(state: HudState): HTMLElement {
   const homeScore = el('span', 'gsn-scorebug__score', String(state.home.score));
   homeScore.setAttribute('data-testid', 'score-home');
 
-  // Center: quarter · game clock · play clock · down & distance · LOS.
+  // Center: quarter · game clock · play clock · down & distance · LOS · CPU difficulty.
+  const difficulty = state.difficulty ?? 'normal';
+  const diffBadge = el('div', 'gsn-scorebug__difficulty', `CPU: ${difficulty.toUpperCase()}`);
+  diffBadge.setAttribute('data-testid', 'difficulty-badge');
+  diffBadge.setAttribute('data-difficulty', difficulty);
   const center = el('div', 'gsn-scorebug__center');
   center.append(
     el('div', 'gsn-scorebug__meta', `Q${state.quarter}`),
@@ -150,6 +157,7 @@ export function buildScorebug(state: HudState): HTMLElement {
     el('div', 'gsn-scorebug__playclock', `PLAY ${formatClock(state.playClockSeconds)}`),
     el('div', 'gsn-scorebug__down', downDistanceLabel(state.down, state.yardsToGo)),
     el('div', 'gsn-scorebug__los', losLabel(state.los, state.possession)),
+    diffBadge,
   );
 
   const awayScore = el('span', 'gsn-scorebug__score', String(state.away.score));
