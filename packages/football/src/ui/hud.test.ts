@@ -41,6 +41,23 @@ describe('GSN 66.6 Scorebug', () => {
     expect(el.querySelectorAll('[data-crest]')).toHaveLength(2);
     expect(el.querySelector('.gsn-scorebug__meta')?.textContent).toBe('Q2');
     expect(el.querySelector('.gsn-scorebug__playclock')?.textContent).toContain('21');
+    const badge = el.querySelector('[data-testid="difficulty-badge"]');
+    expect(badge?.textContent).toBe('CPU: NORMAL');
+    expect(badge?.getAttribute('data-difficulty')).toBe('normal');
+  });
+
+  it('renders easy and nasty CPU difficulty badges on the scorebug', () => {
+    const easy = buildScorebug(state({ difficulty: 'easy' })).querySelector(
+      '[data-testid="difficulty-badge"]',
+    );
+    expect(easy?.textContent).toBe('CPU: EASY');
+    expect(easy?.getAttribute('data-difficulty')).toBe('easy');
+
+    const nasty = buildScorebug(state({ difficulty: 'nasty' })).querySelector(
+      '[data-testid="difficulty-badge"]',
+    );
+    expect(nasty?.textContent).toBe('CPU: NASTY');
+    expect(nasty?.getAttribute('data-difficulty')).toBe('nasty');
   });
 
   it('uses sprite-palette jersey colours for the team swatches', () => {

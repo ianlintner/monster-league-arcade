@@ -20,6 +20,7 @@ import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
 import { updateLive, commitPass } from './matchSim';
 import { settleExpiredPeriod, updateBanner } from './matchOutcome';
 import { CPU_TEAM, cpuOnOffense, cpuCallOffense } from './cpuOpponent';
+import { DIFFICULTY_TUNING, type MatchDifficulty } from './matchSetup';
 import { assignDefaultDefender } from './defenseInput';
 import {
   cpuCallNasty,
@@ -169,6 +170,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   releasedBtn(b: ArcadeButton): boolean;
   steerLeftEdge(): boolean;
   steerRightEdge(): boolean;
+  /** Active CPU difficulty (defaults to 'normal' when omitted in unit-test stubs). */
+  readonly difficulty?: MatchDifficulty;
   /** Start a fresh match from the terminal result screen. */
   restartMatch(): void;
 }
@@ -228,7 +231,7 @@ export class MatchController {
     // for a beat, then select it and move to PRE_SNAP.
     if (cpuOnOffense(this.s.session)) {
       if (this.s.cpuPlayId === null) {
-        const decision = cpuCallOffense(this.s.session);
+        const decision = cpuCallOffense(this.s.session, this.s.difficulty ?? 'normal');
         this.s.cpuPlayId = decision.offensePlayId;
         this.s.cpuNasty = decision.nasty;
         this.s.cpuHuddleClock = performance.now() + 800 + (decision.offensePlayId.length % 5) * 100;
@@ -290,7 +293,14 @@ export class MatchController {
     // hex, shroud); the sim already computed `session.effects` from valid actives.
     this.s.nastyFields = new NastyFieldEffects();
     this.s.nastyFields.begin(this.s.session.effects);
-    const input = buildLivePlayInput(this.s.session, play.id, DEFAULT_DEFENSE, 0x9e3779b9);
+    const cpuPursuitMult = DIFFICULTY_TUNING[this.s.difficulty ?? 'normal'].cpuPursuitMult;
+    const input = buildLivePlayInput(
+      this.s.session,
+      play.id,
+      DEFAULT_DEFENSE,
+      0x9e3779b9,
+      cpuPursuitMult,
+    );
     this.s.live = new LivePlay(input);
     // Initialize ball presentation ownership at formation time too: the opening
     // PRE_SNAP formation is rendered before `beginLivePlay()` runs, and anchoring

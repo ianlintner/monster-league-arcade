@@ -83,6 +83,7 @@ test('keyboard picks factions and arena, persists, and refuses a same-faction pa
   );
   writeFileSync(join(screenshotDir, 'mlleague-setup.png'), await page.screenshot());
 
+  await press(page, P1.down); // row -> CPU difficulty (stays Normal)
   await press(page, P1.down); // row -> Kick off
   await press(page, P1.A); // confirm with J
   await expect(screen).toBeHidden();
@@ -124,6 +125,7 @@ test('keyboard picks factions and arena, persists, and refuses a same-faction pa
   await expect(page.getByTestId('option-away-ghouls')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('setup-warning')).toBeVisible();
   await expect(page.getByTestId('setup-kickoff')).toHaveAttribute('aria-disabled', 'true');
+  await press(page, P1.down);
   await press(page, P1.down);
   await press(page, P1.down);
   await press(page, P1.A);

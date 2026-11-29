@@ -95,6 +95,70 @@ describe('AICoach nasty & ref reactions', () => {
   });
 });
 
+describe('CPU difficulty aggression', () => {
+  it('normal keeps today’s decisions unchanged', () => {
+    const situations: Partial<CoachSituation>[] = [
+      { down: 3, yardsToGo: 12, los: 45 },
+      { down: 4, los: 85 },
+      { down: 4, los: 20 },
+      { refBribedAgainst: true, aiIsOffense: false },
+      { down: 1, yardsToGo: 10, los: 25, availableNasties: ['QB_CRYPT_BLITZ'] },
+    ];
+    for (const over of situations) {
+      expect(decideCoachPlay(sit({ ...over, aggression: 'normal' }))).toEqual(
+        decideCoachPlay(sit(over)),
+      );
+    }
+  });
+
+  it('easy never arms a nasty across a sweep of situations', () => {
+    for (const down of [1, 2, 3, 4]) {
+      for (const score of [
+        { home: 0, away: 0 },
+        { home: 21, away: 0 },
+      ]) {
+        for (const refBribedAgainst of [false, true]) {
+          const d = decideCoachPlay(sit({ down, score, refBribedAgainst, aggression: 'easy' }));
+          expect(d.nasty, `${down}/${score.home}/${refBribedAgainst}`).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('easy punts on fourth down even when trailing', () => {
+    const d = decideCoachPlay(
+      sit({ down: 4, los: 85, score: { home: 21, away: 0 }, aggression: 'easy' }),
+    );
+    expect(d.offensePlayId).toBe('PUNT');
+  });
+
+  it('nasty arms a usable nasty whenever one is available', () => {
+    for (const yardsToGo of [1, 8, 12]) {
+      const d = decideCoachPlay(sit({ down: 2, yardsToGo, los: 40, aggression: 'nasty' }));
+      expect(d.nasty, `${yardsToGo}`).not.toBeNull();
+    }
+  });
+
+  it('nasty prefers bribing the ref when trailing', () => {
+    const d = decideCoachPlay(
+      sit({
+        down: 2,
+        yardsToGo: 7,
+        los: 40,
+        score: { home: 21, away: 0 },
+        aggression: 'nasty',
+      }),
+    );
+    expect(d.nasty).toBe('BRIBE_REF');
+  });
+
+  it('nasty goes for it on fourth-and-short past midfield', () => {
+    const d = decideCoachPlay(sit({ down: 4, yardsToGo: 1, los: 60, aggression: 'nasty' }));
+    expect(d.offensePlayId).not.toBe('PUNT');
+    expect(d.offensePlayId).not.toBe('FIELD_GOAL');
+  });
+});
+
 function getKind(id: string): string {
   // Use the playbook's own kind lookup so the assertion stays in sync with the
   // real play definitions rather than a hand-maintained mirror.

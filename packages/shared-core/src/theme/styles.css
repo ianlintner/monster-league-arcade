@@ -657,6 +657,21 @@ body.gsn-crt-on .gsn-crt-overlay {
   color: var(--gsn-aged-parchment);
 }
 
+.gsn-scorebug__difficulty {
+  font-family: var(--gsn-font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: var(--gsn-spectral-cyan);
+}
+
+.gsn-scorebug__difficulty[data-difficulty='nasty'] {
+  color: var(--gsn-vampire-crimson);
+}
+
+.gsn-scorebug__difficulty[data-difficulty='easy'] {
+  color: var(--gsn-ecto-green);
+}
+
 .gsn-scorebug__bribe {
   font-family: var(--gsn-font-pixel);
   font-size: 11px;
@@ -1369,6 +1384,10 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   min-width: 0;
 }
 
+.gsn-setup__options--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .gsn-setup__tile {
   display: grid;
   justify-items: center;
@@ -1486,6 +1505,9 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
   .gsn-setup__options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-setup__options--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .gsn-setup__tile img {
     width: 36px;

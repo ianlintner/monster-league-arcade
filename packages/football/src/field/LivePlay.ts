@@ -59,6 +59,11 @@ export interface LivePlayInput {
    * line (safety) is at `x = -los`.
    */
   los: number;
+  /**
+   * Pursuit-speed multiplier for AI-controlled defenders of the CPU team
+   * (away in 1P). Defaults to 1 so every existing caller keeps today's speed.
+   */
+  cpuPursuitMult?: number;
 }
 
 export interface LivePlayCommand {
@@ -242,6 +247,19 @@ export class LivePlay {
     const carrier = this.actors.find((a) => a.id === input.carrierId);
     if (!carrier) throw new Error(`LivePlay: unknown carrier ${input.carrierId}`);
     this.carrier = carrier;
+  }
+
+  /**
+   * Effective top speed of an actor. Only AI defenders of the CPU team get the
+   * difficulty multiplier; the carrier, blockers and the human's players never
+   * do. Exposed for unit tests and used by the pursuit AI below.
+   */
+  topSpeedFor(id: string): number {
+    const actor = this.actors.find((a) => a.id === id);
+    const spec = this.input.actors.find((s) => s.id === id);
+    if (!actor || !spec) return 0;
+    const cpuDefender = actor.team === 'away' && actor.side === 'DEFENSE';
+    return spec.topSpeed * (cpuDefender ? (this.input.cpuPursuitMult ?? 1) : 1);
   }
 
   /** Deterministic mulberry32-consistent RNG for tie-breaks. */
@@ -525,8 +543,8 @@ export class LivePlay {
       // untouched run play develops instead of being swallowed at the snap.
       const reacting = a.side === 'DEFENSE' && this.t < LIVE_TUNING.snapReactionSeconds;
       const m = Math.hypot(dirX, dirY) || 1;
-      const desiredVx = reacting ? 0 : (dirX / m) * spec.topSpeed * engagedDamp;
-      const desiredVy = reacting ? 0 : (dirY / m) * spec.topSpeed * engagedDamp;
+      const desiredVx = reacting ? 0 : (dirX / m) * this.topSpeedFor(a.id) * engagedDamp;
+      const desiredVy = reacting ? 0 : (dirY / m) * this.topSpeedFor(a.id) * engagedDamp;
       const k = 1 - Math.exp(-LIVE_TUNING.dt / LIVE_TUNING.accelTimeSeconds);
       a.vx += (desiredVx - a.vx) * k;
       a.vy += (desiredVy - a.vy) * k;

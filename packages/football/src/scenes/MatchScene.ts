@@ -61,6 +61,10 @@ export class MatchScene extends Phaser.Scene {
   /** Set once by `bootFootball` from the page's setup (query seam today, setup
    *  screen in ticket 2). Read-only during a match; restart reuses it. */
   static setup: MatchSetup = DEFAULT_SETUP;
+  /** Active CPU difficulty for MatchController (read from MatchScene.setup). */
+  get difficulty() {
+    return MatchScene.setup.difficulty;
+  }
   /** Set by `bootFootball(_, { production: true })` from the app entry; gates the
    *  on-canvas instruction/debug text overlay (game state lives in the HUD). */
   static isProduction = false;

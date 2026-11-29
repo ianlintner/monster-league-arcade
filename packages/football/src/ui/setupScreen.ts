@@ -16,9 +16,14 @@ import {
   type FactionId,
 } from '@monster-league/shared-core';
 import { el } from '@monster-league/shared-core/ui';
-import { DEFAULT_SETUP, toSimFaction, type MatchSetup } from '../scenes/matchSetup';
+import {
+  DEFAULT_SETUP,
+  normalizeSetup,
+  toSimFaction,
+  type MatchDifficulty,
+  type MatchSetup,
+} from '../scenes/matchSetup';
 import { FACTION_SHEET } from '../scenes/spriteRenderer';
-import { normalizeSetup } from '../scenes/matchSetup';
 
 /** Last confirmed setup: `{ "v": 1, ...MatchSetup }`. */
 export const SETUP_STORAGE_KEY = 'monster-league:setup:v1';
@@ -69,8 +74,14 @@ export function saveSetup(setup: MatchSetup, storage: WriteStorage): void {
   }
 }
 
-type RowId = 'home' | 'away' | 'arena' | 'kickoff';
-const ROWS: readonly RowId[] = ['home', 'away', 'arena', 'kickoff'];
+type RowId = 'home' | 'away' | 'arena' | 'difficulty' | 'kickoff';
+const ROWS: readonly RowId[] = ['home', 'away', 'arena', 'difficulty', 'kickoff'];
+const OPTION_ROWS: readonly Exclude<RowId, 'kickoff'>[] = ['home', 'away', 'arena', 'difficulty'];
+const DIFFICULTIES: readonly { id: MatchDifficulty; name: string; detail: string }[] = [
+  { id: 'easy', name: 'Easy', detail: 'No nasties · slower pursuit' },
+  { id: 'normal', name: 'Normal', detail: 'Balanced · classic arcade' },
+  { id: 'nasty', name: 'Nasty', detail: 'Full nasties · fast pursuit' },
+];
 
 function statDetail(
   species: string,
@@ -93,7 +104,7 @@ function optionTile(
   testId: string,
   value: string,
   name: string,
-  image: string,
+  image: string | null,
   detail: HTMLElement,
   onPick: () => void,
 ): HTMLButtonElement {
@@ -101,11 +112,14 @@ function optionTile(
   tile.type = 'button';
   tile.dataset.value = value;
   tile.dataset.testid = testId;
-  const icon = el('img');
-  icon.src = image;
-  icon.alt = '';
-  icon.decoding = 'async';
-  tile.append(icon, el('span', 'gsn-setup__tile-name', name), detail);
+  if (image !== null) {
+    const icon = el('img');
+    icon.src = image;
+    icon.alt = '';
+    icon.decoding = 'async';
+    tile.append(icon);
+  }
+  tile.append(el('span', 'gsn-setup__tile-name', name), detail);
   tile.addEventListener('click', onPick);
   return tile;
 }
@@ -122,10 +136,7 @@ export interface SetupScreenHandle {
   close: () => void;
 }
 
-/**
- * Mount the pre-match screen. P1 keyboard, gamepad and pointer all drive the
- * same four rows; a same-faction pairing is refused rather than normalised.
- */
+/** Mount the pre-match screen (keyboard, gamepad, and pointer). */
 export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   const win = opts.win ?? window;
   const state: MatchSetup = normalizeSetup(opts.initial ?? DEFAULT_SETUP);
@@ -163,7 +174,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     rowEl.dataset.testid = `row-${id}`;
     const caption = el('div', 'gsn-setup__label');
     caption.append(el('span', undefined, label), el('small', undefined, hint));
-    const optionsEl = el('div', 'gsn-setup__options');
+    const optionsEl = el(
+      'div',
+      options.length === 3 ? 'gsn-setup__options gsn-setup__options--3' : 'gsn-setup__options',
+    );
     optionsEl.append(...options);
     rowEl.append(caption, optionsEl);
     rows.append(rowEl);
@@ -217,6 +231,25 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
       ),
     ),
   );
+  makeRow(
+    'difficulty',
+    'CPU DIFFICULTY',
+    'A / D to change',
+    DIFFICULTIES.map((diff) =>
+      optionTile(
+        `option-difficulty-${diff.id}`,
+        diff.id,
+        diff.name,
+        null,
+        el('span', 'gsn-setup__tile-stats', diff.detail),
+        () => {
+          state.difficulty = diff.id;
+          row = 3;
+          render(true);
+        },
+      ),
+    ),
+  );
   const kickRow = el('div', 'gsn-setup__row gsn-setup__row--action');
   kickRow.dataset.row = 'kickoff';
   kickRow.dataset.testid = 'row-kickoff';
@@ -233,9 +266,19 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   );
 
   const valueOf = (id: RowId): string =>
-    id === 'home' ? state.home : id === 'away' ? state.away : state.arena;
+    id === 'home'
+      ? state.home
+      : id === 'away'
+        ? state.away
+        : id === 'arena'
+          ? state.arena
+          : state.difficulty;
   const optionsFor = (id: RowId): string[] =>
-    id === 'arena' ? ARENAS.map((a) => a.id) : FACTIONS.map((f) => f.id);
+    id === 'arena'
+      ? ARENAS.map((a) => a.id)
+      : id === 'difficulty'
+        ? DIFFICULTIES.map((d) => d.id)
+        : FACTIONS.map((f) => f.id);
 
   function render(focus = false): void {
     const active = ROWS[row]!;
@@ -243,7 +286,8 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     screen.dataset.home = state.home;
     screen.dataset.away = state.away;
     screen.dataset.arena = state.arena;
-    for (const id of ROWS.slice(0, 3)) {
+    screen.dataset.difficulty = state.difficulty;
+    for (const id of OPTION_ROWS) {
       for (const tile of tiles[id] ?? []) {
         const selected = tile.dataset.value === valueOf(id);
         tile.setAttribute('aria-pressed', String(selected));
@@ -291,6 +335,7 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     const index = options.indexOf(valueOf(id));
     const next = options[(index + delta + options.length) % options.length]!;
     if (id === 'arena') state.arena = next as ArenaId;
+    else if (id === 'difficulty') state.difficulty = next as MatchDifficulty;
     else if (id === 'home') {
       state.home = next as FactionId;
       state.arena = FACTIONS.find((f) => f.id === next)?.homeArena ?? state.arena;

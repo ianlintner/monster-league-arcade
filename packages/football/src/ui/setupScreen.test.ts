@@ -63,4 +63,14 @@ describe('setup screen persistence', () => {
     expect(shouldShowSetup('', store({ [SKIP_SETUP_KEY]: '1' }))).toBe(false);
     expect(shouldShowSetup('', store({ [SKIP_SETUP_KEY]: '0' }))).toBe(true);
   });
+
+  it('persists chosen difficulty and normalizes invalid difficulty values', () => {
+    const memory = store();
+    const nastySetup: MatchSetup = { ...chosen, difficulty: 'nasty' };
+    saveSetup(nastySetup, memory);
+    expect(loadSavedSetup(memory)?.difficulty).toBe('nasty');
+    expect(
+      loadSavedSetup(store({ [SETUP_STORAGE_KEY]: '{"v":1,"difficulty":"bogus"}' }))?.difficulty,
+    ).toBe('normal');
+  });
 });

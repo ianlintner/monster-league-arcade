@@ -59,4 +59,10 @@ describe('CPU play-call adapter (cpuOpponent)', () => {
     const g = awaySession(85, 4, 5);
     expect(cpuCallOffense(g).offensePlayId).toBe('FIELD_GOAL');
   });
+
+  it('forwards difficulty to coach aggression (easy suppresses nasties, nasty arms)', () => {
+    const g = awaySession(45, 1, 10);
+    expect(cpuCallOffense(g, 'easy').nasty).toBeNull();
+    expect(cpuCallOffense(g, 'nasty').nasty).not.toBeNull();
+  });
 });
