@@ -60,7 +60,8 @@ import {
   CONTROLLERS_1P,
   activeTeamFor,
   controllersFor,
-  inputSlot,
+  sampleTeamInput,
+  shouldRearmPassLatch,
   type ControllerMap,
 } from './playerControl';
 import { quarterSecondsFromSearch, casualtiesFromSearch } from './matchConfig';
@@ -559,9 +560,12 @@ export class MatchScene extends Phaser.Scene {
 
     for (const team of ['home', 'away'] as const) {
       this.prevInputs[team] = this.inputs[team]!;
-      this.inputs[team] = this.inputManager.poll(inputSlot(this.controllers, team));
-      // A fresh C press re-arms the pass-window consume (and throw-to-C) latch.
-      if (this.inputs[team]!.pressed.C) this.windowOpenPressConsumed = false;
+      this.inputs[team] = sampleTeamInput(this.controllers, team, (slot) =>
+        this.inputManager.poll(slot),
+      );
+      if (shouldRearmPassLatch(team, this.session.possession, this.inputs[team]!)) {
+        this.windowOpenPressConsumed = false;
+      }
     }
   }
 

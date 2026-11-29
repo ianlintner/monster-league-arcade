@@ -35,4 +35,15 @@ describe('composeReadyLine', () => {
     expect(line).toContain('[A=Z]');
     expect(line).not.toContain('WASD');
   });
+
+  it('advertises P2 Enter/C restart keys on the 2P final card when away has the ball', () => {
+    const s = hudState(10);
+    s.session = { ...s.session, possession: 'away', phase: 'GAME_OVER' } as unknown as GameSession;
+    s.controllers = CONTROLLERS_2P;
+    s.mode = 'BANNER';
+    const line = composeReadyLine(s).promptLine;
+    expect(line).toContain('FINAL');
+    expect(line).toContain('[START=Enter]');
+    expect(line).toContain('[C=C]');
+  });
 });

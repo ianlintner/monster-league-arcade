@@ -7,7 +7,7 @@
  * snapshot per team, so two humans can steer carrier and defender at the same
  * time without consuming each other's press edges.
  */
-import type { InputSnapshot } from '@monster-league/shared-core';
+import { emptySnapshot, type InputSnapshot } from '@monster-league/shared-core';
 import type { TeamId } from '../sim/index';
 import type { PlayerCount } from './matchSetup';
 
@@ -50,6 +50,33 @@ export function cpuOnOffense(
 /** Which InputManager slot a team's keys/touch/gamepad are polled from. */
 export function inputSlot(map: ControllerMap, team: TeamId): 0 | 1 {
   return map[team] === 'P2' ? 1 : 0;
+}
+
+/**
+ * Sample one team for this 60 Hz poll. `InputManager.poll` consumes edge
+ * latches, so a CPU-controlled team must never poll: in 1P both teams share
+ * slot 0, and a second poll would strip P1's edges and leak edge-less held
+ * state into the CPU bucket. A neutral snapshot keeps CPU branches input-free.
+ */
+export function sampleTeamInput(
+  map: ControllerMap,
+  team: TeamId,
+  poll: (slot: 0 | 1) => InputSnapshot,
+): InputSnapshot {
+  if (isCpuControlled(map, team)) return emptySnapshot();
+  return poll(inputSlot(map, team));
+}
+
+/**
+ * Only the possession team's fresh C press re-arms the pass-window latch.
+ * A defender tapping C must not clear the offense QB's throw-to-C consume.
+ */
+export function shouldRearmPassLatch(
+  team: TeamId,
+  possession: TeamId,
+  snapshot: InputSnapshot,
+): boolean {
+  return team === possession && snapshot.pressed.C;
 }
 
 /** The team whose player is currently choosing a play/nasty/audible. */

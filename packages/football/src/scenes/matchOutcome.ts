@@ -13,6 +13,7 @@ import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
 import { bannerKindForText, buildBroadcastBanner, buildResultCard } from '../ui/hud';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
+import { isCpuControlled, TEAMS } from './playerControl';
 
 /** Show the play-over banner and enter the BANNER presentation state. */
 export function showBanner(s: MatchRuntime, text: string): void {
@@ -168,13 +169,21 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // cannot skip the result).
   if (s.gameOver) {
     s.bannerTimer -= dt;
-    if (
-      s.bannerTimer <= 0 &&
-      (s.pressedBtn('START', 'home') || s.pressedBtn('C', 'home') || s.pressedBtn('B', 'home'))
-    ) {
-      if (s.pressedBtn('B', 'home')) changeTeams();
-      else s.restartMatch();
-    }
+    if (s.bannerTimer > 0) return;
+    // The FINAL prompt is composed from `choosingTeam(s)`: in 2P that can be
+    // P2, so its advertised Enter/C must restart just like P1's P/L. Accept
+    // the keys from every human team; a CPU-controlled team never restarts.
+    const restartTeam = TEAMS.find(
+      (team) =>
+        !isCpuControlled(s.controllers, team) &&
+        (s.pressedBtn('START', team) || s.pressedBtn('C', team)),
+    );
+    if (!restartTeam) return;
+    const changeTeam = TEAMS.find(
+      (team) => !isCpuControlled(s.controllers, team) && s.pressedBtn('B', team),
+    );
+    if (changeTeam) changeTeams();
+    else s.restartMatch();
     return;
   }
   s.bannerTimer -= dt;

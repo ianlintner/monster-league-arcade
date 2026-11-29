@@ -11,6 +11,8 @@ import {
   isCpuOnOffense,
   opponentOf,
   playerHint,
+  sampleTeamInput,
+  shouldRearmPassLatch,
 } from './playerControl';
 
 describe('per-match controller map (L4)', () => {
@@ -54,5 +56,43 @@ describe('per-match controller map (L4)', () => {
     expect(playerHint(CONTROLLERS_1P, 'home')).toBe('P1 — WASD + J/K/L');
     expect(playerHint(CONTROLLERS_2P, 'away')).toBe('P2 — arrows + Z/X/C');
     expect(playerHint(CONTROLLERS_1P, 'away')).toBe('CPU');
+  });
+});
+
+describe('input sampling (PR #38 review fix)', () => {
+  it('never polls the shared slot twice for a CPU-controlled team in 1P', () => {
+    const slots: Array<0 | 1> = [];
+    const poll = (slot: 0 | 1) => {
+      slots.push(slot);
+      return { ...emptySnapshot(), x: 1 };
+    };
+    const home = sampleTeamInput(CONTROLLERS_1P, 'home', poll);
+    const away = sampleTeamInput(CONTROLLERS_1P, 'away', poll);
+    // poll() consumes edge latches: calling it twice in a tick would strip P1's
+    // press edges and leak P1's held state into the CPU bucket.
+    expect(slots).toEqual([0]);
+    expect(home.x).toBe(1);
+    expect(away).toEqual(emptySnapshot());
+  });
+
+  it('polls each human team from its own slot once in 2P', () => {
+    const slots: Array<0 | 1> = [];
+    const poll = (slot: 0 | 1) => {
+      slots.push(slot);
+      return { ...emptySnapshot(), x: slot === 0 ? 1 : -1 };
+    };
+    const home = sampleTeamInput(CONTROLLERS_2P, 'home', poll);
+    const away = sampleTeamInput(CONTROLLERS_2P, 'away', poll);
+    expect(slots).toEqual([0, 1]);
+    expect(home.x).toBe(1);
+    expect(away.x).toBe(-1);
+  });
+
+  it('re-arms the pass latch only on the possession team C press', () => {
+    const cPress = { ...emptySnapshot(), pressed: { A: false, B: false, C: true, START: false } };
+    expect(shouldRearmPassLatch('home', 'home', cPress)).toBe(true);
+    // A defender tapping C must not clear the offense QB's throw-to-C consume.
+    expect(shouldRearmPassLatch('away', 'home', cPress)).toBe(false);
+    expect(shouldRearmPassLatch('home', 'home', emptySnapshot())).toBe(false);
   });
 });

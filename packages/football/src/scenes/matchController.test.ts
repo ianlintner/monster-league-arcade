@@ -11,7 +11,7 @@ import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
 import { cpuOnOffense } from './cpuOpponent';
-import { CONTROLLERS_1P, controllersFor } from './playerControl';
+import { CONTROLLERS_1P, controllersFor, type ControllerMap } from './playerControl';
 import type { TeamId } from '../sim/index';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
 
@@ -428,5 +428,39 @@ describe('2P hot-seat pre-snap routing', () => {
     expect(queried).toContain('away');
     expect(queried).not.toContain('home');
     expect(s.cpuPlayId).toBeNull();
+  });
+});
+
+describe('GAME_OVER restart keys (PR #38 review fix)', () => {
+  function finalRuntime(controllers: ControllerMap) {
+    const s = makeRuntime(new GameSession({ seed: 7 }));
+    s.controllers = controllers;
+    s.gameOver = true;
+    s.bannerTimer = 0;
+    return s;
+  }
+
+  it('lets P2 restart with the advertised Enter/C keys on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'away' && (b === 'START' || b === 'C');
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('still lets P1 restart with its own keys on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'home' && (b === 'START' || b === 'C');
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('never lets the CPU team restart on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (_b, team) => (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    updateBanner(s, 0.1);
+    expect(restart).not.toHaveBeenCalled();
   });
 });
