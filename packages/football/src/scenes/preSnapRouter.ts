@@ -13,8 +13,8 @@ import type { ArcadeButton } from '@monster-league/shared-core';
 import type { NastyFieldEffects } from '../field/NastyFieldEffects';
 import type { MatchAudio } from './matchAudio';
 
-/** The human always plays the home team. */
-export const HUMAN_TEAM: TeamId = 'home';
+/** Default team for stubs that don't set the per-match router team (1P). */
+const DEFAULT_ROUTER_TEAM: TeamId = 'home';
 export const MENU_TIMEOUT_S = 1.5;
 export const NOTICE_SECONDS = 1.8;
 
@@ -23,6 +23,8 @@ export type NastyNoticeKind = 'call' | 'refuse';
 /** Scene fields the router reads/writes (a subset of `MatchRuntime`). */
 export interface PreSnapRuntime {
   session: GameSession;
+  /** Team whose player owns the combos (set by the controller each PRE_SNAP). */
+  routerTeam?: TeamId;
   nastyFields: NastyFieldEffects;
   audible: AudibleController | null;
   audibleClock: number;
@@ -33,7 +35,7 @@ export interface PreSnapRuntime {
   nastyNotice: string;
   nastyNoticeKind: NastyNoticeKind | null;
   nastyNoticeTimer: number;
-  pressedBtn(b: ArcadeButton): boolean;
+  pressedBtn(b: ArcadeButton, team?: TeamId): boolean;
   /** Cue player (optional: tests and silent pages omit it). */
   audio?: MatchAudio;
 }
@@ -78,10 +80,15 @@ function setNotice(s: PreSnapRuntime, text: string, kind: NastyNoticeKind): void
   s.nastyNoticeTimer = NOTICE_SECONDS;
 }
 
+/** The team whose player owns this down's pre-snap combos. */
+function teamOf(s: PreSnapRuntime): TeamId {
+  return s.routerTeam ?? DEFAULT_ROUTER_TEAM;
+}
+
 function ensureController(s: PreSnapRuntime): AudibleController | null {
   if (s.audible) return s.audible;
   const sess = s.session;
-  const offense = HUMAN_TEAM === sess.possession;
+  const offense = teamOf(s) === sess.possession;
   const side: Side = offense ? 'OFFENSE' : 'DEFENSE';
   const playId = offense ? sess.selectedOffensePlayId : sess.selectedDefensePlayId;
   if (!playId) return null;
@@ -115,8 +122,9 @@ export function routePreSnapButton(
   const combo = s.audibleCombo;
   resetRouter(s);
   if (sel.kind === 'STANDARD') {
-    const offense = HUMAN_TEAM === s.session.possession;
-    s.session.audible(HUMAN_TEAM, combo);
+    const team = teamOf(s);
+    const offense = team === s.session.possession;
+    s.session.audible(team, combo);
     if (offense) {
       s.audiblePlayId = s.session.selectedOffensePlayId;
       rebuild();
@@ -136,7 +144,7 @@ function getPlayName(session: GameSession, offense: boolean): string {
 
 /** Spend the charge through the sim layer and report the outcome on the callout. */
 function resolveNasty(s: PreSnapRuntime, kind: NastyKind): void {
-  const res = s.session.callNasty(HUMAN_TEAM, kind);
+  const res = s.session.callNasty(teamOf(s), kind);
   const name = NASTY_INFO[kind].name.toUpperCase();
   if (!res.ok) {
     setNotice(s, `NASTY REFUSED — ${REFUSAL[res.reason] ?? res.reason}`, 'refuse');
@@ -171,8 +179,9 @@ export function updateRouter(s: PreSnapRuntime, dt: number, rebuild: () => void)
     s.audibleClock -= dt;
     if (s.audibleClock <= 0) resetRouter(s);
   }
+  const routerTeam = teamOf(s);
   for (const b of ['A', 'B', 'C'] as const) {
-    if (!s.pressedBtn(b)) continue;
+    if (!s.pressedBtn(b, routerTeam)) continue;
     if (routePreSnapButton(s, b, rebuild) === 'HIKE') return 'HIKE';
   }
   return 'HANDLED';

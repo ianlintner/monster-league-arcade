@@ -168,8 +168,11 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // cannot skip the result).
   if (s.gameOver) {
     s.bannerTimer -= dt;
-    if (s.bannerTimer <= 0 && (s.pressedBtn('START') || s.pressedBtn('C') || s.pressedBtn('B'))) {
-      if (s.pressedBtn('B')) changeTeams();
+    if (
+      s.bannerTimer <= 0 &&
+      (s.pressedBtn('START', 'home') || s.pressedBtn('C', 'home') || s.pressedBtn('B', 'home'))
+    ) {
+      if (s.pressedBtn('B', 'home')) changeTeams();
       else s.restartMatch();
     }
     return;

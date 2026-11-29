@@ -1,4 +1,5 @@
 import type { LivePlay } from '../field/LivePlay';
+import type { TeamId } from '../sim/index';
 import type { MatchRuntime } from './matchController';
 
 /**
@@ -7,19 +8,22 @@ import type { MatchRuntime } from './matchController';
  *
  * Extracted from `matchSim.updateLive` to keep that module under the file-size
  * ceiling; it remains pure presentation routing over the `MatchRuntime` surface.
+ * `team` selects whose keys drive the QB (P1 home in 1P, whoever has the ball
+ * in 2P).
  */
 export function updateHumanPassInput(
   s: MatchRuntime,
   dt: number,
   live: LivePlay,
   commit: (t: 'A' | 'B' | 'C') => void,
+  team: TeamId = 'home',
 ): void {
-  const cHeld = s.buttonHeld('C');
+  const cHeld = s.buttonHeld('C', team);
 
   // The C press that opens the windows must NOT also throw to receiver C in the
   // same press: it is consumed once. Only a *fresh* subsequent C press (its own
   // keydown) — while windows are already open — is treated as a throw to C.
-  if (s.pressedBtn('C') && !s.windowsOpen && !s.windowOpenPressConsumed) {
+  if (s.pressedBtn('C', team) && !s.windowsOpen && !s.windowOpenPressConsumed) {
     // Windows may only open while the QB is behind (or on) the line of scrimmage.
     const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
     if (qb && qb.x <= 0) {
@@ -31,16 +35,16 @@ export function updateHumanPassInput(
 
   if (s.windowsOpen) {
     // A/B throw on *release*, so a held receiver button accumulates hold time.
-    if (s.buttonHeld('A')) {
+    if (s.buttonHeld('A', team)) {
       if (!s.heldThrowKey) s.heldThrowKey = 'A';
-    } else if (s.buttonHeld('B')) {
+    } else if (s.buttonHeld('B', team)) {
       if (!s.heldThrowKey) s.heldThrowKey = 'B';
     }
-    const aUp = s.releasedBtn('A');
-    const bUp = s.releasedBtn('B');
+    const aUp = s.releasedBtn('A', team);
+    const bUp = s.releasedBtn('B', team);
     const released =
       s.heldThrowKey === 'A' && aUp ? 'A' : s.heldThrowKey === 'B' && bUp ? 'B' : null;
-    const cUp = s.releasedBtn('C');
+    const cUp = s.releasedBtn('C', team);
     const cTarget = !s.windowOpenPressConsumed && cUp ? 'C' : null;
 
     // Accumulate hold time by *elapsed* time (seconds → ms), not per rendered frame.

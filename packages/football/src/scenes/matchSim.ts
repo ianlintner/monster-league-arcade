@@ -8,7 +8,7 @@
 import type { GameSession, Slot } from '../sim/index';
 import { getOffensePlay } from '../sim/index';
 import { projectActor } from '../field/fieldMapper';
-import { projectToScreen, toPhaserColor } from '@monster-league/shared-core';
+import { projectToScreen, toPhaserColor, type InputSnapshot } from '@monster-league/shared-core';
 import type { LiveActorState } from '../field/LivePlay';
 import { resolvePassAttempt } from '../field/PlayOrchestrator';
 import { styleForHold } from '../field/Ballistics';
@@ -16,6 +16,7 @@ import { resolveKick, meterValue } from '../field/KickMeter';
 import { catalogForDown, type MatchRuntime } from './matchController';
 import { showBanner, collectDamageAndCasualties, commitOutcome } from './matchOutcome';
 import { cpuOnOffense, cpuDrivePass } from './cpuOpponent';
+import { CONTROLLERS_1P, opponentOf, type ControllerMap } from './playerControl';
 import { updateHumanPassInput } from './humanPassInput';
 import { updateDefenseButtons } from './defenseInput';
 
@@ -29,22 +30,30 @@ export function updateLive(s: MatchRuntime, dt: number): void {
   const live = s.live;
   if (!live) return;
 
+  const controllers = s.controllers ?? CONTROLLERS_1P;
+  const offenseTeam = s.session.possession;
+  const defenseTeam = opponentOf(offenseTeam);
+  const offenseCpu = cpuOnOffense(s.session, controllers);
+  const offenseInput = s.activeInputFor ? s.activeInputFor(offenseTeam) : s.playerInput;
+  const defenseInput = s.activeInputFor ? s.activeInputFor(defenseTeam) : s.playerInput;
+
   // Kick plays (punt / field goal) run a timing meter instead of a live down:
   // hold C to sweep the value, release C to lock it, then resolve and commit.
   if (s.isKickPlay) {
-    updateKick(s, dt);
+    updateKick(s, dt, controllers, offenseInput);
     return;
   }
 
-  // Defense (CPU has the ball): B switches defender, A dives the controlled one.
-  if (cpuOnOffense(s.session)) updateDefenseButtons(s, live);
+  // Defense (CPU has the ball in 1P, or the other human in 2P): B switches
+  // defender, A dives the controlled one — with the defender's own keys.
+  if (controllers[defenseTeam] !== 'CPU') updateDefenseButtons(s, live, defenseTeam);
 
   // Pass plays: C opens the receiving windows (scope: behind LOS); A/B/C throw
   // to the matching receiver while the windows are open. Hold length sets style.
   if (s.isPassPlay) {
     // CPU offense: the away QB opens its windows on a beat, then throws to the
     // receiver the existing pass-window logic scores best. No human key feeds it.
-    if (cpuOnOffense(s.session)) {
+    if (offenseCpu) {
       cpuDrivePass(
         s,
         dt,
@@ -59,22 +68,23 @@ export function updateLive(s: MatchRuntime, dt: number): void {
       // Fall through to the fixed-step loop with zero steer (below). A throw that
       // launched sets `ballFlight`, which the in-flight guard eats next frame.
     } else {
-      updateHumanPassInput(s, dt, live, (target) => commitPass(s, target));
+      updateHumanPassInput(s, dt, live, (target) => commitPass(s, target), offenseTeam);
     }
   }
 
   // Feed the carrier command *inside* the fixed-step loop below, because the
   // nasty-field snapshot (hex inversion, Bat-Wing speed, grenade triggers) is
   // computed per step and must color the very same command that step consumes.
-  const cpuOff = cpuOnOffense(s.session);
-  const turboHeld = cpuOff ? false : s.buttonHeld('C');
+  const cpuOff = offenseCpu;
+  const turboHeld = cpuOff ? false : offenseInput.buttons.C;
   // B fires the carried weapon (grenades / Ghoul Gas). On a pass play B is the throw key
   // only while receiver windows are open, so it is deliberately available in the
   // QB's pre-window dropback and after the window shuts — the weapon is not gated
   // for the whole pass play.
   // One press edge is consumed by the first fixed step so a frame running several steps
   // cannot throw every grenade at once.
-  let pressedBThisTick = (cpuOff ? false : s.pressedBtn('B')) && !(s.isPassPlay && s.windowsOpen);
+  let pressedBThisTick =
+    (cpuOff ? false : offenseInput.pressed.B) && !(s.isPassPlay && s.windowsOpen);
 
   // Advance a fixed-timestep 60 Hz simulation: accumulate the elapsed render
   // time and consume exactly the fixed steps due, so the field runs at real time
@@ -96,7 +106,7 @@ export function updateLive(s: MatchRuntime, dt: number): void {
       effects: s.session.effects,
       t: s.liveElapsed,
       pressedB: pressedBThisTick,
-      pressedC: s.pressedBtn('C'),
+      pressedC: offenseInput.pressed.C,
       carrierTeam: carrier0?.team ?? s.session.possession,
       carrierSlot: carrier0?.slot ?? 'RB1',
     });
@@ -105,8 +115,8 @@ export function updateLive(s: MatchRuntime, dt: number): void {
     pressedBThisTick = false;
 
     // Hex of Confusion inverts the carrier's steering while its timer is live.
-    let sx = cpuOff ? 0 : s.playerInput.x;
-    let sy = cpuOff ? 0 : s.playerInput.y;
+    let sx = cpuOff ? 0 : offenseInput.x;
+    let sy = cpuOff ? 0 : offenseInput.y;
     if (s.nastySnap.hexRemaining > 0) {
       sx = -sx;
       sy = -sy;
@@ -115,10 +125,10 @@ export function updateLive(s: MatchRuntime, dt: number): void {
     live.command({
       steerX: sx,
       steerY: sy,
-      dive: (cpuOff ? false : s.pressedBtn('A')) && !s.isPassPlay,
+      dive: (cpuOff ? false : offenseInput.pressed.A) && !s.isPassPlay,
       turbo: turboHeld,
-      defenderSteerX: cpuOff ? s.playerInput.x : 0,
-      defenderSteerY: cpuOff ? s.playerInput.y : 0,
+      defenderSteerX: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.x,
+      defenderSteerY: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.y,
       frictionMult: s.lastFriction,
       slowMult: s.lastSlow,
       // Bat-Wing Jet Boost (+65% carrier speed) threads through here.
@@ -193,17 +203,23 @@ export function updateLive(s: MatchRuntime, dt: number): void {
  * explicit `puntYards` / `fieldGoalGood`, so the KickMeter actually drives the
  * special-teams outcome instead of being dead code.
  */
-function updateKick(s: MatchRuntime, dt: number): void {
+function updateKick(
+  s: MatchRuntime,
+  dt: number,
+  controllers: ControllerMap,
+  offenseInput: InputSnapshot,
+): void {
   const play = s.cpuPlayId
     ? { id: s.cpuPlayId, kind: getOffensePlay(s.cpuPlayId).kind }
     : catalogForDown(s.session.down)[s.selectedPlayIndex]!;
-  const cHeld = cpuOnOffense(s.session) ? true : s.buttonHeld('C');
+  const cpuOff = cpuOnOffense(s.session, controllers);
+  const cHeld = cpuOff ? true : offenseInput.buttons.C;
 
   if (s.kickLocked === null) {
     if (cHeld) {
       s.kickHoldMs += dt * 1000; // ms like the pass hold timer
       // CPU kicks: lock at a fair middle-of-the-meter value after a short sweep.
-      if (cpuOnOffense(s.session) && s.kickHoldMs >= 450) {
+      if (cpuOff && s.kickHoldMs >= 450) {
         s.kickLocked = meterValue(s.kickHoldMs / 1000);
       }
     } else if (s.kickHoldMs > 0) {

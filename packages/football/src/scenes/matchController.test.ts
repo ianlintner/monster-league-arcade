@@ -11,6 +11,7 @@ import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
 import { cpuOnOffense } from './cpuOpponent';
+import { CONTROLLERS_1P } from './playerControl';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
 
 /**
@@ -84,6 +85,14 @@ function makeRuntime(session: GameSession): MatchRuntime {
     ballHolderId: null,
     shake: { amplitude: 0, remaining: 0, duration: 0, phase: 0 },
     forfeitWarned: new Set<string>(),
+    controllers: CONTROLLERS_1P,
+    routerTeam: 'home',
+    activeInputFor: () => ({
+      x: 0,
+      y: 0,
+      buttons: { A: false, B: false, C: false, START: false },
+      pressed: { A: false, B: false, C: false, START: false },
+    }),
     playerInput: {
       x: 0,
       y: 0,

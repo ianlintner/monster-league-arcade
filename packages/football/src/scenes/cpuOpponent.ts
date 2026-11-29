@@ -20,21 +20,21 @@
  * the human and can never cheat the rules engine. CPU *defense* nasties stay out of
  * scope: `cpuSituation` is offense-only.
  */
-import type { GameSession } from '../sim/index';
+import type { GameSession, TeamId } from '../sim/index';
 import { getOffensePlay } from '../sim/index';
 import { decideCoachPlay, type CoachDecision, type CoachSituation } from '../ai/AICoach';
 import { resolvePass, buildFlight } from '../field/Ballistics';
 import type { DeflectorSpec } from '../field/Ballistics';
 import type { LivePlay } from '../field/LivePlay';
 import { DIFFICULTY_TUNING, type MatchDifficulty } from './matchSetup';
+import { CONTROLLERS_1P, isCpuOnOffense, type ControllerMap } from './playerControl';
 
-/** The team the human (P1) controls; the CPU controls the other side. */
-export const HUMAN_TEAM = 'home' as const;
-export const CPU_TEAM = 'away' as const;
-
-/** True when the CPU owns the current snap (away has the ball). */
-export function cpuOnOffense(session: GameSession): boolean {
-  return session.possession === CPU_TEAM;
+/** True when the team with the ball is CPU-controlled (L4 controller map). */
+export function cpuOnOffense(
+  session: { possession: TeamId },
+  map: ControllerMap = CONTROLLERS_1P,
+): boolean {
+  return isCpuOnOffense(map, session.possession);
 }
 
 /**
@@ -46,7 +46,8 @@ export function cpuSituation(
   session: GameSession,
   difficulty: MatchDifficulty = 'normal',
 ): CoachSituation {
-  const team = CPU_TEAM;
+  // Only called on a CPU-offense down, so possession is the CPU team (away in 1P).
+  const team = session.possession;
   return {
     aggression: DIFFICULTY_TUNING[difficulty].aggression,
     down: session.down,

@@ -7,7 +7,7 @@
  * The frame-by-frame sim loop (matchSim), outcome commit/banner (matchOutcome)
  * and this state machine together replace the former scene methods.
  */
-import type { GameSession, HazardHit, NastyKind } from '../sim/index';
+import type { GameSession, HazardHit, NastyKind, TeamId } from '../sim/index';
 import { getOffensePlay } from '../sim/index';
 import { buildLivePlayInput } from '../field/fieldMapper';
 import type { ArcadeButton, InputSnapshot } from '@monster-league/shared-core';
@@ -19,9 +19,10 @@ import type { ActorAnimation, ActorPresentationState } from './spriteRenderer';
 import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
 import { updateLive, commitPass } from './matchSim';
 import { settleExpiredPeriod, updateBanner } from './matchOutcome';
-import { CPU_TEAM, cpuOnOffense, cpuCallOffense } from './cpuOpponent';
+import { cpuOnOffense, cpuCallOffense } from './cpuOpponent';
 import { DIFFICULTY_TUNING, type MatchDifficulty } from './matchSetup';
 import { assignDefaultDefender } from './defenseInput';
+import { CONTROLLERS_1P, activeTeamFor, opponentOf, type ControllerMap } from './playerControl';
 import {
   cpuCallNasty,
   menuOpen,
@@ -162,14 +163,23 @@ export interface MatchRuntime extends PreSnapRuntime {
   /** Teams already warned about being one casualty from a forfeit (per match). */
   forfeitWarned: Set<string>;
 
+  /** Per-match controller assignment (L4); defaults to the 1P map in stubs. */
+  controllers: ControllerMap;
+  /** Team whose player owns pre-snap combos this down (the active human side). */
+  routerTeam: TeamId;
+  /** Last sampled input per team; the scene fills both slots each 60 Hz poll. */
+  inputs?: Partial<Record<TeamId, InputSnapshot>>;
+  /** The snapshot for a team's own keys/touch/gamepad slot. */
+  activeInputFor(team: TeamId): InputSnapshot;
   playerInput: InputSnapshot;
 
-  /** Input-level helpers retained on the scene; the controller reads them here. */
-  buttonHeld(b: ArcadeButton): boolean;
-  pressedBtn(b: ArcadeButton): boolean;
-  releasedBtn(b: ArcadeButton): boolean;
-  steerLeftEdge(): boolean;
-  steerRightEdge(): boolean;
+  /** Input-level helpers retained on the scene; the controller reads them here.
+   *  `team` defaults to the team with the ball; defense callers pass it explicitly. */
+  buttonHeld(b: ArcadeButton, team?: TeamId): boolean;
+  pressedBtn(b: ArcadeButton, team?: TeamId): boolean;
+  releasedBtn(b: ArcadeButton, team?: TeamId): boolean;
+  steerLeftEdge(team?: TeamId): boolean;
+  steerRightEdge(team?: TeamId): boolean;
   /** Active CPU difficulty (defaults to 'normal' when omitted in unit-test stubs). */
   readonly difficulty?: MatchDifficulty;
   /** Start a fresh match from the terminal result screen. */
@@ -217,7 +227,7 @@ export class MatchController {
     this.s.session.selectPlays(playId, DEFAULT_DEFENSE);
     // The cheating coach spends the same once-per-half charge as the human, through
     // the same `callNasty` path, before the field effects are primed below.
-    if (this.s.cpuNasty) cpuCallNasty(this.s, CPU_TEAM, this.s.cpuNasty);
+    if (this.s.cpuNasty) cpuCallNasty(this.s, this.s.session.possession, this.s.cpuNasty);
     this.s.mode = 'PRE_SNAP';
     // Readable beat before the CPU snaps: ~0.8–1.2 s in PRE_SNAP.
     this.s.cpuSnapClock = performance.now() + 800 + (playId.length % 5) * 100;
@@ -229,7 +239,9 @@ export class MatchController {
     // CPU offense: the away team calls its own play without any human A/B/C. It
     // runs a two-phase huddle — first name the play in the "CPU OFFENSE" overlay
     // for a beat, then select it and move to PRE_SNAP.
-    if (cpuOnOffense(this.s.session)) {
+    const possession = this.s.session.possession;
+    const cpuOff = cpuOnOffense(this.s.session, this.s.controllers ?? CONTROLLERS_1P);
+    if (cpuOff) {
       if (this.s.cpuPlayId === null) {
         const decision = cpuCallOffense(this.s.session, this.s.difficulty ?? 'normal');
         this.s.cpuPlayId = decision.offensePlayId;
@@ -241,29 +253,34 @@ export class MatchController {
       }
       return;
     }
-    // Human offense: clear any stale CPU override before the A/B/C pick list.
+    // Human offense (P1 in 1P, the team with the ball in 2P): clear stale CPU state.
     this.s.cpuPlayId = null;
     this.s.cpuNasty = null;
-    // The pick list depends on the down: 4th down offers special teams (punt/FG).
+    const picker = activeTeamFor(this.s.controllers ?? CONTROLLERS_1P, possession);
     const catalog = catalogForDown(this.s.session.down);
-    if (this.s.pressedBtn('A')) this.s.selectedPlayIndex = 0;
-    else if (this.s.pressedBtn('B')) this.s.selectedPlayIndex = 1;
-    else if (this.s.pressedBtn('C')) this.s.selectedPlayIndex = 2;
-    else if (this.s.steerLeftEdge())
+    if (this.s.pressedBtn('A', picker)) this.s.selectedPlayIndex = 0;
+    else if (this.s.pressedBtn('B', picker)) this.s.selectedPlayIndex = 1;
+    else if (this.s.pressedBtn('C', picker)) this.s.selectedPlayIndex = 2;
+    else if (this.s.steerLeftEdge(picker))
       this.s.selectedPlayIndex = (this.s.selectedPlayIndex + catalog.length - 1) % catalog.length;
-    else if (this.s.steerRightEdge())
+    else if (this.s.steerRightEdge(picker))
       this.s.selectedPlayIndex = (this.s.selectedPlayIndex + 1) % catalog.length;
     else return;
     this.confirmPlay(this.s.selectedPlayIndex);
   }
 
   private updatePreSnap(dt: number): void {
-    // The combo router runs on BOTH sides of the ball. On defense (CPU possession)
-    // the human can still call A / A→C→A/B/C nasties, and the menu timeout must
-    // tick while the CPU waits to snap. Calling it first also means a bare C is
-    // consumed here as a non-snap on defense — the CPU owns that snap.
+    const controllers = this.s.controllers ?? CONTROLLERS_1P;
+    const cpuOff = cpuOnOffense(this.s.session, controllers);
+    // In 1P the home human still gets defensive combos while the CPU snaps; in
+    // 2P the team with the ball owns every pre-snap combo with its own keys.
+    this.s.routerTeam = activeTeamFor(controllers, this.s.session.possession);
+    // The combo router runs on BOTH sides of the ball in 1P: on defense (CPU
+    // possession) the human can still call A / A→C→A/B/C nasties, and the menu
+    // timeout must tick while the CPU waits to snap. Calling it first also means
+    // a bare C is consumed here as a non-snap on defense — the CPU owns that snap.
     const route = updateRouter(this.s, dt, () => this.prepareLivePlay());
-    if (cpuOnOffense(this.s.session)) {
+    if (cpuOff) {
       // Hold the CPU's readable beat while a defensive menu is open, otherwise
       // the A→C→A/B/C combo the HUD advertises is unreachable in the ~1 s window.
       if (!menuOpen(this.s) && performance.now() >= this.s.cpuSnapClock) this.beginLivePlay();
@@ -376,8 +393,12 @@ export class MatchController {
     // forever and the whistle never fires).
     this.s.mode = 'LIVE';
     this.s.audio?.snap();
-    // CPU has the ball: P1 defends — start on the defender nearest the ball.
-    if (this.s.live && cpuOnOffense(this.s.session)) assignDefaultDefender(this.s, this.s.live);
+    if (
+      this.s.live &&
+      (this.s.controllers ?? CONTROLLERS_1P)[opponentOf(this.s.session.possession)] !== 'CPU'
+    ) {
+      assignDefaultDefender(this.s, this.s.live);
+    }
   }
 
   /**
