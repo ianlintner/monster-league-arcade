@@ -3,6 +3,7 @@ import { HALLOWEEN_MIDNIGHT_PALETTE as P, type InputManager } from '@monster-lea
 import { MatchScene, CANVAS_WIDTH, CANVAS_HEIGHT } from './scenes/MatchScene';
 import { normalizeSetup, type MatchSetup } from './scenes/matchSetup';
 import type { AudioSink } from './scenes/matchAudio';
+import type { BowlHandoff } from './modes/bowlHandoff';
 
 export const GAME_TITLE = 'Halloween Monster League Football';
 export { CANVAS_WIDTH, CANVAS_HEIGHT, MatchScene };
@@ -11,8 +12,12 @@ export * from './sim/index';
 export * from './field/index';
 export * from './ai/AICoach';
 export * from './modes/MonsterBowl';
+export * from './modes/bowlRun';
+export * from './modes/bowlStorage';
+export * from './modes/bowlHandoff';
 export * from './ui/hud';
 export * from './ui/setupScreen';
+export * from './ui/bracketScreen';
 
 export type { AudioSink } from './scenes/matchAudio';
 export { cuesForPlayResult, cuesForNasty, MatchAudio } from './scenes/matchAudio';
@@ -39,10 +44,13 @@ export function bootFootball(
     audio?: AudioSink;
     input?: InputManager;
     setup?: MatchSetup;
+    /** L6: page-owned Monster Bowl callbacks; null keeps exhibition behavior. */
+    bowl?: BowlHandoff | null;
   },
 ): Phaser.Game {
   MatchScene.isProduction = opts?.production ?? false;
   MatchScene.audioSink = opts?.audio ?? null;
+  MatchScene.bowl = opts?.bowl ?? null;
   // Optional page-owned manager: on-screen touch buttons drive the very same
   // instance the scene polls. Null keeps the scene self-contained in tests.
   MatchScene.inputOverride = opts?.input ?? null;

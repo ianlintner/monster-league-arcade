@@ -52,6 +52,8 @@ export interface HudState {
   controllers?: ControllerMap;
   /** Team whose player is currently choosing play/nasty; defaults to possession. */
   activeTeam?: TeamId;
+  /** L6: Monster Bowl result returns to the bracket instead of rematching. */
+  isBowl?: boolean;
 }
 
 /** Team whose player is currently making a playcall or combo choice. */
@@ -122,9 +124,12 @@ function composePrompt(s: HudState, down: string): string {
       }
       return 'Live: WASD run · [A=J] Dive · [C=L] Turbo';
     case 'BANNER':
-      return s.session.phase === 'GAME_OVER'
-        ? 'FINAL · Press [START=P] or [C=L] to play again'
-        : s.bannerText;
+      if (s.session.phase === 'GAME_OVER') {
+        return s.isBowl
+          ? 'FINAL · Press [J] to return to the bracket'
+          : 'FINAL · Press [START=P] or [C=L] to play again';
+      }
+      return s.bannerText;
   }
 }
 

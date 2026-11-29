@@ -66,6 +66,7 @@ import {
 } from './playerControl';
 import { quarterSecondsFromSearch, casualtiesFromSearch } from './matchConfig';
 import { DEFAULT_SETUP, toSimFaction, type MatchSetup } from './matchSetup';
+import type { BowlHandoff } from '../modes/bowlHandoff';
 import { mountOnboarding, type Onboarding } from '../ui/onboarding';
 import { MatchAudio, type AudioSink } from './matchAudio';
 
@@ -88,6 +89,12 @@ export class MatchScene extends Phaser.Scene {
   /** Page-owned input manager for the on-screen touch pad (null = scene-owned).
    *  Set by `bootFootball` before Phaser constructs the scene, like `audioSink`. */
   static inputOverride: InputManager | null = null;
+  /** L6: page-owned Monster Bowl callbacks. Null = plain exhibition match. */
+  static bowl: BowlHandoff | null = null;
+  /** True while a bowl match is running; the HUD swaps FINAL prompts accordingly. */
+  get isBowl(): boolean {
+    return MatchScene.bowl !== null;
+  }
 
   /** Cue player over the sink; also the read-only `__mlf.audio()` source. */
   audio: MatchAudio = new MatchAudio(MatchScene.audioSink);

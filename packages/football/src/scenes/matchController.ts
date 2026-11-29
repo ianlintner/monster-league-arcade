@@ -15,6 +15,7 @@ import { LivePlay, type LivePlayResult } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
 import type { BannerKind } from '../ui/hud';
+import type { BowlHandoff } from '../modes/bowlHandoff';
 import type { ActorAnimation, ActorPresentationState } from './spriteRenderer';
 import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
 import { updateLive, commitPass } from './matchSim';
@@ -165,6 +166,10 @@ export interface MatchRuntime extends PreSnapRuntime {
 
   /** Per-match controller assignment (L4); defaults to the 1P map in stubs. */
   controllers: ControllerMap;
+  /** L6 bowl handoff; absent/null = exhibition match. */
+  readonly bowl?: BowlHandoff | null;
+  /** Mirrors `bowl !== null` for the pure HUD bridge. */
+  readonly isBowl?: boolean;
   /** Team whose player owns pre-snap combos this down (the active human side). */
   routerTeam: TeamId;
   /** Last sampled input per team; the scene fills both slots each 60 Hz poll. */
