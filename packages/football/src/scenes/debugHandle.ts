@@ -19,7 +19,7 @@ import type { MatchSetup } from './matchSetup';
 export interface DebugHandleSurface {
   session: () => GameSession | null;
   live: () => LivePlay | null;
-  mode: () => 'PICK' | 'PRE_SNAP' | 'LIVE' | 'BANNER';
+  mode: () => 'LOADING' | 'PICK' | 'PRE_SNAP' | 'LIVE' | 'BANNER';
   isPassPlay: () => boolean;
   windowsOpen: () => boolean;
   ballInFlight: () => boolean;
