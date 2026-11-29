@@ -369,7 +369,7 @@ export function resultReasonLine(s: ResultState): string {
 }
 
 /** Build the final-result card shown at GAME_OVER. */
-export function buildResultCard(s: ResultState): HTMLElement {
+export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTMLElement {
   const card = el('div', 'gsn-result');
   card.setAttribute('data-testid', 'result-card');
   card.setAttribute('data-winner', s.winner ?? 'tie');
@@ -390,7 +390,12 @@ export function buildResultCard(s: ResultState): HTMLElement {
   hint.setAttribute('data-testid', 'result-hint');
   hint.textContent = 'PRESS [START=P] OR [C=L] TO RESTART';
 
-  card.append(head, score, reason, hint);
+  const change = el('button', 'gsn-result__change', 'CHANGE TEAMS [K=B]');
+  change.type = 'button';
+  change.dataset.testid = 'change-teams';
+  change.addEventListener('click', () => onChangeTeams?.());
+
+  card.append(head, score, reason, hint, change);
   return card;
 }
 

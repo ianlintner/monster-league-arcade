@@ -168,7 +168,10 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // cannot skip the result).
   if (s.gameOver) {
     s.bannerTimer -= dt;
-    if (s.bannerTimer <= 0 && (s.pressedBtn('START') || s.pressedBtn('C'))) s.restartMatch();
+    if (s.bannerTimer <= 0 && (s.pressedBtn('START') || s.pressedBtn('C') || s.pressedBtn('B'))) {
+      if (s.pressedBtn('B')) changeTeams();
+      else s.restartMatch();
+    }
     return;
   }
   s.bannerTimer -= dt;
@@ -237,20 +240,33 @@ function settleToNextHuddle(s: MatchRuntime): void {
 /** Seconds the result card ignores restart input after it appears. */
 const RESTART_LOCKOUT_SECONDS = 0.6;
 
+/** Reload to the setup screen (without URL params) from the result card. */
+export function changeTeams(): void {
+  try {
+    window.localStorage.removeItem('mla.football.skipSetup');
+  } catch {
+    /* storage disabled: the URL still has no setup params */
+  }
+  window.location.assign(new URL('.', window.location.href).pathname);
+}
+
 /** Replace the `#banner` content with the final-result card. */
 function renderResultCard(s: MatchRuntime): void {
   const host = document.getElementById('banner');
   if (!host) return;
   const { winner, endReason, forfeitLoser, score, roster } = s.session;
   host.replaceChildren(
-    buildResultCard({
-      winner,
-      homeScore: score.home,
-      awayScore: score.away,
-      homeName: roster.home.faction,
-      awayName: roster.away.faction,
-      reason: endReason,
-      forfeitLoser,
-    }),
+    buildResultCard(
+      {
+        winner,
+        homeScore: score.home,
+        awayScore: score.away,
+        homeName: roster.home.faction,
+        awayName: roster.away.faction,
+        reason: endReason,
+        forfeitLoser,
+      },
+      changeTeams,
+    ),
   );
 }
