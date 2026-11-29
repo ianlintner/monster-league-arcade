@@ -432,6 +432,8 @@ describe('2P hot-seat pre-snap routing', () => {
 });
 
 describe('GAME_OVER restart keys (PR #38 review fix)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   function finalRuntime(controllers: ControllerMap) {
     const s = makeRuntime(new GameSession({ seed: 7 }));
     s.controllers = controllers;
@@ -461,6 +463,57 @@ describe('GAME_OVER restart keys (PR #38 review fix)', () => {
     s.pressedBtn = (_b, team) => (team ?? 'home') === 'away';
     const restart = vi.spyOn(s, 'restartMatch');
     updateBanner(s, 0.1);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('changes teams when P2 presses B alone on the 2P final card', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    // changeTeams clears the setup-skip marker before navigating; jsdom makes
+    // window.location.assign non-configurable and localStorage is a Proxy, so
+    // assert removal via Storage.prototype.
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(restart).not.toHaveBeenCalled();
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+  });
+
+  it('changes teams when P1 presses B alone on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(restart).not.toHaveBeenCalled();
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+  });
+
+  it('prioritizes B over the restart keys when both are pressed on the same tick', () => {
+    const s = finalRuntime(controllersFor(2));
+    s.pressedBtn = (b, team) => (team ?? 'home') === 'away' && (b === 'B' || b === 'START');
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(cleared).toHaveBeenCalledWith('mla.football.skipSetup');
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('never lets the CPU team change teams on the 1P final card', () => {
+    const s = finalRuntime(CONTROLLERS_1P);
+    s.pressedBtn = (_b, team) => (team ?? 'home') === 'away';
+    const restart = vi.spyOn(s, 'restartMatch');
+    const cleared = vi.spyOn(Storage.prototype, 'removeItem');
+
+    updateBanner(s, 0.1);
+
+    expect(cleared).not.toHaveBeenCalled();
     expect(restart).not.toHaveBeenCalled();
   });
 });

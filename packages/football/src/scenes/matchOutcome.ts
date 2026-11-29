@@ -170,6 +170,17 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   if (s.gameOver) {
     s.bannerTimer -= dt;
     if (s.bannerTimer > 0) return;
+    // CHANGE TEAMS (B) is checked first: on main, B alone navigated back to the
+    // setup screen and the result card still advertises "[K=B]". Accept B from
+    // any human team (P2's K included in 2P); a CPU-controlled team never does.
+    // It must precede the START/C restart branch so a bare B is not swallowed.
+    const changeTeam = TEAMS.find(
+      (team) => !isCpuControlled(s.controllers, team) && s.pressedBtn('B', team),
+    );
+    if (changeTeam) {
+      changeTeams();
+      return;
+    }
     // The FINAL prompt is composed from `choosingTeam(s)`: in 2P that can be
     // P2, so its advertised Enter/C must restart just like P1's P/L. Accept
     // the keys from every human team; a CPU-controlled team never restarts.
@@ -179,11 +190,7 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
         (s.pressedBtn('START', team) || s.pressedBtn('C', team)),
     );
     if (!restartTeam) return;
-    const changeTeam = TEAMS.find(
-      (team) => !isCpuControlled(s.controllers, team) && s.pressedBtn('B', team),
-    );
-    if (changeTeam) changeTeams();
-    else s.restartMatch();
+    s.restartMatch();
     return;
   }
   s.bannerTimer -= dt;
