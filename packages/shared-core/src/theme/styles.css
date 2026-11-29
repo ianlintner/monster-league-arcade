@@ -1529,3 +1529,193 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     font-size: 9px;
   }
 }
+
+/* ── Monster Bowl bracket screen (ML-LEAGUE ticket 6) ──────────────────────── */
+
+.gsn-bracket {
+  box-sizing: border-box;
+  width: min(1100px, 100%);
+  margin: 0 auto 20px;
+  padding: 18px;
+  border: 3px solid var(--gsn-void-black);
+  background:
+    linear-gradient(160deg, rgb(157 78 221 / 12%), transparent 55%),
+    var(--gsn-crypt-slate);
+  box-shadow: inset 0 0 0 1px var(--gsn-iron-bezel), 0 12px 32px rgb(11 7 17 / 70%);
+  color: var(--gsn-aged-parchment);
+  font-family: var(--gsn-font-ui);
+}
+
+.gsn-bracket__head {
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--gsn-iron-bezel);
+}
+
+.gsn-bracket__brand {
+  color: var(--gsn-pumpkin-orange);
+  font-family: var(--gsn-font-pixel);
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.gsn-bracket__title {
+  margin: 8px 0 4px;
+  color: var(--gsn-hellfire-amber);
+  font-family: var(--gsn-font-display);
+  font-size: 18px;
+  text-shadow: 2px 2px 0 var(--gsn-void-black);
+}
+
+.gsn-bracket__stage {
+  margin: 0;
+  color: var(--gsn-spectral-cyan);
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.gsn-bracket__rounds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.gsn-bracket__match {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--gsn-void-black);
+  background: var(--gsn-crypt-slate);
+  box-shadow: inset 0 0 0 1px var(--gsn-tombstone-gray);
+}
+
+.gsn-bracket__match-head {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--gsn-iron-bezel);
+  color: var(--gsn-bone-white);
+  font-family: var(--gsn-font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.gsn-bracket__team {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 32px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  font-size: 13px;
+}
+
+.gsn-bracket__team + .gsn-bracket__team {
+  border-top: 1px solid var(--gsn-iron-bezel);
+}
+
+.gsn-bracket__team.is-you {
+  border-color: var(--gsn-ecto-green);
+  background: rgb(57 255 20 / 8%);
+  color: var(--gsn-bone-white);
+}
+
+.gsn-bracket__seed {
+  color: var(--gsn-tombstone-gray);
+  font-family: var(--gsn-font-terminal);
+  font-size: 16px;
+}
+
+.gsn-bracket__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gsn-bracket__score {
+  color: var(--gsn-hellfire-amber);
+  font-family: var(--gsn-font-pixel);
+  font-size: 14px;
+  text-align: right;
+}
+
+.gsn-bracket__champion {
+  margin: 10px 0 16px;
+  padding: 14px;
+  border: 2px solid var(--gsn-hellfire-amber);
+  background: linear-gradient(180deg, rgb(255 184 0 / 12%), transparent);
+  text-align: center;
+}
+
+.gsn-bracket__champion-name {
+  margin: 8px 0 4px;
+  color: var(--gsn-hellfire-amber);
+  font-family: var(--gsn-font-display);
+  font-size: 14px;
+  text-shadow: 2px 2px 0 var(--gsn-void-black);
+}
+
+.gsn-bracket__champion-line,
+.gsn-bracket__mvp {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.gsn-bracket__mvp {
+  color: var(--gsn-ecto-green);
+  font-family: var(--gsn-font-pixel);
+  font-size: 11px;
+}
+
+.gsn-bracket__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.gsn-bracket__button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  padding: 10px 14px;
+  border: 2px solid var(--gsn-void-black);
+  background: var(--gsn-iron-bezel);
+  box-shadow: inset 0 0 0 1px var(--gsn-tombstone-gray);
+  color: var(--gsn-bone-white);
+  cursor: pointer;
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+}
+
+.gsn-bracket__button--primary {
+  background: var(--gsn-hex-purple);
+  color: var(--gsn-bone-white);
+}
+
+.gsn-bracket__button:focus-visible,
+.gsn-bracket__button:hover {
+  outline: 2px solid var(--gsn-ecto-green);
+  outline-offset: 2px;
+}
+
+.gsn-bracket__button small {
+  color: var(--gsn-aged-parchment);
+  font-family: var(--gsn-font-ui);
+  font-size: 10px;
+}
+
+.gsn-bracket__foot {
+  margin-top: 12px;
+  color: var(--gsn-tombstone-gray);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .gsn-bracket__rounds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gsn-bracket__button {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+}
