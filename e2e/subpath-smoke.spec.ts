@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
 
+// This smoke test covers asset paths, not the pre-match setup screen.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('mla.football.skipSetup', '1');
+  });
+});
+
 // Run only via playwright.subpath.config.ts (build with --base=/monster-league-arcade/, served
 // under that prefix). The default config ignores this file.
 const BASE = '/monster-league-arcade/';
