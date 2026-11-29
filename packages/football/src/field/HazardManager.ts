@@ -13,10 +13,9 @@
  * (centre 0, bounds ±26.66). Hazards occupy the field of play between the
  * goal lines (x ∈ [0, 100]).
  */
+import type { ArenaId } from '@monster-league/shared-core';
 import type { DamageSource, Side, Slot, TeamId } from '../sim/Roster';
 import type { HazardHit } from '../sim/GameSession';
-
-export type ArenaId = 'cursed-graveyard' | 'brimstone-hellfire-pit' | 'ectoplasm-swamp';
 
 export type HazardKind =
   | 'TOMBSTONE' // solid obstacle: blocks/bounces carrier, no damage
@@ -86,6 +85,10 @@ export class HazardManager {
   /** Victims already claimed by a lethal hazard, so a repeat evaluation (while the
    *  carrier lingers inside an open grave) cannot cascade into a carnage forfeit. */
   private claimed = new Map<string, Set<string>>();
+  /** Eruption counter per geyser: each eruption may claim each slot only once.
+   *  Without it a carrier standing in a 0.5 s eruption takes 30× the blast and
+   *  the seeded 4-quarter CPU match can forfeit on hazard damage alone. */
+  private geyserCycle = new Map<string, number>();
 
   constructor(arena: ArenaId, seed: number) {
     this.arena = arena;
@@ -111,6 +114,7 @@ export class HazardManager {
         if (h.telegraphSeconds <= 0) {
           h.armed = true;
           h.telegraphSeconds = 0.5; // eruption window
+          this.geyserCycle.set(h.id, (this.geyserCycle.get(h.id) ?? 0) + 1);
         }
       }
     }
@@ -290,14 +294,18 @@ export class HazardManager {
           }
           break;
         case 'LAVA_GEYSER':
-          // Erupting: heavy blast damage.
-          inf.hits.push({
-            team: actor.team,
-            side: actor.side,
-            slot: actor.slot,
-            amount: h.damage,
-            source: h.source,
-          });
+          // Erupting: one heavy blast per victim per eruption. The 0.5 s window
+          // spans many fixed steps; without the per-cycle claim a lingering
+          // carrier would take the full blast every step and forfeit the match.
+          if (this.claimVictim(`${h.id}:${this.geyserCycle.get(h.id) ?? 0}`, actor)) {
+            inf.hits.push({
+              team: actor.team,
+              side: actor.side,
+              slot: actor.slot,
+              amount: h.damage,
+              source: h.source,
+            });
+          }
           break;
         case 'BOG':
           // Low friction: momentum slide.

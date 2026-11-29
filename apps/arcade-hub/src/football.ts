@@ -1,17 +1,21 @@
 import { AudioManager, InputManager, mountTouchControls } from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
-import { bootFootball, buildScorebug } from '@monster-league/football';
+import { bootFootball, buildScorebug, setupFromSearch } from '@monster-league/football';
 import type { HudState } from '@monster-league/football';
 
 initChrome();
 
 // Mount the enriched GSN 66.6 scorebug once; MatchScene syncs its live value
 // cells (score, clock, play clock, down/distance, casualty skulls, bribe badge)
-// in place every frame via the debug-handle session state.
+// in place every frame via the debug-handle session state. The L2 query seam
+// feeds the initial factions until ticket 2 puts the DOM setup screen in front
+// of the boot.
+const setup = setupFromSearch(window.location.search);
+
 const initial: HudState = {
-  home: { faction: 'reapers', score: 0, casualties: 0 },
-  away: { faction: 'deadskins', score: 0, casualties: 0 },
+  home: { faction: setup.home, score: 0, casualties: 0 },
+  away: { faction: setup.away, score: 0, casualties: 0 },
   quarter: 1,
   clockSeconds: 180,
   playClockSeconds: 25,
@@ -40,7 +44,7 @@ if (host) {
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
   mountTouchControls({ input });
-  bootFootball(host, { production: import.meta.env.PROD, audio, input });
+  bootFootball(host, { production: import.meta.env.PROD, audio, input, setup });
 }
 
 // Integer-scale the 640×360 backing canvas to the largest nearest-neighbour

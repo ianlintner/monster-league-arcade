@@ -123,3 +123,51 @@ test('captures the touchdown screenshot', async ({ page }) => {
   await page.waitForTimeout(1200);
   writeFileSync(join(screenshotDir, 'football-touchdown.png'), await page.screenshot());
 });
+
+test.describe('ML-LEAGUE arena captures', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  /** Open an arena via the L2 setup seam, then advance to the idle formation. */
+  async function openArenaField(page: Page, arena: string): Promise<void> {
+    await page.goto(`/football/?home=ghouls&away=nightstalkers&arena=${arena}`);
+    await expect(page.locator('#game canvas')).toBeVisible();
+    await page.waitForFunction(() => Boolean(window.__mlf), undefined, { timeout: 10_000 });
+    await tap(page, pickKey(0)); // play call → PRE_SNAP idle stances
+    await page.waitForTimeout(350);
+  }
+
+  test('captures the ectoplasm swamp at 1280x720 with bog and sludge in frame', async ({
+    page,
+  }) => {
+    await openArenaField(page, 'ectoplasm-swamp');
+    const kinds = await page.evaluate(() => {
+      type H = { hazards: Array<{ kind: string }>; setup: () => { arena: string } };
+      const h = (window as unknown as { __mlf: H }).__mlf;
+      return { arena: h.setup().arena, kinds: h.hazards.map((x) => x.kind) };
+    });
+    expect(kinds.arena).toBe('ectoplasm-swamp');
+    expect(kinds.kinds).toContain('BOG');
+    expect(kinds.kinds).toContain('SLUDGE');
+    writeFileSync(join(screenshotDir, 'mlleague-swamp.png'), await page.screenshot());
+  });
+
+  test('captures a telegraphed brimstone geyser at 1280x720', async ({ page }) => {
+    await openArenaField(page, 'brimstone-hellfire-pit');
+    const geysers = await page.evaluate(() => {
+      type H = {
+        setup: () => { arena: string };
+        hazards: Array<{ kind: string; armed: boolean; telegraphSeconds: number }>;
+      };
+      const h = (window as unknown as { __mlf: H }).__mlf;
+      return {
+        arena: h.setup().arena,
+        telegraphed: h.hazards.filter(
+          (x) => x.kind === 'LAVA_GEYSER' && !x.armed && x.telegraphSeconds > 0,
+        ).length,
+      };
+    });
+    expect(geysers.arena).toBe('brimstone-hellfire-pit');
+    expect(geysers.telegraphed).toBeGreaterThan(0);
+    writeFileSync(join(screenshotDir, 'mlleague-hellfire.png'), await page.screenshot());
+  });
+});

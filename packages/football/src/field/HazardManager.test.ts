@@ -87,6 +87,20 @@ describe('HazardManager — hellfire', () => {
     expect(inf.hits.length).toBeGreaterThan(0);
     expect(inf.hits[0]!.source).toBe('EXPLOSION');
   });
+  it('a geyser hits each victim once per eruption, never once per tick', () => {
+    const m = new HazardManager('brimstone-hellfire-pit', 3);
+    const g = m.hazards.find((h) => h.kind === 'LAVA_GEYSER')!;
+    m.tick(g.telegraphSeconds + 0.01); // arm
+    expect(m.evaluate(g.x, g.y, ACTOR(), false, 1 / 60).hits).toHaveLength(1);
+    for (let i = 0; i < 20; i++) {
+      expect(m.evaluate(g.x, g.y, ACTOR(), false, 1 / 60).hits).toEqual([]);
+    }
+    // Next cycle re-arms and the same slot can be hit again — but still once.
+    m.tick(g.telegraphSeconds + 0.01); // eruption window ends
+    m.tick(g.telegraphSeconds + 0.01); // telegraph elapses into eruption
+    expect(g.armed).toBe(true);
+    expect(m.evaluate(g.x, g.y, ACTOR(), false, 1 / 60).hits).toHaveLength(1);
+  });
 });
 
 describe('HazardManager — swamp', () => {
