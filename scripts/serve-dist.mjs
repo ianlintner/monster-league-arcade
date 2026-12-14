@@ -23,6 +23,9 @@ const prefix = (process.env.E2E_BASE_PATH ?? '').replace(/\/+$/, '');
 // Sub-path smoke runs with a CSP that forbids third-party stylesheets and fonts,
 // matching the hub restriction that caused the live smoke failure. Opt-in to
 // keep root-path e2e unchanged. Same-origin blob/data assets remain allowed.
+// `unsafe-inline` for script/style is required by the shipped pages themselves
+// (inline style attributes and gallery inline script); it is test-only and
+// never shipped as production configuration. Remote sources stay forbidden.
 const csp =
   process.env.E2E_CSP === '1'
     ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'"

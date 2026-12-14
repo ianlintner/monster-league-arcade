@@ -77,20 +77,40 @@ test('fonts render offline under the hub CSP at the subpath', async ({ page }) =
     expect(response?.headers()['content-security-policy']).toContain("font-src 'self'");
     await expect(page.getByTestId('gsn-chrome')).toBeVisible();
     await expect(page.locator('.gsn-brand')).toHaveText('GSN 66.6');
-    // Every page paints text; the font stack must end in an offline generic.
-    const fontFamily = await page
-      .locator('.gsn-brand')
-      .evaluate((n) => getComputedStyle(n).fontFamily);
-    expect(fontFamily).toMatch(/monospace/);
+    // Text must actually paint at a measurable size using the offline stack.
+    // `getComputedStyle().fontFamily` alone only echoes the declaration, so
+    // measure real glyphs and confirm no webfont is pending or remote-loaded.
+    const painted = await page.locator('.gsn-brand').evaluate((node) => {
+      const style = getComputedStyle(node);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { width: 0, family: style.fontFamily, fonts: 'unavailable' };
+      ctx.font = `${style.fontSize} ${style.fontWeight} ${style.fontFamily}`;
+      return {
+        width: ctx.measureText(node.textContent ?? '').width,
+        family: style.fontFamily,
+        fonts: document.fonts.status,
+      };
+    });
+    expect(painted.width).toBeGreaterThan(0);
+    expect(painted.family).toMatch(/monospace/);
+    expect(painted.fonts).toBe('loaded');
+    // No @font-face may be fetched from a third party; the hub CSP would block
+    // it and the request/violation assertions below would catch the attempt.
+    expect(await page.evaluate(() => Array.from(document.fonts).length)).toBe(0);
 
-    // Built CSS itself must not carry a remote @import (which CSP would block).
+    // Built CSS itself must not pull a remote stylesheet (which CSP would
+    // block). Same-origin @imports are legal and must remain allowed.
     const cssLinks = await page.locator('link[rel="stylesheet"]').all();
     expect(cssLinks.length).toBeGreaterThan(0);
     for (const link of cssLinks) {
       const href = await link.getAttribute('href');
       const cssResponse = await page.request.get(new URL(href ?? '', page.url()).toString());
       expect(cssResponse.status()).toBe(200);
-      expect(await cssResponse.text()).not.toMatch(/fonts\.(googleapis|gstatic)\.com|@import/);
+      const css = await cssResponse.text();
+      expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+      expect(css).not.toMatch(/@import\s+(?:url\()?\s*['"]?https?:\/\//);
+      expect(css).not.toMatch(/url\(\s*['"]?https?:\/\//);
     }
   }
 

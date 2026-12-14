@@ -7,9 +7,12 @@ import type { Page } from '@playwright/test';
  *
  * Only the generic navigation-cancellation message is tolerated; remote font
  * failures are NOT exempt, because the hub CSP forbids third-party stylesheets
- * and any attempt to load one is a real regression.
+ * and any attempt to load one is a real regression. Chromium logs cancellations
+ * either as bare `net::ERR_ABORTED` or as `Failed to load resource:
+ * net::ERR_ABORTED`; the anchored pattern deliberately does not mention any
+ * font host, so a remote font failure still lands in `errors`.
  */
-const KNOWN_BENIGN_CONSOLE = /^(\w+:\s)?net::ERR_ABORTED(\s|$)/;
+const KNOWN_BENIGN_CONSOLE = /^(?:Failed to load resource: )?net::ERR_ABORTED(?:\s|$)/;
 
 export function trackErrors(page: Page): string[] {
   const errors: string[] = [];
