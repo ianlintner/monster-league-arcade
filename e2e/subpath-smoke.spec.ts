@@ -59,6 +59,67 @@ test('football boots and loads atlas, sprites and arenas from the base path', as
   expect(errors).toEqual([]);
 });
 
+test('fonts render offline under the hub CSP at the subpath', async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error('Subpath smoke requires a baseURL');
+  const origin = new URL(baseURL).origin;
+  const errors = trackErrors(page);
+  const external: string[] = [];
+  const violations: string[] = [];
+  page.on('request', (r) => {
+    const url = r.url();
+    if (url.startsWith('blob:') || url.startsWith('data:')) return;
+    if (new URL(url).origin !== origin) external.push(url);
+  });
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) violations.push(m.text());
+  });
+
+  for (const route of ['', 'football/', 'hockey/']) {
+    const response = await page.goto(route);
+    expect(response?.headers()['content-security-policy']).toContain("font-src 'self'");
+    await expect(page.getByTestId('gsn-chrome')).toBeVisible();
+    await expect(page.locator('.gsn-brand')).toHaveText('GSN 66.6');
+    const brand = page.locator('.gsn-brand');
+    await expect(brand).toBeVisible();
+    // Wait for any permitted local faces, then check real DOM layout. The
+    // request and CSP assertions catch remote loads, including blocked ones.
+    const layout = await brand.evaluate(async (node) => {
+      await document.fonts.ready;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return {
+        width: range.getBoundingClientRect().width,
+        family: getComputedStyle(node).fontFamily,
+        status: document.fonts.status,
+        failed: Array.from(document.fonts).filter((face) => face.status === 'error').length,
+      };
+    });
+    expect(layout.width).toBeGreaterThan(0);
+    expect(layout.family).toMatch(/monospace/);
+    expect(layout.status).toBe('loaded');
+    expect(layout.failed).toBe(0);
+
+    // Built CSS itself must not pull a remote stylesheet (which CSP would
+    // block). Same-origin @imports are legal and must remain allowed.
+    const cssLinks = await page.locator('link[rel="stylesheet"]').all();
+    expect(cssLinks.length).toBeGreaterThan(0);
+    for (const link of cssLinks) {
+      const href = await link.getAttribute('href');
+      const cssResponse = await page.request.get(new URL(href ?? '', page.url()).toString());
+      expect(cssResponse.status()).toBe(200);
+      const css = await cssResponse.text();
+      expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+      expect(css).not.toMatch(/@import\s+(?:url\()?\s*['"]?https?:\/\//);
+      expect(css).not.toMatch(/url\(\s*['"]?https?:\/\//);
+    }
+  }
+
+  await page.waitForTimeout(500);
+  expect(external).toEqual([]);
+  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('hockey loads and gallery resolves art relative to the base', async ({ page }) => {
   const errors = trackErrors(page);
   const { outside } = trackRequests(page);

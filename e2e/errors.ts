@@ -1,19 +1,19 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Known-benign message we tolerate: Chromium logs `net::ERR_ABORTED` to the
- * console when a subresource request is cancelled by a navigation or page
- * teardown (e.g. a Google Font still in flight when the test moves on). A
- * genuine load failure surfaces through the `requestfailed` listener instead,
- * so this does not mask real breakage.
- */
-const KNOWN_BENIGN_CONSOLE = /fonts\.(googleapis|gstatic)|net::ERR_ABORTED/;
-
-/**
  * Collect console errors, uncaught page errors and failed requests for the
  * given page. The returned array is appended to in place, so hold it across the
  * test and assert on it after the page has settled.
+ *
+ * Only the generic navigation-cancellation message is tolerated; remote font
+ * failures are NOT exempt, because the hub CSP forbids third-party stylesheets
+ * and any attempt to load one is a real regression. Chromium logs cancellations
+ * either as bare `net::ERR_ABORTED` or as `Failed to load resource:
+ * net::ERR_ABORTED`; the anchored pattern deliberately does not mention any
+ * font host, so a remote font failure still lands in `errors`.
  */
+const KNOWN_BENIGN_CONSOLE = /^(?:Failed to load resource: )?net::ERR_ABORTED(?:\s|$)/;
+
 export function trackErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));

@@ -4,9 +4,13 @@
  * Unified design-system stylesheet shared by the `/`, `/football/` and
  * `/hockey/` routes. Every component resolves to the master Halloween Midnight
  * Palette and the pixel-art typography stack; no component may hard-code colour.
+ *
+ * Fonts are loaded from the local system only. The games hub serves this bundle
+ * under a CSP that forbids remote stylesheets, so no `@import`/`url()` here may
+ * reach any third-party origin. The family names remain as optional local
+ * installs; every stack ends in an offline generic family so text always
+ * renders when they are absent.
  */
-
-@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap');
 
 /* ── Palette + typography custom properties ───────────────────────────────── */
 
@@ -24,6 +28,8 @@
   --gsn-hex-purple: #9d4edd;
   --gsn-spectral-cyan: #00f0ff;
 
+  /* Named arcade faces are optional local installs; the trailing families are
+     always available offline, including under the hub's no-remote CSS CSP. */
   --gsn-font-display: 'Press Start 2P', 'Silkscreen', monospace;
   --gsn-font-pixel: 'Silkscreen', 'Press Start 2P', monospace;
   --gsn-font-terminal: 'VT323', 'Chakra Petch', monospace;
