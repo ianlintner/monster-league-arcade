@@ -32,6 +32,10 @@ export default defineConfig({
     timeout: 180_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { E2E_PORT: String(PORT), E2E_BASE_PATH: BASE_PATH },
+    env: {
+      E2E_PORT: String(PORT),
+      E2E_BASE_PATH: BASE_PATH,
+      E2E_CSP: '1',
+    },
   },
 });

@@ -59,6 +59,47 @@ test('football boots and loads atlas, sprites and arenas from the base path', as
   expect(errors).toEqual([]);
 });
 
+test('fonts render offline under the hub CSP at the subpath', async ({ page }) => {
+  const errors = trackErrors(page);
+  const external: string[] = [];
+  const violations: string[] = [];
+  page.on('request', (r) => {
+    const url = r.url();
+    if (url.startsWith('blob:') || url.startsWith('data:')) return;
+    if (new URL(url).hostname !== '127.0.0.1') external.push(url);
+  });
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) violations.push(m.text());
+  });
+
+  for (const route of ['', 'football/', 'hockey/']) {
+    const response = await page.goto(route);
+    expect(response?.headers()['content-security-policy']).toContain("font-src 'self'");
+    await expect(page.getByTestId('gsn-chrome')).toBeVisible();
+    await expect(page.locator('.gsn-brand')).toHaveText('GSN 66.6');
+    // Every page paints text; the font stack must end in an offline generic.
+    const fontFamily = await page
+      .locator('.gsn-brand')
+      .evaluate((n) => getComputedStyle(n).fontFamily);
+    expect(fontFamily).toMatch(/monospace/);
+
+    // Built CSS itself must not carry a remote @import (which CSP would block).
+    const cssLinks = await page.locator('link[rel="stylesheet"]').all();
+    expect(cssLinks.length).toBeGreaterThan(0);
+    for (const link of cssLinks) {
+      const href = await link.getAttribute('href');
+      const cssResponse = await page.request.get(new URL(href ?? '', page.url()).toString());
+      expect(cssResponse.status()).toBe(200);
+      expect(await cssResponse.text()).not.toMatch(/fonts\.(googleapis|gstatic)\.com|@import/);
+    }
+  }
+
+  await page.waitForTimeout(500);
+  expect(external).toEqual([]);
+  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('hockey loads and gallery resolves art relative to the base', async ({ page }) => {
   const errors = trackErrors(page);
   const { outside } = trackRequests(page);
