@@ -59,14 +59,16 @@ test('football boots and loads atlas, sprites and arenas from the base path', as
   expect(errors).toEqual([]);
 });
 
-test('fonts render offline under the hub CSP at the subpath', async ({ page }) => {
+test('fonts render offline under the hub CSP at the subpath', async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error('Subpath smoke requires a baseURL');
+  const origin = new URL(baseURL).origin;
   const errors = trackErrors(page);
   const external: string[] = [];
   const violations: string[] = [];
   page.on('request', (r) => {
     const url = r.url();
     if (url.startsWith('blob:') || url.startsWith('data:')) return;
-    if (new URL(url).hostname !== '127.0.0.1') external.push(url);
+    if (new URL(url).origin !== origin) external.push(url);
   });
   page.on('console', (m) => {
     if (/Content Security Policy/i.test(m.text())) violations.push(m.text());
@@ -77,27 +79,25 @@ test('fonts render offline under the hub CSP at the subpath', async ({ page }) =
     expect(response?.headers()['content-security-policy']).toContain("font-src 'self'");
     await expect(page.getByTestId('gsn-chrome')).toBeVisible();
     await expect(page.locator('.gsn-brand')).toHaveText('GSN 66.6');
-    // Text must actually paint at a measurable size using the offline stack.
-    // `getComputedStyle().fontFamily` alone only echoes the declaration, so
-    // measure real glyphs and confirm no webfont is pending or remote-loaded.
-    const painted = await page.locator('.gsn-brand').evaluate((node) => {
-      const style = getComputedStyle(node);
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { width: 0, family: style.fontFamily, fonts: 'unavailable' };
-      ctx.font = `${style.fontSize} ${style.fontWeight} ${style.fontFamily}`;
+    const brand = page.locator('.gsn-brand');
+    await expect(brand).toBeVisible();
+    // Wait for any permitted local faces, then check real DOM layout. The
+    // request and CSP assertions catch remote loads, including blocked ones.
+    const layout = await brand.evaluate(async (node) => {
+      await document.fonts.ready;
+      const range = document.createRange();
+      range.selectNodeContents(node);
       return {
-        width: ctx.measureText(node.textContent ?? '').width,
-        family: style.fontFamily,
-        fonts: document.fonts.status,
+        width: range.getBoundingClientRect().width,
+        family: getComputedStyle(node).fontFamily,
+        status: document.fonts.status,
+        failed: Array.from(document.fonts).filter((face) => face.status === 'error').length,
       };
     });
-    expect(painted.width).toBeGreaterThan(0);
-    expect(painted.family).toMatch(/monospace/);
-    expect(painted.fonts).toBe('loaded');
-    // No @font-face may be fetched from a third party; the hub CSP would block
-    // it and the request/violation assertions below would catch the attempt.
-    expect(await page.evaluate(() => Array.from(document.fonts).length)).toBe(0);
+    expect(layout.width).toBeGreaterThan(0);
+    expect(layout.family).toMatch(/monospace/);
+    expect(layout.status).toBe('loaded');
+    expect(layout.failed).toBe(0);
 
     // Built CSS itself must not pull a remote stylesheet (which CSP would
     // block). Same-origin @imports are legal and must remain allowed.

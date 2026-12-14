@@ -30,9 +30,9 @@
 
   /* Named arcade faces are optional local installs; the trailing families are
      always available offline, including under the hub's no-remote CSS CSP. */
-  --gsn-font-display: 'Press Start 2P', 'Silkscreen', 'Courier New', monospace;
-  --gsn-font-pixel: 'Silkscreen', 'Press Start 2P', 'Courier New', monospace;
-  --gsn-font-terminal: 'VT323', 'Chakra Petch', 'Courier New', monospace;
+  --gsn-font-display: 'Press Start 2P', 'Silkscreen', monospace;
+  --gsn-font-pixel: 'Silkscreen', 'Press Start 2P', monospace;
+  --gsn-font-terminal: 'VT323', 'Chakra Petch', monospace;
   --gsn-font-ui: 'Chakra Petch', 'VT323', system-ui, sans-serif;
 
   /* Riveted iron / weathered tombstone 9-slice frame, encoded as an SVG
