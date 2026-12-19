@@ -596,5 +596,66 @@ describe('interactive PAT choice', () => {
     expect(cards).toHaveLength(2);
     expect(document.querySelector('[data-testid="pat-kick"]')?.textContent).toContain('[Z]');
     expect(document.querySelector('[data-testid="pat-two"]')?.textContent).toContain('[X]');
+    expect(document.querySelector('[data-testid="pat-hint"]')?.textContent).toContain('[Z] / [X]');
+    expect(document.querySelector('[data-testid="pat-overlay"]')?.getAttribute('role')).toBe(
+      'group',
+    );
+    cards.forEach((card) => {
+      expect((card as HTMLElement).tabIndex).toBe(-1);
+      expect(card.getAttribute('aria-label')).toMatch(/KICK PAT|GO FOR 2/);
+    });
+  });
+
+  it('pointer clicks commit a kick exactly once without synthetic key edges', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    const keys: KeyboardEvent[] = [];
+    const onKey = (e: Event): void => {
+      keys.push(e as KeyboardEvent);
+    };
+    window.addEventListener('keydown', onKey);
+    updateBanner(s, 0.016);
+    const card = document.querySelector<HTMLButtonElement>('[data-testid="pat-kick"]')!;
+    // A real touch tap fires `click` on the card; a pointer/click pair is also
+    // harmless because resolvePatChoice is one-shot.
+    card.click();
+    card.click();
+    window.removeEventListener('keydown', onKey);
+    expect(kick).toHaveBeenCalledTimes(1);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(keys).toEqual([]);
+    expect(s.patChoice).toBeNull();
+    expect(document.getElementById('pat-choice')).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
+  it('P2 away-team pointer click commits a conversion', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    const before = s.session.score.away;
+    document.querySelector<HTMLButtonElement>('[data-testid="pat-two"]')!.click();
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(s.session.score.away).toBeGreaterThanOrEqual(before);
+    expect(s.patChoice).toBeNull();
+    expect(document.getElementById('pat-choice')).toBeNull();
+    expect(s.bannerText).toContain('2-PT CONVERSION');
+  });
+
+  it('blurs a focused pointer card before the result banner swaps the DOM', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    const card = document.querySelector<HTMLButtonElement>('[data-testid="pat-kick"]')!;
+    // Browsers only focus buttons on pointerdown for focusable buttons (ours is
+    // tabIndex=-1), but a programmatic focus must not survive the DOM swap:
+    // otherwise its next key event is swallowed by InputManager's target guard.
+    card.focus();
+    expect(document.activeElement).toBe(card);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(document.activeElement).not.toBe(card);
   });
 });

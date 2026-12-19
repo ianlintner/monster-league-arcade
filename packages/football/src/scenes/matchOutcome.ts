@@ -28,6 +28,8 @@ export interface PatChoice {
   team: 'home' | 'away';
   /** Seconds left before the choice auto-resolves to a kick. */
   remaining: number;
+  /** The overlay node for this choice, so updates never alias another PAT. */
+  overlay?: HTMLElement | null;
 }
 
 /** Human PAT choices default to KICK after this many seconds (no e2e deadlock). */
@@ -280,37 +282,29 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   settleToNextHuddle(s);
 }
 
-/** Key codes/caps advertised by the PAT overlay for the scoring team's player. */
-function patKeys(team: PatChoice['team']): {
-  kickKey: string;
-  twoKey: string;
-  kickCode: { code: string; key: string };
-  twoCode: { code: string; key: string };
-} {
-  const p2 = team === 'away';
-  return p2
-    ? {
-        kickKey: 'Z',
-        twoKey: 'X',
-        kickCode: { code: 'KeyZ', key: 'z' },
-        twoCode: { code: 'KeyX', key: 'x' },
-      }
-    : {
-        kickKey: 'J',
-        twoKey: 'K',
-        kickCode: { code: 'KeyJ', key: 'j' },
-        twoCode: { code: 'KeyK', key: 'k' },
-      };
+/** Key caps advertised by the PAT overlay for the scoring team's player. */
+function patKeys(team: PatChoice['team']): { kickKey: string; twoKey: string } {
+  return team === 'away' ? { kickKey: 'Z', twoKey: 'X' } : { kickKey: 'J', twoKey: 'K' };
 }
 
 /** Show the interactive PAT choice after a human-scored TD. */
 export function startPatChoice(s: MatchRuntime, team: PatChoice['team']): void {
   if (s.patChoice) return;
-  s.patChoice = { team, remaining: PAT_TIMEOUT_SECONDS };
+  const choice: PatChoice = { team, remaining: PAT_TIMEOUT_SECONDS, overlay: null };
+  s.patChoice = choice;
   const host = document.getElementById('banner');
   if (!host) return;
-  const overlay = buildPatOverlay({ ...patKeys(team), seconds: PAT_TIMEOUT_SECONDS });
+  const overlay = buildPatOverlay({
+    ...patKeys(team),
+    seconds: PAT_TIMEOUT_SECONDS,
+    // One-shot: a pointer tap wins immediately; a second pointer/click pair or
+    // a keyboard edge on the same frame can never resolve the PAT twice.
+    onChoice: (kind) => {
+      if (s.patChoice === choice) resolvePatChoice(s, kind);
+    },
+  });
   overlay.id = 'pat-choice';
+  choice.overlay = overlay;
   host.append(overlay);
 }
 
@@ -318,7 +312,7 @@ export function startPatChoice(s: MatchRuntime, team: PatChoice['team']): void {
 export function updatePatChoice(s: MatchRuntime, dt: number): void {
   const choice = s.patChoice;
   if (!choice) return;
-  const countdown = document.querySelector('[data-testid="pat-countdown"]');
+  const countdown = choice.overlay?.querySelector('[data-testid="pat-countdown"]');
   const seconds = Math.max(0, Math.ceil(choice.remaining));
   if (countdown) countdown.textContent = `AUTO-KICK IN ${seconds}…`;
 
@@ -340,7 +334,14 @@ export function resolvePatChoice(s: MatchRuntime, kind: 'KICK' | 'CONVERSION'): 
     return;
   }
   const { good } = s.session.extraPoint(kind);
+  const overlay = s.patChoice.overlay ?? null;
   s.patChoice = null;
+  // A pointer tap may have focused a card (or any earlier control). Blur it
+  // before the banner swaps `#banner`'s children, so no keyboard activation is
+  // swallowed by a detached node on the next press.
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) active.blur();
+  overlay?.remove();
   document.getElementById('pat-choice')?.remove();
   const text =
     kind === 'KICK'

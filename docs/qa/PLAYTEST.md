@@ -83,18 +83,19 @@ No scene calls `session.callNasty`. Pre-snap J/K do nothing. The control bar was
 truthful in #20 (it no longer advertises them), so this is a missing feature, not a lying UI.
 The two required moments are therefore **not covered**.
 
-### D4 — Extra point is automatic — confusing
+### D4 — Extra point is now a player choice — FIXED (MLA-POLISH-6 / #24)
 
-After a TD the extra point is kicked inside the banner tick (`matchOutcome.ts`,
-`extraPoint('KICK')`); the player gets no input and no 2-point option. The game proceeds
-correctly, but the "extra point" moment has no player action to test.
+After a human-scored TD the banner hands the decision to the player: a five-second
+overlay offers KICK PAT (+1, [J]/[Z]) and GO FOR 2 (+2, [K]/[X]), with pointer/touch
+cards and an auto-kick fallback so automated playtests never hang. CPU-scored TDs
+still auto-resolve. Verified by `e2e/pat-choice.spec.ts` (keyboard, pointer and 2P paths).
 
-### D5 — Gamepad presses are not edge-latched — cosmetic (low)
+### D5 — Gamepad presses are edge-latched — FIXED (MLA-POLISH-6 / #25)
 
-Keyboard taps are latched between polls; a gamepad press is only seen if the button is down
-on a poll. A ≈30 ms synthetic pulse was missed in headless Chromium (the keyboard equivalent
-works). Real controller presses last far longer, so this is unlikely to bite a human; the
-mock holds ≥3 animation frames to be deterministic.
+Keyboard taps are latched between polls; gamepad presses now latch rising edges on
+every animation frame via `InputManager.sampleGamepads()` and are consumed exactly
+once by `poll()`. The ~30 ms synthetic pulse that used to be missed in headless
+Chromium is now covered by `e2e/gamepad.spec.ts` and the InputManager unit tests.
 
 ## Acceptance coverage
 

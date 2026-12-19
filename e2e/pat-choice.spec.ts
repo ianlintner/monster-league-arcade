@@ -65,6 +65,9 @@ async function scoreTouchdown(page: Page): Promise<number> {
   return (await snap(page)).score.home;
 }
 
+/** Stride state needed to drive a touchdown by either team in 2P hot-seat. */
+const P2_KEYS = { A: 'KeyZ', B: 'KeyX', C: 'KeyC' };
+
 test('real keyboard A selects the kick PAT (+1)', async ({ page }) => {
   const errors = trackErrors(page);
   const before = await scoreTouchdown(page);
@@ -117,6 +120,86 @@ test('real keyboard B selects the two-point conversion (+2)', async ({ page }) =
       { timeout: 15_000 },
     )
     .toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a pointer/touch tap on KICK PAT commits the kick exactly once', async ({ page }) => {
+  const errors = trackErrors(page);
+  const before = await scoreTouchdown(page);
+  await expect(page.getByTestId('pat-overlay')).toBeVisible({ timeout: 15_000 });
+
+  await page.getByTestId('pat-kick').click();
+  await expect(page.getByTestId('pat-overlay')).toBeHidden({ timeout: 5_000 });
+  const banner = ((await page.locator('#banner').textContent()) ?? '').toUpperCase();
+  expect(banner).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  expect((await snap(page)).score.home - before).toBe(banner.includes('GOOD') ? 1 : 0);
+  // No focused button survives the DOM swap to swallow the next key press.
+  const active = await page.evaluate(() => ({
+    testid: document.activeElement?.getAttribute('data-testid') ?? null,
+    tag: document.activeElement?.tagName ?? '',
+  }));
+  expect(active.testid).toBeNull();
+  expect(active.tag).not.toBe('BUTTON');
+  expect(errors).toEqual([]);
+});
+
+test('a pointer/touch tap on GO FOR 2 commits the conversion', async ({ page }) => {
+  const errors = trackErrors(page);
+  const before = await scoreTouchdown(page);
+  await expect(page.getByTestId('pat-overlay')).toBeVisible({ timeout: 15_000 });
+
+  await page.getByTestId('pat-two').click();
+  await expect(page.getByTestId('pat-overlay')).toBeHidden({ timeout: 5_000 });
+  const banner = ((await page.locator('#banner').textContent()) ?? '').toUpperCase();
+  expect(banner).toContain('2-PT CONVERSION');
+  expect((await snap(page)).score.home - before).toBe(banner.includes('GOOD') ? 2 : 0);
+  expect(errors).toEqual([]);
+});
+
+test('P2 (away) keyboard Z/X controls the PAT in a 2P hot-seat match', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/football/?players=2&quarter=180');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        const s = await snap(page);
+        return s.mode === 'PICK' && s.possession === 'home';
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  // Put P2 on offense through the documented debug seam; the possession field
+  // is the same value the PAT overlay uses to pick its Z/X keycaps.
+  await page.evaluate(() => {
+    const h = (window as unknown as { __mlf: { session: { possession: string } } }).__mlf;
+    h.session.possession = 'away';
+  });
+  await expect.poll(async () => (await snap(page)).possession, { timeout: 5_000 }).toBe('away');
+  await tap(page, P2_KEYS.A);
+  await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
+  await tap(page, P2_KEYS.C);
+  await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('LIVE');
+  await page.evaluate(() =>
+    (
+      window as unknown as { __mlf: { forceCarrierTo: (x: number, y: number) => void } }
+    ).__mlf.forceCarrierTo(112, 26),
+  );
+  await expect
+    .poll(async () => (await snap(page)).bannerKind, { timeout: 15_000 })
+    .toBe('TOUCHDOWN');
+  // TD's six points are already on the board; measure only the extra point.
+  const before = (await snap(page)).score.away;
+
+  const overlay = page.getByTestId('pat-overlay');
+  await expect(overlay).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('pat-kick')).toContainText('[Z]');
+  await expect(page.getByTestId('pat-two')).toContainText('[X]');
+  await tap(page, P2_KEYS.B);
+  await expect(overlay).toBeHidden({ timeout: 5_000 });
+  const banner = ((await page.locator('#banner').textContent()) ?? '').toUpperCase();
+  expect(banner).toContain('2-PT CONVERSION');
+  expect((await snap(page)).score.away - before).toBe(banner.includes('GOOD') ? 2 : 0);
   expect(errors).toEqual([]);
 });
 
