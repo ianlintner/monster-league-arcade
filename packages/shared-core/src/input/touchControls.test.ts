@@ -123,7 +123,24 @@ describe('mountTouchControls', () => {
     expect(state.x).toBe(0);
     expect(state.y).toBe(0);
 
+    // A plain tap (no slide) must clear the latched direction on lift: the
+    // button's pointerup is ignored during the slide, so the cluster owns it.
+    up.dispatchEvent(pointerEvent('pointerup', 72, 24));
+    state = input.poll(0);
+    expect(state.x).toBe(0);
+    expect(state.y).toBe(0);
+    expect(up.classList.contains('is-pressed')).toBe(false);
+
+    // And with a fresh press, releasing the cluster clears every direction —
+    // including the one latched by `press` before the cluster pointerdown.
+    button('down').dispatchEvent(pointerEvent('pointerdown', 72, 120));
+    expect(input.poll(0).y).toBe(1);
+    button('down').dispatchEvent(pointerEvent('pointerup', 72, 120));
     dpad.dispatchEvent(pointerEvent('pointerup'));
+    state = input.poll(0);
+    expect(state.x).toBe(0);
+    expect(state.y).toBe(0);
+    expect(button('down').classList.contains('is-pressed')).toBe(false);
   });
 
   it('clears every held control on window blur', () => {

@@ -57,6 +57,17 @@ describe('composeReadyLine', () => {
     expect(line).toContain('[A=J]');
   });
 
+  it('advertises every result-card input to touch players', () => {
+    document.body.classList.add('gsn-touch-ready');
+    const s = hudState(10);
+    s.session = { ...s.session, phase: 'GAME_OVER' } as unknown as GameSession;
+    s.mode = 'BANNER';
+    expect(composeReadyLine(s).promptLine).toBe('FINAL · [START/C] Play again · [B] Change Teams');
+    s.isBowl = true;
+    expect(composeReadyLine(s).promptLine).toBe('FINAL · [A/C/START] Return to bracket');
+    document.body.classList.remove('gsn-touch-ready');
+  });
+
   it('shows clean arcade labels and no WASD hint for touch players', () => {
     document.body.classList.add('gsn-touch-ready');
     expect(isTouchMode()).toBe(true);

@@ -217,4 +217,11 @@ test.describe('landscape live', () => {
     await assertLiveLayout(page, 844, 390);
     await page.screenshot({ path: join(screenshotDir, 'mla-polish-3-landscape-live-844x390.png') });
   });
+
+  test('narrow landscape (667x390) clamps the field inside the viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 390 });
+    await page.goto('/football/');
+    await expect(page.locator('#game canvas')).toBeVisible();
+    await assertLiveLayout(page, 667, 390);
+  });
 });

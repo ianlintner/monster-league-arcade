@@ -91,7 +91,9 @@ function makeButton(
   };
   const release = (event: PointerEvent): void => {
     // While the thumb slides within the D-pad, the cluster handler owns the
-    // direction state; a button's pointerleave must not drop the held input.
+    // direction state; a button's pointerleave/pointerup must not drop the held
+    // input mid-slide. `endSlide` is responsible for the final release, and
+    // force-clears every direction (including the one latched by `press`).
     if (DPAD.includes(control) && slide.active) return;
     button.classList.remove('is-pressed');
     input.setTouch(player, control, false);
@@ -195,7 +197,20 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const endSlide = (): void => {
     if (!slide.active) return;
     slide.active = false;
+    // Clear from the manager state, not from the diff against `slide.held`:
+    // `press()` latches the tapped direction on the button before the cluster's
+    // pointerdown runs, and a pointerup on that button is deliberately ignored
+    // while the slide is active. Trusting `held` leaves that direction stuck.
     setDirections([]);
+    for (const direction of DPAD) input.setTouch(player, direction, false);
+    root
+      .querySelectorAll<HTMLButtonElement>(
+        '.gsn-touch-btn--up, .gsn-touch-btn--down, .gsn-touch-btn--left, .gsn-touch-btn--right',
+      )
+      .forEach((button) => {
+        button.classList.remove('is-pressed');
+      });
+    slide.held = [];
   };
   dpad.addEventListener('pointerup', endSlide);
   dpad.addEventListener('pointercancel', endSlide);

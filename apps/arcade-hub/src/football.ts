@@ -224,7 +224,21 @@ function applyIntegerScale(): void {
     availH = Math.max(240, availH - strip - 18);
     // The field is the star in landscape: size it from the remaining height
     // and keep its 16:9 ratio, rather than stretching to the bezel's width.
-    const fieldH = Math.max(240, availH);
+    // Clamp by the bezel's usable width too: on a narrow landscape phone the
+    // height-derived width (e.g. 633px at 667x390) would exceed the viewport
+    // and produce a horizontal scrollbar despite the 100dvh CSS rule.
+    const bezelStyle = getComputedStyle(host);
+    const bezelInnerW =
+      host.clientWidth -
+      parseFloat(bezelStyle.paddingLeft) -
+      parseFloat(bezelStyle.paddingRight) -
+      parseFloat(bezelStyle.borderLeftWidth) -
+      parseFloat(bezelStyle.borderRightWidth);
+    const maxFieldW = Math.max(240, Math.min(availW, bezelInnerW > 0 ? bezelInnerW : availW));
+    const fieldH = Math.max(
+      160,
+      Math.min(availH, Math.round((maxFieldW * CANVAS_BACKING_H) / CANVAS_BACKING_W)),
+    );
     host.style.width = '';
     canvas.style.maxWidth = '100%';
     canvas.style.width = `${Math.round((fieldH * CANVAS_BACKING_W) / CANVAS_BACKING_H)}px`;

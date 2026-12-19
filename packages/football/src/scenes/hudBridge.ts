@@ -143,7 +143,11 @@ function composeTouchPrompt(s: HudState, down: string): string {
       return `Live: D-Pad run · [A] Dive · [C] Turbo`;
     case 'BANNER':
       if (s.session.phase === 'GAME_OVER') {
-        return s.isBowl ? 'FINAL · [START] Return to bracket' : 'FINAL · [START] Play again';
+        // The result card accepts A/START/C (exhibition: B also changes teams);
+        // advertise the same inputs the scene's `updateBanner` handles.
+        return s.isBowl
+          ? 'FINAL · [A/C/START] Return to bracket'
+          : 'FINAL · [START/C] Play again · [B] Change Teams';
       }
       return s.bannerText;
   }
