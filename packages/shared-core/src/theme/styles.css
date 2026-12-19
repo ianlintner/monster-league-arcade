@@ -913,7 +913,317 @@ body.gsn-crt-on .gsn-crt-overlay {
 .gsn-audio-status {
   margin-left: 12px;
   font-family: var(--gsn-font-terminal);
+  font-size: 13px;
   color: var(--gsn-ecto-green);
+}
+
+/* ── GSN 66.6 arcade front door (hub only) ────────────────────────────────── */
+
+/* CRT toggle: explicit state label + LED so ON/OFF is visible on every route. */
+.gsn-crt-led {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border: 1px solid var(--gsn-void-black);
+  border-radius: 50%;
+  background: var(--gsn-tombstone-gray);
+  vertical-align: middle;
+}
+.gsn-crt-led[data-on='true'] {
+  background: var(--gsn-ecto-green);
+  box-shadow:
+    0 0 8px var(--gsn-ecto-green),
+    0 0 14px var(--gsn-ecto-green);
+}
+.gsn-crt-label {
+  vertical-align: middle;
+}
+
+/* Hero cabinet marquees: key art composed only from normalized local assets. */
+.gsn-cabinet-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gsn-cabinet {
+  gap: 8px;
+}
+.gsn-marquee {
+  position: relative;
+  height: 148px;
+  overflow: hidden;
+  border: 2px solid var(--gsn-void-black);
+  background: var(--gsn-void-black);
+  box-shadow: inset 0 0 0 2px var(--gsn-iron-bezel);
+}
+.gsn-marquee__turf,
+.gsn-marquee__ice {
+  position: absolute;
+  inset: 0;
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+}
+.gsn-marquee__turf {
+  background-color: #17140f;
+  filter: brightness(0.62) saturate(1.25);
+}
+.gsn-marquee__ice {
+  background-color: #0c242c;
+  filter: brightness(0.55) hue-rotate(75deg) saturate(1.4);
+}
+.gsn-marquee__spotlight,
+.gsn-marquee__rink {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gsn-marquee__spotlight {
+  background:
+    linear-gradient(105deg, transparent 24%, rgb(255 107 26 / 18%) 46%, transparent 64%),
+    radial-gradient(ellipse at 50% 110%, rgb(255 184 0 / 30%), transparent 65%);
+}
+.gsn-marquee__rink {
+  background:
+    radial-gradient(ellipse at 50% 130%, rgb(0 240 255 / 22%), transparent 70%),
+    linear-gradient(to bottom, transparent 48%, rgb(0 240 255 / 42%) 49%, transparent 51%);
+}
+.gsn-marquee__scrimmage {
+  position: absolute;
+  inset: 16px 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 6vw, 56px);
+}
+.gsn-marquee__team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.gsn-marquee__team > img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px rgb(0 0 0 / 90%));
+}
+/* The source sprite sheet is 288px wide (48px cells). Clip one idle frame. */
+.gsn-marquee__sprite {
+  display: block;
+  position: relative;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px rgb(255 107 26 / 55%));
+}
+.gsn-marquee__sprite img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 288px;
+  max-width: none;
+  image-rendering: pixelated;
+}
+.gsn-marquee__versus {
+  font-family: var(--gsn-font-display);
+  font-size: 14px;
+  color: var(--gsn-hellfire-amber);
+  text-shadow:
+    2px 2px 0 var(--gsn-void-black),
+    0 0 12px var(--gsn-pumpkin-orange);
+}
+.gsn-marquee__ribbon {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 3px 8px;
+  text-align: center;
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--gsn-void-black);
+  background: var(--gsn-pumpkin-orange);
+}
+.gsn-marquee--hockey .gsn-marquee__ribbon {
+  background: var(--gsn-spectral-cyan);
+}
+.gsn-cabinet__badge {
+  margin: 0;
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  color: var(--gsn-ecto-green);
+  letter-spacing: 0.04em;
+}
+.gsn-marquee--hockey ~ .gsn-card__kicker {
+  color: var(--gsn-spectral-cyan);
+}
+article[data-status='preview'] .gsn-cabinet__badge {
+  color: var(--gsn-spectral-cyan);
+}
+
+/* Faction roster stays on one even row (4 up on desktop, 2x2 on smaller). */
+.gsn-roster {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gsn-faction {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.gsn-faction__name {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.gsn-faction__species {
+  font-size: 12px;
+}
+.gsn-art-strip--faction {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.gsn-art-strip--faction .gsn-art-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.gsn-art-strip--faction .gsn-art-card__img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+.gsn-art-card__label {
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+.gsn-faction-meta {
+  margin: 10px 0 6px;
+}
+.gsn-faction-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+.gsn-statline__label {
+  min-width: 58px;
+  font-size: 12px;
+  text-transform: capitalize;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-faction-stats .gsn-statline {
+  grid-template-columns: 62px minmax(0, 1fr) 28px;
+  gap: 5px;
+}
+.gsn-faction-stats .gsn-statline__label {
+  min-width: 0;
+}
+.gsn-statline__value {
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  color: var(--gsn-spectral-cyan);
+  text-align: right;
+}
+
+/* Broadcast strip: five equal cards, no dead columns. */
+.gsn-art-strip--broadcast {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.gsn-art-strip--broadcast .gsn-art-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.gsn-art-strip--broadcast .gsn-art-card__img {
+  width: 100%;
+  height: 64px;
+  object-fit: cover;
+}
+.gsn-art-strip--broadcast [data-variant],
+.gsn-art-strip--broadcast .gsn-art-card__img[data-testid^='official-'] {
+  object-fit: contain;
+}
+
+/* Cabinet Check: controls + sound side by side in one compact panel. */
+.gsn-hub-lower {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.gsn-check {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.gsn-check__controls,
+.gsn-check__sound {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.gsn-check__label {
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-check .gsn-pad {
+  margin-top: 0;
+}
+.gsn-check .gsn-dpad {
+  margin-top: 0;
+}
+.gsn-check__sound .gsn-btn {
+  white-space: nowrap;
+}
+.gsn-check__sound .gsn-audio-status {
+  margin-left: 0;
+}
+
+@media (max-width: 960px) {
+  .gsn-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-art-strip--faction {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-hub-lower {
+    grid-template-columns: 1fr;
+  }
+  .gsn-art-strip--broadcast {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .gsn-cabinet-grid {
+    grid-template-columns: 1fr;
+  }
+  .gsn-marquee {
+    height: 120px;
+  }
+  .gsn-art-strip--broadcast {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-check {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-check .gsn-key {
+    min-width: 42px;
+    padding: 8px 4px;
+  }
+  .gsn-check .gsn-dpad {
+    grid-template-columns: repeat(3, 30px);
+    grid-template-rows: repeat(3, 30px);
+  }
 }
 
 /* ── Football onboarding: in-viewport prompt strip + first-run controls card ── */

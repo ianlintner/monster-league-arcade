@@ -5,6 +5,7 @@ describe('initChrome', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
+    localStorage.clear();
   });
 
   it('does not throw when localStorage throws SecurityError', () => {
@@ -17,5 +18,19 @@ describe('initChrome', () => {
     const btn = document.querySelector<HTMLButtonElement>('[data-crt-toggle]')!;
     expect(btn.getAttribute('aria-pressed')).toBe('false');
     expect(() => btn.click()).not.toThrow();
+  });
+
+  it('shows a visible ON/OFF label and LED that follow clicks', () => {
+    document.body.innerHTML = '<button class="gsn-btn" data-crt-toggle>CRT Scanlines</button>';
+    initChrome();
+    const btn = document.querySelector<HTMLButtonElement>('[data-crt-toggle]')!;
+    expect(btn.textContent).toContain('CRT Scanlines: OFF');
+    expect(btn.querySelector('.gsn-crt-led')?.getAttribute('data-on')).toBe('false');
+    btn.click();
+    expect(btn.textContent).toContain('CRT Scanlines: ON');
+    expect(btn.querySelector('.gsn-crt-led')?.getAttribute('data-on')).toBe('true');
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    btn.click();
+    expect(btn.textContent).toContain('CRT Scanlines: OFF');
   });
 });
