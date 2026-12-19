@@ -269,8 +269,10 @@ function drawBlockText(g: DrawSurface, text: string, cx: number, cy: number, s: 
     }
   };
   // PLAN.md binding: 1px #0B0711 outline, then the bone fill on top.
-  draw(toPhaserColor('VOID_BLACK'), 1, 1);
-  draw(toPhaserColor('BONE_WHITE'), 0.9, 0);
+  // Keep the numerals as field texture, never foreground: subdued bone so white
+  // sprites and overlays stay readable when a pileup crosses a number.
+  draw(toPhaserColor('VOID_BLACK'), 0.6, 1);
+  draw(toPhaserColor('BONE_WHITE'), 0.42, 0);
 }
 
 function drawCrest(g: DrawSurface, cx: number, cy: number, s: number): void {

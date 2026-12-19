@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- live-play drawing routines are intentionally co-located here */
 /**
  * actorPresenter — frame-by-frame drawing of the live-play actors, referee and
  * ball, plus ground indicators and frame overlays (in-flight ball, pass windows,
@@ -193,6 +194,12 @@ export class ActorPresenter {
 
     actors.sort((a, b) => a.depth - b.depth);
     for (const a of actors) spriteBackedActorCount += this.drawActor(scene, a);
+
+    // Overhead indicators must survive a 6-player pileup: ground rings are
+    // occluded by torsos, so place a high-contrast chevron + tag ABOVE each
+    // sprite, on the indicator Graphics layer (which draws after actors) and
+    // on depth-sorted text objects.
+    this.drawOverheadMarkers(scene, actors, carrierActor);
 
     // Phaser Containers render children in insertion (list) order, ignoring the
     // `setDepth` calls made on individual children. The referee is drawn first and
@@ -478,6 +485,61 @@ export class ActorPresenter {
     const shadow = scene.add.ellipse(px, groundPy, hw, 2 * scale, 0x000000, 0.3);
     shadow.setDepth(depth - 0.5);
     scene.actorsLayer.add(shadow);
+  }
+
+  /** Draw the overhead chevrons above the controlled player and the carrier.
+   *  Both are drawn with a VOID_BLACK outline under a bright fill so they read
+   *  against turf, bone jerseys and the translucent banners alike. `ballMarker`
+   *  stays the green debug seam for the readability e2e spec. */
+  private drawOverheadMarkers(
+    scene: PresentScene,
+    actors: RenderActor[],
+    carrier: RenderActor | null,
+  ): void {
+    const g = scene.indicatorGfx;
+    const controlled = actors.find((a) => a.isHighlighted) ?? null;
+    const user = controlled ?? carrier;
+    if (!user && !carrier) return;
+
+    const chevron = (a: RenderActor, color: number, tag: string, lift: number, tagX = 0): void => {
+      const y = a.py - (SPRITE_CELL + 4) * a.scale - lift;
+      const w = 8 * a.scale;
+      const h = 6 * a.scale;
+      // VOID_BLACK underlay: 2px larger on every side so the fill has a crisp
+      // silhouette even when the sprite behind it is bone-white.
+      g.fillStyle(toPhaserColor('VOID_BLACK'), 1);
+      g.fillTriangle(a.px, y + h + 2, a.px - w - 2, y - 2, a.px + w + 2, y - 2);
+      g.fillStyle(color, 1);
+      g.fillTriangle(a.px, y + h, a.px - w, y, a.px + w, y);
+      const label = scene.add
+        .text(a.px + tagX, y - 11 * a.scale, tag, {
+          fontFamily: '"Press Start 2P", monospace',
+          fontSize: '9px',
+          color: color === toPhaserColor('SPECTRAL_CYAN') ? P.SPECTRAL_CYAN : P.HELLFIRE_AMBER,
+          stroke: '#0B0711',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(400);
+      scene.actorsLayer.add(label);
+    };
+
+    if (user) {
+      const label = user.state.team === 'home' ? 'P1' : 'P2';
+      const split = user === carrier;
+      chevron(user, toPhaserColor('SPECTRAL_CYAN'), label, 0, split ? -26 : 0);
+    }
+    if (carrier) {
+      // A second, amber chevron lifts the ball holder clear of the player tag
+      // even when both point at the same actor (the usual offense case).
+      chevron(
+        carrier,
+        toPhaserColor('HELLFIRE_AMBER'),
+        'BALL',
+        18 * carrier.scale,
+        carrier === user ? 26 : 0,
+      );
+    }
   }
 
   private drawIndicators(scene: PresentScene, actors: RenderActor[]): void {

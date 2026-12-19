@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS } from '@monster-league/shared-core';
+import { FACTIONS, InputManager } from '@monster-league/shared-core';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import {
   bannerKindForText,
@@ -82,6 +82,24 @@ describe('GSN 66.6 Scorebug', () => {
     expect(home.querySelectorAll('.gsn-skull')).toHaveLength(CARNAGE_LIMIT);
     expect(home.querySelectorAll('[data-lit="true"]')).toHaveLength(1);
     expect(away.querySelectorAll('[data-lit="true"]')).toHaveLength(3);
+    expect(home.getAttribute('title')).toBe('Casualties (4 = Forfeit)');
+  });
+
+  it('marks only the possessing team with a visible pip', () => {
+    const home = buildScorebug(state({ possession: 'home' }));
+    expect(
+      home.querySelector('[data-testid="possession-home"]')?.getAttribute('data-possession'),
+    ).toBe('true');
+    expect(
+      home.querySelector('[data-testid="possession-away"]')?.getAttribute('data-possession'),
+    ).toBe('false');
+    const away = buildScorebug(state({ possession: 'away' }));
+    expect(
+      away.querySelector('[data-testid="possession-home"]')?.getAttribute('data-possession'),
+    ).toBe('false');
+    expect(
+      away.querySelector('[data-testid="possession-away"]')?.getAttribute('data-possession'),
+    ).toBe('true');
   });
 
   it('warns of forfeit at exactly one casualty short of the limit', () => {
@@ -231,7 +249,10 @@ describe('Result card', () => {
 
   it('shows winner, final score, FINAL reason and the restart hint', () => {
     const el = buildResultCard(base);
-    expect(el.querySelector('.gsn-result__head')?.textContent).toBe('REAPERS WINS!');
+    expect(el.querySelector('.gsn-result__head')?.textContent).toBe('REAPERS WIN!');
+    expect(el.querySelector('[data-testid="result-final-score-label"]')?.textContent).toBe(
+      'FINAL SCORE',
+    );
     expect(el.querySelector('[data-testid="result-score"]')?.textContent).toBe(
       'REAPERS 14 — 7 DEADSKINS',
     );
@@ -248,6 +269,35 @@ describe('Result card', () => {
     expect(button?.textContent).toContain('CHANGE TEAMS');
     button?.click();
     expect(calls).toBe(1);
+  });
+
+  it('PLAY AGAIN click latches the same START/C edges a real keypress would', () => {
+    const input = new InputManager();
+    input.attach(window);
+    const codes: string[] = [];
+    const record = (e: KeyboardEvent): void => {
+      if (e.type === 'keydown') codes.push(e.code);
+    };
+    window.addEventListener('keydown', record);
+    try {
+      const el = buildResultCard(base);
+      el.querySelector<HTMLButtonElement>('[data-testid="play-again"]')?.click();
+      // InputManager latches `code`, never `key`; all advertised restart keys
+      // must reach it, for both hot-seat players.
+      expect(codes).toEqual(['KeyP', 'KeyL', 'Enter', 'KeyC']);
+      const p1 = input.poll(0);
+      expect(p1.pressed.START).toBe(true);
+      expect(p1.pressed.C).toBe(true);
+      // keyup released the level so no key stays held into the fresh match.
+      expect(p1.buttons.START).toBe(false);
+      expect(p1.buttons.C).toBe(false);
+      const p2 = input.poll(1);
+      expect(p2.pressed.START).toBe(true);
+      expect(p2.pressed.C).toBe(true);
+    } finally {
+      window.removeEventListener('keydown', record);
+      input.detach();
+    }
   });
 
   it('bowl result points only to the bracket, never to team change or abandon', () => {
@@ -274,7 +324,7 @@ describe('Result card', () => {
     };
     expect(resultReasonLine(s)).toBe(`FORFEIT BY CARNAGE — REAPERS lost ${CARNAGE_LIMIT} monsters`);
     expect(buildResultCard(s).querySelector('.gsn-result__head')?.textContent).toBe(
-      'DEADSKINS WINS!',
+      'DEADSKINS WIN!',
     );
   });
 

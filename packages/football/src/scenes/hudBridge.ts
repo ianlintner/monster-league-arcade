@@ -107,6 +107,7 @@ export function composeReadyLine(s: HudState): ReadyLine {
 
 /** Touch-mode instruction line: arcade button names, never WASD/key binds. */
 function composeTouchPrompt(s: HudState, down: string): string {
+  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
   const onDefense = s.session.possession === 'away';
   if (twoPlayer(s)) {
     // No keyboard player-hint prefix on touch: it names WASD/ZXC binds.
@@ -142,19 +143,15 @@ function composeTouchPrompt(s: HudState, down: string): string {
       }
       return `Live: D-Pad run · [A] Dive · [C] Turbo`;
     case 'BANNER':
-      if (s.session.phase === 'GAME_OVER') {
-        // The result card accepts A/START/C (exhibition: B also changes teams);
-        // advertise the same inputs the scene's `updateBanner` handles.
-        return s.isBowl
-          ? 'FINAL · [A/C/START] Return to bracket'
-          : 'FINAL · [START/C] Play again · [B] Change Teams';
-      }
       return s.bannerText;
   }
 }
 
 /** The per-mode instruction line. Only lists inputs the scene actually handles. */
 function composePrompt(s: HudState, down: string): string {
+  // The terminal result card owns the restart instructions; the floating prompt
+  // and the docked control bar must not repeat them on top of the field.
+  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
   if (isTouchMode()) return composeTouchPrompt(s, down);
   const onDefense = s.session.possession === 'away';
   if (twoPlayer(s)) return composeTwoPlayerPrompt(s, onDefense, down);
@@ -186,11 +183,6 @@ function composePrompt(s: HudState, down: string): string {
       }
       return 'Live: WASD run · [A=J] Dive · [C=L] Turbo';
     case 'BANNER':
-      if (s.session.phase === 'GAME_OVER') {
-        return s.isBowl
-          ? 'FINAL · Press [J] to return to the bracket'
-          : 'FINAL · Press [START=P] or [C=L] to play again';
-      }
       return s.bannerText;
   }
 }
@@ -207,7 +199,6 @@ function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: s
   const a = keyFor(s, team, 'A');
   const b = keyFor(s, team, 'B');
   const c = keyFor(s, team, 'C');
-  const start = PLAYER_HINTS[owner === 'CPU' ? 'P1' : owner].start;
 
   switch (s.mode) {
     case 'PICK': {
@@ -235,9 +226,9 @@ function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: s
       }
       return `${lead}Live: ${owner === 'P2' ? 'arrows' : 'WASD'} run · [A=${a}] Dive · [C=${c}] Turbo`;
     case 'BANNER':
-      return s.session.phase === 'GAME_OVER'
-        ? `FINAL · Press [START=${start}] or [C=${c}] to play again`
-        : s.bannerText;
+      // GAME_OVER is filtered out by composePrompt/composeTouchPrompt before
+      // this branch: the result card owns the restart instructions.
+      return s.bannerText;
   }
 }
 
@@ -297,6 +288,14 @@ export function syncHud(doc: Document, session: GameSession): void {
     doc.querySelector('.gsn-scorebug-shell') ?? doc.querySelector('[data-testid="scorebug"]');
   if (!root) return;
   const s = session;
+
+  // One live possession pip in the scorebug; the result card owns the only
+  // restart banner, so hide the docked bar + floating prompt via a body class.
+  for (const side of ['home', 'away'] as const) {
+    const pip = root.querySelector(`[data-testid="possession-${side}"]`);
+    if (pip) pip.setAttribute('data-possession', String(s.possession === side));
+  }
+  doc.body?.classList.toggle('gsn-game-over', s.phase === 'GAME_OVER');
 
   for (const side of ['home', 'away'] as const) {
     const row = root.querySelector(`[data-testid="skulls-${side}"]`);

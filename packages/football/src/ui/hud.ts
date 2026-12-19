@@ -112,6 +112,7 @@ function skullRow(team: 'home' | 'away', casualties: number): HTMLElement {
   row.setAttribute('data-testid', `skulls-${team}`);
   const warning = casualties === CARNAGE_LIMIT - 1;
   if (warning) row.setAttribute('data-warning', 'forfeit');
+  row.setAttribute('title', `Casualties (${CARNAGE_LIMIT} = Forfeit)`);
   row.setAttribute(
     'aria-label',
     warning ? `${casualties} casualties — 1 more = forfeit` : `${casualties} casualties`,
@@ -138,7 +139,12 @@ export function buildScorebug(state: HudState): HTMLElement {
 
   // Home cluster: crest + name + casualties.
   const home = el('div', 'gsn-scorebug__team');
-  home.append(crestMarkup(state.home.faction, 'gsn-scorebug__crest'));
+  const homePip = el('span', 'gsn-scorebug__possession');
+  homePip.setAttribute('data-testid', 'possession-home');
+  homePip.setAttribute('data-possession', String(state.possession === 'home'));
+  homePip.setAttribute('aria-label', 'Possession');
+  homePip.setAttribute('title', 'Has the ball');
+  home.append(crestMarkup(state.home.faction, 'gsn-scorebug__crest'), homePip);
   home.append(el('span', 'gsn-scorebug__name', factionName(state.home.faction)));
   home.append(skullRow('home', state.home.casualties));
 
@@ -164,9 +170,14 @@ export function buildScorebug(state: HudState): HTMLElement {
   awayScore.setAttribute('data-testid', 'score-away');
 
   const away = el('div', 'gsn-scorebug__team gsn-scorebug__team--away');
+  const awayPip = el('span', 'gsn-scorebug__possession');
+  awayPip.setAttribute('data-testid', 'possession-away');
+  awayPip.setAttribute('data-possession', String(state.possession === 'away'));
+  awayPip.setAttribute('aria-label', 'Possession');
+  awayPip.setAttribute('title', 'Has the ball');
   away.append(skullRow('away', state.away.casualties));
   away.append(el('span', 'gsn-scorebug__name', factionName(state.away.faction)));
-  away.append(crestMarkup(state.away.faction, 'gsn-scorebug__crest'));
+  away.append(awayPip, crestMarkup(state.away.faction, 'gsn-scorebug__crest'));
 
   // Optional bribe badge (active Necro-Ref corruption) below the bar.
   const bribe = el('div', 'gsn-scorebug__bribe');
@@ -379,6 +390,25 @@ export interface ResultState {
   mode?: 'exhibition' | 'bowl';
 }
 
+/** Restart keys advertised on the result card, in both players' physical
+ *  key codes. `InputManager` latches `e.code` (never `e.key`), so a synthetic
+ *  event must carry the same code a real keypress would — and must be released
+ *  afterwards so no level state stays stuck after the rematch starts. */
+const RESTART_KEYS = [
+  { code: 'KeyP', key: 'p' }, // P1 START
+  { code: 'KeyL', key: 'l' }, // P1 C
+  { code: 'Enter', key: 'Enter' }, // P2 START
+  { code: 'KeyC', key: 'c' }, // P2 C
+] as const;
+
+function dispatchRestartKeys(): void {
+  for (const { code, key } of RESTART_KEYS) {
+    const init = { code, key, bubbles: true, cancelable: true };
+    window.dispatchEvent(new KeyboardEvent('keydown', init));
+    window.dispatchEvent(new KeyboardEvent('keyup', init));
+  }
+}
+
 /** Compose the one-line reason for the result screen (FINAL vs forfeit detail). */
 export function resultReasonLine(s: ResultState): string {
   if (s.reason === 'FORFEIT_BY_CARNAGE') {
@@ -396,7 +426,10 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
 
   const head = el('span', 'gsn-result__head');
   head.textContent =
-    s.winner === null ? 'FINAL — TIE' : `${s.winner === 'home' ? s.homeName : s.awayName} WINS!`;
+    s.winner === null ? 'FINAL — TIE' : `${s.winner === 'home' ? s.homeName : s.awayName} WIN!`;
+
+  const label = el('span', 'gsn-result__label', 'FINAL SCORE');
+  label.setAttribute('data-testid', 'result-final-score-label');
 
   const score = el('span', 'gsn-result__score');
   score.setAttribute('data-testid', 'result-score');
@@ -413,16 +446,29 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
     ? 'PRESS [J] TO RETURN TO THE BRACKET'
     : 'PRESS [START=P] OR [C=L] TO RESTART';
 
-  const change = el(
+  // Primary CTA stays a button so click and keyboard share one restart path.
+  const primary = el(
     'button',
-    'gsn-result__change',
-    bowl ? 'BACK TO BRACKET [J]' : 'CHANGE TEAMS [K=B]',
+    'gsn-result__primary',
+    bowl ? 'BACK TO BRACKET [J]' : 'PLAY AGAIN [P / L]',
   );
-  change.type = 'button';
-  change.dataset.testid = bowl ? 'back-to-bracket' : 'change-teams';
-  change.addEventListener('click', () => onChangeTeams?.());
+  primary.type = 'button';
+  primary.dataset.testid = bowl ? 'back-to-bracket' : 'play-again';
+  primary.addEventListener('click', () => {
+    // Drive the same input edge the keyboard path uses, with real key *codes*
+    // so InputManager's START/C latch sees it. No separate restart state machine.
+    if (bowl) onChangeTeams?.();
+    else dispatchRestartKeys();
+  });
 
-  card.append(head, score, reason, hint, change);
+  card.append(head, label, score, reason, hint, primary);
+  if (!bowl) {
+    const change = el('button', 'gsn-result__change', 'CHANGE TEAMS [K]');
+    change.type = 'button';
+    change.dataset.testid = 'change-teams';
+    change.addEventListener('click', () => onChangeTeams?.());
+    card.append(change);
+  }
   return card;
 }
 

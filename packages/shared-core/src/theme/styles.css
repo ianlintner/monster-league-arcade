@@ -472,6 +472,22 @@ body.gsn-crt-on .gsn-crt-overlay {
   gap: 8px;
 }
 
+/* Possession: CSS-only pixel triangle (no emoji), pointing down at the team
+   with the ball. Only the possessing side renders it. */
+.gsn-scorebug__possession {
+  display: none;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 9px solid var(--gsn-hellfire-amber);
+  filter: drop-shadow(0 0 3px var(--gsn-hellfire-amber));
+}
+
+.gsn-scorebug__possession[data-possession='true'] {
+  display: inline-block;
+}
+
 .gsn-scorebug__swatch {
   width: 14px;
   height: 14px;
@@ -505,11 +521,26 @@ body.gsn-crt-on .gsn-crt-overlay {
   width: 11px;
   height: 11px;
   border: 1px solid var(--gsn-void-black);
-  background: var(--gsn-iron-bezel);
+  border-radius: 45% 45% 12% 12%;
+  background-color: var(--gsn-iron-bezel);
+  /* Two eye sockets + a jaw notch make the 4 squares read as skulls, not dots. */
+  background-image:
+    radial-gradient(circle at 32% 42%, var(--gsn-void-black) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 68% 42%, var(--gsn-void-black) 0 1.5px, transparent 2px),
+    linear-gradient(var(--gsn-void-black), var(--gsn-void-black));
+  background-size:
+    100% 100%,
+    100% 100%,
+    4px 2px;
+  background-position:
+    0 0,
+    0 0,
+    50% 100%;
+  background-repeat: no-repeat;
 }
 
 .gsn-skull[data-lit='true'] {
-  background: var(--gsn-vampire-crimson);
+  background-color: var(--gsn-vampire-crimson);
   box-shadow: 0 0 8px var(--gsn-vampire-crimson);
 }
 
@@ -593,6 +624,29 @@ body.gsn-crt-on .gsn-crt-overlay {
 
 .gsn-control-bar__prompt b {
   color: var(--gsn-spectral-cyan);
+}
+
+/* The control bar stays in flow immediately below the bezel: it is never a
+   fixed overlay on top of live runners. The onboarding strip is only a substitute
+   on phone-sized screens where the 2x canvas pushes the bar below the fold. */
+.gsn-control-bar {
+  position: static;
+  margin-top: 0;
+}
+
+/* Terminal result: only the card shows an instruction, never the field prompts. */
+body.gsn-game-over .gsn-control-bar,
+body.gsn-game-over .gsn-onboard-prompt {
+  display: none !important;
+}
+
+body.gsn-game-over::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: rgba(11, 7, 17, 0.86);
+  pointer-events: none;
 }
 
 .gsn-banner {
@@ -820,17 +874,26 @@ body.gsn-crt-on .gsn-crt-overlay {
 
 .gsn-result__head {
   font-family: var(--gsn-font-display);
-  font-size: 22px;
+  font-size: 30px;
   color: var(--gsn-hellfire-amber);
   text-shadow:
-    2px 2px 0 var(--gsn-void-black),
-    0 0 12px rgba(255, 184, 0, 0.5);
+    3px 3px 0 var(--gsn-void-black),
+    0 0 14px rgba(255, 184, 0, 0.5);
+}
+
+.gsn-result__label {
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--gsn-bone-white);
+  text-shadow: 2px 2px 0 var(--gsn-void-black);
 }
 
 .gsn-result__score {
   font-family: var(--gsn-font-terminal);
-  font-size: 16px;
+  font-size: 22px;
   color: var(--gsn-bone-white);
+  text-shadow: 2px 2px 0 var(--gsn-void-black);
 }
 
 .gsn-result__reason {
@@ -846,21 +909,37 @@ body.gsn-crt-on .gsn-crt-overlay {
   animation: gsn-result-pulse 1.4s ease-in-out infinite;
 }
 
+.gsn-result__primary,
 .gsn-result__change {
-  margin-top: 4px;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 2px solid var(--gsn-hellfire-amber);
-  background: var(--gsn-crypt-slate);
-  color: var(--gsn-hellfire-amber);
+  min-height: 40px;
+  padding: 8px 14px;
   font-family: var(--gsn-font-pixel);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
+.gsn-result__primary {
+  margin-top: 8px;
+  border: 2px solid var(--gsn-hellfire-amber);
+  background: var(--gsn-hellfire-amber);
+  color: var(--gsn-void-black);
+  font-weight: 700;
+  box-shadow: 0 0 14px rgba(255, 184, 0, 0.45);
+}
+
+.gsn-result__primary:focus-visible,
 .gsn-result__change:focus-visible {
   outline: 3px solid var(--gsn-ecto-green);
   outline-offset: 2px;
+}
+
+.gsn-result__change {
+  margin-top: 2px;
+  padding: 5px 10px;
+  min-height: 30px;
+  border: 1px solid var(--gsn-tombstone-gray);
+  background: var(--gsn-crypt-slate);
+  color: var(--gsn-aged-parchment);
 }
 
 @keyframes gsn-result-pulse {
