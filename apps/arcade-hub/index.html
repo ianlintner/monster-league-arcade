@@ -12,43 +12,85 @@
         <span class="gsn-brand__sub">Graveyard Sports Network · Monster League Arcade Cabinet</span>
       </header>
       <p class="gsn-tagline">
-        Pick your sport, inspect the four monster factions and test your controller. Broadcasting
-        live from beyond the grave.
+        Two cabinets. Four monster franchises. One broadcast from beyond the grave. Step up, pick
+        your side and get on the scoreboard.
       </p>
       <div class="gsn-toolbar">
         <button class="gsn-btn" type="button" data-crt-toggle aria-pressed="false">
           CRT Scanlines
         </button>
       </div>
-      <section class="gsn-grid" aria-label="Games">
-        <article class="gsn-panel gsn-card">
+      <section class="gsn-grid gsn-cabinet-grid" aria-label="Games">
+        <article class="gsn-panel gsn-card gsn-cabinet" data-game="football">
+          <div class="gsn-marquee gsn-marquee--football" aria-hidden="true">
+            <div class="gsn-marquee__turf"></div>
+            <div class="gsn-marquee__spotlight"></div>
+            <div class="gsn-marquee__scrimmage">
+              <div class="gsn-marquee__team">
+                <img data-asset="sprites/crest_boneyard_reapers.png" alt="" />
+                <span class="gsn-marquee__sprite gsn-marquee__sprite--reapers">
+                  <img data-asset="sprites/boneyard_reapers.png" alt="" />
+                </span>
+              </div>
+              <span class="gsn-marquee__versus">VS</span>
+              <div class="gsn-marquee__team">
+                <img data-asset="sprites/crest_rotting_deadskins.png" alt="" />
+                <span class="gsn-marquee__sprite gsn-marquee__sprite--deadskins">
+                  <img data-asset="sprites/rotting_deadskins.png" alt="" />
+                </span>
+              </div>
+            </div>
+            <span class="gsn-marquee__ribbon">FLAGSHIP CABINET</span>
+          </div>
           <span class="gsn-card__kicker">Gridiron · 7v7</span>
           <h2 class="gsn-card__title">Halloween Monster League Football</h2>
           <p class="gsn-card__blurb">Nasty Audibles, Bribe the Ref and Forfeit by Carnage.</p>
-          <a class="gsn-btn gsn-btn--cta" href="football/" data-testid="card-football"
-            >Play Football</a
-          >
+          <p class="gsn-cabinet__badge">7v7 · 4-TEAM MONSTER BOWL · 2P HOT-SEAT</p>
+          <div class="gsn-card__foot">
+            <a class="gsn-btn gsn-btn--cta" href="football/" data-testid="card-football"
+              >Play Football</a
+            >
+          </div>
         </article>
-        <article class="gsn-panel gsn-card" data-status="preview">
+        <article class="gsn-panel gsn-card gsn-cabinet" data-status="preview" data-game="hockey">
+          <div class="gsn-marquee gsn-marquee--hockey" aria-hidden="true">
+            <div class="gsn-marquee__ice"></div>
+            <div class="gsn-marquee__rink"></div>
+            <div class="gsn-marquee__scrimmage">
+              <div class="gsn-marquee__team">
+                <img data-asset="sprites/crest_transylvania_nightstalkers.png" alt="" />
+                <span class="gsn-marquee__sprite gsn-marquee__sprite--nightstalkers">
+                  <img data-asset="sprites/transylvania_nightstalkers.png" alt="" />
+                </span>
+              </div>
+              <span class="gsn-marquee__versus">VS</span>
+              <div class="gsn-marquee__team">
+                <img data-asset="sprites/crest_salem_bayou_ghouls.png" alt="" />
+                <span class="gsn-marquee__sprite gsn-marquee__sprite--ghouls">
+                  <img data-asset="sprites/salem_bayou_ghouls.png" alt="" />
+                </span>
+              </div>
+            </div>
+            <span class="gsn-marquee__ribbon">EARLY PREVIEW</span>
+          </div>
           <span class="gsn-card__kicker">Preview · Ice · 5v5</span>
           <h2 class="gsn-card__title">Monster League Hockey</h2>
           <p class="gsn-card__blurb">Frozen-crypt rink preview. Puck-first mayhem is coming.</p>
-          <a class="gsn-btn" href="hockey/" data-testid="card-hockey">Preview Hockey</a>
+          <p class="gsn-cabinet__badge">5v5 · FROZEN CRYPT · RINK PREVIEW</p>
+          <div class="gsn-card__foot">
+            <a class="gsn-btn" href="hockey/" data-testid="card-hockey">Preview Hockey</a>
+          </div>
         </article>
       </section>
-      <section class="gsn-grid" style="margin-top: 18px">
+      <section class="gsn-grid gsn-hub-lower" style="margin-top: 18px">
         <div class="gsn-panel">
           <h2 class="gsn-panel__title">Faction Roster</h2>
           <div class="gsn-roster" id="roster" data-testid="roster"></div>
           <div id="faction-detail" data-testid="faction-detail"></div>
         </div>
-        <div class="gsn-panel">
-          <h2 class="gsn-panel__title">Controller Tester</h2>
-          <p class="gsn-card__blurb">
-            P1: WASD + J/K/L + P · P2: Arrows + Z/X/C + Enter · Gamepad supported.
-          </p>
-          <div class="gsn-dpad" id="dpad"></div>
-          <div class="gsn-pad" id="pad" data-testid="pad"></div>
+        <div class="gsn-panel gsn-check-panel">
+          <h2 class="gsn-panel__title">Cabinet Check: Controls &amp; Sound</h2>
+          <div class="gsn-check" id="cabinet-check"></div>
         </div>
       </section>
     </div>

@@ -55,7 +55,32 @@ test('hub roster inspector and CRT toggle work', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
   await expect(page.getByTestId('faction-detail')).toContainText('Zombies');
-  const crt = page.getByRole('button', { name: 'CRT Scanlines' });
+  const crt = page.getByRole('button', { name: /CRT Scanlines/ });
+  await expect(crt).toContainText('CRT Scanlines: OFF');
   await crt.click();
   await expect(page.locator('body')).toHaveClass(/gsn-crt-on/);
+  await expect(crt).toContainText('CRT Scanlines: ON');
+  await expect(crt).toHaveAttribute('aria-pressed', 'true');
+  await expect(crt.locator('.gsn-crt-led')).toHaveAttribute('data-on', 'true');
+  await crt.click();
+  await expect(crt).toContainText('CRT Scanlines: OFF');
+});
+
+test('hub sprite preview shows a single crisp near-square frame', async ({ page }) => {
+  await page.goto('/');
+  const sprite = page.getByTestId('faction-spritesheet');
+  await expect(sprite).toBeVisible();
+  await page.waitForFunction(() => {
+    const img = document.querySelector<HTMLImageElement>('[data-testid="faction-spritesheet"]');
+    return img?.complete && img.naturalWidth === 48 && img.naturalHeight === 48;
+  });
+  const box = (await sprite.boundingBox())!;
+  expect(box.width / box.height).toBeGreaterThan(0.8);
+  expect(box.width / box.height).toBeLessThan(1.25);
+
+  // Roster is an even 2x2 / 4-up grid: every button shares the same row top.
+  const tops = await page
+    .locator('#roster .gsn-faction')
+    .evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
 });
