@@ -34,8 +34,16 @@ export function headerProblems(headers) {
     problems.push(`x-frame-options must be SAMEORIGIN (got ${xfo || 'missing'})`);
 
   const csp = get('content-security-policy');
-  if (!/(?:^|;)\s*frame-ancestors\s+['"]?self['"]?(?:\s|;|$)/i.test(csp))
-    problems.push("content-security-policy must contain frame-ancestors 'self'");
+  // CSP frame-ancestors takes a whitespace-separated source list. Require
+  // exactly one directive whose only source is 'self': `'self' *` and
+  // `'self' https://evil.example` still permit cross-origin framing. Repeated
+  // directives are rejected too rather than leaving their interpretation to
+  // the user agent.
+  const ancestors = [...csp.matchAll(/(?:^|;)\s*frame-ancestors\s+([^;]*)/gi)].map((m) =>
+    m[1].trim().replace(/^['"]|['"]$/g, ''),
+  );
+  if (ancestors.length !== 1 || ancestors[0].toLowerCase() !== 'self')
+    problems.push("content-security-policy must contain only frame-ancestors 'self'");
 
   const contentType = get('x-content-type-options').trim();
   if (contentType !== 'nosniff')

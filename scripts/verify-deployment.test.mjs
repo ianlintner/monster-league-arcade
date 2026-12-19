@@ -32,11 +32,22 @@ describe('headerProblems', () => {
     },
   );
 
-  it('rejects a missing or weakened frame-ancestors directive', () => {
-    expect(headerProblems(headers({ 'content-security-policy': "default-src 'self'" }))).toEqual(
+  it.each([
+    'frame-ancestors *',
+    "frame-ancestors 'self' *",
+    "frame-ancestors 'self' https://evil.example",
+    "frame-ancestors https://evil.example 'self'",
+    "frame-ancestors 'self'; frame-ancestors 'self'",
+    "frame-ancestors 'self'; frame-ancestors *",
+    "frame-ancestors 'self' 'self'",
+  ])('rejects weakened duplicate frame-ancestors: %s', (csp) => {
+    expect(headerProblems(headers({ 'content-security-policy': csp }))).toEqual(
       expect.arrayContaining([expect.stringContaining('frame-ancestors')]),
     );
-    expect(headerProblems(headers({ 'content-security-policy': 'frame-ancestors *' }))).toEqual(
+  });
+
+  it('rejects a missing frame-ancestors directive and a headerless response', () => {
+    expect(headerProblems(headers({ 'content-security-policy': "default-src 'self'" }))).toEqual(
       expect.arrayContaining([expect.stringContaining('frame-ancestors')]),
     );
     expect(headerProblems({ 'x-frame-options': 'SAMEORIGIN' })).toHaveLength(3);
