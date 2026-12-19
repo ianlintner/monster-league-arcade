@@ -112,6 +112,7 @@ function skullRow(team: 'home' | 'away', casualties: number): HTMLElement {
   row.setAttribute('data-testid', `skulls-${team}`);
   const warning = casualties === CARNAGE_LIMIT - 1;
   if (warning) row.setAttribute('data-warning', 'forfeit');
+  row.setAttribute('title', `Casualties (${CARNAGE_LIMIT} = Forfeit)`);
   row.setAttribute(
     'aria-label',
     warning ? `${casualties} casualties — 1 more = forfeit` : `${casualties} casualties`,
@@ -138,7 +139,12 @@ export function buildScorebug(state: HudState): HTMLElement {
 
   // Home cluster: crest + name + casualties.
   const home = el('div', 'gsn-scorebug__team');
-  home.append(crestMarkup(state.home.faction, 'gsn-scorebug__crest'));
+  const homePip = el('span', 'gsn-scorebug__possession');
+  homePip.setAttribute('data-testid', 'possession-home');
+  homePip.setAttribute('data-possession', String(state.possession === 'home'));
+  homePip.setAttribute('aria-label', 'Possession');
+  homePip.setAttribute('title', 'Has the ball');
+  home.append(crestMarkup(state.home.faction, 'gsn-scorebug__crest'), homePip);
   home.append(el('span', 'gsn-scorebug__name', factionName(state.home.faction)));
   home.append(skullRow('home', state.home.casualties));
 
@@ -164,9 +170,14 @@ export function buildScorebug(state: HudState): HTMLElement {
   awayScore.setAttribute('data-testid', 'score-away');
 
   const away = el('div', 'gsn-scorebug__team gsn-scorebug__team--away');
+  const awayPip = el('span', 'gsn-scorebug__possession');
+  awayPip.setAttribute('data-testid', 'possession-away');
+  awayPip.setAttribute('data-possession', String(state.possession === 'away'));
+  awayPip.setAttribute('aria-label', 'Possession');
+  awayPip.setAttribute('title', 'Has the ball');
   away.append(skullRow('away', state.away.casualties));
   away.append(el('span', 'gsn-scorebug__name', factionName(state.away.faction)));
-  away.append(crestMarkup(state.away.faction, 'gsn-scorebug__crest'));
+  away.append(awayPip, crestMarkup(state.away.faction, 'gsn-scorebug__crest'));
 
   // Optional bribe badge (active Necro-Ref corruption) below the bar.
   const bribe = el('div', 'gsn-scorebug__bribe');
@@ -396,7 +407,10 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
 
   const head = el('span', 'gsn-result__head');
   head.textContent =
-    s.winner === null ? 'FINAL — TIE' : `${s.winner === 'home' ? s.homeName : s.awayName} WINS!`;
+    s.winner === null ? 'FINAL — TIE' : `${s.winner === 'home' ? s.homeName : s.awayName} WIN!`;
+
+  const label = el('span', 'gsn-result__label', 'FINAL SCORE');
+  label.setAttribute('data-testid', 'result-final-score-label');
 
   const score = el('span', 'gsn-result__score');
   score.setAttribute('data-testid', 'result-score');
@@ -413,16 +427,28 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
     ? 'PRESS [J] TO RETURN TO THE BRACKET'
     : 'PRESS [START=P] OR [C=L] TO RESTART';
 
-  const change = el(
+  // Primary CTA: same keyboard action the scene already handles. Dispatching the
+  // key keeps click and keyboard paths identical without a second restart path.
+  const primary = el(
     'button',
-    'gsn-result__change',
-    bowl ? 'BACK TO BRACKET [J]' : 'CHANGE TEAMS [K=B]',
+    'gsn-result__primary',
+    bowl ? 'BACK TO BRACKET [J]' : 'PLAY AGAIN [P / L]',
   );
-  change.type = 'button';
-  change.dataset.testid = bowl ? 'back-to-bracket' : 'change-teams';
-  change.addEventListener('click', () => onChangeTeams?.());
+  primary.type = 'button';
+  primary.dataset.testid = bowl ? 'back-to-bracket' : 'play-again';
+  primary.addEventListener('click', () => {
+    if (bowl) onChangeTeams?.();
+    else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+  });
 
-  card.append(head, score, reason, hint, change);
+  card.append(head, label, score, reason, hint, primary);
+  if (!bowl) {
+    const change = el('button', 'gsn-result__change', 'CHANGE TEAMS [K]');
+    change.type = 'button';
+    change.dataset.testid = 'change-teams';
+    change.addEventListener('click', () => onChangeTeams?.());
+    card.append(change);
+  }
   return card;
 }
 

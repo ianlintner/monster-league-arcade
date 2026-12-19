@@ -35,7 +35,7 @@ export interface CameraInput {
 export const INITIAL_CAMERA: CameraState = {
   x: CAMERA_CANVAS_WIDTH / 2,
   y: -20,
-  zoom: 2.2,
+  zoom: 1.8,
 };
 
 /**
@@ -49,7 +49,7 @@ export const INITIAL_CAMERA: CameraState = {
 export function stepCamera(prev: CameraState, input: CameraInput): CameraState {
   let tx = CAMERA_CANVAS_WIDTH / 2;
   let ty = CAMERA_CANVAS_HEIGHT * 0.45;
-  let targetZoom = 2.2;
+  let targetZoom = 1.8;
 
   // Focus on the ball: the carrier in huddle/pre-snap/live, the flight-path
   // midpoint while airborne, or the LOS otherwise.
@@ -58,14 +58,16 @@ export function stepCamera(prev: CameraState, input: CameraInput): CameraState {
     const to = projectToScreen(input.ballFlight.toX, input.ballFlight.toY);
     tx = (from.x + to.x) / 2;
     ty = (from.y + to.y) / 2 - 24;
-    targetZoom = 1.35; // wide enough to keep both the QB and the target visible
+    targetZoom = 1.3; // wide enough to keep both the QB and the target visible
   } else if (input.carrier) {
     const f = projectActor(input.carrier.x, input.carrier.y, input.los);
     const s = projectToScreen(f.x, f.y);
     tx = s.x;
-    ty = s.y - 6;
+    // Frame the whole 7v7 cluster: bias the focus toward the near sideline so
+    // lower players stay inside the viewport at the wider zoom.
+    ty = s.y + 20;
     // Deep pass: the QB drops back and throws; widen the window pre-throw.
-    targetZoom = input.isPassPlay ? 1.6 : 2.2;
+    targetZoom = input.isPassPlay ? 1.45 : 1.8;
   }
 
   // Smooth-lerp the focus and zoom so the camera glides rather than snaps.

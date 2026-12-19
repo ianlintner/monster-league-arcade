@@ -1,15 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import {
+  INITIAL_CAMERA,
   INITIAL_SHAKE,
   SHAKE_STRENGTH,
   cameraShakeOffset,
+  clampFocus,
   focusWithShake,
   kickShake,
+  stepCamera,
   type CameraShake,
   type CameraState,
 } from './cameraRig';
 
 const fresh = (): CameraShake => ({ ...INITIAL_SHAKE });
+
+describe('camera framing', () => {
+  const input = (over: Partial<Parameters<typeof stepCamera>[1]> = {}) => ({
+    dt: 10,
+    ballFlight: null,
+    carrier: null,
+    los: 50,
+    isPassPlay: false,
+    ...over,
+  });
+
+  it('starts and settles at a wider 1.8 run zoom with no carrier', () => {
+    expect(INITIAL_CAMERA.zoom).toBe(1.8);
+    expect(stepCamera(INITIAL_CAMERA, input()).zoom).toBeCloseTo(1.8);
+  });
+
+  it('widens further for pass plays and ball flight', () => {
+    const carrier = { x: 50, y: 25 };
+    expect(stepCamera(INITIAL_CAMERA, input({ carrier })).zoom).toBeCloseTo(1.8);
+    expect(stepCamera(INITIAL_CAMERA, input({ carrier, isPassPlay: true })).zoom).toBeCloseTo(1.45);
+    expect(
+      stepCamera(
+        INITIAL_CAMERA,
+        input({
+          ballFlight: { fromX: 40, fromY: 25, toX: 60, toY: 30 },
+        }),
+      ).zoom,
+    ).toBeCloseTo(1.3);
+  });
+
+  it('biases the live focus toward the near sideline so full formations fit', () => {
+    const carrier = { x: 50, y: 0 };
+    const stepped = stepCamera(INITIAL_CAMERA, input({ carrier }));
+    const projectedY = ((26.5 + 0) / 53) * 360; // fieldY = 26.5 + liveY
+    expect(stepped.y).toBeGreaterThan(projectedY + 15);
+  });
+
+  it('never pans onto the VOID_BLACK surround at the wider zoom', () => {
+    const halfW = 640 / (2 * INITIAL_CAMERA.zoom);
+    const halfH = 360 / (2 * INITIAL_CAMERA.zoom);
+    expect(clampFocus({ x: -100, y: -100, zoom: 1.8 })).toEqual({ x: halfW, y: halfH });
+    expect(clampFocus({ x: 1000, y: 1000, zoom: 1.8 })).toEqual({
+      x: 640 - halfW,
+      y: 360 - halfH,
+    });
+  });
+});
 
 describe('camera shake', () => {
   it('offset is zero before any hit', () => {
@@ -54,7 +104,7 @@ describe('camera shake', () => {
 
 describe('shaken camera focus', () => {
   it('clamps after adding shake so an edge impact cannot reveal the surround', () => {
-    const zoom = 2.2;
+    const zoom = 1.8;
     const halfW = 640 / (2 * zoom);
     const atLeftEdge: CameraState = { x: halfW, y: 180, zoom };
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameSession } from '../sim/index';
-import { composeReadyLine, isTouchMode, type HudState } from './hudBridge';
+import { composeReadyLine, isTouchMode, syncHud, type HudState } from './hudBridge';
+import { buildScorebug } from '../ui/hud';
 import { CONTROLLERS_2P } from './playerControl';
 
 function hudState(yardsToGo: number): HudState {
@@ -14,6 +15,57 @@ function hudState(yardsToGo: number): HudState {
     huddleFingerprint: '',
   };
 }
+
+describe('syncHud', () => {
+  it('moves the possession pip and flags the terminal screen for prompt suppression', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    host.replaceChildren(
+      buildScorebug({
+        home: { faction: 'reapers', score: 0, casualties: 0 },
+        away: { faction: 'deadskins', score: 0, casualties: 0 },
+        quarter: 1,
+        clockSeconds: 60,
+        playClockSeconds: 20,
+        possession: 'home',
+        down: 1,
+        yardsToGo: 10,
+        los: 25,
+        bribedRefTeam: null,
+        demonRefActive: false,
+        availableNasties: [],
+        banner: '',
+      }),
+    );
+    const base = {
+      possession: 'away',
+      phase: 'GAME_OVER',
+      score: { home: 0, away: 0 },
+      quarter: 4,
+      clock: 0,
+      playClock: 0,
+      down: 1,
+      yardsToGo: 10,
+      los: 50,
+      roster: {
+        home: { casualties: 0, faction: 'reapers' },
+        away: { casualties: 0, faction: 'deadskins' },
+      },
+      ref: { isBribed: false, bribedBy: null, huntedBy: null },
+    } as unknown as GameSession;
+    syncHud(document, base);
+    expect(
+      host.querySelector('[data-testid="possession-home"]')?.getAttribute('data-possession'),
+    ).toBe('false');
+    expect(
+      host.querySelector('[data-testid="possession-away"]')?.getAttribute('data-possession'),
+    ).toBe('true');
+    expect(document.body.classList.contains('gsn-game-over')).toBe(true);
+    syncHud(document, { ...base, phase: 'LIVE', possession: 'home' } as unknown as GameSession);
+    expect(document.body.classList.contains('gsn-game-over')).toBe(false);
+    host.remove();
+  });
+});
 
 describe('composeReadyLine', () => {
   it('formats fractional yards to go as a whole number, never a raw float', () => {
@@ -36,15 +88,14 @@ describe('composeReadyLine', () => {
     expect(line).not.toContain('WASD');
   });
 
-  it('advertises P2 Enter/C restart keys on the 2P final card when away has the ball', () => {
+  it('suppresses the duplicate restart prompt when the result card owns the screen', () => {
     const s = hudState(10);
     s.session = { ...s.session, possession: 'away', phase: 'GAME_OVER' } as unknown as GameSession;
     s.controllers = CONTROLLERS_2P;
     s.mode = 'BANNER';
-    const line = composeReadyLine(s).promptLine;
-    expect(line).toContain('FINAL');
-    expect(line).toContain('[START=Enter]');
-    expect(line).toContain('[C=C]');
+    const line = composeReadyLine(s);
+    expect(line.promptLine).toBe('');
+    expect(line.controlLine).not.toContain('play again');
   });
 
   it('keeps desktop keyboard prompts unchanged without touch mode', () => {
@@ -57,14 +108,14 @@ describe('composeReadyLine', () => {
     expect(line).toContain('[A=J]');
   });
 
-  it('advertises every result-card input to touch players', () => {
+  it('drops the duplicate bottom prompt on the final card for touch players', () => {
     document.body.classList.add('gsn-touch-ready');
     const s = hudState(10);
     s.session = { ...s.session, phase: 'GAME_OVER' } as unknown as GameSession;
     s.mode = 'BANNER';
-    expect(composeReadyLine(s).promptLine).toBe('FINAL · [START/C] Play again · [B] Change Teams');
+    expect(composeReadyLine(s).promptLine).toBe('');
     s.isBowl = true;
-    expect(composeReadyLine(s).promptLine).toBe('FINAL · [A/C/START] Return to bracket');
+    expect(composeReadyLine(s).promptLine).toBe('');
     document.body.classList.remove('gsn-touch-ready');
   });
 

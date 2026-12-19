@@ -82,6 +82,24 @@ describe('GSN 66.6 Scorebug', () => {
     expect(home.querySelectorAll('.gsn-skull')).toHaveLength(CARNAGE_LIMIT);
     expect(home.querySelectorAll('[data-lit="true"]')).toHaveLength(1);
     expect(away.querySelectorAll('[data-lit="true"]')).toHaveLength(3);
+    expect(home.getAttribute('title')).toBe('Casualties (4 = Forfeit)');
+  });
+
+  it('marks only the possessing team with a visible pip', () => {
+    const home = buildScorebug(state({ possession: 'home' }));
+    expect(
+      home.querySelector('[data-testid="possession-home"]')?.getAttribute('data-possession'),
+    ).toBe('true');
+    expect(
+      home.querySelector('[data-testid="possession-away"]')?.getAttribute('data-possession'),
+    ).toBe('false');
+    const away = buildScorebug(state({ possession: 'away' }));
+    expect(
+      away.querySelector('[data-testid="possession-home"]')?.getAttribute('data-possession'),
+    ).toBe('false');
+    expect(
+      away.querySelector('[data-testid="possession-away"]')?.getAttribute('data-possession'),
+    ).toBe('true');
   });
 
   it('warns of forfeit at exactly one casualty short of the limit', () => {
@@ -231,7 +249,10 @@ describe('Result card', () => {
 
   it('shows winner, final score, FINAL reason and the restart hint', () => {
     const el = buildResultCard(base);
-    expect(el.querySelector('.gsn-result__head')?.textContent).toBe('REAPERS WINS!');
+    expect(el.querySelector('.gsn-result__head')?.textContent).toBe('REAPERS WIN!');
+    expect(el.querySelector('[data-testid="result-final-score-label"]')?.textContent).toBe(
+      'FINAL SCORE',
+    );
     expect(el.querySelector('[data-testid="result-score"]')?.textContent).toBe(
       'REAPERS 14 — 7 DEADSKINS',
     );
@@ -274,7 +295,7 @@ describe('Result card', () => {
     };
     expect(resultReasonLine(s)).toBe(`FORFEIT BY CARNAGE — REAPERS lost ${CARNAGE_LIMIT} monsters`);
     expect(buildResultCard(s).querySelector('.gsn-result__head')?.textContent).toBe(
-      'DEADSKINS WINS!',
+      'DEADSKINS WIN!',
     );
   });
 
