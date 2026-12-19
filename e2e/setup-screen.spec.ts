@@ -48,6 +48,22 @@ test('keyboard picks factions and arena, persists, and refuses a same-faction pa
   await expect(screen).toBeVisible();
   await expect(page.getByTestId('option-home-reapers')).toHaveAttribute('aria-pressed', 'true');
 
+  // MLA-POLISH-2: at 1280x720 the whole setup, including Kick Off and the
+  // controls legend in the header, must fit without any scrolling.
+  const kick = page.getByTestId('setup-kickoff');
+  const box = await kick.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(720);
+  const fits = await page.evaluate(() => ({
+    legend: document.querySelector('.gsn-setup__legend')?.textContent ?? '',
+  }));
+  expect(fits.legend).toContain('W/S Row');
+  expect(fits.legend).toContain('J/Space Confirm');
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLImageElement>('.gsn-setup img')].every((img) => img.complete),
+  );
+  writeFileSync(join(screenshotDir, 'mlleague-setup-1280x720.png'), await page.screenshot());
+
   // Home -> Salem Bayou Ghouls (wrap backwards). Their home arena is preselected.
   await press(page, P1.left);
   await expect(page.getByTestId('option-home-ghouls')).toHaveAttribute('aria-pressed', 'true');
@@ -133,15 +149,29 @@ test('keyboard picks factions and arena, persists, and refuses a same-faction pa
   await expect(screen).toBeVisible();
 });
 
-test('setup screen fits a 390px phone without horizontal overflow', async ({ page }) => {
+test('setup screen pins Kick Off on a 390px phone without horizontal overflow', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/football/');
   const screen = page.getByTestId('setup-screen');
   await expect(screen).toBeVisible();
-  const widths = await page.evaluate(() => ({
-    viewport: window.innerWidth,
-    document: document.documentElement.scrollWidth,
-  }));
-  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
+  const metrics = await page.evaluate(() => {
+    const kick = document.querySelector<HTMLElement>('[data-testid="setup-kickoff"]')!;
+    const box = kick.getBoundingClientRect();
+    return {
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      bottom: box.bottom,
+      position: getComputedStyle(kick.closest('.gsn-setup__row')!).position,
+    };
+  });
+  expect(metrics.documentWidth).toBeLessThanOrEqual(metrics.viewportWidth);
+  expect(metrics.position).toBe('sticky');
+  expect(metrics.bottom).toBeLessThanOrEqual(844);
   await expect(page.getByTestId('setup-kickoff')).toBeVisible();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLImageElement>('.gsn-setup img')].every((img) => img.complete),
+  );
+  writeFileSync(join(screenshotDir, 'mlleague-setup-390x844.png'), await page.screenshot());
 });

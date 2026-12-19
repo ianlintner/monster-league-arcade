@@ -117,3 +117,21 @@ describe('setup screen bowl mode', () => {
     node.remove();
   });
 });
+
+describe('setup screen compact layout hooks', () => {
+  it('puts the controls legend in the header and the warning with Kick Off', () => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const handle = mountSetupScreen({ host: node, initial: chosen, onKickoff: () => {} });
+    const legend = handle.element.querySelector('.gsn-setup__head .gsn-setup__legend');
+    expect(legend?.textContent).toContain('W/S Row');
+    expect(legend?.textContent).toContain('A/D Option');
+    expect(legend?.textContent).toContain('J/Space Confirm');
+    expect(legend?.textContent).toContain('M Mode');
+    const actionRow = handle.element.querySelector('[data-testid="row-kickoff"]');
+    expect(actionRow?.querySelector('[data-testid="setup-kickoff"]')).not.toBeNull();
+    expect(actionRow?.querySelector('[data-testid="setup-warning"]')).not.toBeNull();
+    handle.close();
+    node.remove();
+  });
+});

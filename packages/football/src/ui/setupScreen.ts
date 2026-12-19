@@ -148,14 +148,17 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   screen.setAttribute('role', 'dialog');
   screen.setAttribute('aria-label', 'Match setup');
   const head = el('header', 'gsn-setup__head');
+  const legend = el('p', 'gsn-setup__legend');
+  legend.append(
+    el('span', undefined, 'W/S Row'),
+    el('span', undefined, 'A/D Option'),
+    el('span', undefined, 'J/Space Confirm'),
+    el('span', undefined, 'M Mode'),
+  );
   head.append(
     el('span', 'gsn-setup__brand', 'GSN 66.6'),
     el('h1', 'gsn-setup__title', 'MATCH SETUP'),
-    el(
-      'p',
-      'gsn-setup__intro',
-      'Choose your monsters. Choose your turf. Then let the carnage begin.',
-    ),
+    legend,
   );
   screen.append(head);
 
@@ -204,35 +207,27 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     goRow(id);
   };
 
-  makeRow('mode', 'MODE', 'A / D to change', setupOptionButtons('mode', pick));
-  makeRow('home', 'HOME FACTION', 'A / D to change', setupOptionButtons('home', pick));
-  makeRow('away', 'AWAY FACTION', 'A / D to change', setupOptionButtons('away', pick));
-  makeRow('arena', 'ARENA', 'A / D to change', setupOptionButtons('arena', pick));
-  makeRow('players', 'PLAYERS', 'A / D to change', setupOptionButtons('players', pick));
+  makeRow('mode', 'MODE', 'M toggle · A/D pick', setupOptionButtons('mode', pick));
+  makeRow('home', 'HOME FACTION', 'W/S row · A/D pick', setupOptionButtons('home', pick));
+  makeRow('away', 'AWAY FACTION', 'W/S row · A/D pick', setupOptionButtons('away', pick));
+  makeRow('arena', 'ARENA', 'W/S row · A/D pick', setupOptionButtons('arena', pick));
+  makeRow('players', 'PLAYERS', 'W/S row · A/D pick', setupOptionButtons('players', pick));
   makeRow(
     'difficulty',
     'CPU DIFFICULTY',
-    'A / D to change',
+    'W/S row · A/D pick',
     setupOptionButtons('difficulty', pick),
   );
   const kickRow = el('div', 'gsn-setup__row gsn-setup__row--action');
   kickRow.dataset.row = 'kickoff';
   kickRow.dataset.testid = 'row-kickoff';
-  kickRow.append(kickoff);
-  rows.append(kickRow);
-  rowEls.kickoff = kickRow;
-  screen.append(rows);
   const warning = el('p', 'gsn-setup__warning', 'HOME AND AWAY MUST DIFFER');
   warning.dataset.testid = 'setup-warning';
   warning.hidden = true;
-  screen.append(
-    warning,
-    el(
-      'footer',
-      'gsn-setup__foot',
-      'W/S row · A/D option · J/SPACE confirm · K back · M mode · or tap',
-    ),
-  );
+  kickRow.append(warning, kickoff);
+  rows.append(kickRow);
+  rowEls.kickoff = kickRow;
+  screen.append(rows);
 
   function render(focus = false): void {
     const active = ROWS[row]!;

@@ -30,15 +30,11 @@ export function statDetail(
   species: string,
   stats: { speed: number; power: number; passing: number; defense: number },
 ): HTMLElement {
-  const wrap = el('span', 'gsn-setup__tile-stats', `${species} · `);
+  const wrap = el('span', 'gsn-setup__tile-stats');
+  wrap.append(el('span', 'gsn-setup__species', species));
   for (const [key, value] of Object.entries(stats)) {
-    wrap.append(
-      el(
-        'span',
-        'gsn-setup__stat',
-        `${key.slice(0, 3).toUpperCase()} ${'▮'.repeat(value)}${'▯'.repeat(10 - value)}`,
-      ),
-    );
+    // Compact numeric strip: 2x2 micro-grid, no 60px of vertical bars.
+    wrap.append(el('span', 'gsn-setup__stat', `${key.slice(0, 3).toUpperCase()} ${value}/10`));
   }
   return wrap;
 }
