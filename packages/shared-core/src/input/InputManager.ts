@@ -110,6 +110,17 @@ export class InputManager {
     0: new Set(),
     1: new Set(),
   };
+  /**
+   * Gamepad press edges latched between polls. `poll()` runs at a fixed 60 Hz,
+   * but a controller tap can start and finish inside that interval. Call
+   * `sampleGamepads()` once per animation frame (in addition to `poll()`) so a
+   * ~30 ms press is captured before it is released; `poll()` then consumes the
+   * latch exactly once, just like keyboard/touch edges.
+   */
+  private latchedPadButtons: Record<PlayerIndex, Set<ArcadeButton>> = {
+    0: new Set(),
+    1: new Set(),
+  };
 
   private onKeyDown = (e: KeyboardEvent): void => {
     this.keys.add(e.code);
@@ -134,6 +145,15 @@ export class InputManager {
     this.pressedKeys.clear();
     this.pressedTouch[0].clear();
     this.pressedTouch[1].clear();
+    this.latchedPadButtons[0].clear();
+    this.latchedPadButtons[1].clear();
+  };
+
+  private padSampleHandle: number | null = null;
+  private readonly padSampleLoop = (): void => {
+    this.sampleGamepads();
+    if (typeof requestAnimationFrame !== 'function') return;
+    this.padSampleHandle = requestAnimationFrame(this.padSampleLoop);
   };
 
   attach(target: Window = window): void {
@@ -142,15 +162,34 @@ export class InputManager {
     target.addEventListener('keydown', this.onKeyDown);
     target.addEventListener('keyup', this.onKeyUp);
     target.addEventListener('blur', this.onBlur);
+    // Sample gamepads on every animation frame, independently of the scene's
+    // fixed-rate input poll. A short tap can go down and up between two polls;
+    // the per-frame sample catches its rising edge and the next poll consumes
+    // it once. `detach()` cancels the loop with the key listeners.
+    if (typeof requestAnimationFrame === 'function' && this.padSampleHandle === null) {
+      this.padSampleHandle = requestAnimationFrame(this.padSampleLoop);
+    }
   }
 
   detach(): void {
-    if (!this.target) return;
-    this.target.removeEventListener('keydown', this.onKeyDown);
-    this.target.removeEventListener('keyup', this.onKeyUp);
-    this.target.removeEventListener('blur', this.onBlur);
-    this.target = null;
+    if (this.target) {
+      this.target.removeEventListener('keydown', this.onKeyDown);
+      this.target.removeEventListener('keyup', this.onKeyUp);
+      this.target.removeEventListener('blur', this.onBlur);
+      this.target = null;
+    }
+    if (this.padSampleHandle !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.padSampleHandle);
+    }
+    this.padSampleHandle = null;
     this.keys.clear();
+    this.pressedKeys.clear();
+    this.pressedTouch[0].clear();
+    this.pressedTouch[1].clear();
+    this.latchedPadButtons[0].clear();
+    this.latchedPadButtons[1].clear();
+    this.prevPadButtons[0].clear();
+    this.prevPadButtons[1].clear();
   }
 
   /** Drive from on-screen touch controls: names are 'up','down','left','right','A','B','C','START'. */
@@ -186,7 +225,34 @@ export class InputManager {
     return pads?.[player] ?? null;
   }
 
+  /**
+   * Observe gamepad buttons *without* consuming input edges. Call this once per
+   * animation frame (before the fixed-rate `poll()`) so a press that starts and
+   * ends between two polls still latches a rising edge. Safe to call as often as
+   * needed: only false→true transitions latch, and a latch survives every
+   * subsequent sample until a `poll()` consumes it.
+   */
+  sampleGamepads(): void {
+    for (const player of [0, 1] as const) {
+      const pad = this.gamepadFor(player);
+      if (!pad) continue;
+      const now = new Set<ArcadeButton>();
+      for (const b of BUTTONS) {
+        if (pad.buttons[GAMEPAD_BUTTONS[b]]?.pressed) now.add(b);
+      }
+      for (const b of now) {
+        if (!this.prevPadButtons[player].has(b)) this.latchedPadButtons[player].add(b);
+      }
+      this.prevPadButtons[player] = now;
+    }
+  }
+
   poll(player: PlayerIndex): InputSnapshot {
+    // Sample once here as well, so callers that only use `poll()` keep the
+    // existing false→true edge detection. Frames that also call
+    // `sampleGamepads()` earlier still latch the edge only once (the second
+    // sample sees the same held level, not a new rising edge).
+    this.sampleGamepads();
     const snap = emptySnapshot();
     const dir = digitalDirection(
       this.held(player, 'up'),
@@ -222,18 +288,15 @@ export class InputManager {
         x = padDir.x;
         y = padDir.y;
       }
-      const now = new Set<ArcadeButton>();
       for (const b of BUTTONS) {
-        if (pad.buttons[GAMEPAD_BUTTONS[b]]?.pressed) {
-          snap.buttons[b] = true;
-          now.add(b);
-        }
+        if (pad.buttons[GAMEPAD_BUTTONS[b]]?.pressed) snap.buttons[b] = true;
       }
-      // Gamepad edge: false→true since the last poll is a fresh press.
-      for (const b of BUTTONS) {
-        if (now.has(b) && !this.prevPadButtons[player].has(b)) snap.pressed[b] = true;
+      // Latched false→true edges (from `sampleGamepads()` since the last poll)
+      // are delivered now and consumed; a tap between polls is never dropped.
+      for (const b of this.latchedPadButtons[player]) {
+        snap.pressed[b] = true;
       }
-      this.prevPadButtons[player] = now;
+      this.latchedPadButtons[player].clear();
     }
     snap.x = x;
     snap.y = y;

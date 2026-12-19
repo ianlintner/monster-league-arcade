@@ -472,6 +472,72 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
   return card;
 }
 
+/**
+ * Interactive extra-point choice. Rendered into the `#banner` host with fixed
+ * positioning so it stays inside the 1280×720 fold. The buttons dispatch the
+ * same real keyboard edges the A/B keys use, so pointer/touch and keyboard
+ * share one input path (no second PAT state machine in the DOM layer).
+ */
+export function buildPatOverlay(opts: {
+  /** Keycap for the kick choice (J / Z in 2P). */
+  kickKey: string;
+  /** Keycap for the two-point choice (K / X in 2P). */
+  twoKey: string;
+  /** Real event `code`/`key` dispatched by a pointer click on each card. */
+  kickCode: { code: string; key: string };
+  twoCode: { code: string; key: string };
+  seconds: number;
+}): HTMLElement {
+  const overlay = el('div', 'gsn-huddle gsn-pat');
+  overlay.setAttribute('data-testid', 'pat-overlay');
+  overlay.style.cssText =
+    'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:60;' +
+    'flex-direction:column;align-items:center;gap:10px;min-width:340px;padding:18px 24px;' +
+    'box-shadow:0 0 0 3px #0b0711,0 8px 32px #000;';
+
+  const head = el('div', 'gsn-banner__head', 'EXTRA POINT — YOUR CALL');
+  head.style.cssText = 'font-size:18px;color:#ffb43c;text-align:center;';
+  const countdown = el('div', undefined, `AUTO-KICK IN ${opts.seconds}…`);
+  countdown.setAttribute('data-testid', 'pat-countdown');
+  countdown.style.cssText = 'font-family:var(--gsn-font-terminal);color:#c9bfd8;';
+  overlay.append(head, countdown);
+
+  const choices = el('div', 'gsn-huddle__cards');
+  const makeChoice = (
+    testId: string,
+    key: string,
+    title: string,
+    detail: string,
+    codes: { code: string; key: string },
+  ): HTMLButtonElement => {
+    const button = el('button', 'gsn-huddle__card');
+    button.type = 'button';
+    button.dataset.testid = testId;
+    button.style.cssText =
+      'cursor:pointer;font:inherit;display:flex;flex-direction:column;align-items:center;' +
+      'gap:4px;min-width:150px;padding:10px 14px;background:#2e2540;color:#fff;' +
+      'border:2px solid #5c5270;';
+    const keycap = el('span', 'gsn-huddle__card-key', `[${key}]`);
+    const name = el('span', 'gsn-huddle__card-name', title);
+    button.append(keycap, name, el('span', 'gsn-huddle__card-kind', detail));
+    button.addEventListener('click', () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { code: codes.code, key: codes.key, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keyup', { code: codes.code, key: codes.key, bubbles: true }),
+      );
+    });
+    return button;
+  };
+  choices.append(
+    makeChoice('pat-kick', opts.kickKey, 'KICK PAT', '+1 PT · 94%', opts.kickCode),
+    makeChoice('pat-two', opts.twoKey, 'GO FOR 2', '+2 PTS · 47%', opts.twoCode),
+  );
+  overlay.append(choices);
+  return overlay;
+}
+
 /** Classify a `GameSession.bannerFor` headline into a broadcast banner kind. */
 export function bannerKindForText(text: string): BannerKind {
   const t = text.toUpperCase();

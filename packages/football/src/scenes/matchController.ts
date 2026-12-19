@@ -20,6 +20,7 @@ import type { ActorAnimation, ActorPresentationState } from './spriteRenderer';
 import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
 import { updateLive, commitPass } from './matchSim';
 import { settleExpiredPeriod, updateBanner } from './matchOutcome';
+import type { PatChoice } from './matchOutcome';
 import { cpuOnOffense, cpuCallOffense } from './cpuOpponent';
 import { DIFFICULTY_TUNING, type MatchDifficulty } from './matchSetup';
 import { assignDefaultDefender } from './defenseInput';
@@ -111,6 +112,9 @@ export interface MatchRuntime extends PreSnapRuntime {
   bannerKind: BannerKind;
   bannerTimer: number;
   gameOver: boolean;
+  /** Interactive extra-point choice pending after a human-scored touchdown.
+   *  Null on CPU-scored TDs (auto kick) and once the choice has resolved. */
+  patChoice?: PatChoice | null;
   highlightDefender: number;
 
   runDist: Map<string, number>;

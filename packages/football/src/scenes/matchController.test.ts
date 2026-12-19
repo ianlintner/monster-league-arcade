@@ -517,3 +517,84 @@ describe('GAME_OVER restart keys (PR #38 review fix)', () => {
     expect(restart).not.toHaveBeenCalled();
   });
 });
+
+describe('interactive PAT choice', () => {
+  function patRuntime(controllers: ControllerMap = CONTROLLERS_1P): MatchRuntime {
+    const session = new GameSession({ seed: 1993 });
+    session.coinToss('home');
+    session.possession = 'home';
+    session.phase = 'EXTRA_POINT';
+    const s = makeRuntime(session);
+    s.mode = 'BANNER';
+    s.bannerTimer = 0;
+    s.controllers = controllers;
+    s.patChoice = null;
+    return s;
+  }
+
+  beforeEach(() => {
+    const host = document.createElement('div');
+    host.id = 'banner';
+    document.body.append(host);
+  });
+  afterEach(() => {
+    document.getElementById('banner')?.remove();
+  });
+
+  it('offers A/B to the human scorer instead of auto-kicking', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('home');
+    expect(s.patChoice?.remaining).toBeGreaterThan(0);
+    expect(document.querySelector('[data-testid="pat-overlay"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="pat-countdown"]')?.textContent).toContain('5');
+    expect(kick).not.toHaveBeenCalled();
+
+    s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
+  it('B calls a two-point conversion', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(s.bannerText).toMatch(/2-PT CONVERSION/);
+  });
+
+  it('auto-kicks for a CPU-scored touchdown with no overlay', () => {
+    const s = patRuntime({ home: 'CPU', away: 'P2' });
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+  });
+
+  it('defaults to a kick when the 5-second countdown expires', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    updateBanner(s, 6);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+  });
+
+  it('uses P2 keycaps and button codes when the away team scores in 2P', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('away');
+    const cards = document.querySelectorAll('[data-testid="pat-kick"], [data-testid="pat-two"]');
+    expect(cards).toHaveLength(2);
+    expect(document.querySelector('[data-testid="pat-kick"]')?.textContent).toContain('[Z]');
+    expect(document.querySelector('[data-testid="pat-two"]')?.textContent).toContain('[X]');
+  });
+});
