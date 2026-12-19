@@ -65,6 +65,7 @@ const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'b
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
+  document.body.classList.remove('gsn-match-live');
   window.removeEventListener('resize', applyIntegerScale);
   game?.destroy(true);
   game = null;
@@ -84,6 +85,7 @@ function closeScreen(): void {
 function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   closeScreen();
   saveSetup(setup, storage);
+  document.body.classList.add('gsn-match-live');
   document.getElementById('scorebug')?.replaceChildren(buildScorebug(initialHud(setup)));
   if (!host) return;
   host.hidden = false;
@@ -211,7 +213,24 @@ function applyIntegerScale(): void {
   const canvas = host?.querySelector<HTMLCanvasElement>('canvas');
   if (!canvas || !host) return;
   const availW = Math.min(window.innerWidth, document.documentElement.clientWidth);
-  const availH = Math.min(window.innerHeight, document.documentElement.clientHeight);
+  let availH = Math.min(window.innerHeight, document.documentElement.clientHeight);
+  // Landscape phone: leave room for the compact top strip so the 16:9 field
+  // stays fully on screen instead of pushing the touch pad below the fold.
+  if (document.body.classList.contains('gsn-match-live') && availH <= 500) {
+    const strip =
+      document.getElementById('scorebug')?.getBoundingClientRect().bottom ??
+      document.querySelector('.gsn-header')?.getBoundingClientRect().bottom ??
+      0;
+    availH = Math.max(240, availH - strip - 18);
+    // The field is the star in landscape: size it from the remaining height
+    // and keep its 16:9 ratio, rather than stretching to the bezel's width.
+    const fieldH = Math.max(240, availH);
+    host.style.width = '';
+    canvas.style.maxWidth = '100%';
+    canvas.style.width = `${Math.round((fieldH * CANVAS_BACKING_W) / CANVAS_BACKING_H)}px`;
+    canvas.style.height = `${fieldH}px`;
+    return;
+  }
   const widthScale = Math.floor(availW / CANVAS_BACKING_W);
   const heightScale = Math.floor(availH / CANVAS_BACKING_H);
   const scale = Math.max(1, Math.min(widthScale, Math.max(1, heightScale)));

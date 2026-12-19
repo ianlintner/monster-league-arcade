@@ -20,9 +20,15 @@ const state = (page: Page): Promise<{ mode: string; phase: string; down: number 
     return { mode: h?.mode ?? '', phase: h?.phase ?? '', down: h?.down ?? 1 };
   });
 
-async function noOverflow(page: Page): Promise<void> {
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(width, `document scrollWidth at 390px viewport`).toBeLessThanOrEqual(390);
+async function noOverflow(page: Page, width = 390): Promise<void> {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(metrics.scrollWidth, `document scrollWidth at ${width}px viewport`).toBeLessThanOrEqual(
+    width,
+  );
+  expect(metrics.clientWidth).toBeLessThanOrEqual(width);
 }
 
 async function tapControl(page: Page, control: string): Promise<void> {
@@ -121,5 +127,94 @@ test.describe('desktop', () => {
     await page.goto('/football/');
     await expect(page.locator('#game canvas')).toBeVisible();
     await expect(page.getByTestId('touch-controls')).toBeHidden();
+  });
+});
+
+/** Read live layout facts used by both portrait and landscape acceptance tests. */
+async function liveLayout(page: Page) {
+  return page.evaluate(() => {
+    const rect = (selector: string): DOMRect | null =>
+      document.querySelector(selector)?.getBoundingClientRect() ?? null;
+    const prompt = document.querySelector('.gsn-control-bar__prompt') as HTMLElement | null;
+    const onboard = document.querySelector('.gsn-onboard-prompt') as HTMLElement | null;
+    const canvas = document.querySelector('#game canvas') as HTMLCanvasElement | null;
+    const pad = document.querySelector('[data-testid="touch-controls"]') as HTMLElement | null;
+    const style = (el: Element | null): CSSStyleDeclaration | null =>
+      el ? getComputedStyle(el) : null;
+    return {
+      live: document.body.classList.contains('gsn-match-live'),
+      scrollWidth: document.documentElement.scrollWidth,
+      viewportW: window.innerWidth,
+      viewportH: window.innerHeight,
+      canvas: canvas
+        ? {
+            top: rect('#game canvas')!.top,
+            height: rect('#game canvas')!.height,
+            ratio: canvas.clientWidth / canvas.clientHeight,
+          }
+        : null,
+      padTop: pad ? rect('[data-testid="touch-controls"]')!.top : null,
+      contentBottom: (() => {
+        const bottomOf = (selector: string): number => {
+          const el = document.querySelector(selector) as HTMLElement | null;
+          if (!el || getComputedStyle(el).display === 'none') return 0;
+          return el.getBoundingClientRect().bottom;
+        };
+        return Math.max(bottomOf('.gsn-control-bar'), bottomOf('#huddle:not([hidden])'));
+      })(),
+      controlBarText: prompt?.textContent ?? '',
+      promptVisible: prompt ? style(prompt)!.display !== 'none' : false,
+      onboardDisplay: onboard ? style(onboard)!.display : 'missing',
+      scorebugDisplay: style(document.querySelector('.gsn-scorebug'))?.display ?? '',
+      difficultyDisplay: style(document.querySelector('.gsn-scorebug__difficulty'))?.display ?? '',
+    };
+  });
+}
+
+async function assertLiveLayout(page: Page, width: number, height: number): Promise<void> {
+  const layout = await liveLayout(page);
+  expect(layout.live, 'body.gsn-match-live').toBe(true);
+  expect(layout.scrollWidth, 'no horizontal overflow').toBeLessThanOrEqual(width);
+  // Touch-only viewport: exactly one instruction bar, no WASD keyboard legend.
+  expect(layout.onboardDisplay, 'duplicate onboarding prompt hidden').toBe('none');
+  expect(layout.promptVisible, 'single control bar visible').toBe(true);
+  expect(layout.controlBarText).not.toContain('WASD');
+  expect(layout.controlBarText).not.toContain('[A=J]');
+  expect(layout.controlBarText).toContain('[A]');
+
+  // Scorebug keeps its accessible grid/elements but the difficulty badge is hidden.
+  expect(layout.scorebugDisplay).toBe('grid');
+  expect(layout.difficultyDisplay).toBe('none');
+
+  // Canvas is a crisp 16:9 field and dominates the viewport; the pad sits close
+  // beneath it (no 200px blank gap) and everything fits inside the screen.
+  expect(layout.canvas).not.toBeNull();
+  expect(layout.canvas!.ratio).toBeCloseTo(16 / 9, 1);
+  expect(layout.canvas!.height).toBeGreaterThan(height * (height > width ? 0.19 : 0.6));
+  expect(layout.padTop).not.toBeNull();
+  const gap = layout.padTop! - layout.contentBottom;
+  expect(gap, 'blank gap between last content and touch pad').toBeLessThan(90);
+  expect(layout.canvas!.top + layout.canvas!.height).toBeLessThanOrEqual(height);
+}
+
+test('portrait live play: compact chrome, no duplicated prompt, prominent field', async ({
+  page,
+}) => {
+  await page.goto('/football/');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await expect(page.getByTestId('touch-controls')).toBeVisible();
+  await assertLiveLayout(page, 390, 844);
+  await page.screenshot({ path: join(screenshotDir, 'mla-polish-3-portrait-live-390x844.png') });
+});
+
+test.describe('landscape live', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('landscape live play: zero overflow, 16:9 field, edge-anchored pad', async ({ page }) => {
+    await page.goto('/football/');
+    await expect(page.locator('#game canvas')).toBeVisible();
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+    await assertLiveLayout(page, 844, 390);
+    await page.screenshot({ path: join(screenshotDir, 'mla-polish-3-landscape-live-844x390.png') });
   });
 });

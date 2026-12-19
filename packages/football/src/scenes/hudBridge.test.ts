@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameSession } from '../sim/index';
-import { composeReadyLine, type HudState } from './hudBridge';
+import { composeReadyLine, isTouchMode, type HudState } from './hudBridge';
 import { CONTROLLERS_2P } from './playerControl';
 
 function hudState(yardsToGo: number): HudState {
@@ -45,5 +45,44 @@ describe('composeReadyLine', () => {
     expect(line).toContain('FINAL');
     expect(line).toContain('[START=Enter]');
     expect(line).toContain('[C=C]');
+  });
+
+  it('keeps desktop keyboard prompts unchanged without touch mode', () => {
+    document.body.classList.remove('gsn-touch-ready');
+    expect(isTouchMode()).toBe(false);
+    const s = hudState(10);
+    s.mode = 'LIVE';
+    const line = composeReadyLine(s).promptLine;
+    expect(line).toContain('WASD run');
+    expect(line).toContain('[A=J]');
+  });
+
+  it('shows clean arcade labels and no WASD hint for touch players', () => {
+    document.body.classList.add('gsn-touch-ready');
+    expect(isTouchMode()).toBe(true);
+    const s = hudState(10);
+    s.mode = 'LIVE';
+    const line = composeReadyLine(s).promptLine;
+    expect(line).toContain('D-Pad run · [A] Dive · [C] Turbo');
+    expect(line).not.toContain('WASD');
+    expect(line).not.toContain('[A=J]');
+    document.body.classList.remove('gsn-touch-ready');
+
+    s.mode = 'PRE_SNAP';
+    document.body.classList.add('gsn-touch-ready');
+    const preSnap = composeReadyLine(s).promptLine;
+    expect(preSnap).toContain('Pre-Snap: [C] Hike · [A] Audible · [B] Ref');
+    expect(preSnap).not.toContain('[C=L]');
+    document.body.classList.remove('gsn-touch-ready');
+
+    // Even hot-seat 2P prompts must not leak the P1 WASD keyboard legend.
+    const two = hudState(10);
+    two.controllers = CONTROLLERS_2P;
+    two.mode = 'LIVE';
+    document.body.classList.add('gsn-touch-ready');
+    const hotSeat = composeReadyLine(two).promptLine;
+    expect(hotSeat).not.toContain('WASD');
+    expect(hotSeat).not.toContain('arrows + Z/X/C');
+    document.body.classList.remove('gsn-touch-ready');
   });
 });

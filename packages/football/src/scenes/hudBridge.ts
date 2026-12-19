@@ -72,6 +72,19 @@ export function keyFor(s: HudState, team: TeamId, b: 'A' | 'B' | 'C'): string {
   return PLAYER_HINTS[controller].buttons.split('/')[{ A: 0, B: 1, C: 2 }[b]]!;
 }
 
+/**
+ * Coarse pointers (and hybrids already marked by mountTouchControls) get clean
+ * arcade labels instead of the desktop keyboard bind legend. Detection is done
+ * per call so tests can toggle `gsn-touch-ready` without re-importing.
+ */
+export function isTouchMode(doc: Document = document, win?: Window | null): boolean {
+  if (typeof doc.body !== 'undefined' && doc.body?.classList.contains('gsn-touch-ready')) {
+    return true;
+  }
+  const view = win ?? (typeof window !== 'undefined' ? window : undefined);
+  return typeof view?.matchMedia === 'function' && view.matchMedia('(pointer: coarse)').matches;
+}
+
 /** The `readyText` prompt caption plus the composed control-bar line. */
 export interface ReadyLine {
   readyText: string;
@@ -92,8 +105,53 @@ export function composeReadyLine(s: HudState): ReadyLine {
   return { readyText: line, controlLine: line, promptLine: prompt };
 }
 
+/** Touch-mode instruction line: arcade button names, never WASD/key binds. */
+function composeTouchPrompt(s: HudState, down: string): string {
+  const onDefense = s.session.possession === 'away';
+  if (twoPlayer(s)) {
+    // No keyboard player-hint prefix on touch: it names WASD/ZXC binds.
+    if (s.mode === 'PICK') return 'D-Pad select · [A] Pick play';
+    if (s.mode === 'PRE_SNAP') return 'Pre-Snap: [C] Hike · [A] Audible · [B] Ref';
+    if (s.mode === 'LIVE') {
+      return onDefense
+        ? `Defense: D-Pad run · [B] Switch · [A] Dive`
+        : `Live: D-Pad run · [A] Dive · [C] Turbo`;
+    }
+    return s.bannerText;
+  }
+  switch (s.mode) {
+    case 'PICK':
+      if (s.cpuPlayId) return `CPU OFFENSE — ${getOffensePlay(s.cpuPlayId).name}`;
+      if (onDefense) return 'CPU has the ball — it is calling its play';
+      return `Call the play — [A] Run · [B] Run · [C] Pass`;
+    case 'PRE_SNAP':
+      return onDefense
+        ? `Defense: [A] Audible · [B] Ref · ${down}`
+        : `Pre-Snap: [C] Hike · [A] Audible · [B] Ref`;
+    case 'LIVE':
+      if (s.isKickPlay) {
+        return s.kickLocked === null
+          ? `Hold [C] to sweep the kick meter, release to lock · ${down}`
+          : `Kick locked · ${down}`;
+      }
+      if (onDefense) return 'Defense: D-Pad steer · [B] Switch · [A] Dive tackle';
+      if (s.isPassPlay) {
+        return s.windowsOpen
+          ? 'Passing: [A] [B] [C] throw to receiver (hold = bullet)'
+          : 'Passing: [C] open receiver windows · D-Pad move';
+      }
+      return `Live: D-Pad run · [A] Dive · [C] Turbo`;
+    case 'BANNER':
+      if (s.session.phase === 'GAME_OVER') {
+        return s.isBowl ? 'FINAL · [START] Return to bracket' : 'FINAL · [START] Play again';
+      }
+      return s.bannerText;
+  }
+}
+
 /** The per-mode instruction line. Only lists inputs the scene actually handles. */
 function composePrompt(s: HudState, down: string): string {
+  if (isTouchMode()) return composeTouchPrompt(s, down);
   const onDefense = s.session.possession === 'away';
   if (twoPlayer(s)) return composeTwoPlayerPrompt(s, onDefense, down);
   switch (s.mode) {

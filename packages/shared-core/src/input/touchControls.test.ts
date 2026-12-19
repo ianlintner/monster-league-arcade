@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { InputManager } from './InputManager';
 import { mountTouchControls } from './touchControls';
 
-function pointerEvent(type: string): Event {
+function pointerEvent(type: string, clientX = 0, clientY = 0): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'pointerId', { value: 1 });
+  Object.defineProperty(event, 'clientX', { value: clientX });
+  Object.defineProperty(event, 'clientY', { value: clientY });
   return event;
 }
 
@@ -12,6 +14,12 @@ function button(control: string): HTMLButtonElement {
   const found = document.querySelector(`[data-testid="touch-${control}"]`);
   if (!found) throw new Error(`missing touch-${control}`);
   return found as HTMLButtonElement;
+}
+
+function dpadOf(root: HTMLElement): HTMLElement {
+  const dpad = root.querySelector('.gsn-touch-controls__dpad');
+  if (!dpad) throw new Error('missing d-pad');
+  return dpad as HTMLElement;
 }
 
 describe('mountTouchControls', () => {
@@ -45,12 +53,16 @@ describe('mountTouchControls', () => {
 
   it('releases on cancel/leave and maps the d-pad before a pre-snap tap', () => {
     const input = new InputManager();
-    mountTouchControls({ input });
+    const root = mountTouchControls({ input });
 
     const right = button('right');
     right.dispatchEvent(pointerEvent('pointerdown'));
     expect(input.poll(0).x).toBe(1);
+    // During a slide the cluster keeps the direction held until pointerup —
+    // a button's pointerleave alone must not drop input in the cross's gaps.
     right.dispatchEvent(pointerEvent('pointerleave'));
+    expect(input.poll(0).x).toBe(1);
+    dpadOf(root).dispatchEvent(pointerEvent('pointerup'));
     expect(input.poll(0).x).toBe(0);
 
     const c = button('C');
@@ -66,5 +78,83 @@ describe('mountTouchControls', () => {
     document.body.classList.remove('gsn-touch-ready');
     window.dispatchEvent(new Event('touchstart'));
     expect(document.body.classList.contains('gsn-touch-ready')).toBe(true);
+  });
+
+  it('gives the face buttons compact contextual hint labels', () => {
+    mountTouchControls({ input: new InputManager() });
+    for (const [control, hint] of [
+      ['A', 'ACT'],
+      ['B', 'SW'],
+      ['C', 'GO'],
+    ] as const) {
+      const el = button(control);
+      expect(el.getAttribute('data-hint')).toBe(hint);
+      expect(el.querySelector('.gsn-touch-btn__hint')?.textContent).toBe(hint);
+    }
+  });
+
+  it('slides the d-pad across gaps and holds diagonals without dropping input', () => {
+    const input = new InputManager();
+    const root = mountTouchControls({ input });
+    const dpad = root.querySelector('.gsn-touch-controls__dpad') as HTMLElement;
+    // jsdom has no layout: stub the cross's 3x3 square at (0,0), 48px cells.
+    dpad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 144, height: 144 }) as DOMRect;
+
+    const up = button('up');
+    up.dispatchEvent(pointerEvent('pointerdown', 72, 24));
+    expect(input.poll(0).y).toBe(-1);
+
+    // Slide into the top-right diagonal (gap-crossing pointermove on the cluster).
+    dpad.dispatchEvent(pointerEvent('pointermove', 120, 24));
+    let state = input.poll(0);
+    // InputManager normalises diagonals to unit length (≈0.707 per axis).
+    expect(state.x).toBeCloseTo(Math.SQRT1_2);
+    expect(state.y).toBeCloseTo(-Math.SQRT1_2);
+
+    // Slide down to the right edge: up released, right held.
+    dpad.dispatchEvent(pointerEvent('pointermove', 120, 72));
+    state = input.poll(0);
+    expect(state.x).toBe(1);
+    expect(state.y).toBe(0);
+
+    // Slide into the centre dead zone: no direction held.
+    dpad.dispatchEvent(pointerEvent('pointermove', 72, 72));
+    state = input.poll(0);
+    expect(state.x).toBe(0);
+    expect(state.y).toBe(0);
+
+    dpad.dispatchEvent(pointerEvent('pointerup'));
+  });
+
+  it('clears every held control on window blur', () => {
+    const input = new InputManager();
+    mountTouchControls({ input });
+    button('C').dispatchEvent(pointerEvent('pointerdown'));
+    button('up').dispatchEvent(pointerEvent('pointerdown'));
+    expect(input.poll(0).buttons.C).toBe(true);
+    expect(input.poll(0).y).toBe(-1);
+
+    window.dispatchEvent(new Event('blur'));
+    const state = input.poll(0);
+    expect(state.buttons.C).toBe(false);
+    expect(state.buttons.A).toBe(false);
+    expect(state.buttons.B).toBe(false);
+    expect(state.y).toBe(0);
+    expect(state.x).toBe(0);
+    expect(button('C').classList.contains('is-pressed')).toBe(false);
+    expect(button('up').classList.contains('is-pressed')).toBe(false);
+  });
+
+  it('clears held controls when the document becomes hidden', () => {
+    const input = new InputManager();
+    mountTouchControls({ input });
+    button('A').dispatchEvent(pointerEvent('pointerdown'));
+    expect(input.poll(0).buttons.A).toBe(true);
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(input.poll(0).buttons.A).toBe(false);
+    expect(button('A').classList.contains('is-pressed')).toBe(false);
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
 });
