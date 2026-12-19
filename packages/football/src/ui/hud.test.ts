@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS } from '@monster-league/shared-core';
+import { FACTIONS, InputManager } from '@monster-league/shared-core';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import {
   bannerKindForText,
@@ -269,6 +269,35 @@ describe('Result card', () => {
     expect(button?.textContent).toContain('CHANGE TEAMS');
     button?.click();
     expect(calls).toBe(1);
+  });
+
+  it('PLAY AGAIN click latches the same START/C edges a real keypress would', () => {
+    const input = new InputManager();
+    input.attach(window);
+    const codes: string[] = [];
+    const record = (e: KeyboardEvent): void => {
+      if (e.type === 'keydown') codes.push(e.code);
+    };
+    window.addEventListener('keydown', record);
+    try {
+      const el = buildResultCard(base);
+      el.querySelector<HTMLButtonElement>('[data-testid="play-again"]')?.click();
+      // InputManager latches `code`, never `key`; all advertised restart keys
+      // must reach it, for both hot-seat players.
+      expect(codes).toEqual(['KeyP', 'KeyL', 'Enter', 'KeyC']);
+      const p1 = input.poll(0);
+      expect(p1.pressed.START).toBe(true);
+      expect(p1.pressed.C).toBe(true);
+      // keyup released the level so no key stays held into the fresh match.
+      expect(p1.buttons.START).toBe(false);
+      expect(p1.buttons.C).toBe(false);
+      const p2 = input.poll(1);
+      expect(p2.pressed.START).toBe(true);
+      expect(p2.pressed.C).toBe(true);
+    } finally {
+      window.removeEventListener('keydown', record);
+      input.detach();
+    }
   });
 
   it('bowl result points only to the bracket, never to team change or abandon', () => {

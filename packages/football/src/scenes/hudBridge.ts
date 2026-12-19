@@ -199,7 +199,6 @@ function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: s
   const a = keyFor(s, team, 'A');
   const b = keyFor(s, team, 'B');
   const c = keyFor(s, team, 'C');
-  const start = PLAYER_HINTS[owner === 'CPU' ? 'P1' : owner].start;
 
   switch (s.mode) {
     case 'PICK': {
@@ -227,9 +226,9 @@ function composeTwoPlayerPrompt(s: HudState, _onePlayerDefense: boolean, down: s
       }
       return `${lead}Live: ${owner === 'P2' ? 'arrows' : 'WASD'} run · [A=${a}] Dive · [C=${c}] Turbo`;
     case 'BANNER':
-      return s.session.phase === 'GAME_OVER'
-        ? `FINAL · Press [START=${start}] or [C=${c}] to play again`
-        : s.bannerText;
+      // GAME_OVER is filtered out by composePrompt/composeTouchPrompt before
+      // this branch: the result card owns the restart instructions.
+      return s.bannerText;
   }
 }
 

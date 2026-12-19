@@ -75,9 +75,6 @@ export interface PresentScene {
   liveLos: number;
   liveElapsed: number;
   renderDt: number; // animTime reads it; the scene sets it each update()
-  /** When the scene supplies an explicit controller label (hot-seat 2P), use it;
-   *  otherwise infer P1 for the home side, P2 for the away side. */
-  controlledLabel?: string;
   session: { ref: { kind: 'NECRO_REF' | 'DEMON_REF' }; possession: 'home' | 'away'; los: number };
   isPassPlay: boolean;
   windowsOpen: boolean;
@@ -528,8 +525,7 @@ export class ActorPresenter {
     };
 
     if (user) {
-      const team = user.state.team;
-      const label = scene.controlledLabel ?? (team === 'home' ? 'P1' : 'P2');
+      const label = user.state.team === 'home' ? 'P1' : 'P2';
       const split = user === carrier;
       chevron(user, toPhaserColor('SPECTRAL_CYAN'), label, 0, split ? -26 : 0);
     }

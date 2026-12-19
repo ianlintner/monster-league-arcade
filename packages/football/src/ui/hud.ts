@@ -390,6 +390,25 @@ export interface ResultState {
   mode?: 'exhibition' | 'bowl';
 }
 
+/** Restart keys advertised on the result card, in both players' physical
+ *  key codes. `InputManager` latches `e.code` (never `e.key`), so a synthetic
+ *  event must carry the same code a real keypress would — and must be released
+ *  afterwards so no level state stays stuck after the rematch starts. */
+const RESTART_KEYS = [
+  { code: 'KeyP', key: 'p' }, // P1 START
+  { code: 'KeyL', key: 'l' }, // P1 C
+  { code: 'Enter', key: 'Enter' }, // P2 START
+  { code: 'KeyC', key: 'c' }, // P2 C
+] as const;
+
+function dispatchRestartKeys(): void {
+  for (const { code, key } of RESTART_KEYS) {
+    const init = { code, key, bubbles: true, cancelable: true };
+    window.dispatchEvent(new KeyboardEvent('keydown', init));
+    window.dispatchEvent(new KeyboardEvent('keyup', init));
+  }
+}
+
 /** Compose the one-line reason for the result screen (FINAL vs forfeit detail). */
 export function resultReasonLine(s: ResultState): string {
   if (s.reason === 'FORFEIT_BY_CARNAGE') {
@@ -427,8 +446,7 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
     ? 'PRESS [J] TO RETURN TO THE BRACKET'
     : 'PRESS [START=P] OR [C=L] TO RESTART';
 
-  // Primary CTA: same keyboard action the scene already handles. Dispatching the
-  // key keeps click and keyboard paths identical without a second restart path.
+  // Primary CTA stays a button so click and keyboard share one restart path.
   const primary = el(
     'button',
     'gsn-result__primary',
@@ -437,8 +455,10 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
   primary.type = 'button';
   primary.dataset.testid = bowl ? 'back-to-bracket' : 'play-again';
   primary.addEventListener('click', () => {
+    // Drive the same input edge the keyboard path uses, with real key *codes*
+    // so InputManager's START/C latch sees it. No separate restart state machine.
     if (bowl) onChangeTeams?.();
-    else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+    else dispatchRestartKeys();
   });
 
   card.append(head, label, score, reason, hint, primary);
