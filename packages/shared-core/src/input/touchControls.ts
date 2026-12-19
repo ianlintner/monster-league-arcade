@@ -35,11 +35,30 @@ const LABELS: Record<TouchControl, string> = {
   START: 'START — restart after the final whistle',
 };
 
+/** Compact contextual sub-labels on the face buttons (arcade shorthand). */
+const HINTS: Record<TouchControl, string> = {
+  up: '',
+  down: '',
+  left: '',
+  right: '',
+  A: 'ACT',
+  B: 'SW',
+  C: 'GO',
+  START: '',
+};
+
+/** Shared slide state for one mounted overlay. */
+interface SlideState {
+  active: boolean;
+  held: TouchControl[];
+}
+
 function makeButton(
   doc: Document,
   input: InputManager,
   player: PlayerIndex,
   control: TouchControl,
+  slide: SlideState,
 ): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
@@ -47,7 +66,18 @@ function makeButton(
   button.dataset.control = control;
   button.setAttribute('data-testid', `touch-${control}`);
   button.setAttribute('aria-label', LABELS[control]);
-  button.textContent = control === 'START' ? 'START' : control.toUpperCase();
+  if (HINTS[control]) {
+    button.setAttribute('data-hint', HINTS[control]);
+    const caption = doc.createElement('span');
+    caption.className = 'gsn-touch-btn__label';
+    caption.textContent = control === 'START' ? 'START' : control.toUpperCase();
+    const hint = doc.createElement('span');
+    hint.className = 'gsn-touch-btn__hint';
+    hint.textContent = HINTS[control];
+    button.append(caption, hint);
+  } else {
+    button.textContent = control === 'START' ? 'START' : control.toUpperCase();
+  }
 
   const press = (event: PointerEvent): void => {
     event.preventDefault();
@@ -60,6 +90,11 @@ function makeButton(
     input.setTouch(player, control, true);
   };
   const release = (event: PointerEvent): void => {
+    // While the thumb slides within the D-pad, the cluster handler owns the
+    // direction state; a button's pointerleave/pointerup must not drop the held
+    // input mid-slide. `endSlide` is responsible for the final release, and
+    // force-clears every direction (including the one latched by `press`).
+    if (DPAD.includes(control) && slide.active) return;
     button.classList.remove('is-pressed');
     input.setTouch(player, control, false);
     if (
@@ -98,11 +133,96 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
 
   const dpad = doc.createElement('div');
   dpad.className = 'gsn-touch-controls__dpad';
-  for (const control of DPAD) dpad.append(makeButton(doc, input, player, control));
+  const buttons = new Map<TouchControl, HTMLButtonElement>();
+  const slide: SlideState = { active: false, held: [] };
+  for (const control of DPAD) {
+    const button = makeButton(doc, input, player, control, slide);
+    buttons.set(control, button);
+    dpad.append(button);
+  }
+
+  // A thumb sliding across the cross must transition between directions without
+  // dropping input in the 4px visual gaps between the islands. Pointer capture
+  // keeps pointermove targeted at the cluster, so hit-test the square ourselves.
+  // Diagonals are expressed as two simultaneous direction holds.
+  const setDirections = (next: TouchControl[]): void => {
+    for (const direction of DPAD) {
+      const wanted = next.includes(direction);
+      const held = slide.held.includes(direction);
+      if (wanted === held) continue;
+      input.setTouch(player, direction, wanted);
+      buttons.get(direction)?.classList.toggle('is-pressed', wanted);
+    }
+    slide.held = next;
+  };
+
+  const releaseAll = (): void => {
+    slide.active = false;
+    setDirections([]);
+    for (const control of [...DPAD, ...FACE]) input.setTouch(player, control, false);
+    root.querySelectorAll<HTMLButtonElement>('.gsn-touch-btn').forEach((button) => {
+      button.classList.remove('is-pressed');
+    });
+    slide.held = [];
+  };
+
+  dpad.addEventListener('pointerdown', (event: PointerEvent): void => {
+    slide.active = true;
+    if (typeof dpad.setPointerCapture === 'function' && event.pointerId !== undefined) {
+      dpad.setPointerCapture(event.pointerId);
+    }
+    const target = event.target as HTMLElement;
+    const control = target.closest<HTMLElement>('[data-control]')?.dataset.control as
+      TouchControl | undefined;
+    if (control && DPAD.includes(control)) {
+      // The per-button handler already latched this one; keep the tracker in sync.
+      slide.held = [control];
+    }
+  });
+
+  dpad.addEventListener('pointermove', (event: PointerEvent): void => {
+    if (!slide.active) return;
+    const box = dpad.getBoundingClientRect();
+    const cell = box.width / 3;
+    const col = Math.floor((event.clientX - box.left) / cell);
+    const row = Math.floor((event.clientY - box.top) / cell);
+    const next: TouchControl[] = [];
+    if (row === 0) next.push('up');
+    else if (row === 2) next.push('down');
+    if (col === 0) next.push('left');
+    else if (col === 2) next.push('right');
+    setDirections(next);
+  });
+
+  const endSlide = (): void => {
+    if (!slide.active) return;
+    slide.active = false;
+    // Clear from the manager state, not from the diff against `slide.held`:
+    // `press()` latches the tapped direction on the button before the cluster's
+    // pointerdown runs, and a pointerup on that button is deliberately ignored
+    // while the slide is active. Trusting `held` leaves that direction stuck.
+    setDirections([]);
+    for (const direction of DPAD) input.setTouch(player, direction, false);
+    root
+      .querySelectorAll<HTMLButtonElement>(
+        '.gsn-touch-btn--up, .gsn-touch-btn--down, .gsn-touch-btn--left, .gsn-touch-btn--right',
+      )
+      .forEach((button) => {
+        button.classList.remove('is-pressed');
+      });
+    slide.held = [];
+  };
+  dpad.addEventListener('pointerup', endSlide);
+  dpad.addEventListener('pointercancel', endSlide);
+  dpad.addEventListener('lostpointercapture', endSlide);
 
   const face = doc.createElement('div');
   face.className = 'gsn-touch-controls__face';
-  for (const control of FACE) face.append(makeButton(doc, input, player, control));
+  for (const control of FACE) {
+    const button = makeButton(doc, input, player, control, slide);
+    buttons.set(control, button);
+    face.append(button);
+  }
 
   root.append(dpad, face);
   host.append(root);
@@ -114,5 +234,11 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   if (typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches) {
     activate();
   }
+
+  // A held button must never survive an app switch or a lost window focus.
+  win.addEventListener('blur', releaseAll);
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) releaseAll();
+  });
   return root;
 }

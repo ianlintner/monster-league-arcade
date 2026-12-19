@@ -1093,11 +1093,39 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   bottom: 180px;
 }
 
+/* The cross is one joined cluster: a 3x3 grid with a shared centre so a
+   sliding thumb never drops input between disconnected islands. Each tile's
+   hit box overlaps its neighbours via a 10px negative-margin expansion. */
 .gsn-touch-controls__dpad {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, 48px);
   grid-template-rows: repeat(3, 48px);
-  gap: 4px;
+  gap: 0;
+  isolation: isolate;
+}
+.gsn-touch-controls__dpad::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  z-index: -1;
+  background: var(--gsn-iron-bezel);
+  border: 2px solid var(--gsn-void-black);
+  border-radius: 8px;
+}
+.gsn-touch-controls__dpad .gsn-touch-btn {
+  box-sizing: border-box;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 4px;
+}
+.gsn-touch-controls__dpad .gsn-touch-btn::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.gsn-touch-controls__dpad .gsn-touch-btn {
+  position: relative;
 }
 .gsn-touch-btn--up {
   grid-area: 1 / 2;
@@ -1117,8 +1145,22 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   grid-template-columns: repeat(3, 54px);
   gap: 6px;
 }
+.gsn-touch-controls__face .gsn-touch-btn {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 54px;
+}
+/* START is a compact pill tucked under the face cluster, not a full-width row. */
 .gsn-touch-controls__face .gsn-touch-btn--START {
   grid-column: 1 / -1;
+  justify-self: center;
+  min-width: 80px;
+  min-height: 44px;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  opacity: 0.85;
 }
 
 .gsn-touch-btn {
@@ -1293,6 +1335,192 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   .gsn-nasty-presnap {
     max-width: calc(100vw - 16px);
     font-size: 10px;
+  }
+}
+
+.gsn-touch-btn__label,
+.gsn-touch-btn__hint {
+  display: block;
+  line-height: 1;
+}
+.gsn-touch-btn__hint {
+  margin-top: 2px;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+/* ── Live-match mobile layout (MLA-POLISH-3) ──────────────────────────────── */
+
+/* While a match is live the phone screen fits chrome + scorebug + canvas +
+   one prompt + pad inside the viewport: no tall header, no 200px empty gap. */
+@media (max-width: 640px) {
+  body.gsn-match-live .gsn-chrome {
+    padding: 4px 4px calc(148px + env(safe-area-inset-bottom));
+  }
+  body.gsn-match-live .gsn-header,
+  body.gsn-match-live .gsn-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 2px 0;
+    border: 0;
+  }
+  body.gsn-match-live .gsn-header .gsn-brand {
+    font-size: 14px;
+    text-shadow: 1px 1px 0 var(--gsn-void-black);
+  }
+  body.gsn-match-live .gsn-brand__sub {
+    display: none;
+  }
+  body.gsn-match-live .gsn-toolbar .gsn-btn {
+    padding: 4px 6px;
+    font-size: 9px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  /* Keep back / CRT / mute visible and tappable for the e2e chrome specs. */
+  body.gsn-match-live .gsn-toolbar .gsn-btn::first-letter {
+    font-weight: 700;
+  }
+  body.gsn-match-live #scorebug {
+    overflow: hidden;
+  }
+  body.gsn-match-live .gsn-scorebug {
+    gap: 1px 4px;
+    padding: 1px 0;
+    font-size: 12px;
+  }
+  body.gsn-match-live .gsn-scorebug__score,
+  body.gsn-match-live .gsn-scorebug__clock {
+    font-size: 14px;
+  }
+  body.gsn-match-live .gsn-scorebug__name {
+    font-size: 9px;
+  }
+  /* Compact 2-line inline centre strip: Q1 · clock · playclock / down · LOS. */
+  body.gsn-match-live .gsn-scorebug__center {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0 4px;
+    line-height: 1.05;
+  }
+  body.gsn-match-live .gsn-scorebug__meta::after {
+    content: ' ·';
+  }
+  body.gsn-match-live .gsn-scorebug__clock::after {
+    content: ' ·';
+  }
+  body.gsn-match-live .gsn-scorebug__playclock::after {
+    content: '';
+  }
+  body.gsn-match-live .gsn-scorebug__down,
+  body.gsn-match-live .gsn-scorebug__los {
+    font-size: 9px;
+  }
+  body.gsn-match-live .gsn-scorebug__difficulty,
+  body.gsn-match-live .gsn-scorebug__bribe {
+    display: none;
+  }
+  body.gsn-match-live .gsn-canvas-bezel {
+    padding: 2px;
+    border-width: 2px;
+  }
+  body.gsn-match-live .gsn-stage {
+    margin: 2px auto;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    min-height: 16px;
+    padding: 1px 0;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  /* One prompt only: the fixed onboarding strip duplicates the control bar. */
+  body.gsn-match-live .gsn-onboard-prompt {
+    display: none;
+  }
+  body.gsn-match-live .gsn-huddle,
+  body.gsn-match-live .gsn-banner {
+    margin: 0;
+    padding: 2px;
+  }
+}
+
+/* Landscape phone: full-height 16:9 field, translucent edge-anchored controls. */
+@media (max-height: 500px) and (pointer: coarse) {
+  body.gsn-match-live .gsn-chrome {
+    padding: 2px 4px 0;
+  }
+  body.gsn-match-live .gsn-header,
+  body.gsn-match-live .gsn-toolbar {
+    display: inline-flex;
+    padding: 0 4px 0 0;
+  }
+  body.gsn-match-live .gsn-brand__sub,
+  body.gsn-match-live .gsn-scorebug__difficulty,
+  body.gsn-match-live .gsn-scorebug__bribe,
+  body.gsn-match-live .gsn-onboard-prompt {
+    display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-scorebug {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto;
+    grid-template-areas: 'home home-score center away-score away';
+    align-items: center;
+    gap: 0 6px;
+    padding: 0;
+    font-size: 11px;
+  }
+  body.gsn-match-live .gsn-scorebug > .gsn-scorebug__team:nth-child(1) {
+    grid-area: home;
+  }
+  body.gsn-match-live .gsn-scorebug > .gsn-scorebug__score:nth-child(2) {
+    grid-area: home-score;
+  }
+  body.gsn-match-live .gsn-scorebug > .gsn-scorebug__center {
+    grid-area: center;
+  }
+  body.gsn-match-live .gsn-scorebug > .gsn-scorebug__score:nth-child(4) {
+    grid-area: away-score;
+    justify-self: end;
+  }
+  body.gsn-match-live .gsn-scorebug > .gsn-scorebug__team:nth-child(5) {
+    grid-area: away;
+    justify-content: flex-end;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls,
+  body.gsn-match-live #scorebug .gsn-scorebug__crest {
+    display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-scorebug__center {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 0 4px;
+  }
+  body.gsn-match-live .gsn-stage {
+    margin: 0 auto;
+  }
+  body.gsn-match-live .gsn-canvas-bezel canvas {
+    height: min(calc(100dvh - 34px), calc((100vw - 8px) * 9 / 16));
+    width: auto;
+    max-width: 100vw;
+  }
+  body.gsn-match-live .gsn-touch-controls {
+    bottom: 0;
+    padding: 4px max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(11, 7, 17, 0.7), rgba(11, 7, 17, 0));
+  }
+  body.gsn-match-live .gsn-touch-controls__dpad {
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+  }
+  body.gsn-match-live .gsn-touch-controls__face {
+    grid-template-columns: repeat(3, 48px);
   }
 }
 
