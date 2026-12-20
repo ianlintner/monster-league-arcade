@@ -167,6 +167,59 @@ describe('InputManager', () => {
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: undefined });
   });
 
+  it('latches a brief gamepad press sampled before the frame poll, then clears it', () => {
+    // Reproduces issue #25: a ~30 ms tap begins and ends *between* two 60 Hz
+    // polls. A plain `poll()` would never see the button down; the per-frame
+    // `sampleGamepads()` tick records the rising edge so the next poll delivers
+    // it once and only once.
+    const btn = (pressed: boolean) => ({ pressed, touched: false, value: 0 });
+    const buttons = new Array(16).fill(btn(false));
+    const pad = { buttons, axes: [0, 0] } as unknown as Gamepad;
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [pad],
+    });
+    const im = new InputManager();
+    // Baseline: both sample and poll see the released button.
+    im.sampleGamepads();
+    expect(im.poll(0).pressed.A).toBe(false);
+
+    // Tap: down → sample (frame boundary) → up, all before another poll.
+    buttons[2] = btn(true); // button 2 = C
+    im.sampleGamepads();
+    buttons[2] = btn(false);
+    // Extra samples while released must not erase the latched edge.
+    im.sampleGamepads();
+    const polled = im.poll(0);
+    expect(polled.pressed.C).toBe(true);
+    expect(polled.buttons.C).toBe(false); // released before the poll
+    expect(im.poll(0).pressed.C).toBe(false); // consumed exactly once
+
+    // A second tap latches again only after a fresh release→press transition.
+    buttons[2] = btn(true);
+    im.sampleGamepads();
+    expect(im.poll(0).pressed.C).toBe(true);
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: undefined });
+  });
+
+  it("keeps each player's gamepad latch separate", () => {
+    const btn = (pressed: boolean) => ({ pressed, touched: false, value: 0 });
+    const buttons1 = new Array(16).fill(btn(false));
+    buttons1[0] = btn(true);
+    const pad1 = { buttons: buttons1, axes: [0, 0] } as unknown as Gamepad;
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [null, pad1],
+    });
+    const im = new InputManager();
+    im.sampleGamepads();
+    buttons1[0] = btn(false);
+    expect(im.poll(0).pressed.A).toBe(false);
+    expect(im.poll(1).pressed.A).toBe(true);
+    expect(im.poll(1).pressed.A).toBe(false);
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: undefined });
+  });
+
   it('drives pick → snap with a mocked Gamepad (A then C press edges)', () => {
     // A mocked Gamepad whose face buttons we flip between polls. The scene maps
     // A (button 0) to the play pick and C (button 2) to the snap; here we assert

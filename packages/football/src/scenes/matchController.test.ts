@@ -517,3 +517,176 @@ describe('GAME_OVER restart keys (PR #38 review fix)', () => {
     expect(restart).not.toHaveBeenCalled();
   });
 });
+
+describe('interactive PAT choice', () => {
+  function patRuntime(controllers: ControllerMap = CONTROLLERS_1P): MatchRuntime {
+    const session = new GameSession({ seed: 1993 });
+    session.coinToss('home');
+    session.possession = 'home';
+    session.phase = 'EXTRA_POINT';
+    const s = makeRuntime(session);
+    s.mode = 'BANNER';
+    s.bannerTimer = 0;
+    s.controllers = controllers;
+    s.patChoice = null;
+    return s;
+  }
+
+  beforeEach(() => {
+    const host = document.createElement('div');
+    host.id = 'banner';
+    document.body.append(host);
+  });
+  afterEach(() => {
+    document.getElementById('banner')?.remove();
+  });
+
+  it('offers A/B to the human scorer instead of auto-kicking', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('home');
+    expect(s.patChoice?.remaining).toBeGreaterThan(0);
+    expect(document.querySelector('[data-testid="pat-overlay"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="pat-countdown"]')?.textContent).toContain('5');
+    expect(kick).not.toHaveBeenCalled();
+
+    s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
+  it('B calls a two-point conversion', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(s.bannerText).toMatch(/2-PT CONVERSION/);
+  });
+
+  it('auto-kicks for a CPU-scored touchdown with no overlay', () => {
+    const s = patRuntime({ home: 'CPU', away: 'P2' });
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+  });
+
+  it('auto-kicks for a CPU away-team touchdown in 1P/Monster Bowl without showing an overlay', () => {
+    const s = patRuntime(CONTROLLERS_1P);
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+  });
+
+  it('routes away-team PAT keyboard input only to P2 in 2P hot-seat', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('away');
+
+    // P1 keys must be ignored while P2 owns the away PAT choice.
+    s.pressedBtn = (b, team) => (b === 'A' || b === 'B') && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).not.toHaveBeenCalled();
+    expect(s.patChoice?.team).toBe('away');
+
+    // P2 A selects KICK; the away score delta matches the banner result.
+    s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'away';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
+  it('defaults to a kick when the 5-second countdown expires', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    updateBanner(s, 6);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+  });
+
+  it('uses P2 keycaps and button codes when the away team scores in 2P', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('away');
+    const cards = document.querySelectorAll('[data-testid="pat-kick"], [data-testid="pat-two"]');
+    expect(cards).toHaveLength(2);
+    expect(document.querySelector('[data-testid="pat-kick"]')?.textContent).toContain('[Z]');
+    expect(document.querySelector('[data-testid="pat-two"]')?.textContent).toContain('[X]');
+    expect(document.querySelector('[data-testid="pat-hint"]')?.textContent).toContain('[Z] / [X]');
+    expect(document.querySelector('[data-testid="pat-overlay"]')?.getAttribute('role')).toBe(
+      'group',
+    );
+    cards.forEach((card) => {
+      expect((card as HTMLElement).tabIndex).toBe(-1);
+      expect(card.getAttribute('aria-label')).toMatch(/KICK PAT|GO FOR 2/);
+    });
+  });
+
+  it('pointer clicks commit a kick exactly once without synthetic key edges', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    const keys: KeyboardEvent[] = [];
+    const onKey = (e: Event): void => {
+      keys.push(e as KeyboardEvent);
+    };
+    window.addEventListener('keydown', onKey);
+    updateBanner(s, 0.016);
+    const card = document.querySelector<HTMLButtonElement>('[data-testid="pat-kick"]')!;
+    // A real touch tap fires `click` on the card; a pointer/click pair is also
+    // harmless because resolvePatChoice is one-shot.
+    card.click();
+    card.click();
+    window.removeEventListener('keydown', onKey);
+    expect(kick).toHaveBeenCalledTimes(1);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(keys).toEqual([]);
+    expect(s.patChoice).toBeNull();
+    expect(document.getElementById('pat-choice')).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
+  it('P2 away-team pointer click commits a conversion', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    const before = s.session.score.away;
+    document.querySelector<HTMLButtonElement>('[data-testid="pat-two"]')!.click();
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(s.session.score.away).toBeGreaterThanOrEqual(before);
+    expect(s.patChoice).toBeNull();
+    expect(document.getElementById('pat-choice')).toBeNull();
+    expect(s.bannerText).toContain('2-PT CONVERSION');
+  });
+
+  it('blurs a focused pointer card before the result banner swaps the DOM', () => {
+    const s = patRuntime();
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    const card = document.querySelector<HTMLButtonElement>('[data-testid="pat-kick"]')!;
+    // Browsers only focus buttons on pointerdown for focusable buttons (ours is
+    // tabIndex=-1), but a programmatic focus must not survive the DOM swap:
+    // otherwise its next key event is swallowed by InputManager's target guard.
+    card.focus();
+    expect(document.activeElement).toBe(card);
+    s.pressedBtn = (b, team) => b === 'B' && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('CONVERSION');
+    expect(document.activeElement).not.toBe(card);
+  });
+});

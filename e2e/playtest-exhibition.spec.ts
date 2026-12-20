@@ -208,7 +208,10 @@ test('full exhibition quarter with real keys: run, pass, punt, hazard, casualty,
     .poll(async () => (await mlf(page)).bannerKind, { timeout: 10_000 })
     .toBe('TOUCHDOWN');
   await shot(page, '11-touchdown-banner.png');
-  // The extra point is auto-kicked in the banner tick (no key exists for it).
+  // Human TDs now offer the interactive PAT (J kick / K two-point, 5s auto-kick
+  // fallback). Play this one with the default kick so the score delta is stable.
+  await expect(page.getByTestId('pat-overlay')).toBeVisible({ timeout: 15_000 });
+  await tap(page, P1.A);
   await expect
     .poll(async () => (await mlf(page)).score.home, { timeout: 15_000 })
     .toBeGreaterThanOrEqual(before + 6);

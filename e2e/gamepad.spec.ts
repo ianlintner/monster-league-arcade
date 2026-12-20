@@ -111,3 +111,28 @@ test('gamepad C opens passing windows and re-arms a throw', async ({ page }) => 
   await padTap(page, 'A', 220);
   await expect.poll(async () => (await mlf(page)).mode, { timeout: 10_000 }).toBe('BANNER');
 });
+
+test('a ~30 ms gamepad tap between 60 Hz polls is edge-latched once', async ({ page }) => {
+  await installFakeGamepad(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/football/?quarter=30');
+  await expect.poll(async () => (await mlf(page)).mode, { timeout: 30_000 }).toBe('PICK');
+
+  // Press and release entirely between two 60 Hz input polls (~30 ms). The
+  // InputManager's per-animation-frame `sampleGamepads()` latch must catch the
+  // rising edge; the old live-only poll would silently drop this tap.
+  await page.evaluate(() => {
+    const w = window as unknown as { __pad: { press: (b: 'A') => void } };
+    w.__pad.press('A');
+  });
+  await page.waitForTimeout(30);
+  await page.evaluate(() => {
+    const w = window as unknown as { __pad: { release: (b: 'A') => void } };
+    w.__pad.release('A');
+  });
+
+  await expect.poll(async () => (await mlf(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
+  // The single latched edge must not re-fire as a second pick or a snap.
+  await page.waitForTimeout(250);
+  expect((await mlf(page)).mode).toBe('PRE_SNAP');
+});

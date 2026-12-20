@@ -11,11 +11,29 @@ import { projectToScreen, toPhaserColor } from '@monster-league/shared-core';
 import { detailForKind, type MatchRuntime } from './matchController';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
-import { bannerKindForText, buildBroadcastBanner, buildResultCard } from '../ui/hud';
+import {
+  bannerKindForText,
+  buildBroadcastBanner,
+  buildPatOverlay,
+  buildResultCard,
+} from '../ui/hud';
 import { claimBowlCompletion } from '../modes/bowlHandoff';
 import { tallySnap } from '../modes/bowlRun';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
-import { isCpuControlled, TEAMS } from './playerControl';
+import { CONTROLLERS_1P, isCpuControlled, TEAMS } from './playerControl';
+
+/** Interactive extra-point decision after a human-scored touchdown. */
+export interface PatChoice {
+  /** Team that scored (and whose player owns the A/B keys). */
+  team: 'home' | 'away';
+  /** Seconds left before the choice auto-resolves to a kick. */
+  remaining: number;
+  /** The overlay node for this choice, so updates never alias another PAT. */
+  overlay?: HTMLElement | null;
+}
+
+/** Human PAT choices default to KICK after this many seconds (no e2e deadlock). */
+export const PAT_TIMEOUT_SECONDS = 5;
 
 /** Show the play-over banner and enter the BANNER presentation state. */
 export function showBanner(s: MatchRuntime, text: string): void {
@@ -186,6 +204,13 @@ export function commitOutcome(s: MatchRuntime): void {
 }
 
 export function updateBanner(s: MatchRuntime, dt: number): void {
+  // Human-scored TD: the PAT choice owns the frame until the player picks A/B
+  // or the 5-second countdown defaults to a kick. No session phase changes
+  // happen in this branch, so CPU-scored TDs and automated tests never stall.
+  if (s.patChoice) {
+    updatePatChoice(s, dt);
+    return;
+  }
   // Terminal game: the result card stays up; START (P) or C (L) starts a fresh
   // match once the short lockout lapses (so a stray tap from the final play
   // cannot skip the result).
@@ -229,11 +254,109 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   s.bannerTimer -= dt;
   if (s.bannerTimer > 0) return;
 
+  // A human-scored touchdown leaves the session in EXTRA_POINT after the TD
+  // banner is dismissed. Offer the A (kick) / B (go for 2) choice instead of
+  // silently kicking; CPU-scored TDs still auto-resolve in settleToNextHuddle.
+  if (s.session.phase === 'EXTRA_POINT') {
+    const scorer = s.session.possession;
+    if (!isCpuControlled(s.controllers ?? CONTROLLERS_1P, scorer)) {
+      startPatChoice(s, scorer);
+      return;
+    }
+  }
+
   // A carnage forfeit (or a final-play snap) may already have left the session in
   // GAME_OVER; `dismissBanner()` throws outside PLAY_OVER_BANNER, so only dismiss
   // when a play-over banner is actually pending.
   if (s.session.phase === 'PLAY_OVER_BANNER') s.session.dismissBanner();
+  // Dismissing the TD banner is what actually moves the session into
+  // EXTRA_POINT. Check again here so a human-scored TD gets the A/B choice
+  // instead of falling through to the auto-kick loop in settleToNextHuddle.
+  if (!s.gameOver && s.session.phase === 'EXTRA_POINT') {
+    const scorer = s.session.possession;
+    if (!isCpuControlled(s.controllers ?? CONTROLLERS_1P, scorer)) {
+      startPatChoice(s, scorer);
+      return;
+    }
+  }
   settleToNextHuddle(s);
+}
+
+/** Key caps advertised by the PAT overlay for the scoring team's player. */
+function patKeys(team: PatChoice['team']): { kickKey: string; twoKey: string } {
+  return team === 'away' ? { kickKey: 'Z', twoKey: 'X' } : { kickKey: 'J', twoKey: 'K' };
+}
+
+/** Show the interactive PAT choice after a human-scored TD. */
+export function startPatChoice(s: MatchRuntime, team: PatChoice['team']): void {
+  if (s.patChoice) return;
+  const choice: PatChoice = { team, remaining: PAT_TIMEOUT_SECONDS, overlay: null };
+  s.patChoice = choice;
+  const host = document.getElementById('banner');
+  if (!host) return;
+  const overlay = buildPatOverlay({
+    ...patKeys(team),
+    seconds: PAT_TIMEOUT_SECONDS,
+    // One-shot: a pointer tap wins immediately; a second pointer/click pair or
+    // a keyboard edge on the same frame can never resolve the PAT twice.
+    onChoice: (kind) => {
+      if (s.patChoice === choice) resolvePatChoice(s, kind);
+    },
+  });
+  overlay.id = 'pat-choice';
+  choice.overlay = overlay;
+  host.append(overlay);
+}
+
+/** Tick the 5-second countdown and resolve the choice from A/B or timeout. */
+export function updatePatChoice(s: MatchRuntime, dt: number): void {
+  const choice = s.patChoice;
+  if (!choice) return;
+  const countdown = choice.overlay?.querySelector('[data-testid="pat-countdown"]');
+  const seconds = Math.max(0, Math.ceil(choice.remaining));
+  if (countdown) countdown.textContent = `AUTO-KICK IN ${seconds}…`;
+
+  let kind: 'KICK' | 'CONVERSION' | null = null;
+  if (s.pressedBtn('A', choice.team)) kind = 'KICK';
+  else if (s.pressedBtn('B', choice.team)) kind = 'CONVERSION';
+  if (kind === null) {
+    choice.remaining -= dt;
+    if (choice.remaining <= 0) kind = 'KICK';
+  }
+  if (kind) resolvePatChoice(s, kind);
+}
+
+/** Commit the extra point through `GameSession` and show its result banner. */
+export function resolvePatChoice(s: MatchRuntime, kind: 'KICK' | 'CONVERSION'): void {
+  if (!s.patChoice) return;
+  if (s.session.phase !== 'EXTRA_POINT') {
+    s.patChoice = null;
+    return;
+  }
+  const { good } = s.session.extraPoint(kind);
+  const overlay = s.patChoice.overlay ?? null;
+  s.patChoice = null;
+  // A pointer tap may have focused a card (or any earlier control). Blur it
+  // before the banner swaps `#banner`'s children, so no keyboard activation is
+  // swallowed by a detached node on the next press.
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) active.blur();
+  overlay?.remove();
+  document.getElementById('pat-choice')?.remove();
+  const text =
+    kind === 'KICK'
+      ? good
+        ? 'EXTRA POINT GOOD! +1'
+        : 'PAT FAILED!'
+      : good
+        ? '2-PT CONVERSION GOOD! +2'
+        : '2-PT CONVERSION FAILED!';
+  showBanner(s, text);
+  s.bannerKind = 'NEUTRAL';
+  s.audio?.play({
+    sfx: good ? ['crowd-roar'] : ['crowd-groan'],
+    voice: good ? 'its-good' : null,
+  });
 }
 
 /**
@@ -252,6 +375,9 @@ export function settleExpiredPeriod(s: MatchRuntime): boolean {
 }
 
 function settleToNextHuddle(s: MatchRuntime): void {
+  // Never let a period wind-down collapse a pending human PAT choice into an
+  // automatic kick; `updateBanner` owns that decision until A/B or timeout.
+  if (s.patChoice && s.session.phase === 'EXTRA_POINT') return;
   // Collapse extra-point / kickoff / period wind-downs to the next huddle. A
   // quarter-ending snap transitions to QUARTER_END or HALFTIME, which need an
   // explicit `advancePeriod()` (its halftime kickoff then resolves through this

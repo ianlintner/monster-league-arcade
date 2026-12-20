@@ -447,12 +447,16 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
     : 'PRESS [START=P] OR [C=L] TO RESTART';
 
   // Primary CTA stays a button so click and keyboard share one restart path.
+  // Pointer activation must not leave focus on a node that `showBanner`-style
+  // DOM swaps can detach: make these cards non-focusable (keyboard players use
+  // the globally latched J/K/P/L edges instead).
   const primary = el(
     'button',
     'gsn-result__primary',
     bowl ? 'BACK TO BRACKET [J]' : 'PLAY AGAIN [P / L]',
   );
   primary.type = 'button';
+  primary.tabIndex = -1;
   primary.dataset.testid = bowl ? 'back-to-bracket' : 'play-again';
   primary.addEventListener('click', () => {
     // Drive the same input edge the keyboard path uses, with real key *codes*
@@ -470,6 +474,78 @@ export function buildResultCard(s: ResultState, onChangeTeams?: () => void): HTM
     card.append(change);
   }
   return card;
+}
+
+/**
+ * Interactive extra-point choice. Rendered into the `#banner` host with fixed
+ * positioning so it stays inside the 1280×720 fold. Pointer and touch taps call
+ * `onChoice` directly; keyboard/gamepad edges stay with `InputManager` and are
+ * consumed by the scene. No synthetic key events and no focusable DOM node:
+ * neither path can double-fire or leave a focused button behind when the
+ * result banner replaces the overlay's children.
+ */
+export function buildPatOverlay(opts: {
+  /** Keycap for the kick choice (J / Z in 2P). */
+  kickKey: string;
+  /** Keycap for the two-point choice (K / X in 2P). */
+  twoKey: string;
+  /** Seconds left before the choice falls back to a kick. */
+  seconds: number;
+  /** Direct pointer/touch handler; guarded by the scene's one-shot PAT state. */
+  onChoice: (kind: 'KICK' | 'CONVERSION') => void;
+}): HTMLElement {
+  const overlay = el('div', 'gsn-huddle gsn-pat');
+  overlay.setAttribute('data-testid', 'pat-overlay');
+  overlay.setAttribute('role', 'group');
+  overlay.setAttribute('aria-label', 'Extra point choice');
+  overlay.style.cssText =
+    'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:60;' +
+    'flex-direction:column;align-items:center;gap:10px;min-width:340px;padding:18px 24px;' +
+    'box-shadow:0 0 0 3px #0b0711,0 8px 32px #000;';
+
+  const head = el('div', 'gsn-banner__head', 'EXTRA POINT — YOUR CALL');
+  head.style.cssText = 'font-size:18px;color:#ffb43c;text-align:center;';
+  const countdown = el('div', undefined, `AUTO-KICK IN ${opts.seconds}…`);
+  countdown.setAttribute('data-testid', 'pat-countdown');
+  countdown.style.cssText = 'font-family:var(--gsn-font-terminal);color:#c9bfd8;';
+  const hint = el('div', undefined, `TAP A CARD OR PRESS [${opts.kickKey}] / [${opts.twoKey}]`);
+  hint.setAttribute('data-testid', 'pat-hint');
+  hint.style.cssText = 'font-family:var(--gsn-font-terminal);color:#c9bfd8;font-size:12px;';
+  overlay.append(head, countdown, hint);
+
+  const choices = el('div', 'gsn-huddle__cards');
+  const makeChoice = (
+    testId: string,
+    key: string,
+    title: string,
+    detail: string,
+    kind: 'KICK' | 'CONVERSION',
+  ): HTMLButtonElement => {
+    const button = el('button', 'gsn-huddle__card');
+    button.type = 'button';
+    button.dataset.testid = testId;
+    // Pointer input only: the global key listener owns keyboard edges, so a
+    // focused button would swallow the next key press without acting on it.
+    button.tabIndex = -1;
+    button.setAttribute('aria-label', `${title} (${key}) — ${detail}`);
+    button.style.cssText =
+      'cursor:pointer;font:inherit;display:flex;flex-direction:column;align-items:center;' +
+      'gap:4px;min-width:150px;padding:10px 14px;background:#2e2540;color:#fff;' +
+      'border:2px solid #5c5270;touch-action:manipulation;';
+    const keycap = el('span', 'gsn-huddle__card-key', `[${key}]`);
+    const name = el('span', 'gsn-huddle__card-name', title);
+    button.append(keycap, name, el('span', 'gsn-huddle__card-kind', detail));
+    // `click` fires for mouse, pointer and touch taps (including pen). The
+    // scene's one-shot guard makes a duplicate pointer/click pair harmless.
+    button.addEventListener('click', () => opts.onChoice(kind));
+    return button;
+  };
+  choices.append(
+    makeChoice('pat-kick', opts.kickKey, 'KICK PAT', '+1 PT · 94%', 'KICK'),
+    makeChoice('pat-two', opts.twoKey, 'GO FOR 2', '+2 PTS · 47%', 'CONVERSION'),
+  );
+  overlay.append(choices);
+  return overlay;
 }
 
 /** Classify a `GameSession.bannerFor` headline into a broadcast banner kind. */
