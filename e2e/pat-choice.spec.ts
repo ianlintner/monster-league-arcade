@@ -1,13 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { trackErrors } from './errors';
-import { P1, tap } from './keys';
+import { P1, P2, tap } from './keys';
 
 /**
  * Interactive extra-point choice (issue #24): a human-scored touchdown must
  * hand the A/B decision to the player, with a 5-second auto-kick fallback so
- * automated playtests never hang. Every action below is a real keyboard tap;
- * `window.__mlf` is only read (plus the documented carrier-positioning seam).
+ * automated playtests never hang. Every play-call, snap, turnover/punt and PAT
+ * decision below is driven by real keyboard or pointer events; `window.__mlf`
+ * is read for assertions only, plus the documented `forceCarrierTo` end-zone
+ * positioning seam (never mutating `session.possession`, bracket or score).
  */
 test.use({ viewport: { width: 1280, height: 720 } });
 test.setTimeout(180_000);
@@ -64,9 +66,6 @@ async function scoreTouchdown(page: Page): Promise<number> {
   expect((await snap(page)).score.home).toBeGreaterThan(before);
   return (await snap(page)).score.home;
 }
-
-/** Stride state needed to drive a touchdown by either team in 2P hot-seat. */
-const P2_KEYS = { A: 'KeyZ', B: 'KeyX', C: 'KeyC' };
 
 test('real keyboard A selects the kick PAT (+1)', async ({ page }) => {
   const errors = trackErrors(page);
@@ -156,8 +155,8 @@ test('a pointer/touch tap on GO FOR 2 commits the conversion', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test('P2 (away) keyboard Z/X controls the PAT in a 2P hot-seat match', async ({ page }) => {
-  const errors = trackErrors(page);
+/** Flip possession to P2 (away) in 2P hot-seat via real P1 downs and a 4th-down punt. */
+async function turnOverToAwayByKeyboard(page: Page): Promise<void> {
   await page.goto('/football/?players=2&quarter=180');
   await expect(page.locator('#game canvas')).toBeVisible();
   await expect
@@ -169,16 +168,72 @@ test('P2 (away) keyboard Z/X controls the PAT in a 2P hot-seat match', async ({ 
       { timeout: 30_000 },
     )
     .toBe(true);
-  // Put P2 on offense through the documented debug seam; the possession field
-  // is the same value the PAT overlay uses to pick its Z/X keycaps.
+  const controllers = await page.evaluate(() =>
+    (
+      window as unknown as { __mlf: { controllers: () => { home: string; away: string } } }
+    ).__mlf.controllers(),
+  );
+  expect(controllers).toEqual({ home: 'P1', away: 'P2' });
+
+  // Read-only watcher: a 2P exhibition must never invoke the CPU coach.
   await page.evaluate(() => {
-    const h = (window as unknown as { __mlf: { session: { possession: string } } }).__mlf;
-    h.session.possession = 'away';
+    const watch: { cpuCalls: string[] } = { cpuCalls: [] };
+    (window as unknown as { __patCpuWatch: typeof watch }).__patCpuWatch = watch;
+    window.setInterval(() => {
+      const h = (window as unknown as { __mlf?: { cpuPlayId?: string | null } }).__mlf;
+      if (h?.cpuPlayId) watch.cpuCalls.push(h.cpuPlayId);
+    }, 16);
   });
-  await expect.poll(async () => (await snap(page)).possession, { timeout: 5_000 }).toBe('away');
-  await tap(page, P2_KEYS.A);
+
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const s = await page.evaluate(() => {
+      const h = (window as unknown as { __mlf: { mode: string; possession: string; down: number } })
+        .__mlf;
+      return { mode: h.mode, possession: h.possession, down: h.down };
+    });
+    if (s.possession === 'away' && s.mode === 'PICK') break;
+    expect(Date.now(), `home possession never flipped to away (${JSON.stringify(s)})`).toBeLessThan(
+      deadline,
+    );
+    if (s.possession !== 'home' || s.mode !== 'PICK') {
+      await page.waitForTimeout(100);
+      continue;
+    }
+    if (s.down >= 4) {
+      await tap(page, P1.A); // Punt
+      await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
+      await tap(page, P1.C); // snap into the kick meter
+      await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('LIVE');
+      await page.keyboard.down(P1.C);
+      await page.waitForTimeout(350);
+      await page.keyboard.up(P1.C);
+      await expect.poll(async () => (await snap(page)).mode, { timeout: 15_000 }).toBe('BANNER');
+      continue;
+    }
+    await tap(page, P1.A); // Inside Gore Run
+    await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
+    await tap(page, P1.C); // hike
+    await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('LIVE');
+    // Retreat toward own end zone so the drive reaches 4th down quickly without a first down.
+    await page.keyboard.down(P1.left);
+    await page.waitForTimeout(450);
+    await page.keyboard.up(P1.left);
+    await expect.poll(async () => (await snap(page)).mode, { timeout: 20_000 }).not.toBe('LIVE');
+  }
+
+  await expect(page.getByTestId('huddle-player')).toContainText('P2');
+  await expect(page.locator('.gsn-control-bar__prompt')).toContainText('[A=Z]');
+}
+
+/** Reach away offense via real keys, then score using the carrier-relocation seam. */
+async function scoreAwayTouchdownIn2P(page: Page): Promise<number> {
+  await turnOverToAwayByKeyboard(page);
+  const beforeTd = (await snap(page)).score.away;
+
+  await tap(page, P2.A);
   await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
-  await tap(page, P2_KEYS.C);
+  await tap(page, P2.C);
   await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('LIVE');
   await page.evaluate(() =>
     (
@@ -188,14 +243,49 @@ test('P2 (away) keyboard Z/X controls the PAT in a 2P hot-seat match', async ({ 
   await expect
     .poll(async () => (await snap(page)).bannerKind, { timeout: 15_000 })
     .toBe('TOUCHDOWN');
-  // TD's six points are already on the board; measure only the extra point.
-  const before = (await snap(page)).score.away;
+  // TD's six points are already on the board; return this baseline for the PAT delta.
+  expect((await snap(page)).score.away).toBeGreaterThan(beforeTd);
+  const cpuCalls = await page.evaluate(
+    () => (window as unknown as { __patCpuWatch: { cpuCalls: string[] } }).__patCpuWatch.cpuCalls,
+  );
+  expect(cpuCalls, 'no CPU coach may call a play in 2P').toEqual([]);
+  return (await snap(page)).score.away;
+}
+
+test('P2 (away) keyboard Z selects the kick PAT (+1) after a real possession flip', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  const before = await scoreAwayTouchdownIn2P(page);
 
   const overlay = page.getByTestId('pat-overlay');
   await expect(overlay).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('pat-kick')).toContainText('[Z]');
   await expect(page.getByTestId('pat-two')).toContainText('[X]');
-  await tap(page, P2_KEYS.B);
+  // P1 keys must not answer P2's away-team PAT choice.
+  await tap(page, P1.A);
+  await tap(page, P1.B);
+  await expect(overlay).toBeVisible();
+
+  await tap(page, P2.A);
+  await expect(overlay).toBeHidden({ timeout: 5_000 });
+  const banner = ((await page.locator('#banner').textContent()) ?? '').toUpperCase();
+  expect(banner).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  expect((await snap(page)).score.away - before).toBe(banner.includes('GOOD') ? 1 : 0);
+  expect(errors).toEqual([]);
+});
+
+test('P2 (away) keyboard X selects the two-point conversion (+2) after a real possession flip', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  const before = await scoreAwayTouchdownIn2P(page);
+
+  const overlay = page.getByTestId('pat-overlay');
+  await expect(overlay).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('pat-kick')).toContainText('[Z]');
+  await expect(page.getByTestId('pat-two')).toContainText('[X]');
+  await tap(page, P2.B);
   await expect(overlay).toBeHidden({ timeout: 5_000 });
   const banner = ((await page.locator('#banner').textContent()) ?? '').toUpperCase();
   expect(banner).toContain('2-PT CONVERSION');

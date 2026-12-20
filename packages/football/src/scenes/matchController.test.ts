@@ -578,6 +578,37 @@ describe('interactive PAT choice', () => {
     expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
   });
 
+  it('auto-kicks for a CPU away-team touchdown in 1P/Monster Bowl without showing an overlay', () => {
+    const s = patRuntime(CONTROLLERS_1P);
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(document.querySelector('[data-testid="pat-overlay"]')).toBeNull();
+  });
+
+  it('routes away-team PAT keyboard input only to P2 in 2P hot-seat', () => {
+    const s = patRuntime(controllersFor(2));
+    s.session.possession = 'away';
+    const kick = vi.spyOn(s.session, 'extraPoint');
+    updateBanner(s, 0.016);
+    expect(s.patChoice?.team).toBe('away');
+
+    // P1 keys must be ignored while P2 owns the away PAT choice.
+    s.pressedBtn = (b, team) => (b === 'A' || b === 'B') && (team ?? 'home') === 'home';
+    updateBanner(s, 0.016);
+    expect(kick).not.toHaveBeenCalled();
+    expect(s.patChoice?.team).toBe('away');
+
+    // P2 A selects KICK; the away score delta matches the banner result.
+    s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'away';
+    updateBanner(s, 0.016);
+    expect(kick).toHaveBeenCalledWith('KICK');
+    expect(s.patChoice).toBeNull();
+    expect(s.bannerText).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+  });
+
   it('defaults to a kick when the 5-second countdown expires', () => {
     const s = patRuntime();
     const kick = vi.spyOn(s.session, 'extraPoint');

@@ -88,7 +88,12 @@ The two required moments are therefore **not covered**.
 After a human-scored TD the banner hands the decision to the player: a five-second
 overlay offers KICK PAT (+1, [J]/[Z]) and GO FOR 2 (+2, [K]/[X]), with pointer/touch
 cards and an auto-kick fallback so automated playtests never hang. CPU-scored TDs
-still auto-resolve. Verified by `e2e/pat-choice.spec.ts` (keyboard, pointer and 2P paths).
+still auto-resolve (including away-team TDs in 1P exhibition and Monster Bowl, which
+is 1P-only per the accepted ML-LEAGUE contract). Verified by `e2e/pat-choice.spec.ts`
+(P1 keyboard/pointer/auto-kick plus 2P `?players=2` exhibition P2 Z/X PAT after a real
+keyboard possession flip with P1-key isolation; `window.__mlf` is read-only aside from
+the documented `forceCarrierTo` end-zone positioning seam, with zero `session.possession`
+or bracket mutation) and `packages/football/src/scenes/matchController.test.ts`.
 
 ### D5 — Gamepad presses are edge-latched — FIXED (MLA-POLISH-6 / #25)
 
