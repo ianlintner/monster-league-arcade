@@ -241,6 +241,42 @@ async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
   expect(huddle!.bottom, `huddle bottom inside frame at ${frame.name}`).toBeLessThanOrEqual(
     frame.height,
   );
+  // The host's box alone proves nothing: a promoted host can be clipped to the
+  // viewport while its play cards scroll out of sight. Verify the whole huddle
+  // content is actually visible, not merely that the box fits the frame.
+  const huddleFit = await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>('#huddle')!;
+    const h = host.getBoundingClientRect();
+    const cards = [...document.querySelectorAll<HTMLElement>('#huddle .gsn-huddle__card')]
+      .filter((el) => el.getBoundingClientRect().height > 0)
+      .map((el) => {
+        const b = el.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom };
+      });
+    return {
+      scrollHeight: host.scrollHeight,
+      clientHeight: host.clientHeight,
+      top: h.top,
+      bottom: h.bottom,
+      cards,
+    };
+  });
+  expect(
+    huddleFit.scrollHeight,
+    `huddle needs no internal scroll at ${frame.name}`,
+  ).toBeLessThanOrEqual(huddleFit.clientHeight + 1);
+  expect(huddleFit.cards.length, `play cards are rendered at ${frame.name}`).toBeGreaterThan(0);
+  for (const card of huddleFit.cards) {
+    expect(card.top, `play card starts inside huddle at ${frame.name}`).toBeGreaterThanOrEqual(
+      huddleFit.top - 1,
+    );
+    expect(card.bottom, `play card ends inside huddle at ${frame.name}`).toBeLessThanOrEqual(
+      huddleFit.bottom + 1,
+    );
+    expect(card.bottom, `play card inside frame at ${frame.name}`).toBeLessThanOrEqual(
+      frame.height,
+    );
+  }
   expect(
     await overlap(page, '[data-testid="touch-controls"]', '[data-testid="huddle"]'),
     `huddle/pad overlap at ${frame.name}`,

@@ -2206,7 +2206,9 @@ body:has(.gsn-result) .gsn-touch-controls {
 }
 
 /* A tile narrower than ~160px cannot fit two stats side by side at 12px.
-   Stack them so every value stays legible and inside the clipping edge. */
+   Stack them so every value stays legible and inside the clipping edge.
+   The tile is the size container (see .gsn-setup__tile above), so this query
+   measures the tile width that actually constrains the stat columns. */
 @container (max-width: 160px) {
   .gsn-setup__tile-stats {
     grid-template-columns: minmax(0, 1fr);
@@ -2700,4 +2702,35 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   max-height: calc(100dvh - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* In a 260px-tall landscape frame the three play cards must stay visible
+   above the pad. Compact the huddle into one row so all cards fit without
+   internal scrolling (the host is anchored 12px from the top). */
+@media (max-height: 360px) {
+  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+    max-height: calc(100dvh - 168px);
+  }
+  #huddle > .gsn-huddle {
+    gap: 4px;
+    padding: 4px 6px;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .gsn-huddle__cards {
+    flex-direction: row;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .gsn-huddle__card {
+    padding: 2px 6px;
+    gap: 4px;
+    align-self: flex-start;
+  }
+  /* The audible drawer is secondary; let it scroll inside itself so the host
+     itself never needs an internal scrollbar in a short landscape frame. */
+  .gsn-huddle__drawer {
+    max-height: 64px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
