@@ -17,6 +17,7 @@ import {
   TEAMS,
   TICK,
   makeStats,
+  periodTicks,
 } from './types';
 
 const EMPTY_VEC: Vec = { x: 0, y: 0 };
@@ -103,9 +104,15 @@ function setPhase(state: MatchState, phase: MatchState['phase'], delay: number):
   state.phaseDelay = delay;
 }
 
+/** Where a boxed skater waits: the bench outside the boards, at the end of the rink
+ *  they attack (home +x, away -x), and off the long side of the rink. */
+export function boxedX(team: TeamId): number {
+  return team === 'home' ? BOX_X : -BOX_X;
+}
+
 /** Park a boxed skater on the bench outside the boards until the penalty runs out. */
 function parkBoxed(skater: Skater): void {
-  skater.x = skater.team === 'home' ? -BOX_X : BOX_X;
+  skater.x = boxedX(skater.team);
   skater.y = BOX_Y(skater.team);
   skater.vx = 0;
   skater.vy = 0;
@@ -171,24 +178,38 @@ export function sanitizeMove(v: Vec | undefined): Vec {
   return { x: v.x * scale, y: v.y * scale };
 }
 
-/** Humans keep only their own skaters' commands; every other team gets a CPU intent.
- *  CPU commands never overwrite a human team's frame, and a human cannot command
- *  the CPU's skaters: the frame is built team by team from one source of truth. */
+/** One tick's input frame built from one source of truth per skater.
+ *  A human team's commanded skaters follow the human frame; the rest of that team is
+ *  CPU-driven ("inputs for one or two humans, CPU for the rest"). A human can never
+ *  command the other team's skaters, and a CPU intent never overwrites a human order. */
 export function mergedInput(state: MatchState, input: InputFrame): InputFrame {
   const frame: InputFrame = { move: {}, pass: null, shoot: null, check: null, turbo: null };
   const order: InputFrame = { move: {}, pass: null, shoot: null, check: null, turbo: null };
   for (const team of TEAMS) {
+    const level = team === 'home' ? state.cfg.homeCpu : state.cfg.awayCpu;
     const human = state.cfg.humans.includes(team);
-    const intent = human
-      ? input
-      : cpuInput(state, team, team === 'home' ? state.cfg.homeCpu : state.cfg.awayCpu);
+    // Skaters the human drives this tick: anyone they sent a move or an order for.
+    const reserved = new Set<string>();
+    if (human) {
+      for (const p of state.players) if (input.move?.[p.id]) reserved.add(p.id);
+      for (const key of ['pass', 'shoot', 'check', 'turbo'] as const) {
+        const id = input[key];
+        if (typeof id === 'string') reserved.add(id);
+      }
+    }
+    const cpu = cpuInput(state, team, level, reserved);
+    const mine = (id: string | null | undefined): boolean =>
+      typeof id === 'string' && findSkater(state, id)?.team === team;
     for (const p of state.players) {
-      const v = intent.move?.[p.id];
-      if (p.team === team && v) frame.move[p.id] = v;
+      if (p.team !== team) continue;
+      const v = human ? input.move?.[p.id] : undefined;
+      if (v) frame.move[p.id] = v;
+      else if (cpu.move[p.id]) frame.move[p.id] = cpu.move[p.id]!;
     }
     for (const key of ['pass', 'shoot', 'check', 'turbo'] as const) {
-      const id = intent[key];
-      if (typeof id === 'string' && findSkater(state, id)?.team === team) order[key] = id;
+      const own = human ? input[key] : null;
+      if (mine(own)) order[key] = own as string;
+      else if (mine(cpu[key])) order[key] = cpu[key] ?? null;
     }
   }
   // Each order is a single skater id; both teams' orders already share the frame.
@@ -211,9 +232,10 @@ function moveSkaters(state: MatchState, frame: InputFrame): void {
         parkBoxed(p);
         continue;
       }
-      // Penalty served: step back on from the bench side, inside the boards.
-      p.x = Math.sign(p.x || 1) * (RINK.length / 2 - 6);
-      p.y = p.y > 0 ? RINK.width / 2 - 6 : -(RINK.width / 2 - 6);
+      // Penalty served: step back on from the bench side, inside the boards, in the
+      // team's own half.
+      p.x = defendSign(p.team) * (RINK.length / 2 - 30);
+      p.y = 0;
       confineSkater(p);
     }
     const move = sanitizeMove(frame.move[p.id]);
@@ -261,10 +283,11 @@ function applyOrders(state: MatchState, frame: InputFrame): void {
   }
 }
 
-/** After a goal, penalty or stall: carry on to the face-off or to the period break. */
+/** After a goal, penalty or stall: carry on to the face-off or to the period break.
+ *  A period only ends when its whole tick budget has been played (clock exactly 0);
+ *  a stoppage with one tick left still gets that last tick of hockey. */
 function resumeOrBreak(state: MatchState): void {
-  if (state.clock <= TICK) {
-    state.clock = 0;
+  if (state.clock <= 0) {
     setPhase(state, 'PERIOD_END', CELEBRATION_SECONDS);
     return;
   }
@@ -324,7 +347,7 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
   // Count whole ticks, not fractional seconds: 3600 debits of 1/60 s leave a tiny
   // positive residue in binary floating point, which would buy a 3601st play tick.
   state.playTicks += 1;
-  state.clock = Math.max(0, state.cfg.periodSeconds - state.playTicks * TICK);
+  state.clock = Math.max(0, (periodTicks(state.cfg.periodSeconds) - state.playTicks) * TICK);
   state.stats.playTicks.home += 1;
   state.stats.playTicks.away += 1;
   state.stats.periodPlayTicks[state.period - 1] =

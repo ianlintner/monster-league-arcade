@@ -4,7 +4,13 @@ import { formatReport, runMatch, summarize, surveyMatches } from './runner';
 import { CPU_PROFILES } from './cpu';
 import { awardGoal } from './actions';
 import { BOX_X, boardsBounce, goalScorer, hitPost } from './rink';
-import { MATCH_MAX_SECONDS, MATCH_MIN_SECONDS, RINK, STALL_LIMIT_SECONDS } from './types';
+import {
+  MATCH_MAX_SECONDS,
+  MATCH_MIN_SECONDS,
+  RINK,
+  STALL_LIMIT_SECONDS,
+  periodTicks,
+} from './types';
 import type { CpuLevel, InputFrame, MatchState, TeamId } from './types';
 
 const noInput: InputFrame = { move: {} };
@@ -109,7 +115,9 @@ describe('terminal transitions', () => {
   it('a goal awarded on the horn keeps the goal stoppage, then ends the period', () => {
     const state = createMatch({ seed: 3 });
     firstPlay(state);
-    state.clock = 0.001;
+    // Park the clock on the horn: the period's whole tick budget is spent.
+    state.playTicks = periodTicks(state.cfg.periodSeconds);
+    state.clock = 0;
     awardGoal(state, 'home', 'home-0');
     expect(state.phase).toBe('GOAL');
     step(state);
@@ -167,25 +175,29 @@ describe('terminal transitions', () => {
 
 describe('stall detector', () => {
   it('an advancing carrier never stalls while the clock runs', () => {
-    const state = createMatch({ seed: 21, humans: ['home'] });
+    // Both teams are human and only the carrier is on the ice, so nothing else can
+    // score, check or take the puck away while the probe runs.
+    const state = createMatch({ seed: 21, humans: ['home', 'away'] });
     firstPlay(state);
     // Give home-0 the puck and skate it in a wide loop for 15 s of live play.
     const p = state.players.find((s) => s.id === 'home-0')!;
+    state.players = state.players.filter((s) => s.id === p.id);
     state.puck.state = 'CARRIED';
     state.puck.carrier = p.id;
     p.x = -40;
     p.y = 0;
     let ticks = 0;
-    while (ticks < 900 && state.phase !== 'MATCH_END') {
-      step(state, { move: { 'home-0': { x: 1, y: 0 } } });
+    while (ticks < 900 && state.phase === 'PLAY') {
+      // Steer a loop between the blue lines so the carrier never reaches a net.
+      const y = p.y > 20 ? -0.5 : 0.5;
+      step(state, { move: { 'home-0': { x: p.x > 20 ? -1 : 1, y } } });
       ticks++;
       expect(state.sinceAction).toBeLessThan(STALL_LIMIT_SECONDS);
-      if (state.phase !== 'PLAY') break;
     }
     expect(state.phase).toBe('PLAY');
   }, 20_000);
   it('a dead puck is whistled inside 10 s and the clock keeps pace with play ticks', () => {
-    const state = createMatch({ seed: 31 });
+    const state = createMatch({ seed: 31, humans: ['home', 'away'] });
     firstPlay(state);
     state.players = state.players.filter((p) => p.role === 3);
     state.puck.state = 'LOOSE';
@@ -194,7 +206,9 @@ describe('stall detector', () => {
     state.puck.y = 0;
     state.puck.vx = 0;
     state.puck.vy = 0;
-    state.clock = 30;
+    // The clock is derived from play ticks, so wind the period back to 30 s left.
+    state.playTicks = Math.round(state.cfg.periodSeconds * 60) - 30 * 60;
+    state.clock = (Math.round(state.cfg.periodSeconds * 60) - state.playTicks) / 60;
     const startClock = state.clock;
     const startTicks = state.stats.periodPlayTicks[0]!;
     let steps = 0;
@@ -289,7 +303,7 @@ describe('acceptance survey (200 seeded CPU matches)', () => {
       expect(kinds, `missing ${kind}`).toContain(kind);
     }
   });
-  it('possession shares are of all play ticks, so they sum to 100', () => {
+  it('possession shares are of all possession ticks, so they sum to 100', () => {
     for (const report of survey.runs.slice(0, 20)) {
       expect(report.possessionPct.home + report.possessionPct.away).toBeCloseTo(100, 0);
     }

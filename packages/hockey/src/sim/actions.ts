@@ -176,7 +176,7 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
     boxed.penaltyBox = PENALTY_BOX_SECONDS;
     boxed.vx = 0;
     boxed.vy = 0;
-    boxed.x = boxed.team === 'home' ? -BOX_X : BOX_X;
+    boxed.x = boxed.team === 'home' ? BOX_X : -BOX_X;
     boxed.y = BOX_Y(boxed.team);
     if (state.puck.carrier === boxed.id) {
       state.puck.state = 'LOOSE';
@@ -256,11 +256,21 @@ function resolveCarried(state: MatchState): void {
     return;
   }
   const ahead = defendSign(carrier.team) * -1;
-  // The puck rides in front of the carrier, inside the boards and never past a goal
-  // line: a carried puck only scores when the mouth is at the goal line.
+  // The puck rides in front of the carrier. Check the carry point against the net
+  // before clamping: a skater who skates the puck over the line inside the mouth
+  // has walked it in for a goal.
   const nx = carrier.x + ahead * 2.6;
   const ny = carrier.y;
   const prev = { x: puck.x, y: puck.y };
+  const scored = goalScorer(nx, ny);
+  if (scored && Math.abs(ny) <= RINK.netHalfWidth) {
+    puck.x = nx;
+    puck.y = ny;
+    puck.lastTouch = carrier.team;
+    state.stats.possessionTicks[carrier.team] += 1;
+    awardGoal(state, scored, carrier.id);
+    return;
+  }
   puck.x = nx < -GOAL_LINE_X ? -GOAL_LINE_X : nx > GOAL_LINE_X ? GOAL_LINE_X : nx;
   puck.y =
     ny < -(RINK.width / 2 - RINK.puckRadius)
@@ -273,19 +283,6 @@ function resolveCarried(state: MatchState): void {
   puck.lastTouch = carrier.team;
   state.stats.possessionTicks[carrier.team] += 1;
   if (moved(prev, puck)) state.sinceAction = 0;
-  if (Math.abs(puck.x) >= GOAL_LINE_X) {
-    const scored = goalScorer(puck.x, puck.y);
-    // A carry along the goal line only counts when the puck is inside the mouth.
-    if (
-      scored &&
-      Math.abs(puck.y) < RINK.netHalfWidth - RINK.puckRadius &&
-      Math.abs(puck.vx) > 0.01
-    ) {
-      if (Math.abs(carrier.vx) > 0.01 || Math.abs(puck.x - prev.x) > 0.01) {
-        awardGoal(state, scored, carrier.id);
-      }
-    }
-  }
 }
 
 /** Loose puck: integrate, then resolve save / goal mouth / post / boards in priority order. */

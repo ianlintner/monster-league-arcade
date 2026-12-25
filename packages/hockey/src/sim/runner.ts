@@ -10,7 +10,7 @@ export interface MatchReport {
   shots: Record<TeamId, number>;
   saves: Record<TeamId, number>;
   possession: Record<TeamId, number>;
-  /** Share of total PLAY ticks (loose time included) spent carrying the puck. */
+  /** Share of all possession ticks (carried time) held by the team; sums to 100. */
   possessionPct: Record<TeamId, number>;
   periodLengths: number[];
   periodPlayTicks: number[];
@@ -45,15 +45,15 @@ export function runMatch(options: RunOptions = {}): MatchState {
 
 export function summarize(state: MatchState): MatchReport {
   const s = state.stats;
-  const totalPlay = s.playTicks.home + s.playTicks.away;
+  const total = s.possessionTicks.home + s.possessionTicks.away;
   return {
     score: { ...s.goals },
     shots: { ...s.shots },
     saves: { ...s.saves },
     possession: { ...s.possessionTicks },
     possessionPct: {
-      home: totalPlay ? Math.round((s.possessionTicks.home / totalPlay) * 1000) / 10 : 0,
-      away: totalPlay ? Math.round((s.possessionTicks.away / totalPlay) * 1000) / 10 : 0,
+      home: total ? Math.round((s.possessionTicks.home / total) * 1000) / 10 : 0,
+      away: total ? Math.round((s.possessionTicks.away / total) * 1000) / 10 : 0,
     },
     periodLengths: [...s.periodLengths],
     periodPlayTicks: [...s.periodPlayTicks],

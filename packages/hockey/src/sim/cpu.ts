@@ -117,15 +117,23 @@ function targetFor(state: MatchState, p: Skater, profile: CpuProfile): Vec {
  * state/tick pairs always yield the same intent (no hidden RNG or wall clock).
  * Orders are skater ids from the same team: `shoot`/`pass` name the carrier,
  * `check` names the checking skater, `turbo` names whoever is driving.
+ * `reserved` marks skaters a human is driving this tick: the CPU leaves them
+ * alone, both for movement and for orders.
  */
-export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): InputFrame {
+export function cpuInput(
+  state: MatchState,
+  team: TeamId,
+  level: CpuLevel,
+  reserved?: ReadonlySet<string>,
+): InputFrame {
   const profile = CPU_PROFILES[level];
   const empty: InputFrame = { move: {} };
   if (state.phase !== 'PLAY') return empty;
+  const free = (p: Skater): boolean => !reserved?.has(p.id);
   const mine = state.players.filter(
-    (p) => p.team === team && p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0,
+    (p) => p.team === team && p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0 && free(p),
   );
-  const goalie = state.players.find((p) => p.team === team && p.role === 3);
+  const goalie = state.players.find((p) => p.team === team && p.role === 3 && free(p));
   const frame: InputFrame = { move: {} };
 
   // Movement is continuous; only discrete actions are reaction-gated.
@@ -135,7 +143,8 @@ export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): Inpu
     frame.move[p.id] = { x: v.x * profile.speed, y: v.y * profile.speed };
   }
   if (mine.length === 0) return frame;
-  const self = carrier(state, team) ?? mine[0]!;
+  const holder = carrier(state, team);
+  const self = holder && free(holder) ? holder : mine[0]!;
   if (state.ticks % Math.max(1, profile.reaction) !== 0) return frame;
 
   const mate = teammateAhead(state, self);

@@ -19,6 +19,10 @@ export const RINK = {
 } as const;
 
 export const TICK = 1 / 60;
+/** Whole ticks in a period of `seconds`; the clock is derived from these, never summed. */
+export function periodTicks(seconds: number): number {
+  return Math.round(seconds / TICK);
+}
 export const DEFAULT_PERIOD_SECONDS = 60;
 export const PERIODS = 3;
 /** Full match: 3 x 60s clock plus stoppages, face-offs and banners ≈ 4-6 minutes. */

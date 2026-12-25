@@ -61,15 +61,15 @@ export function goalScorer(x: number, y: number): 'home' | 'away' | null {
   return x > 0 ? 'home' : 'away';
 }
 
-/** Post contact: the puck is at the goal line, outside the mouth, inside the post's
- *  face. A puck inside the mouth is never post (goalScorer wins) and a puck outside
- *  the post is a clean miss that the end wall handles. */
+/** Post contact: the puck has reached the goal line outside the mouth, inside the
+ *  post's face. A puck inside the mouth is never post (goalScorer wins) and a puck
+ *  beyond the post's face is a clean miss that the end wall handles. */
 export function hitPost(x: number, y: number, radius = RINK.puckRadius): boolean {
   const ay = Math.abs(y);
   const ax = Math.abs(x);
   return (
     ax >= GOAL_LINE_X - 1 &&
-    ax <= GOAL_LINE_X + radius &&
+    ax <= RINK.length / 2 - radius &&
     ay > RINK.netHalfWidth &&
     ay < RINK.netHalfWidth + 2
   );
