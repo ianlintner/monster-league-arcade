@@ -187,6 +187,19 @@ body.gsn-crt-on .gsn-crt-overlay {
   }
 }
 
+/* Hockey's page must say PREVIEW itself: the front-page badge is not visible
+   once a player has navigated straight to the rink. */
+.gsn-preview-notice {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 2px solid var(--gsn-pumpkin-orange);
+  background: var(--gsn-void-black);
+  color: var(--gsn-hellfire-amber);
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* ── Broadcast chrome / layout ────────────────────────────────────────────── */
 
 .gsn-chrome {
@@ -1332,8 +1345,10 @@ article[data-status='preview'] .gsn-cabinet__badge {
   transform: translate(-50%, -50%);
   z-index: 1000;
   width: min(560px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  overflow: auto;
+  /* Measured from the visible frame: internal scrolling, never clipped. */
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 20px;
   font-family: var(--gsn-font-ui);
   font-size: 15px;
@@ -1375,6 +1390,19 @@ article[data-status='preview'] .gsn-cabinet__badge {
   text-align: center;
   font-family: var(--gsn-font-pixel);
   color: var(--gsn-ecto-green);
+}
+
+.gsn-controls-card__close {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 2px solid var(--gsn-hellfire-amber);
+  background: var(--gsn-pumpkin-orange);
+  color: var(--gsn-void-black);
+  font-family: var(--gsn-font-pixel);
+  font-size: 12px;
+  cursor: pointer;
 }
 
 /* ── Nasty audibles: in-canvas callout + pre-snap drawer ─────────────────── */
@@ -1734,7 +1762,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 }
 .gsn-touch-btn__hint {
   margin-top: 2px;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   opacity: 0.75;
 }
@@ -1915,6 +1943,10 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 
 /* ── Pre-match setup screen (ML-LEAGUE ticket 2) ──────────────────────────── */
 
+.gsn-setup-host {
+  display: flex;
+  flex-direction: column;
+}
 .gsn-setup-host:empty,
 .gsn-canvas-bezel[hidden] {
   display: none;
@@ -1922,7 +1954,14 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 
 .gsn-setup {
   box-sizing: border-box;
+  container-type: inline-size;
   width: min(1100px, 100%);
+  /* Frame-driven: the mount measures the host's top edge and visible height.
+     The panel is a column so only the option rows scroll; Kick Off stays put. */
+  height: var(--gsn-setup-frame-h, auto);
+  max-height: calc(100dvh - 16px);
+  display: flex;
+  flex-direction: column;
   margin: 0 auto 10px;
   padding: 10px 14px;
   border: 3px solid var(--gsn-void-black);
@@ -1932,9 +1971,49 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   font-family: var(--gsn-font-ui);
 }
 
+/* While a setup/bracket screen owns the frame, keep the broadcast strip short
+   and never let the phone pad cover the dialog. */
+body.gsn-setup-open .gsn-chrome {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+body.gsn-setup-open .gsn-header,
+body.gsn-setup-open .gsn-toolbar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+body.gsn-setup-open .gsn-header .gsn-brand {
+  font-size: 18px;
+}
+body.gsn-setup-open .gsn-brand__sub {
+  display: none;
+}
+body.gsn-setup-open .gsn-toolbar .gsn-btn {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body.gsn-setup-open #scorebug,
+body.gsn-setup-open .gsn-control-bar,
+body.gsn-setup-open .gsn-huddle,
+body.gsn-setup-open .gsn-banner,
+body.gsn-setup-open .gsn-nasty-presnap,
+body.gsn-setup-open .gsn-nasty-callout {
+  display: none;
+}
+body.gsn-setup-open .gsn-touch-controls,
+body:has(.gsn-controls-card) .gsn-touch-controls,
+body:has(.gsn-result) .gsn-touch-controls {
+  display: none !important;
+}
+
 /* Single crisp bar: brand, title and the controls legend share one line. */
 .gsn-setup__head {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: nowrap;
   align-items: center;
   gap: 14px;
@@ -1945,7 +2024,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 .gsn-setup__brand {
   font-family: var(--gsn-font-display);
   color: var(--gsn-pumpkin-orange);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1px;
   white-space: nowrap;
 }
@@ -1954,7 +2033,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   margin: 0;
   font-family: var(--gsn-font-display);
   color: var(--gsn-hellfire-amber);
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.2;
   text-shadow: 2px 2px 0 var(--gsn-void-black);
   white-space: nowrap;
@@ -1968,7 +2047,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   gap: 4px 12px;
   margin: 0;
   color: var(--gsn-aged-parchment);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.3;
 }
 
@@ -1982,16 +2061,24 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 
 .gsn-setup__rows {
   display: grid;
+  order: 1;
+  align-content: start;
   gap: 5px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 7px;
+  padding-right: 2px;
+  scrollbar-color: var(--gsn-tombstone-gray) var(--gsn-void-black);
 }
 
 .gsn-setup__row {
   display: grid;
-  grid-template-columns: 116px minmax(0, 1fr);
+  grid-template-columns: 132px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-left: 3px solid transparent;
   box-sizing: border-box;
   min-width: 0;
@@ -2016,14 +2103,14 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   gap: 1px;
   font-family: var(--gsn-font-display);
   color: var(--gsn-bone-white);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.25;
 }
 
 .gsn-setup__label small {
   font-family: var(--gsn-font-ui);
   color: var(--gsn-aged-parchment);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.2;
 }
 
@@ -2045,14 +2132,15 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 /* Horizontal tile: small crest left, name + compact details right. */
 .gsn-setup__tile {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-content: center;
   align-items: center;
-  column-gap: 6px;
-  row-gap: 0;
+  column-gap: 7px;
+  row-gap: 1px;
   min-width: 0;
-  padding: 3px 5px;
+  min-height: 44px;
+  padding: 5px 7px;
   border: 2px solid var(--gsn-tombstone-gray);
   background: var(--gsn-void-black);
   color: var(--gsn-bone-white);
@@ -2068,14 +2156,14 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 
 .gsn-setup__tile img {
   grid-row: 1 / span 2;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   image-rendering: pixelated;
 }
 
 .gsn-setup__tile-name {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -2084,10 +2172,10 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 .gsn-setup__tile-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 4px;
+  gap: 0 5px;
   min-width: 0;
   color: var(--gsn-aged-parchment);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.2;
   text-align: left;
   overflow-wrap: anywhere;
@@ -2119,7 +2207,17 @@ body.gsn-touch-ready .gsn-nasty-presnap {
 }
 
 .gsn-setup__row--action {
-  grid-template-columns: 116px minmax(0, 1fr);
+  order: 2;
+  flex: 0 0 auto;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  grid-template-columns: 132px minmax(0, 1fr);
+  margin: 6px -14px -10px;
+  padding: 6px 14px 10px;
+  background: var(--gsn-crypt-slate);
+  border-top: 2px solid var(--gsn-iron-bezel);
+  box-shadow: 0 -6px 14px rgb(11 7 17 / 85%);
 }
 
 .gsn-setup__kick {
@@ -2127,20 +2225,20 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 38px;
-  padding: 6px 14px;
+  min-height: 44px;
+  padding: 8px 16px;
   border: 2px solid var(--gsn-void-black);
   background: var(--gsn-pumpkin-orange);
   color: var(--gsn-void-black);
   font-family: var(--gsn-font-display);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   box-shadow: 3px 3px 0 var(--gsn-void-black);
 }
 
 .gsn-setup__kick small {
   font-family: var(--gsn-font-ui);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .gsn-setup__kick:disabled {
@@ -2154,7 +2252,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   margin: 0;
   color: var(--gsn-vampire-crimson);
   font-family: var(--gsn-font-display);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.2;
 }
 
@@ -2162,59 +2260,93 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   display: none;
 }
 
-@media (max-width: 720px) {
+/* The option grid responds to the space its panel has, not to a device name.
+   At ~390px the two-column faction grid keeps every tile a 44px touch target;
+   at 750x260 the same rule applies because the frame is narrower than 620px. */
+.gsn-setup__rows {
+  container-type: inline-size;
+}
+
+@container (max-width: 620px) {
+  .gsn-setup__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 5px 2px;
+  }
+  .gsn-setup__options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-setup__options--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gsn-setup__tile {
+    grid-template-columns: 32px minmax(0, 1fr);
+    column-gap: 5px;
+  }
+  .gsn-setup__tile img {
+    width: 32px;
+    height: 32px;
+  }
+  .gsn-setup__kick {
+    width: 100%;
+    justify-content: center;
+  }
+  .gsn-setup__row--action {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Short frames (750x260 landscape) spend their height on options, not on the
+   decorative masthead. The Arcade Hub link stays in the compact toolbar. */
+@media (max-height: 320px) {
+  body.gsn-setup-open .gsn-header {
+    display: none;
+  }
+  .gsn-setup__legend {
+    display: none;
+  }
+}
+
+/* Narrow portrait frames wrap the toolbar instead of clipping the sound
+   button; the panel height is re-measured from the resulting host position. */
+@media (max-width: 480px) {
+  body.gsn-setup-open .gsn-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+/* Keep the frame chrome compact at any narrow width — including landscape
+   phones where height, not width, is the scarce dimension. */
+@media (max-width: 800px) {
+  body.gsn-setup-open .gsn-chrome {
+    padding-inline: 4px;
+  }
+  body.gsn-setup-open .gsn-header {
+    gap: 6px;
+  }
+  body.gsn-setup-open .gsn-toolbar .gsn-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
   .gsn-setup {
     padding: 8px;
   }
   .gsn-setup__head {
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: 4px 8px;
+    padding-bottom: 4px;
   }
   .gsn-setup__legend {
     justify-content: flex-start;
-    font-size: 10px;
   }
   .gsn-setup__title {
-    font-size: 15px;
+    font-size: 16px;
   }
-  .gsn-setup__row,
   .gsn-setup__row--action {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 5px 0;
-  }
-  .gsn-setup__options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* Leave room to scroll the last option row out from under the pinned bar. */
-  .gsn-setup__rows {
-    padding-bottom: 64px;
-  }
-  .gsn-setup__options--3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .gsn-setup__tile img {
-    width: 28px;
-    height: 28px;
-  }
-  .gsn-setup__tile-name {
-    font-size: 10px;
-  }
-  .gsn-setup__tile-stats {
-    font-size: 8px;
-  }
-  /* Kick Off is always reachable: pin the action row to the viewport bottom. */
-  .gsn-setup__row--action {
-    position: sticky;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
-    z-index: 3;
-    margin: 0 -8px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: var(--gsn-crypt-slate);
-    border-top: 2px solid var(--gsn-iron-bezel);
-    box-shadow: 0 -6px 14px rgb(11 7 17 / 85%);
+    margin: 6px -8px -8px;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   }
   .gsn-setup__kick {
-    min-height: 44px;
     width: 100%;
     justify-content: center;
   }

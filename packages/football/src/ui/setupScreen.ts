@@ -143,6 +143,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     render(true);
   };
 
+  // The setup owns the frame while it is open: compact broadcast chrome and no
+  // touch pad over the options. `close()` always restores the live-match state.
+  win.document.body.classList.add('gsn-setup-open');
+
   const screen = el('section', 'gsn-setup');
   screen.dataset.testid = 'setup-screen';
   screen.setAttribute('role', 'dialog');
@@ -225,7 +229,9 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   warning.dataset.testid = 'setup-warning';
   warning.hidden = true;
   kickRow.append(warning, kickoff);
-  rows.append(kickRow);
+  // The action sits outside the scrolling option list: Kick Off is always in
+  // the frame, while the rows above it scroll inside the panel.
+  screen.append(kickRow);
   rowEls.kickoff = kickRow;
   screen.append(rows);
 
@@ -272,11 +278,31 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     }
   }
 
+  /**
+   * Size the panel from the frame it occupies, not from a device breakpoint.
+   * The host's own top edge and the visible viewport define the budget, so a
+   * 390x560 phone, a 750x260 landscape phone and a 1366x768 desktop each get
+   * the same rule: header fixed, options scrolling, Kick Off always on screen.
+   */
+  const frame = (): void => {
+    if (closed) return;
+    const top = opts.host.getBoundingClientRect().top;
+    const frameHeight =
+      win.visualViewport?.height ?? win.document.documentElement.clientHeight ?? win.innerHeight;
+    // 12px for the host's bottom margin and 12px of breathing room inside the frame.
+    const height = Math.max(120, Math.floor(frameHeight - top - 24));
+    opts.host.style.setProperty('--gsn-setup-frame-h', `${height}px`);
+  };
+  win.addEventListener('resize', frame);
+
   function close(): void {
     if (closed) return;
     closed = true;
     win.removeEventListener('keydown', onKey, true);
+    win.removeEventListener('resize', frame);
     win.cancelAnimationFrame(raf);
+    win.document.body.classList.remove('gsn-setup-open');
+    opts.host.style.removeProperty('--gsn-setup-frame-h');
     screen.remove();
   }
 
@@ -358,6 +384,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   raf = win.requestAnimationFrame(tick);
 
   opts.host.replaceChildren(screen);
+  frame();
+  // The compact-chrome rule changes the host's top edge after the class lands;
+  // one frame later re-measure so the panel never spills below the viewport.
+  win.requestAnimationFrame(frame);
   render(true);
   return { element: screen, close };
 }
