@@ -37,6 +37,26 @@ export const SKIP_SETUP_KEY = 'mla.football.skipSetup';
 type ReadStorage = Pick<Storage, 'getItem'> | null;
 type WriteStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 
+/**
+ * Bring a row inside the scrolling option list without scrolling the page.
+ * `focus({ preventScroll: true })` keeps the browser from jumping the viewport,
+ * so the scroller must be moved explicitly — otherwise keyboard navigation
+ * lands on a tile hundreds of pixels below the visible rows on a short frame.
+ */
+export function revealRow(rows: HTMLElement | null, row: HTMLElement | null): void {
+  if (!rows || !row) return;
+  const rowsBox = rows.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  const top = rowBox.top - rowsBox.top + rows.scrollTop;
+  const bottom = top + rowBox.height;
+  const margin = 6;
+  if (top < rows.scrollTop + margin) {
+    rows.scrollTop = Math.max(0, top - margin);
+  } else if (bottom > rows.scrollTop + rows.clientHeight - margin) {
+    rows.scrollTop = Math.max(0, bottom - rows.clientHeight + margin);
+  }
+}
+
 /** Any setup param (including future Players/Difficulty/Mode rows) bypasses the screen. */
 const SETUP_PARAMS = ['home', 'away', 'arena', 'players', 'difficulty', 'mode'];
 
@@ -275,6 +295,9 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
         : undefined;
       if (active === 'kickoff') kickoff.focus({ preventScroll: true });
       else tile?.focus({ preventScroll: true });
+      // The focused tile is inside an overflow scroller now; reveal its whole
+      // row there rather than relying on native focus scrolling.
+      revealRow(rows, active === 'kickoff' ? null : (rowEls[active] ?? null));
     }
   }
 
@@ -294,12 +317,16 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     opts.host.style.setProperty('--gsn-setup-frame-h', `${height}px`);
   };
   win.addEventListener('resize', frame);
+  // Mobile URL bars and the on-screen keyboard can change the visible frame
+  // without a window resize; visualViewport reports those changes directly.
+  win.visualViewport?.addEventListener('resize', frame);
 
   function close(): void {
     if (closed) return;
     closed = true;
     win.removeEventListener('keydown', onKey, true);
     win.removeEventListener('resize', frame);
+    win.visualViewport?.removeEventListener('resize', frame);
     win.cancelAnimationFrame(raf);
     win.document.body.classList.remove('gsn-setup-open');
     opts.host.style.removeProperty('--gsn-setup-frame-h');

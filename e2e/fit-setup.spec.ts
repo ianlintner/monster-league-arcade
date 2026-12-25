@@ -168,6 +168,30 @@ for (const frame of FRAMES.slice(4)) {
   });
 }
 
+test('keyboard cursor stays visible inside the scrolling option list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.goto('/football/');
+  await expect(page.getByTestId('setup-screen')).toBeVisible();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('KeyS');
+  await expect(page.getByTestId('row-difficulty')).toHaveAttribute('class', /is-active/);
+  const view = await page.evaluate(() => {
+    const rows = document.querySelector<HTMLElement>('.gsn-setup__rows')!;
+    const active = document.querySelector<HTMLElement>('.gsn-setup__row.is-active')!;
+    const r = rows.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    return {
+      scrollTop: rows.scrollTop,
+      rowTop: a.top,
+      rowBottom: a.bottom,
+      top: r.top,
+      bottom: r.bottom,
+    };
+  });
+  expect(view.scrollTop).toBeGreaterThan(0);
+  expect(view.rowTop).toBeGreaterThanOrEqual(view.top - 1);
+  expect(view.rowBottom).toBeLessThanOrEqual(view.bottom + 1);
+});
+
 test('hockey page labels itself a preview on the rink page', async ({ page }) => {
   await page.goto('/hockey/');
   await expect(page.getByTestId('hockey-preview-notice')).toBeVisible();

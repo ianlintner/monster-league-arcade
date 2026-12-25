@@ -15,5 +15,5 @@ Commands used for the check:
 - `gh issue view 22|23|24|25 --repo ianlintner/monster-league-arcade --json number,title,state,body` → all four are `OPEN`.
 - `gh pr view 38|40|47 --repo ianlintner/monster-league-arcade --json state,mergedAt,mergeCommit` → all `MERGED`, merge commits `0d55740`, `0efe80d`, `689de77`.
 - `grep -rn` over `apps/`, `packages/` and `e2e/` for the symbols listed above.
-- `npm run check` on this branch: 439 tests passed, build OK.
-- `E2E_PORT=4281 npx playwright test`: see the card handoff for the full result.
+- `npm run check` on this branch: 444 tests passed, build OK.
+- `E2E_PORT=4283 npx playwright test e2e/fit-setup.spec.ts`: 8 passed (six frame flows, the keyboard-cursor-in-scroller regression, and the hockey preview notice).

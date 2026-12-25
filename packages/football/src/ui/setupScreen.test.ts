@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   loadSavedSetup,
   mountSetupScreen,
+  revealRow,
   saveSetup,
   shouldShowSetup,
   SETUP_STORAGE_KEY,
@@ -114,6 +115,81 @@ describe('setup screen bowl mode', () => {
     node.querySelector<HTMLButtonElement>('[data-testid="option-mode-bowl"]')?.click();
     expect(handle.element.dataset.activeRow).toBe('home');
     handle.close();
+    node.remove();
+  });
+});
+
+describe('setup screen scroll reveal', () => {
+  function scroller(scrollTop: number): HTMLElement {
+    const rows = document.createElement('div');
+    Object.defineProperty(rows, 'clientHeight', { value: 263 });
+    rows.scrollTop = scrollTop;
+    rows.getBoundingClientRect = () => ({ top: 204, bottom: 467 }) as DOMRect;
+    return rows;
+  }
+
+  function rowAt(top: number, height = 102): HTMLElement {
+    const row = document.createElement('div');
+    row.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
+    return row;
+  }
+
+  it('scrolls a row below the visible option list into view', () => {
+    const rows = scroller(0);
+    revealRow(rows, rowAt(1575)); // row top 1371px below the scroller's top
+    expect(rows.scrollTop).toBe(1473 - 263 + 6);
+  });
+
+  it('scrolls back up for a row above the visible option list', () => {
+    const rows = scroller(1000);
+    revealRow(rows, rowAt(154)); // 50px above the scroller's top
+    expect(rows.scrollTop).toBe(944);
+  });
+
+  it('leaves a row already in view alone', () => {
+    const rows = scroller(300);
+    revealRow(rows, rowAt(280)); // visible at 76px into the 263px window
+    expect(rows.scrollTop).toBe(300);
+  });
+
+  it('drives keyboard row changes through the same reveal path', () => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const handle = mountSetupScreen({ host: node, initial: chosen, onKickoff: () => {} });
+    const rows = handle.element.querySelector<HTMLElement>('.gsn-setup__rows')!;
+    const difficulty = handle.element.querySelector<HTMLElement>('[data-row="difficulty"]')!;
+    rows.getBoundingClientRect = () => ({ top: 204, bottom: 467 }) as DOMRect;
+    Object.defineProperty(rows, 'clientHeight', { configurable: true, value: 263 });
+    difficulty.getBoundingClientRect = () => ({ top: 1575, bottom: 1677, height: 102 }) as DOMRect;
+    for (let i = 0; i < 4; i += 1) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', bubbles: true }));
+    }
+    expect(handle.element.dataset.activeRow).toBe('difficulty');
+    expect(rows.scrollTop).toBeGreaterThan(0);
+    handle.close();
+    node.remove();
+  });
+});
+
+describe('setup screen frame lifecycle', () => {
+  it('owns the frame class and CSS height while mounted, then restores both', () => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const handle = mountSetupScreen({ host: node, initial: chosen, onKickoff: () => {} });
+    expect(document.body.classList.contains('gsn-setup-open')).toBe(true);
+    expect(node.style.getPropertyValue('--gsn-setup-frame-h')).toMatch(/^\d+px$/);
+    const resizeHandler = add.mock.calls.find(([type]) => type === 'resize')?.[1];
+    expect(resizeHandler).toBeDefined();
+    handle.close();
+    expect(document.body.classList.contains('gsn-setup-open')).toBe(false);
+    expect(node.style.getPropertyValue('--gsn-setup-frame-h')).toBe('');
+    expect(remove.mock.calls.some(([type, fn]) => type === 'resize' && fn === resizeHandler)).toBe(
+      true,
+    );
+    add.mockRestore();
+    remove.mockRestore();
     node.remove();
   });
 });
