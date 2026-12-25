@@ -22,7 +22,7 @@ export const CPU_PROFILES: Record<CpuLevel, CpuProfile> = {
   easy: {
     speed: 0.55,
     accuracy: 0.25,
-    shootRange: 34,
+    shootRange: 30,
     checkRange: 3.0,
     turboBias: 0.04,
     passBias: 0.06,
@@ -32,7 +32,7 @@ export const CPU_PROFILES: Record<CpuLevel, CpuProfile> = {
   normal: {
     speed: 0.86,
     accuracy: 0.68,
-    shootRange: 58,
+    shootRange: 46,
     checkRange: 4.4,
     turboBias: 0.28,
     passBias: 0.28,
@@ -42,7 +42,7 @@ export const CPU_PROFILES: Record<CpuLevel, CpuProfile> = {
   nasty: {
     speed: 0.94,
     accuracy: 0.98,
-    shootRange: 58,
+    shootRange: 50,
     checkRange: 4.4,
     turboBias: 0.28,
     passBias: 0.28,
@@ -142,10 +142,11 @@ export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): Inpu
   if (self.id === state.puck.carrier) {
     const dir = attackDir(team);
     const distance = RINK.length / 2 - self.x * dir;
+    // The aim error is baked into the shooter at decision time: an accurate tier
+    // puts the puck inside the posts, an easy tier sprays it wide of the crease.
     const jitter = ((state.ticks * 31 + team.length * 17) % 21) / 20 - 0.5;
-    const noise = jitter * 2 * (1 - profile.accuracy) * 10;
-    const lateral = Math.abs(noise / Math.max(1, distance * 0.12));
-    if (distance < profile.shootRange && lateral < 0.85) {
+    self.aimOffset = jitter * 2 * (1 - profile.accuracy) * RINK.netHalfWidth * 1.6;
+    if (distance < profile.shootRange) {
       frame.shoot = self.id;
       if (state.ticks % 97 === 0) frame.turbo = self.id;
     } else if (mate && (state.ticks * 7 + team.length) % 10 < profile.passBias * 4) {
@@ -155,7 +156,10 @@ export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): Inpu
     }
   } else if (state.puck.state === 'LOOSE') {
     const nearest = mine.find((p) => length(p.x - state.puck.x, p.y - state.puck.y) < 4);
-    if (nearest) frame.shoot = nearest.id;
+    if (nearest) {
+      nearest.aimOffset = 0;
+      frame.shoot = nearest.id;
+    }
   } else {
     const enemy = state.players.find((p) => p.id === state.puck.carrier && p.team !== team);
     if (enemy) {

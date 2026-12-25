@@ -22,8 +22,9 @@ export const TICK = 1 / 60;
 export const DEFAULT_PERIOD_SECONDS = 60;
 export const PERIODS = 3;
 /** Full match: 3 x 60s clock plus stoppages, face-offs and banners ≈ 4-6 minutes. */
-export const FACEOFF_SECONDS = 2;
-export const CELEBRATION_SECONDS = 3;
+export const FACEOFF_SECONDS = 4;
+export const CELEBRATION_SECONDS = 4;
+export const PENALTY_STOP_SECONDS = 3;
 export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
 export const CARNAGE_LIMIT = 5;
@@ -48,6 +49,8 @@ export interface Skater extends Vec {
   cooldown: number;
   penaltyBox: number;
   turbo: number;
+  /** Current lateral aim error in feet (CPU skill and human jitter set this). */
+  aimOffset: number;
 }
 
 export type PuckState = 'LOOSE' | 'CARRIED';

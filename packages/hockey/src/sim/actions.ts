@@ -14,6 +14,7 @@ import {
 import {
   GOAL_LINE_X,
   boardsBounce,
+  clamp,
   confineSkater,
   distanceToSegment,
   endWallBounce,
@@ -27,6 +28,7 @@ import {
   CARNAGE_LIMIT,
   CELEBRATION_SECONDS,
   PENALTY_BOX_SECONDS,
+  PENALTY_STOP_SECONDS,
   RINK,
   TICK,
   otherTeam,
@@ -77,7 +79,10 @@ function launchPoint(x: number, y: number): { x: number; y: number } {
 
 export function shoot(state: MatchState, shooter: Skater, powered: boolean): void {
   const dir = defendSign(shooter.team) * -1;
-  const targetY = (roll(state) - 0.5) * 2 * RINK.netHalfWidth * (powered ? 0.8 : 1.1);
+  // The shooter picks a spot in the mouth; accuracy is the shooter's own lateral
+  // error (a CPU tier's aim jitter or a human's zero), so a skilled CPU picks corners.
+  const half = RINK.netHalfWidth - RINK.puckRadius - 1.1;
+  const targetY = clamp((roll(state) - 0.5) * 2 * half + shooter.aimOffset, -half, half);
   const aim = unit(dir * (RINK.length / 2 - shooter.x * dir), targetY - shooter.y);
   const speed = PUCK_SPEED * (powered ? 1.18 : 1);
   const p = launchPoint(shooter.x + aim.x * 3, shooter.y + aim.y * 3);
@@ -164,7 +169,7 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
   // 20 s), plus the occasional cheap shot that runs the checker to the box. Only the
   // checker's own tally is charged, and only a team's own 5th penalty ends the match.
   const cheap = roll(state) < 0.035;
-  if (state.stats.checks[checker.team] % 9 === 0 || cheap) {
+  if (state.stats.checks[checker.team] % 14 === 0 || cheap) {
     const boxed = cheap ? checker : enemy;
     boxed.penaltyBox = PENALTY_BOX_SECONDS;
     boxed.vx = 0;
@@ -187,7 +192,7 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
       state.faceoffTeam = boxed.team;
       state.afterStoppage = state.clock <= 0 ? 'PERIOD_END' : 'FACEOFF';
       state.phase = 'PENALTY';
-      state.phaseDelay = CELEBRATION_SECONDS;
+      state.phaseDelay = PENALTY_STOP_SECONDS;
       state.sinceAction = 0;
     }
     if (state.stats.penalties[checker.team] >= CARNAGE_LIMIT) {
@@ -199,17 +204,22 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
 }
 
 /** A save ends the shot: the rebound travels away from the net, never into it. */
-function goalieSave(state: MatchState, g: Skater): boolean {
+export function goalieSave(state: MatchState, g: Skater): boolean {
   const puck = state.puck;
   if (g.cooldown > 0 || g.penaltyBox > 0) return false;
   if (!puck.shotActive || puck.shotId === state.lastSavedShot) return false;
   if (Math.abs(g.x - puck.x) > SAVE_RADIUS) return false;
-  if (Math.abs(g.y - puck.y) > SAVE_RADIUS * 0.85) return false;
+  // A goalie only covers the mouth: a shot aimed inside the posts that beats the
+  // goalie's position is a goal, and a shot outside the mouth is a post or a miss.
   const towardNet = (puck.vx > 0 ? 1 : -1) === defendSign(g.team);
   if (!towardNet) return false;
-  // A goalie covers the mouth, not the whole crease: shot placement decides.
-  const chance = 0.4 - Math.abs(g.y - puck.y) * 0.08;
-  if (roll(state) > Math.max(0.05, Math.min(0.5, chance))) return false;
+  // Shot placement is the whole game: a goalie covers the mouth only and can only
+  // reach so far; a shot inside the posts that clears the stick is a goal.
+  if (Math.abs(puck.y) > RINK.netHalfWidth) return false;
+  const reach = 3.4;
+  if (Math.abs(g.y - puck.y) > reach) return false;
+  const chance = 0.5 - Math.abs(g.y - puck.y) * 0.1;
+  if (roll(state) > Math.min(0.92, chance)) return false;
   const out = defendSign(g.team) * -1;
   puck.state = 'LOOSE';
   puck.carrier = null;

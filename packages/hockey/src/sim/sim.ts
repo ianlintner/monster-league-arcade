@@ -34,6 +34,7 @@ function playersFor(team: TeamId): Skater[] {
     cooldown: 0,
     penaltyBox: 0,
     turbo: 1,
+    aimOffset: 0,
   }));
 }
 
@@ -158,7 +159,9 @@ function faceoffWinner(state: MatchState): void {
   state.sinceAction = 0;
 }
 
-/** One skater's move vector: non-finite or oversized inputs are rejected, never trusted. */
+/** One skater's stick: non-finite or oversized inputs are rejected, never trusted.
+ *  Magnitude is a throttle in 0..1 (the CPU uses it for its speed tier), so a
+ *  vector longer than one is clamped down, not rescaled into a full-speed order. */
 export function sanitizeMove(v: Vec | undefined): Vec {
   if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return EMPTY_VEC;
   const mag = length(v.x, v.y);
@@ -213,10 +216,12 @@ function moveSkaters(state: MatchState, frame: InputFrame): void {
       confineSkater(p);
     }
     const move = sanitizeMove(frame.move[p.id]);
-    const mag = Math.min(1, length(move.x, move.y));
+    // Stick magnitude is a throttle: a CPU running at 0.55 top speed moves slower
+    // than one at 0.94, a human at full stick moves at SPEED.
+    const mag = length(move.x, move.y);
     const dir = unit(move.x, move.y);
     const turbo = frame.turbo === p.id && p.turbo > 0 && mag > 0;
-    const speed = SPEED * (turbo ? TURBO_MULT : 1);
+    const speed = SPEED * (0.45 + 0.55 * mag) * (turbo ? TURBO_MULT : 1);
     const blend = mag > 0 ? 0.28 : 0.2;
     p.vx += (dir.x * speed - p.vx) * blend;
     p.vy += (dir.y * speed - p.vy) * blend;
