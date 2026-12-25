@@ -52,8 +52,14 @@ export interface Puck extends Vec {
   vy: number;
   state: PuckState;
   carrier: string | null;
+  /** True only while the loose puck is the continuation of a shot (save bookkeeping). */
+  shotActive: boolean;
+  /** Seconds before another post ricochet can fire (prevents 60 Hz post spam). */
+  postCooldown: number;
   /** Team that last touched the puck; used for possession stats. */
   lastTouch: TeamId | null;
+  /** Increments once per shot; prevents multiple saves from one shot. */
+  shotId: number;
 }
 
 export type EventKind =
@@ -110,7 +116,10 @@ export interface Stats {
   faceoffsWon: Record<TeamId, number>;
   checks: Record<TeamId, number>;
   penalties: Record<TeamId, number>;
+  /** Configured seconds of play per completed period. */
   periodLengths: number[];
+  /** Actual PLAY-mode ticks per period; catches clock/stoppage regressions. */
+  periodPlayTicks: number[];
 }
 
 export interface MatchState {
@@ -135,6 +144,9 @@ export interface MatchState {
   faceoffTeam: TeamId;
   /** Number of ticks processed; deterministic replay fingerprint. */
   ticks: number;
+  /** Monotonic shot counter for one-save-per-shot bookkeeping. */
+  shotSerial: number;
+  lastSavedShot: number;
 }
 
 export function otherTeam(team: TeamId): TeamId {
@@ -151,6 +163,7 @@ export function makeStats(): Stats {
     checks: { home: 0, away: 0 },
     penalties: { home: 0, away: 0 },
     periodLengths: [],
+    periodPlayTicks: [0],
   };
 }
 

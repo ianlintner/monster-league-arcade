@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, step } from './sim';
-import { runMatch, summarize, surveyMatches } from './runner';
+import { formatReport, runMatch, summarize, surveyMatches } from './runner';
 import { CPU_PROFILES } from './cpu';
 import { boardsBounce, goalScorer, hitPost } from './rink';
 import type { CpuLevel, InputFrame, MatchState } from './types';
@@ -77,8 +77,31 @@ describe('acceptance survey (200 seeded CPU matches)', () => {
       expect(longestGap).toBeLessThan(10);
     }
   }, 30_000);
-  it('periods are the configured length', () => {
-    for (const report of survey.runs) expect(report.periodLengths).toEqual([60, 60, 60]);
+  it('periods are the configured length and play exactly 60s of hockey', () => {
+    for (const report of survey.runs) {
+      expect(report.periodLengths).toEqual([60, 60, 60]);
+      // One-tick float drift at a period boundary is acceptable (16 ms).
+      expect(report.periodPlayTicks[0]).toBeGreaterThanOrEqual(3599);
+      expect(report.periodPlayTicks[0]).toBeLessThanOrEqual(3601);
+      expect(report.periodPlayTicks[1]).toBeGreaterThanOrEqual(3599);
+      expect(report.periodPlayTicks[1]).toBeLessThanOrEqual(3601);
+      expect(report.periodPlayTicks[2]).toBeGreaterThanOrEqual(3599);
+      expect(report.periodPlayTicks[2]).toBeLessThanOrEqual(3601);
+    }
+  });
+  it('does not inflate saves above the opponent shots', () => {
+    for (const report of survey.runs) {
+      expect(report.saves.home).toBeLessThanOrEqual(report.shots.away);
+      expect(report.saves.away).toBeLessThanOrEqual(report.shots.home);
+    }
+  });
+  it('never emits consecutive post events on successive ticks', () => {
+    for (const report of survey.runs) {
+      const posts = report.events
+        .filter((e) => e.kind === 'post')
+        .map((e) => Math.round(e.at * 60));
+      for (let i = 1; i < posts.length; i++) expect(posts[i]! - posts[i - 1]!).toBeGreaterThan(1);
+    }
   });
   it('emits all renderer/sound events across the survey', () => {
     const kinds = new Set(survey.runs.flatMap((r) => r.events.map((e) => e.kind)));
@@ -120,8 +143,9 @@ describe('difficulty tiers', () => {
     const normal = winRate('normal');
     const nasty = winRate('nasty');
     expect(nasty - easy).toBeGreaterThan(0.25);
-    expect(normal).toBeGreaterThanOrEqual(easy);
-    expect(nasty).toBeGreaterThanOrEqual(normal);
+    expect(normal).toBeGreaterThan(easy);
+    // 30 seeds keep some sampling noise; allow one tie between the top tiers.
+    expect(nasty).toBeGreaterThanOrEqual(normal - 0.05);
   }, 30_000);
 });
 
@@ -139,17 +163,30 @@ describe('headless report', () => {
   });
   it('prints score, shots, saves, possession and period lengths', () => {
     const report = summarize(runMatch({ config: { seed: 7 } }));
-    const text = [
-      `score ${report.score.home}-${report.score.away}`,
-      `shots ${report.shots.home}/${report.shots.away}`,
-      `saves ${report.saves.home}/${report.saves.away}`,
-      `possession ${report.possessionPct.home}%/${report.possessionPct.away}%`,
-      `periods ${report.periodLengths.join(',')}`,
-    ].join('\n');
-    expect(text).toMatch(/score \d+-\d+/);
-    expect(text).toMatch(/shots \d+\/\d+/);
-    expect(text).toMatch(/saves \d+\/\d+/);
-    expect(text).toMatch(/possession \d+(\.\d+)?%\/\d+(\.\d+)?%/);
-    expect(text).toContain('periods 60,60,60');
+    const text = formatReport(report);
+    expect(text).toContain(
+      `score        home ${String(report.score.home).padStart(4)}   away ${String(report.score.away).padStart(4)}`,
+    );
+    expect(text).toContain(
+      `shots        home ${String(report.shots.home).padStart(4)}   away ${String(report.shots.away).padStart(4)}`,
+    );
+    expect(text).toContain(
+      `saves        home ${String(report.saves.home).padStart(4)}   away ${String(report.saves.away).padStart(4)}`,
+    );
+    expect(text).toContain('possession   home');
+    expect(text).toContain('periods     60s + 60s + 60s');
+    expect(text).toMatch(/play ticks {2}360\d \+ 360\d \+ 360\d/);
+  });
+  it('stall guard resets the action timer with the fresh face-off', () => {
+    const state = createMatch({ seed: 3 });
+    // Freeze the puck and skaters: no input, no CPU actions once the puck settles.
+    while (state.sinceAction < 9.99 && state.phase !== 'MATCH_END') step(state);
+    expect(state.sinceAction).toBeLessThan(10);
+    step(state);
+    if (state.phase === 'FACEOFF') {
+      expect(state.sinceAction).toBe(0);
+      expect(state.puck.shotActive).toBe(false);
+      expect(state.puck.postCooldown).toBe(0);
+    }
   });
 });

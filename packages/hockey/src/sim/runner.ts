@@ -11,6 +11,7 @@ export interface MatchReport {
   /** Percentage of total play ticks with the puck carried by the team. */
   possessionPct: Record<TeamId, number>;
   periodLengths: number[];
+  periodPlayTicks: number[];
   winner: TeamId | null;
   endReason: MatchState['endReason'];
   ticks: number;
@@ -48,6 +49,7 @@ export function summarize(state: MatchState): MatchReport {
       away: total ? Math.round((s.possessionTicks.away / total) * 1000) / 10 : 0,
     },
     periodLengths: [...s.periodLengths],
+    periodPlayTicks: [...s.periodPlayTicks],
     winner: state.winner,
     endReason: state.endReason,
     ticks: state.ticks,
@@ -66,6 +68,7 @@ export function formatReport(report: MatchReport): string {
     line('saves', report.saves.home, report.saves.away),
     line('possession', report.possessionPct.home, report.possessionPct.away),
     `periods     ${report.periodLengths.map((p) => `${p}s`).join(' + ')}`,
+    `play ticks  ${report.periodPlayTicks.join(' + ')}`,
     `match time  ${(report.ticks * TICK).toFixed(1)}s`,
   ].join('\n');
 }

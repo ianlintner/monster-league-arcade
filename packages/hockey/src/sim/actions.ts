@@ -43,6 +43,9 @@ export function shoot(state: MatchState, shooter: Skater, powered: boolean): voi
   state.puck.vx = aim.x * speed;
   state.puck.vy = aim.y * speed;
   state.puck.lastTouch = shooter.team;
+  state.puck.shotActive = true;
+  state.puck.postCooldown = 0;
+  state.puck.shotId = ++state.shotSerial;
   state.stats.shots[shooter.team] += 1;
   state.sinceAction = 0;
   emit(state, { kind: 'shot', team: shooter.team, player: shooter.id });
@@ -64,6 +67,7 @@ export function passPuck(state: MatchState, passer: Skater): void {
   state.puck.vx = aim.x * PASS_SPEED;
   state.puck.vy = aim.y * PASS_SPEED;
   state.puck.lastTouch = passer.team;
+  state.puck.shotActive = false;
   state.sinceAction = 0;
   emit(state, { kind: 'pass', team: passer.team, player: passer.id });
 }
@@ -88,6 +92,7 @@ export function checkBody(state: MatchState, checker: Skater): void {
   if (state.puck.carrier === enemy.id) {
     state.puck.state = 'LOOSE';
     state.puck.carrier = null;
+    state.puck.shotActive = false;
     state.puck.vx = dir.x * PASS_SPEED * 0.55;
     state.puck.vy = dir.y * PASS_SPEED * 0.55;
   }
@@ -113,6 +118,8 @@ export function checkBody(state: MatchState, checker: Skater): void {
 
 function goalieSave(state: MatchState, g: Skater): boolean {
   if (g.cooldown > 0) return false;
+  // Only a puck still on a shot can produce a save, and only one save per shot.
+  if (!state.puck.shotActive || state.puck.shotId === state.lastSavedShot) return false;
   if (Math.abs(g.x - state.puck.x) > SAVE_RADIUS) return false;
   if (Math.abs(g.y - state.puck.y) > SAVE_RADIUS * 0.85) return false;
   // Only shots travelling toward this net can be saved.
@@ -136,6 +143,8 @@ function goalieSave(state: MatchState, g: Skater): boolean {
   state.puck.vx = defendSign(g.team) * 20;
   state.puck.vy = (roll(state) - 0.5) * 18;
   state.stats.saves[g.team] += 1;
+  state.lastSavedShot = state.puck.shotId;
+  state.puck.shotActive = false;
   g.cooldown = 0.6;
   state.sinceAction = 0;
   emit(state, { kind: 'save', team: g.team, player: g.id });
@@ -145,6 +154,7 @@ function goalieSave(state: MatchState, g: Skater): boolean {
 export function advancePuck(state: MatchState): void {
   const puck = state.puck;
   if (puck.state === 'CARRIED') {
+    puck.shotActive = false;
     const carrier = state.players.find((p) => p.id === puck.carrier);
     if (!carrier) {
       puck.state = 'LOOSE';
@@ -185,9 +195,10 @@ export function advancePuck(state: MatchState): void {
   const goalies = state.players.filter((p) => p.role === 3 && p.penaltyBox <= 0);
   if (goalies.some((g) => goalieSave(state, g))) return;
 
-  if (hitPost(puck.x, puck.y)) {
+  if (hitPost(puck.x, puck.y) && puck.postCooldown <= 0) {
     puck.vx = -puck.vx * 0.8;
     puck.vy = -puck.vy * 0.8;
+    puck.postCooldown = 0.4;
     state.sinceAction = 0;
     emit(state, { kind: 'post', detail: puck.lastTouch ?? undefined });
   }
@@ -221,6 +232,7 @@ export function advancePuck(state: MatchState): void {
   if (taker) {
     puck.state = 'CARRIED';
     puck.carrier = taker.id;
+    puck.shotActive = false;
     puck.lastTouch = taker.team;
     puck.x = taker.x;
     puck.y = taker.y;

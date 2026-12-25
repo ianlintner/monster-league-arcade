@@ -45,7 +45,18 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
     period: 1,
     clock: cfg.periodSeconds,
     players,
-    puck: { x: 0, y: 0, vx: 0, vy: 0, state: 'LOOSE', carrier: null, lastTouch: null },
+    puck: {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      state: 'LOOSE',
+      carrier: null,
+      shotActive: false,
+      postCooldown: 0,
+      shotId: 0,
+      lastTouch: null,
+    },
     stats: makeStats(),
     events: [],
     winner: null,
@@ -54,6 +65,8 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
     phaseDelay: FACEOFF_SECONDS,
     faceoffTeam: 'home',
     ticks: 0,
+    shotSerial: 0,
+    lastSavedShot: -1,
   };
   placeFaceoff(state);
   return state;
@@ -77,6 +90,8 @@ function placeFaceoff(state: MatchState): void {
   state.puck.vy = 0;
   state.puck.state = 'LOOSE';
   state.puck.carrier = null;
+  state.puck.shotActive = false;
+  state.puck.postCooldown = 0;
   state.sinceAction = 0;
   emit(state, { kind: 'faceoff', team: state.faceoffTeam, detail: `period ${state.period}` });
 }
@@ -155,6 +170,12 @@ function phaseTimer(state: MatchState, next: () => void): void {
 }
 
 function resumeFaceoff(state: MatchState): void {
+  if (state.clock <= TICK) {
+    state.clock = 0;
+    state.phase = 'PERIOD_END';
+    state.phaseDelay = CELEBRATION_SECONDS;
+    return;
+  }
   state.phase = 'FACEOFF';
   state.phaseDelay = FACEOFF_SECONDS;
   placeFaceoff(state);
@@ -174,6 +195,7 @@ function endPeriod(state: MatchState): void {
   }
   state.period += 1;
   state.clock = state.cfg.periodSeconds;
+  state.stats.periodPlayTicks.push(0);
   state.phaseDelay = FACEOFF_SECONDS;
   state.phase = 'FACEOFF';
   state.faceoffTeam = state.period % 2 === 0 ? 'away' : 'home';
@@ -202,6 +224,8 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
   }
 
   moveSkaters(state, frame);
+  state.stats.periodPlayTicks[state.period - 1] =
+    (state.stats.periodPlayTicks[state.period - 1] ?? 0) + 1;
   const carrier = state.puck.carrier
     ? state.players.find((p) => p.id === state.puck.carrier)
     : undefined;
@@ -214,9 +238,11 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
     if (checker) checkBody(state, checker);
   }
   advancePuck(state);
+  state.puck.postCooldown = Math.max(0, state.puck.postCooldown - TICK);
   if (state.endReason === 'CARNAGE') return state;
 
   // Stall guard: if nobody touches the puck for 10 s, drop a fresh face-off.
+  // placeFaceoff resets sinceAction, so the next stall window starts clean.
   if (state.sinceAction >= 10) {
     state.phaseDelay = FACEOFF_SECONDS;
     state.phase = 'FACEOFF';
