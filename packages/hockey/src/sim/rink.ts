@@ -53,8 +53,8 @@ export const BOX_Y = (team: 'home' | 'away') =>
   team === 'home' ? -RINK.width / 2 - 8 : RINK.width / 2 + 8;
 
 /** True when the puck has fully crossed a goal line inside the net mouth.
- *  Net mouth wins over the post band: |y| < netHalfWidth is a goal, the post is only
- *  the band at or outside the mouth. */
+ *  The mouth is the whole width between the posts: |y| <= netHalfWidth is a goal,
+ *  the post is the strip outside the mouth, so no puck is ever both. */
 export function goalScorer(x: number, y: number): 'home' | 'away' | null {
   if (Math.abs(x) < GOAL_LINE_X + RINK.puckRadius) return null;
   if (Math.abs(y) > RINK.netHalfWidth) return null;

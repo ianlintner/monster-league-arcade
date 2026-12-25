@@ -67,6 +67,7 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
     phase: 'FACEOFF',
     period: 1,
     clock: cfg.periodSeconds,
+    playTicks: 0,
     players,
     puck: {
       x: 0,
@@ -279,6 +280,7 @@ function endPeriod(state: MatchState): void {
     return;
   }
   state.period += 1;
+  state.playTicks = 0;
   state.clock = state.cfg.periodSeconds;
   state.stats.periodPlayTicks.push(0);
   state.faceoffTeam = state.period % 2 === 0 ? 'away' : 'home';
@@ -319,8 +321,12 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
   // goal, penalty or stall turns into a stoppage still spends exactly one tick of
   // clock and exactly one PLAY tick of period stats.
   const frame = mergedInput(state, input);
-  state.clock = Math.max(0, state.clock - TICK);
+  // Count whole ticks, not fractional seconds: 3600 debits of 1/60 s leave a tiny
+  // positive residue in binary floating point, which would buy a 3601st play tick.
+  state.playTicks += 1;
+  state.clock = Math.max(0, state.cfg.periodSeconds - state.playTicks * TICK);
   state.stats.playTicks.home += 1;
+  state.stats.playTicks.away += 1;
   state.stats.periodPlayTicks[state.period - 1] =
     (state.stats.periodPlayTicks[state.period - 1] ?? 0) + 1;
 

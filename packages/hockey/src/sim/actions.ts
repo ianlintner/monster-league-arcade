@@ -12,6 +12,8 @@ import {
   roll,
 } from './internal';
 import {
+  BOX_X,
+  BOX_Y,
   GOAL_LINE_X,
   boardsBounce,
   clamp,
@@ -174,6 +176,8 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
     boxed.penaltyBox = PENALTY_BOX_SECONDS;
     boxed.vx = 0;
     boxed.vy = 0;
+    boxed.x = boxed.team === 'home' ? -BOX_X : BOX_X;
+    boxed.y = BOX_Y(boxed.team);
     if (state.puck.carrier === boxed.id) {
       state.puck.state = 'LOOSE';
       state.puck.carrier = null;

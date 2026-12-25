@@ -22,12 +22,12 @@ export const TICK = 1 / 60;
 export const DEFAULT_PERIOD_SECONDS = 60;
 export const PERIODS = 3;
 /** Full match: 3 x 60s clock plus stoppages, face-offs and banners ≈ 4-6 minutes. */
-export const FACEOFF_SECONDS = 4;
-export const CELEBRATION_SECONDS = 4;
+export const FACEOFF_SECONDS = 5;
+export const CELEBRATION_SECONDS = 4.5;
 export const PENALTY_STOP_SECONDS = 3;
 export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
-export const CARNAGE_LIMIT = 5;
+export const CARNAGE_LIMIT = 6;
 export const PENALTY_BOX_SECONDS = 20;
 /** Simulated seconds (clock + every stoppage) a 3 x 60s match must land inside. */
 export const MATCH_MIN_SECONDS = 240;
@@ -122,7 +122,7 @@ export interface Stats {
   saves: Record<TeamId, number>;
   /** Ticks of puck possession by team (loose time excluded). */
   possessionTicks: Record<TeamId, number>;
-  /** PLAY ticks (any puck state); loose time included, so shares sum to 100. */
+  /** PLAY ticks per team (both teams play every tick); loose time included, so shares sum to 100. */
   playTicks: Record<TeamId, number>;
   faceoffsWon: Record<TeamId, number>;
   checks: Record<TeamId, number>;
@@ -141,6 +141,8 @@ export interface MatchState {
   period: number;
   /** Seconds left in the current period (counts down while PLAY). */
   clock: number;
+  /** PLAY ticks spent in the current period; the clock is derived from this. */
+  playTicks: number;
   players: Skater[];
   puck: Puck;
   stats: Stats;

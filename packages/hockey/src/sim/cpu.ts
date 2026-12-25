@@ -149,7 +149,9 @@ export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): Inpu
     if (distance < profile.shootRange) {
       frame.shoot = self.id;
       if (state.ticks % 97 === 0) frame.turbo = self.id;
-    } else if (mate && (state.ticks * 7 + team.length) % 10 < profile.passBias * 4) {
+    } else if (mate && (state.ticks + team.length * 13) % 47 < profile.passBias * 4) {
+      // Reaction-gated decisions come every `reaction` ticks, so a pass comes
+      // along every few dozen decisions for a normal tier.
       frame.pass = self.id;
     } else if ((state.ticks % 83) / 83 < profile.turboBias / 2) {
       frame.turbo = self.id;
