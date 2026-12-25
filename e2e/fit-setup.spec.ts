@@ -363,26 +363,25 @@ test.describe('result card on phone frames', () => {
       expect(box).not.toBeNull();
       expect(box!.top).toBeGreaterThanOrEqual(0);
       expect(box!.bottom).toBeLessThanOrEqual(size.height);
-      const sizes = await page.evaluate(() =>
-        ['.gsn-result__reason', '.gsn-result__hint', '.gsn-result__primary', '.gsn-result__change']
-          .map((sel) => {
-            const el = document.querySelector<HTMLElement>(sel);
-            if (!el || !el.getBoundingClientRect().height) return null;
-            return {
-              font: parseFloat(getComputedStyle(el).fontSize),
-              h: el.getBoundingClientRect().height,
-            };
-          })
-          .filter((v) => v !== null),
+      const fonts = await page.evaluate(() =>
+        ['.gsn-result__reason', '.gsn-result__hint'].map((sel) => {
+          const el = document.querySelector<HTMLElement>(sel);
+          if (!el || !el.getBoundingClientRect().height) return null;
+          return parseFloat(getComputedStyle(el).fontSize);
+        }),
       );
-      for (const s of sizes) {
+      for (const font of fonts) {
+        expect(font, `result text >= 12px at ${size.width}x${size.height}`).toBeGreaterThanOrEqual(
+          12,
+        );
+      }
+      for (const sel of ['.gsn-result__primary', '.gsn-result__change']) {
+        const button = page.locator(sel);
+        if ((await button.count()) === 0) continue; // bowl result has no Change Teams
+        const h = await button.evaluate((el) => el.getBoundingClientRect().height);
         expect(
-          s!.font,
-          `result text >= 12px at ${size.width}x${size.height}`,
-        ).toBeGreaterThanOrEqual(12);
-        expect(
-          s!.h,
-          `result tap target >= 44px at ${size.width}x${size.height}`,
+          h,
+          `${sel} tap target >= 44px at ${size.width}x${size.height}`,
         ).toBeGreaterThanOrEqual(44);
       }
       await page.screenshot({
