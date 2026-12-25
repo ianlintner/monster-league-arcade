@@ -56,22 +56,38 @@ async function bounds(
   }, selector);
 }
 
-/** Assert the selected tile — not just its row — is inside the scroller. */
+/** Assert the actually focused element — not merely the selected tile — is
+ *  visible inside the option scroller (or is Kick Off, which sits outside it). */
 async function assertActiveTileVisible(page: Page, frame: Frame): Promise<void> {
   const view = await page.evaluate(() => {
     const rows = document.querySelector<HTMLElement>('.gsn-setup__rows');
-    const active = document.querySelector<HTMLElement>('.gsn-setup__row.is-active');
-    if (!rows || !active) return null;
-    const value =
-      document.querySelector<HTMLElement>(
-        '.gsn-setup__row.is-active .gsn-setup__tile[aria-pressed="true"]',
-      ) ?? active.querySelector<HTMLElement>('.gsn-setup__tile');
-    if (!value) return null;
+    const screen = document.querySelector<HTMLElement>('[data-testid="setup-screen"]');
+    const empty = {
+      offScreen: false,
+      focusedOutside: true,
+      rowsTop: 0,
+      rowsBottom: 0,
+      tileTop: 0,
+      tileBottom: 0,
+    };
+    if (!rows || !screen) return empty;
+    const focused = document.activeElement as HTMLElement | null;
+    if (!focused || !screen.contains(focused))
+      return { ...empty, offScreen: true, focusedOutside: true };
+    if (focused.matches('[data-testid="setup-kickoff"]')) return empty;
     const r = rows.getBoundingClientRect();
-    const t = value.getBoundingClientRect();
-    return { rowsTop: r.top, rowsBottom: r.bottom, tileTop: t.top, tileBottom: t.bottom };
+    const t = focused.getBoundingClientRect();
+    return {
+      offScreen: false,
+      focusedOutside: false,
+      rowsTop: r.top,
+      rowsBottom: r.bottom,
+      tileTop: t.top,
+      tileBottom: t.bottom,
+    };
   });
-  if (!view) return; // Kick Off is outside the scroller and always on screen.
+  expect(view.offScreen, `setup keeps focus inside the dialog at ${frame.name}`).toBe(false);
+  if (view.focusedOutside) return; // Kick Off lives outside the scroller.
   expect(view.tileTop, `focused tile top inside scroller at ${frame.name}`).toBeGreaterThanOrEqual(
     view.rowsTop - 1,
   );
@@ -79,6 +95,9 @@ async function assertActiveTileVisible(page: Page, frame: Frame): Promise<void> 
   // edge is inside the window with a real visible slice, not full containment.
   expect(view.tileTop, `focused tile not above scroller at ${frame.name}`).toBeLessThan(
     view.rowsBottom,
+  );
+  expect(view.tileBottom, `focused tile has a visible slice at ${frame.name}`).toBeGreaterThan(
+    view.rowsTop,
   );
 }
 
@@ -371,17 +390,48 @@ test.describe('result card on phone frames', () => {
         }),
       );
       for (const font of fonts) {
+        if (font === null) continue; // an optional line may be omitted by the scene
         expect(font, `result text >= 12px at ${size.width}x${size.height}`).toBeGreaterThanOrEqual(
           12,
         );
       }
-      for (const sel of ['.gsn-result__primary', '.gsn-result__change']) {
-        const button = page.locator(sel);
-        if ((await button.count()) === 0) continue; // bowl result has no Change Teams
-        const h = await button.evaluate((el) => el.getBoundingClientRect().height);
+      // Both actions must be inside the card's unscrolled visible area: a card
+      // whose only reachable button needs internal scrolling fails acceptance.
+      const cardFit = await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('.gsn-result')!;
+        const c = card.getBoundingClientRect();
+        return {
+          scrollHeight: card.scrollHeight,
+          clientHeight: card.clientHeight,
+          buttons: ['.gsn-result__primary', '.gsn-result__change']
+            .map((sel) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { top: b.top, bottom: b.bottom, h: b.height };
+            })
+            .filter((v) => v !== null),
+          cardTop: c.top,
+          cardBottom: c.bottom,
+        };
+      });
+      expect(cardFit.buttons.length).toBeGreaterThan(0);
+      expect(
+        cardFit.scrollHeight,
+        `result card needs no internal scroll at ${size.width}x${size.height}`,
+      ).toBeLessThanOrEqual(cardFit.clientHeight + 1);
+      for (const b of cardFit.buttons) {
         expect(
-          h,
-          `${sel} tap target >= 44px at ${size.width}x${size.height}`,
+          b!.top,
+          `button starts inside the result card at ${size.width}x${size.height}`,
+        ).toBeGreaterThanOrEqual(cardFit.cardTop - 1);
+        expect(
+          b!.bottom,
+          `button ends inside the result card at ${size.width}x${size.height}`,
+        ).toBeLessThanOrEqual(cardFit.cardBottom + 1);
+        expect(
+          b!.h,
+          `result button tap target >= 44px at ${size.width}x${size.height}`,
         ).toBeGreaterThanOrEqual(44);
       }
       await page.screenshot({
@@ -389,6 +439,45 @@ test.describe('result card on phone frames', () => {
       });
     });
   }
+});
+
+test('PAT overlay stays tappable at a phone frame', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.goto('/football/?home=ghouls&away=reapers&quarter=180');
+  await expect.poll(() => mode(page), { timeout: 20_000 }).toBe('PICK');
+  await page.getByTestId('controls-close').click();
+  await page.keyboard.press('KeyJ'); // pick a play (pad is hidden without a touch context)
+  await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+  await page.keyboard.press('KeyL'); // hike
+  await expect.poll(() => mode(page)).toBe('LIVE');
+  // The documented end-zone positioning seam; never mutates score or session.
+  await page.evaluate(() =>
+    (
+      window as unknown as { __mlf: { forceCarrierTo: (x: number, y: number) => void } }
+    ).__mlf.forceCarrierTo(112, 26),
+  );
+  const overlay = page.getByTestId('pat-overlay');
+  await expect(overlay).toBeVisible({ timeout: 20_000 });
+  // The GO FOR 2 button must be hit-testable, not clipped by a positioned host.
+  const hit = await page.getByTestId('pat-two').evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      inside: at === el || el.contains(at),
+      topmost: at?.tagName ?? '',
+      top: b.top,
+      bottom: b.bottom,
+    };
+  });
+  expect(hit.inside, `GO FOR 2 is hit-testable, not covered (found ${hit.topmost})`).toBe(true);
+  expect(hit.top).toBeGreaterThanOrEqual(0);
+  expect(hit.bottom).toBeLessThanOrEqual(560);
+  await page.getByTestId('pat-two').click();
+  await expect(overlay).toBeHidden({ timeout: 5_000 });
+  expect(((await page.locator('#banner').textContent()) ?? '').toUpperCase()).toContain(
+    '2-PT CONVERSION',
+  );
 });
 
 test('hockey page labels itself a preview on the rink page', async ({ page }) => {

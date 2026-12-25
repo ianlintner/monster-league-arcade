@@ -2666,9 +2666,11 @@ body.gsn-touch-ready .gsn-result__change {
 /* ── Pre-snap overlays must stay inside the visible frame (ML-FIT) ─────────
    The huddle host is in flow below the canvas, so it could sit below the fold
    in landscape or behind the fixed pad in portrait. When it actually contains
-   a play-call panel, promote the host to a frame-anchored scroller. */
-#huddle:has(.gsn-huddle),
-.gsn-banner:has(.gsn-huddle) {
+   a play-call panel, promote the host to a frame-anchored scroller. The PAT
+   overlay also carries `.gsn-huddle`, but it is already `position: fixed` with
+   its own `top: 50%`; promoting `#banner` for it would create a containing
+   block and clip its buttons (the GO FOR 2 tap then misses). Exclude it. */
+#huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -2683,15 +2685,16 @@ body.gsn-touch-ready .gsn-result__change {
   pointer-events: auto;
 }
 @media (pointer: coarse) {
-  #huddle:has(.gsn-huddle),
-  .gsn-banner:has(.gsn-huddle) {
+  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     bottom: calc(164px + env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
   }
 }
 /* Short landscape frames put the pad at the very bottom; anchor the drawer to
-   the top of the frame instead of an off-screen negative offset. */
-.gsn-nasty-presnap {
+   the top of the frame instead of an off-screen negative offset. The
+   touch-ready rule above sets bottom:180px, so override both selectors. */
+.gsn-nasty-presnap,
+body.gsn-touch-ready .gsn-nasty-presnap {
   top: max(4px, env(safe-area-inset-top, 0px));
   bottom: auto;
   max-height: calc(100dvh - 180px);
