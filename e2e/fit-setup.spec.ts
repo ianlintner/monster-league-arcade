@@ -24,21 +24,72 @@ const FRAMES: Frame[] = [
 const mode = (page: Page): Promise<string> =>
   page.evaluate(() => (window as unknown as { __mlf?: { mode?: string } }).__mlf?.mode ?? '');
 
-/** Rect intersection area in CSS pixels; zero means no overlap. */
-async function overlap(page: Page, a: string, b: string): Promise<number> {
+/** Rect intersection area in CSS pixels; zero means no overlap. Returns null
+ *  when either selector is missing so a "pass" from absent elements is impossible. */
+async function overlap(page: Page, a: string, b: string): Promise<number | null> {
   return page.evaluate(
     ([selectorA, selectorB]) => {
       const box = (selector: string | undefined): DOMRect | null =>
         selector ? (document.querySelector(selector)?.getBoundingClientRect() ?? null) : null;
       const A = box(selectorA);
       const B = box(selectorB);
-      if (!A || !B) return 0;
+      if (!A || !B) return null;
       const w = Math.min(A.right, B.right) - Math.max(A.left, B.left);
       const h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
       return Math.max(0, w) * Math.max(0, h);
     },
     [a, b],
   );
+}
+
+/** Visible bounds of a selector, or null when it is absent/hidden. */
+async function bounds(
+  page: Page,
+  selector: string,
+): Promise<{ top: number; bottom: number } | null> {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || getComputedStyle(el).display === 'none') return null;
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) return null;
+    return { top: b.top, bottom: b.bottom };
+  }, selector);
+}
+
+/** Assert the selected tile — not just its row — is inside the scroller. */
+async function assertActiveTileVisible(page: Page, frame: Frame): Promise<void> {
+  const view = await page.evaluate(() => {
+    const rows = document.querySelector<HTMLElement>('.gsn-setup__rows');
+    const active = document.querySelector<HTMLElement>('.gsn-setup__row.is-active');
+    if (!rows || !active) return null;
+    const value =
+      document.querySelector<HTMLElement>(
+        '.gsn-setup__row.is-active .gsn-setup__tile[aria-pressed="true"]',
+      ) ?? active.querySelector<HTMLElement>('.gsn-setup__tile');
+    if (!value) return null;
+    const r = rows.getBoundingClientRect();
+    const t = value.getBoundingClientRect();
+    return { rowsTop: r.top, rowsBottom: r.bottom, tileTop: t.top, tileBottom: t.bottom };
+  });
+  if (!view) return; // Kick Off is outside the scroller and always on screen.
+  expect(view.tileTop, `focused tile top inside scroller at ${frame.name}`).toBeGreaterThanOrEqual(
+    view.rowsTop - 1,
+  );
+  // A tile may be taller than a short frame's scroller; require that its top
+  // edge is inside the window with a real visible slice, not full containment.
+  expect(view.tileTop, `focused tile not above scroller at ${frame.name}`).toBeLessThan(
+    view.rowsBottom,
+  );
+}
+
+/** The pad must be absent or hidden while a blocking panel owns the frame. */
+async function expectPadHidden(page: Page, where: string): Promise<void> {
+  const state = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="touch-controls"]');
+    if (!el) return 'absent';
+    return getComputedStyle(el).display === 'none' ? 'hidden' : 'visible';
+  });
+  expect(state, `touch pad ${where}`).not.toBe('visible');
 }
 
 async function assertFramed(page: Page, frame: Frame): Promise<void> {
@@ -92,10 +143,28 @@ async function assertFramed(page: Page, frame: Frame): Promise<void> {
       expect(tile.w).toBeGreaterThanOrEqual(44);
     }
   }
+  await assertActiveTileVisible(page, frame);
+  // The stat grid must fit every value inside its clipping tile (12px minimum).
+  const clippedStats = await page.evaluate(() =>
+    [...document.querySelectorAll('.gsn-setup__stat')]
+      .filter((stat) => {
+        const tile = stat.closest('.gsn-setup__tile')!;
+        return stat.getBoundingClientRect().right > tile.getBoundingClientRect().right + 1;
+      })
+      .map((stat) => stat.textContent),
+  );
+  expect(clippedStats, `stat values inside tiles at ${frame.name}`).toEqual([]);
+  const setupPadOverlap = await overlap(
+    page,
+    '[data-testid="setup-screen"]',
+    '[data-testid="touch-controls"]',
+  );
   expect(
-    await overlap(page, '[data-testid="setup-screen"]', '[data-testid="touch-controls"]'),
+    setupPadOverlap === null || setupPadOverlap === 0,
     `setup/pad overlap at ${frame.name}`,
-  ).toBe(0);
+  ).toBe(true);
+  // The pad is hidden (or not mounted yet), not merely behind the panel.
+  await expectPadHidden(page, `hidden during setup at ${frame.name}`);
 }
 
 async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
@@ -114,10 +183,16 @@ async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
 
   const card = page.getByTestId('controls-card');
   await expect(card).toBeVisible();
+  const howtoPadOverlap = await overlap(
+    page,
+    '[data-testid="controls-card"]',
+    '[data-testid="touch-controls"]',
+  );
   expect(
-    await overlap(page, '[data-testid="controls-card"]', '[data-testid="touch-controls"]'),
+    howtoPadOverlap === null || howtoPadOverlap === 0,
     `How to Play/pad overlap at ${frame.name}`,
-  ).toBe(0);
+  ).toBe(true);
+  await expectPadHidden(page, `hidden while How to Play is open at ${frame.name}`);
   const cardFits = await page.evaluate(() => {
     const box = document.querySelector('[data-testid="controls-card"]')!.getBoundingClientRect();
     return {
@@ -137,6 +212,39 @@ async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
   await page.getByTestId('controls-close').tap();
   await expect(card).toBeHidden();
   await expect(page.getByTestId('touch-controls')).toBeVisible();
+
+  // The play-call huddle is open here (mode PICK), not after the snap. Assert
+  // its real bounds and overlap with the pad while it is actually visible.
+  await expect.poll(() => mode(page)).toBe('PICK');
+  const huddle = await bounds(page, '[data-testid="huddle"]');
+  expect(huddle, `huddle visible at ${frame.name}`).not.toBeNull();
+  expect(huddle!.top, `huddle top inside frame at ${frame.name}`).toBeGreaterThanOrEqual(0);
+  expect(huddle!.bottom, `huddle bottom inside frame at ${frame.name}`).toBeLessThanOrEqual(
+    frame.height,
+  );
+  expect(
+    await overlap(page, '[data-testid="touch-controls"]', '[data-testid="huddle"]'),
+    `huddle/pad overlap at ${frame.name}`,
+  ).not.toBeNull();
+  expect(
+    await overlap(page, '[data-testid="touch-controls"]', '[data-testid="huddle"]'),
+    `huddle/pad overlap at ${frame.name}`,
+  ).toBe(0);
+  if (frame.phone) {
+    const huddleFonts = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '#huddle .gsn-huddle__formation, #huddle .gsn-huddle__card-name, #huddle .gsn-huddle__card-kind',
+        ),
+      ]
+        .filter((el) => el.getBoundingClientRect().height > 0)
+        .map((el) => parseFloat(getComputedStyle(el).fontSize)),
+    );
+    expect(huddleFonts.length).toBeGreaterThan(0);
+    for (const size of huddleFonts)
+      expect(size, `huddle text >= 12px at ${frame.name}`).toBeGreaterThanOrEqual(12);
+  }
+  await page.screenshot({ path: join(screenshotDir, `mlfit-${frame.name}-after-pick.png`) });
 
   await page.getByTestId('touch-A').tap();
   await expect.poll(() => mode(page)).toBe('PRE_SNAP');
@@ -168,6 +276,37 @@ for (const frame of FRAMES.slice(4)) {
   });
 }
 
+for (const size of [
+  { width: 750, height: 260 },
+  { width: 750, height: 342 },
+]) {
+  test(`keyboard focus stays visible in ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/football/');
+    await expect(page.getByTestId('setup-screen')).toBeVisible();
+    const frame = { ...size, name: `${size.width}x${size.height}`, phone: true };
+    await assertActiveTileVisible(page, frame);
+
+    // Walk every row in both directions; the selected tile must stay visible.
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('KeyS');
+      await assertActiveTileVisible(page, frame);
+    }
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('KeyW');
+      await assertActiveTileVisible(page, frame);
+    }
+    // Cycle options on each row reached by W/S; the selected tile must follow.
+    for (let i = 0; i < 5; i += 1) {
+      for (let j = 0; j < 4; j += 1) {
+        await page.keyboard.press('KeyD');
+        await assertActiveTileVisible(page, frame);
+      }
+      await page.keyboard.press('KeyS');
+    }
+  });
+}
+
 test('keyboard cursor stays visible inside the scrolling option list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 560 });
   await page.goto('/football/');
@@ -190,6 +329,67 @@ test('keyboard cursor stays visible inside the scrolling option list', async ({ 
   expect(view.scrollTop).toBeGreaterThan(0);
   expect(view.rowTop).toBeGreaterThanOrEqual(view.top - 1);
   expect(view.rowBottom).toBeLessThanOrEqual(view.bottom + 1);
+});
+
+test.describe('result card on phone frames', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const size of [
+    { width: 750, height: 260 },
+    { width: 390, height: 560 },
+  ]) {
+    test(`result card fits and hides the pad at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(size);
+      await page.goto('/football/?home=ghouls&away=reapers&quarter=10');
+      await expect(page.getByTestId('controls-close')).toBeVisible();
+      await page.getByTestId('controls-close').tap();
+      // Drive to the final whistle with real key edges; __mlf is read for mode only.
+      for (let i = 0; i < 900; i += 1) {
+        if (
+          await page
+            .getByTestId('play-again')
+            .isVisible()
+            .catch(() => false)
+        )
+          break;
+        const m = await mode(page);
+        if (m === 'PICK' || m === 'BANNER') await page.keyboard.press('KeyJ');
+        else if (m === 'PRE_SNAP' || m === 'LIVE') await page.keyboard.press('KeyL');
+        await page.waitForTimeout(40);
+      }
+      await expect(page.getByTestId('play-again')).toBeVisible();
+      await expectPadHidden(page, `hidden while results are open at ${size.width}x${size.height}`);
+      const box = await bounds(page, '.gsn-result');
+      expect(box).not.toBeNull();
+      expect(box!.top).toBeGreaterThanOrEqual(0);
+      expect(box!.bottom).toBeLessThanOrEqual(size.height);
+      const sizes = await page.evaluate(() =>
+        ['.gsn-result__reason', '.gsn-result__hint', '.gsn-result__primary', '.gsn-result__change']
+          .map((sel) => {
+            const el = document.querySelector<HTMLElement>(sel);
+            if (!el || !el.getBoundingClientRect().height) return null;
+            return {
+              font: parseFloat(getComputedStyle(el).fontSize),
+              h: el.getBoundingClientRect().height,
+            };
+          })
+          .filter((v) => v !== null),
+      );
+      for (const s of sizes) {
+        expect(
+          s!.font,
+          `result text >= 12px at ${size.width}x${size.height}`,
+        ).toBeGreaterThanOrEqual(12);
+        expect(
+          s!.h,
+          `result tap target >= 44px at ${size.width}x${size.height}`,
+        ).toBeGreaterThanOrEqual(44);
+      }
+      await page.screenshot({
+        path: join(screenshotDir, `mlfit-${size.width}x${size.height}-after-result.png`),
+      });
+    });
+  }
 });
 
 test('hockey page labels itself a preview on the rink page', async ({ page }) => {

@@ -2148,6 +2148,9 @@ body:has(.gsn-result) .gsn-touch-controls {
   text-align: left;
   cursor: pointer;
   overflow: hidden;
+  /* Local size container so the stat grid can respond to the tile's own width,
+     not the viewport or the whole option list. */
+  container-type: inline-size;
 }
 
 .gsn-setup__tile:not(:has(img)) {
@@ -2171,9 +2174,12 @@ body:has(.gsn-result) .gsn-touch-controls {
 
 .gsn-setup__tile-stats {
   display: grid;
+  /* Auto-fit keeps values inside the tile: the old fixed 2-column grid left
+     non-wrapping "POW 10/10" spilling past the clipping edge in 750px frames. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 5px;
   min-width: 0;
+  max-width: 100%;
   color: var(--gsn-aged-parchment);
   font-size: 12px;
   line-height: 1.2;
@@ -2183,7 +2189,11 @@ body:has(.gsn-result) .gsn-touch-controls {
 
 .gsn-setup__stat {
   color: var(--gsn-spectral-cyan);
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  /* Values may wrap in cramped tiles; clipping is never acceptable. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gsn-setup__species {
@@ -2193,6 +2203,14 @@ body:has(.gsn-result) .gsn-touch-controls {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A tile narrower than ~160px cannot fit two stats side by side at 12px.
+   Stack them so every value stays legible and inside the clipping edge. */
+@container (max-width: 160px) {
+  .gsn-setup__tile-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .gsn-setup__tile[aria-pressed='true'] {
@@ -2541,4 +2559,124 @@ body:has(.gsn-result) .gsn-touch-controls {
     min-width: 0;
     flex: 1 1 100%;
   }
+}
+
+/* ── Phone readability floor (ML-FIT item 3) ────────────────────────────────
+   Capability-scoped, not device-named: coarse pointers (and hybrids after a
+   real touch) get at least 12px text and 44px tap targets everywhere a player
+   must read or tap. This sits last so it wins over the compact live chrome. */
+@media (pointer: coarse) {
+  .gsn-toolbar .gsn-btn,
+  .gsn-scorebug,
+  .gsn-scorebug__name,
+  .gsn-scorebug__meta,
+  .gsn-scorebug__down,
+  .gsn-scorebug__los,
+  .gsn-scorebug__difficulty,
+  .gsn-scorebug__bribe,
+  .gsn-scorebug__playclock,
+  .gsn-control-bar,
+  .gsn-control-bar__prompt,
+  .gsn-onboard-prompt,
+  .gsn-huddle__formation,
+  .gsn-huddle__card-key,
+  .gsn-huddle__card-name,
+  .gsn-huddle__card-kind,
+  .gsn-huddle__drawer-label,
+  .gsn-nasty-presnap,
+  .gsn-result__reason,
+  .gsn-result__hint,
+  .gsn-result__primary,
+  .gsn-result__change,
+  .gsn-touch-controls__face .gsn-touch-btn--START,
+  .gsn-bracket__button small,
+  .gsn-bracket__foot {
+    font-size: 12px;
+  }
+  .gsn-toolbar .gsn-btn,
+  .gsn-result__primary,
+  .gsn-result__change {
+    min-height: 44px;
+  }
+  .gsn-result__primary,
+  .gsn-result__change {
+    padding: 10px 14px;
+  }
+}
+body.gsn-touch-ready .gsn-toolbar .gsn-btn,
+body.gsn-touch-ready .gsn-scorebug,
+body.gsn-touch-ready .gsn-scorebug__name,
+body.gsn-touch-ready .gsn-scorebug__meta,
+body.gsn-touch-ready .gsn-scorebug__down,
+body.gsn-touch-ready .gsn-scorebug__los,
+body.gsn-touch-ready .gsn-scorebug__difficulty,
+body.gsn-touch-ready .gsn-scorebug__bribe,
+body.gsn-touch-ready .gsn-scorebug__playclock,
+body.gsn-touch-ready .gsn-control-bar,
+body.gsn-touch-ready .gsn-control-bar__prompt,
+body.gsn-touch-ready .gsn-onboard-prompt,
+body.gsn-touch-ready .gsn-huddle__formation,
+body.gsn-touch-ready .gsn-huddle__card-key,
+body.gsn-touch-ready .gsn-huddle__card-name,
+body.gsn-touch-ready .gsn-huddle__card-kind,
+body.gsn-touch-ready .gsn-huddle__drawer-label,
+body.gsn-touch-ready .gsn-nasty-presnap,
+body.gsn-touch-ready .gsn-result__reason,
+body.gsn-touch-ready .gsn-result__hint,
+body.gsn-touch-ready .gsn-result__primary,
+body.gsn-touch-ready .gsn-result__change,
+body.gsn-touch-ready .gsn-touch-controls__face .gsn-touch-btn--START,
+body.gsn-touch-ready .gsn-bracket__button small,
+body.gsn-touch-ready .gsn-bracket__foot {
+  font-size: 12px;
+}
+body.gsn-touch-ready .gsn-toolbar .gsn-btn,
+body.gsn-touch-ready .gsn-result__primary,
+body.gsn-touch-ready .gsn-result__change {
+  min-height: 44px;
+}
+
+/* The result card must stay inside a short frame and scroll internally instead
+   of extending above the viewport (measured at 750x260). */
+.gsn-result {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+
+/* ── Pre-snap overlays must stay inside the visible frame (ML-FIT) ─────────
+   The huddle host is in flow below the canvas, so it could sit below the fold
+   in landscape or behind the fixed pad in portrait. When it actually contains
+   a play-call panel, promote the host to a frame-anchored scroller. */
+#huddle:has(.gsn-huddle),
+.gsn-banner:has(.gsn-huddle) {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 16px));
+  max-height: calc(100dvh - 176px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 4px;
+  pointer-events: auto;
+}
+@media (pointer: coarse) {
+  #huddle:has(.gsn-huddle),
+  .gsn-banner:has(.gsn-huddle) {
+    bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Short landscape frames put the pad at the very bottom; anchor the drawer to
+   the top of the frame instead of an off-screen negative offset. */
+.gsn-nasty-presnap {
+  top: max(4px, env(safe-area-inset-top, 0px));
+  bottom: auto;
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

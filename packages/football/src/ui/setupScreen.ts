@@ -38,22 +38,33 @@ type ReadStorage = Pick<Storage, 'getItem'> | null;
 type WriteStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 
 /**
- * Bring a row inside the scrolling option list without scrolling the page.
- * `focus({ preventScroll: true })` keeps the browser from jumping the viewport,
- * so the scroller must be moved explicitly — otherwise keyboard navigation
- * lands on a tile hundreds of pixels below the visible rows on a short frame.
+ * Bring the focused tile inside the scrolling option list without scrolling the
+ * page. `focus({ preventScroll: true })` keeps the browser from jumping the
+ * viewport, so the scroller must be moved explicitly.
+ *
+ * The target must be the tile itself, not its whole row: in a short landscape
+ * frame a row is taller than the scroller, so aligning the row can leave the
+ * selected tile completely outside the visible strip. When the target is taller
+ * than the scroller, align its top edge so the first part stays on screen.
  */
-export function revealRow(rows: HTMLElement | null, row: HTMLElement | null): void {
-  if (!rows || !row) return;
+export function revealRow(rows: HTMLElement | null, target: HTMLElement | null): void {
+  if (!rows || !target) return;
   const rowsBox = rows.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const top = rowBox.top - rowsBox.top + rows.scrollTop;
-  const bottom = top + rowBox.height;
+  const targetBox = target.getBoundingClientRect();
+  const top = targetBox.top - rowsBox.top + rows.scrollTop;
+  const bottom = top + targetBox.height;
   const margin = 6;
-  if (top < rows.scrollTop + margin) {
-    rows.scrollTop = Math.max(0, top - margin);
+  const maxScroll = Math.max(0, rows.scrollHeight - rows.clientHeight);
+  const set = (value: number): void => {
+    rows.scrollTop = Math.max(0, Math.min(maxScroll, value));
+  };
+  if (targetBox.height > rowsBox.height - 2 * margin) {
+    // Taller than the window: keep its top visible, never push it above the fold.
+    set(top - margin);
+  } else if (top < rows.scrollTop + margin) {
+    set(top - margin);
   } else if (bottom > rows.scrollTop + rows.clientHeight - margin) {
-    rows.scrollTop = Math.max(0, bottom - rows.clientHeight + margin);
+    set(bottom - rows.clientHeight + margin);
   }
 }
 
@@ -295,10 +306,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
         : undefined;
       if (active === 'kickoff') kickoff.focus({ preventScroll: true });
       else tile?.focus({ preventScroll: true });
-      // The focused tile is inside an overflow scroller now; reveal its whole
-      // row there rather than relying on native focus scrolling. The initial
-      // mount keeps the list at the top so the first row is the tutorial entry.
-      if (reveal) revealRow(rows, active === 'kickoff' ? null : (rowEls[active] ?? null));
+      // Reveal the focused tile itself: a row can be taller than the scroller
+      // on a landscape phone, so aligning the row leaves the tile off screen.
+      // Kick Off lives outside the scroller and needs no reveal.
+      if (reveal && active !== 'kickoff') revealRow(rows, tile ?? null);
     }
   }
 
@@ -416,6 +427,8 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   // The compact-chrome rule changes the host's top edge after the class lands;
   // one frame later re-measure so the panel never spills below the viewport.
   win.requestAnimationFrame(frame);
-  render(true, false);
+  // Reveal the initially focused tile too: on a 60px-tall landscape scroller
+  // the first tile can sit far below the visible strip until this runs.
+  render(true);
   return { element: screen, close };
 }
