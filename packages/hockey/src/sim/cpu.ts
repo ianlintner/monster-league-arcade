@@ -115,6 +115,8 @@ function targetFor(state: MatchState, p: Skater, profile: CpuProfile): Vec {
 /**
  * Build a CPU input frame. Decisions use only state and tick, so identical
  * state/tick pairs always yield the same intent (no hidden RNG or wall clock).
+ * Orders are skater ids from the same team: `shoot`/`pass` name the carrier,
+ * `check` names the checking skater, `turbo` names whoever is driving.
  */
 export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): InputFrame {
   const profile = CPU_PROFILES[level];
@@ -123,52 +125,47 @@ export function cpuInput(state: MatchState, team: TeamId, level: CpuLevel): Inpu
   const mine = state.players.filter(
     (p) => p.team === team && p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0,
   );
-  if (mine.length === 0) return empty;
-  const self = carrier(state, team) ?? mine[0]!;
-  const target = targetFor(state, self, profile);
-  const dir = attackDir(team);
-  const frame: InputFrame = {
-    move: {},
-    pass: undefined,
-    shoot: undefined,
-    check: undefined,
-    turbo: undefined,
-  };
+  const goalie = state.players.find((p) => p.team === team && p.role === 3);
+  const frame: InputFrame = { move: {} };
 
   // Movement is continuous; only discrete actions are reaction-gated.
-  for (const p of mine) {
-    const goal = p.id === self.id ? target : targetFor(state, p, profile);
+  for (const p of [...mine, ...(goalie && goalie.penaltyBox <= 0 ? [goalie] : [])]) {
+    const goal = targetFor(state, p, profile);
     const v = unit(goal.x - p.x, goal.y - p.y);
     frame.move[p.id] = { x: v.x * profile.speed, y: v.y * profile.speed };
   }
-  const goalie = state.players.find((p) => p.team === team && p.role === 3);
-  if (goalie) {
-    const g = targetFor(state, goalie, profile);
-    frame.move[goalie.id] = { x: g.x - goalie.x, y: g.y - goalie.y };
-  }
+  if (mine.length === 0) return frame;
+  const self = carrier(state, team) ?? mine[0]!;
   if (state.ticks % Math.max(1, profile.reaction) !== 0) return frame;
 
+  const mate = teammateAhead(state, self);
   if (self.id === state.puck.carrier) {
+    const dir = attackDir(team);
     const distance = RINK.length / 2 - self.x * dir;
-    // Aim jitter shrinks with accuracy: easy sprays shots, nasty picks corners.
-    const aimNoise = (1 - profile.accuracy) * 10;
     const jitter = ((state.ticks * 31 + team.length * 17) % 21) / 20 - 0.5;
-    const targetY = jitter * 2 * aimNoise;
-    const aim = unit(dir * distance, targetY - self.y);
-    if (distance < profile.shootRange && Math.abs(aim.y) < 0.85) {
-      frame.shoot = team;
-      if (state.ticks % 97 === 0) frame.turbo = team;
-    } else {
-      const mate = teammateAhead(state, self);
-      if (mate && (state.rngState * 100) % 10 < profile.passBias * 4) frame.pass = team;
-      else if ((state.ticks % 83) / 83 < profile.turboBias / 2) frame.turbo = team;
+    const noise = jitter * 2 * (1 - profile.accuracy) * 10;
+    const lateral = Math.abs(noise / Math.max(1, distance * 0.12));
+    if (distance < profile.shootRange && lateral < 0.85) {
+      frame.shoot = self.id;
+      if (state.ticks % 97 === 0) frame.turbo = self.id;
+    } else if (mate && (state.ticks * 7 + team.length) % 10 < profile.passBias * 4) {
+      frame.pass = self.id;
+    } else if ((state.ticks % 83) / 83 < profile.turboBias / 2) {
+      frame.turbo = self.id;
     }
   } else if (state.puck.state === 'LOOSE') {
-    if (length(target.x - self.x, target.y - self.y) < 4) frame.shoot = team;
+    const nearest = mine.find((p) => length(p.x - state.puck.x, p.y - state.puck.y) < 4);
+    if (nearest) frame.shoot = nearest.id;
   } else {
     const enemy = state.players.find((p) => p.id === state.puck.carrier && p.team !== team);
-    if (enemy && length(enemy.x - self.x, enemy.y - self.y) < profile.checkRange)
-      frame.check = team;
+    if (enemy) {
+      const hitter = mine
+        .filter((p) => length(p.x - enemy.x, p.y - enemy.y) < profile.checkRange)
+        .sort(
+          (a, b) => length(a.x - enemy.x, a.y - enemy.y) - length(b.x - enemy.x, b.y - enemy.y),
+        )[0];
+      if (hitter) frame.check = hitter.id;
+    }
   }
   return frame;
 }

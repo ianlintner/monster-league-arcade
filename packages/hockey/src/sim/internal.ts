@@ -7,8 +7,11 @@ export const PUCK_SPEED = 58;
 export const PASS_SPEED = 48;
 export const FRICTION = 0.985;
 export const PICKUP_DISTANCE = 3.2;
-export const CHECK_RADIUS = 4.2;
+export const CHECK_RADIUS = 4.4;
 export const SAVE_RADIUS = 6.2;
+/** Minimum seconds between two dead-play whistles in a row, so the 10 s stall rule
+ *  can never itself look like a stall. */
+export const WHISTLE_GRACE = 2;
 
 export function emit(state: MatchState, event: Omit<SimEvent, 'at'>): void {
   state.events.push({ ...event, at: state.time });
@@ -21,4 +24,13 @@ export function roll(state: MatchState): number {
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function findSkater(state: MatchState, id: string | null | undefined) {
+  if (!id) return undefined;
+  return state.players.find((p) => p.id === id);
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
 }

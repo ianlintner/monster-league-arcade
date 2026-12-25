@@ -3,18 +3,22 @@ import { createMatch, step } from './sim';
 import type { InputFrame, MatchConfig, MatchState, TeamId } from './types';
 import { TICK } from './types';
 
+export const DEFAULT_MAX_TICKS = 60 * 60 * 12;
+
 export interface MatchReport {
   score: Record<TeamId, number>;
   shots: Record<TeamId, number>;
   saves: Record<TeamId, number>;
   possession: Record<TeamId, number>;
-  /** Percentage of total play ticks with the puck carried by the team. */
+  /** Share of total PLAY ticks (loose time included) spent carrying the puck. */
   possessionPct: Record<TeamId, number>;
   periodLengths: number[];
   periodPlayTicks: number[];
   winner: TeamId | null;
   endReason: MatchState['endReason'];
   ticks: number;
+  /** Simulated seconds from first face-off to the final horn. */
+  durationSeconds: number;
   events: MatchState['events'];
 }
 
@@ -27,32 +31,36 @@ export interface RunOptions {
 
 /** Run a match to MATCH_END (or maxTicks). Errors never swallowed. */
 export function runMatch(options: RunOptions = {}): MatchState {
+  const limit = options.maxTicks ?? DEFAULT_MAX_TICKS;
+  if (!Number.isFinite(limit) || limit <= 0)
+    throw new RangeError('maxTicks must be a positive finite number');
+  const cap = Math.floor(limit);
   const state = createMatch(options.config);
-  const limit = options.maxTicks ?? 60 * 60 * 12;
-  while (state.phase !== 'MATCH_END' && state.ticks < limit) {
+  while (state.phase !== 'MATCH_END' && state.ticks < cap) {
     step(state, options.inputs?.(state, state.ticks) ?? { move: {} });
   }
-  if (state.phase !== 'MATCH_END') throw new Error(`Match did not finish within ${limit} ticks`);
+  if (state.phase !== 'MATCH_END') throw new Error(`Match did not finish within ${cap} ticks`);
   return state;
 }
 
 export function summarize(state: MatchState): MatchReport {
   const s = state.stats;
-  const total = s.possessionTicks.home + s.possessionTicks.away;
+  const totalPlay = s.playTicks.home + s.playTicks.away;
   return {
     score: { ...s.goals },
     shots: { ...s.shots },
     saves: { ...s.saves },
     possession: { ...s.possessionTicks },
     possessionPct: {
-      home: total ? Math.round((s.possessionTicks.home / total) * 1000) / 10 : 0,
-      away: total ? Math.round((s.possessionTicks.away / total) * 1000) / 10 : 0,
+      home: totalPlay ? Math.round((s.possessionTicks.home / totalPlay) * 1000) / 10 : 0,
+      away: totalPlay ? Math.round((s.possessionTicks.away / totalPlay) * 1000) / 10 : 0,
     },
     periodLengths: [...s.periodLengths],
     periodPlayTicks: [...s.periodPlayTicks],
     winner: state.winner,
     endReason: state.endReason,
     ticks: state.ticks,
+    durationSeconds: Math.round(state.ticks * TICK * 10) / 10,
     events: state.events,
   };
 }
@@ -69,7 +77,7 @@ export function formatReport(report: MatchReport): string {
     line('possession', report.possessionPct.home, report.possessionPct.away),
     `periods     ${report.periodLengths.map((p) => `${p}s`).join(' + ')}`,
     `play ticks  ${report.periodPlayTicks.join(' + ')}`,
-    `match time  ${(report.ticks * TICK).toFixed(1)}s`,
+    `match time  ${report.durationSeconds.toFixed(1)}s`,
   ].join('\n');
 }
 

@@ -8,11 +8,18 @@ export function length(x: number, y: number): number {
   return Math.hypot(x, y);
 }
 
+const wallX = (radius: number) => RINK.length / 2 - radius;
+const wallY = (radius: number) => RINK.width / 2 - radius;
+/** x of a goal line / of the net mouth. */
+export const GOAL_LINE_X = RINK.length / 2 - RINK.goalLine / 2;
+/** Skaters can go behind the net, never into it or through the boards. */
+export const SKATER_MAX_X = RINK.length / 2 - RINK.playerRadius;
+
 /** Reflect an entity off the boards, preserving restitution. Returns true on contact. */
 export function boardsBounce(pos: Vec, vel: Vec, radius: number, restitution = 0.72): boolean {
   let hit = false;
-  const maxX = RINK.length / 2 - radius;
-  const maxY = RINK.width / 2 - radius;
+  const maxX = wallX(radius);
+  const maxY = wallY(radius);
   if (pos.x > maxX) {
     pos.x = maxX;
     vel.x = -Math.abs(vel.x) * restitution;
@@ -34,46 +41,50 @@ export function boardsBounce(pos: Vec, vel: Vec, radius: number, restitution = 0
   return hit;
 }
 
-/** Keep skaters inside the boards (and in front of the goal line) even if a
- * caller sets a position directly. */
+/** Keep skaters inside the boards even if a caller sets a position directly. */
 export function confineSkater(skater: Skater): void {
-  const maxX = RINK.length / 2 - RINK.goalLine / 2;
-  const maxY = RINK.width / 2 - RINK.playerRadius;
-  skater.x = clamp(skater.x, -maxX, maxX);
-  skater.y = clamp(skater.y, -maxY, maxY);
+  skater.x = clamp(skater.x, -SKATER_MAX_X, SKATER_MAX_X);
+  skater.y = clamp(skater.y, -wallY(RINK.playerRadius), wallY(RINK.playerRadius));
 }
 
-/** Which team's net is at this x (- = home defends left, + = away defends left? no:
- *  home defends -x, away defends +x). Returns null unless the puck crossed a goal line. */
+/** Where a boxed skater sits out: the bench outside the boards, off the play area. */
+export const BOX_X = RINK.length / 2 + 12;
+export const BOX_Y = (team: 'home' | 'away') =>
+  team === 'home' ? -RINK.width / 2 - 8 : RINK.width / 2 + 8;
+
+/** True when the puck has fully crossed a goal line inside the net mouth.
+ *  Net mouth wins over the post band: |y| < netHalfWidth is a goal, the post is only
+ *  the band at or outside the mouth. */
 export function goalScorer(x: number, y: number): 'home' | 'away' | null {
-  const line = RINK.length / 2 - RINK.goalLine / 2;
-  if (Math.abs(x) < line) return null;
-  if (Math.abs(y) > RINK.netHalfWidth) return null;
+  if (Math.abs(x) < GOAL_LINE_X + RINK.puckRadius) return null;
+  if (Math.abs(y) >= RINK.netHalfWidth - RINK.puckRadius) return null;
   return x > 0 ? 'home' : 'away';
 }
 
-/** Post contact: puck within the goal line band, outside the net mouth. */
+/** Post contact: puck level with a goal line, outside the net mouth but within the post. */
 export function hitPost(x: number, y: number): boolean {
-  const line = RINK.length / 2 - RINK.goalLine / 2;
+  const ay = Math.abs(y);
   return (
-    Math.abs(Math.abs(x) - line) < 1.5 &&
-    Math.abs(y) >= RINK.netHalfWidth &&
-    Math.abs(y) < RINK.netHalfWidth + 2
+    Math.abs(Math.abs(x) - GOAL_LINE_X) < 1.5 &&
+    ay >= RINK.netHalfWidth - RINK.puckRadius &&
+    ay < RINK.netHalfWidth + 2
   );
 }
 
-/** Round puck corners behind the goal line into a rebound rather than letting it escape. */
+/** The end wall behind the net: only the goal mouth lets the puck through to a goal;
+ *  anywhere else the boards (plus the net's back) stop it. */
 export function endWallBounce(pos: Vec, vel: Vec, radius: number): boolean {
-  const goalX = RINK.length / 2 - RINK.goalLine / 2;
-  const wall = RINK.length / 2 - radius;
+  const wall = wallX(radius);
   if (Math.abs(pos.x) <= wall) return false;
-  if (Math.abs(pos.y) < RINK.netHalfWidth + radius && Math.abs(pos.x) > goalX) return false;
+  if (Math.abs(pos.y) < RINK.netHalfWidth - radius && Math.abs(pos.x) > GOAL_LINE_X) return false;
   pos.x = Math.sign(pos.x) * wall;
   vel.x = -Math.sign(pos.x) * Math.abs(vel.x) * 0.7;
   return true;
 }
 
-/** Elastic push-apart of two skaters sharing space; keeps both inside the boards. */
+/** Elastic push-apart of two skaters sharing space; keeps both inside the boards.
+ *  Skaters already overlapping deeper than the minimum are allowed to separate
+ *  (so a check does not get undone); the overlap is only resolved down to zero. */
 export function separate(a: Skater, b: Skater): void {
   const dx = b.x - a.x;
   const dy = b.y - a.y;

@@ -4,6 +4,8 @@ import type { FactionId } from '@monster-league/shared-core';
 export type TeamId = 'home' | 'away';
 export type CpuLevel = 'easy' | 'normal' | 'nasty';
 export type Phase = 'FACEOFF' | 'PLAY' | 'GOAL' | 'PENALTY' | 'PERIOD_END' | 'MATCH_END';
+export const TEAMS: readonly TeamId[] = ['home', 'away'];
+export const CPU_LEVELS: readonly CpuLevel[] = ['easy', 'normal', 'nasty'];
 
 /** Rink is 200 x 90 feet: x is goal-to-goal, y is board-to-board. */
 export const RINK = {
@@ -26,6 +28,9 @@ export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
 export const CARNAGE_LIMIT = 5;
 export const PENALTY_BOX_SECONDS = 20;
+/** Simulated seconds (clock + every stoppage) a 3 x 60s match must land inside. */
+export const MATCH_MIN_SECONDS = 240;
+export const MATCH_MAX_SECONDS = 360;
 
 export interface Vec {
   x: number;
@@ -97,14 +102,15 @@ export interface MatchConfig {
   awayCpu: CpuLevel;
 }
 
+/** Edge-triggered commands for one tick, keyed by skater id so two humans on the
+ * same or opposing teams can never overwrite each other. */
 export interface InputFrame {
   /** Movement vector per skater id, magnitude 0..1. */
   move: Record<string, Vec>;
-  /** Edge-triggered actions for each human team this tick. */
-  pass?: TeamId;
-  shoot?: TeamId;
-  check?: TeamId;
-  turbo?: TeamId;
+  pass?: string | null;
+  shoot?: string | null;
+  check?: string | null;
+  turbo?: string | null;
 }
 
 export interface Stats {
@@ -113,6 +119,8 @@ export interface Stats {
   saves: Record<TeamId, number>;
   /** Ticks of puck possession by team (loose time excluded). */
   possessionTicks: Record<TeamId, number>;
+  /** PLAY ticks (any puck state); loose time included, so shares sum to 100. */
+  playTicks: Record<TeamId, number>;
   faceoffsWon: Record<TeamId, number>;
   checks: Record<TeamId, number>;
   penalties: Record<TeamId, number>;
@@ -136,10 +144,12 @@ export interface MatchState {
   events: SimEvent[];
   winner: TeamId | null;
   endReason: 'SCORE' | 'TIE' | 'CARNAGE' | null;
-  /** Seconds since the puck last had a carrier, shot or check (stall detector). */
+  /** Seconds of live play since the puck last moved, was carried, shot, checked or stripped. */
   sinceAction: number;
-  /** Countdown for FACEOFF / GOAL / PERIOD_END stoppages. */
+  /** Countdown for FACEOFF / GOAL / PENALTY / PERIOD_END stoppages. */
   phaseDelay: number;
+  /** What happens when the GOAL / PENALTY stoppage expires. */
+  afterStoppage: 'FACEOFF' | 'PERIOD_END';
   /** Which team starts the next face-off (the team that was scored on). */
   faceoffTeam: TeamId;
   /** Number of ticks processed; deterministic replay fingerprint. */
@@ -147,6 +157,8 @@ export interface MatchState {
   /** Monotonic shot counter for one-save-per-shot bookkeeping. */
   shotSerial: number;
   lastSavedShot: number;
+  /** Team that ran out of penalty rope last (carnage), set when the match ends. */
+  fatigueTeam: TeamId | null;
 }
 
 export function otherTeam(team: TeamId): TeamId {
@@ -159,6 +171,7 @@ export function makeStats(): Stats {
     shots: { home: 0, away: 0 },
     saves: { home: 0, away: 0 },
     possessionTicks: { home: 0, away: 0 },
+    playTicks: { home: 0, away: 0 },
     faceoffsWon: { home: 0, away: 0 },
     checks: { home: 0, away: 0 },
     penalties: { home: 0, away: 0 },

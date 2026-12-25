@@ -1,21 +1,25 @@
 /** Fixed-timestep, seeded, pure hockey rules engine. */
 import { SeededRandom } from '@monster-league/shared-core';
-import { advancePuck, checkBody, passPuck, shoot } from './actions';
+import { advancePuck, checkBody, endMatch, passPuck, shoot } from './actions';
 import { DEFAULT_CONFIG } from './config';
 import { cpuInput, defendSign } from './cpu';
-import { SPEED, TURBO_MULT, emit, roll } from './internal';
-import { confineSkater, length, separate, unit } from './rink';
-import type { InputFrame, MatchConfig, MatchState, Skater, TeamId } from './types';
+import { SPEED, TURBO_MULT, emit, findSkater, roll } from './internal';
+import { BOX_X, BOX_Y, confineSkater, length, separate, unit } from './rink';
+import type { InputFrame, MatchConfig, MatchState, Skater, TeamId, Vec } from './types';
 import {
   CELEBRATION_SECONDS,
+  CPU_LEVELS as LEVELS,
   EMPTY_INPUT,
   FACEOFF_SECONDS,
   PERIODS,
   RINK,
+  STALL_LIMIT_SECONDS,
+  TEAMS,
   TICK,
   makeStats,
-  otherTeam,
 } from './types';
+
+const EMPTY_VEC: Vec = { x: 0, y: 0 };
 
 function playersFor(team: TeamId): Skater[] {
   const dir = defendSign(team);
@@ -33,8 +37,26 @@ function playersFor(team: TeamId): Skater[] {
   }));
 }
 
+/** Anything the caller passes is validated before it can touch the engine. */
+export function validateConfig(cfg: MatchConfig): MatchConfig {
+  const fail = (msg: string): never => {
+    throw new RangeError(`hockey config: ${msg}`);
+  };
+  if (!Number.isFinite(cfg.seed)) fail('seed must be a finite number');
+  if (!Number.isFinite(cfg.periodSeconds) || cfg.periodSeconds <= 0) fail('periodSeconds > 0');
+  if (Number.isNaN(cfg.periods) || !Number.isInteger(cfg.periods) || cfg.periods < 1)
+    fail('periods must be a positive integer');
+  for (const level of [cfg.homeCpu, cfg.awayCpu]) {
+    if (!LEVELS.includes(level)) fail(`unknown cpu level ${String(level)}`);
+  }
+  if (!Array.isArray(cfg.humans)) fail('humans must be a list of team ids');
+  for (const team of cfg.humans)
+    if (!TEAMS.includes(team)) fail(`unknown human team ${String(team)}`);
+  return { ...cfg, humans: [...new Set(cfg.humans)], seed: Number(cfg.seed) >>> 0 };
+}
+
 export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
-  const cfg: MatchConfig = { ...DEFAULT_CONFIG, ...config };
+  const cfg: MatchConfig = validateConfig({ ...DEFAULT_CONFIG, ...config });
   const rng = new SeededRandom(cfg.seed);
   const players = [...playersFor('home'), ...playersFor('away')];
   const state: MatchState = {
@@ -63,18 +85,38 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
     endReason: null,
     sinceAction: 0,
     phaseDelay: FACEOFF_SECONDS,
+    afterStoppage: 'FACEOFF',
     faceoffTeam: 'home',
     ticks: 0,
     shotSerial: 0,
     lastSavedShot: -1,
+    fatigueTeam: null,
   };
   placeFaceoff(state);
   return state;
 }
 
+function setPhase(state: MatchState, phase: MatchState['phase'], delay: number): void {
+  state.phase = phase;
+  state.phaseDelay = delay;
+}
+
+/** Park a boxed skater on the bench outside the boards until the penalty runs out. */
+function parkBoxed(skater: Skater): void {
+  skater.x = skater.team === 'home' ? -BOX_X : BOX_X;
+  skater.y = BOX_Y(skater.team);
+  skater.vx = 0;
+  skater.vy = 0;
+}
+
 function placeFaceoff(state: MatchState): void {
+  state.sinceAction = 0;
   const centre = state.faceoffTeam === 'home' ? -2 : 2;
   for (const p of state.players) {
+    if (p.penaltyBox > 0) {
+      parkBoxed(p);
+      continue;
+    }
     const dir = defendSign(p.team);
     p.x = p.role === 3 ? dir * (RINK.length / 2 - RINK.goalLine) : dir * (p.role === 0 ? 10 : 26);
     p.y = p.role === 3 ? 0 : p.role === 0 ? 0 : p.role === 1 ? -12 : 12;
@@ -82,8 +124,6 @@ function placeFaceoff(state: MatchState): void {
     p.vy = 0;
     p.turbo = 1;
   }
-  const taker = state.players.find((p) => p.team === state.faceoffTeam && p.role === 0)!;
-  taker.x = centre;
   state.puck.x = centre;
   state.puck.y = 0;
   state.puck.vx = 0;
@@ -92,64 +132,98 @@ function placeFaceoff(state: MatchState): void {
   state.puck.carrier = null;
   state.puck.shotActive = false;
   state.puck.postCooldown = 0;
-  state.sinceAction = 0;
+  state.puck.lastTouch = state.faceoffTeam;
   emit(state, { kind: 'faceoff', team: state.faceoffTeam, detail: `period ${state.period}` });
 }
 
 function faceoffWinner(state: MatchState): void {
-  const taker = state.players.find((p) => p.team === state.faceoffTeam && p.role === 0)!;
-  const rival = state.players.find((p) => p.team === otherTeam(state.faceoffTeam) && p.role === 0)!;
+  // Only skaters actually on the ice can take the draw.
+  const eligible = state.players.filter((p) => p.role < 3 && p.penaltyBox <= 0);
+  const me = eligible.filter((p) => p.team === state.faceoffTeam);
+  const them = eligible.filter((p) => p.team !== state.faceoffTeam);
   const win = roll(state) < 0.5;
-  const winner = win ? taker : rival;
-  state.stats.faceoffsWon[winner.team] += 1;
-  state.puck.state = 'CARRIED';
-  state.puck.carrier = winner.id;
-  state.puck.lastTouch = winner.team;
-  state.puck.x = winner.x;
-  state.puck.y = winner.y;
-  state.sinceAction = 0;
-  state.phase = 'PLAY';
-}
-
-/** Humans keep their supplied input; every unclaimed team gets a CPU intent. */
-export function mergedInput(state: MatchState, input: InputFrame): InputFrame {
-  const frame: InputFrame = {
-    move: { ...input.move },
-    pass: input.pass,
-    shoot: input.shoot,
-    check: input.check,
-    turbo: input.turbo,
-  };
-  for (const team of ['home', 'away'] as const) {
-    if (state.cfg.humans.includes(team)) continue;
-    const cpu = cpuInput(state, team, team === 'home' ? state.cfg.homeCpu : state.cfg.awayCpu);
-    for (const [id, v] of Object.entries(cpu.move)) frame.move[id] = v;
-    if (cpu.pass) frame.pass = team;
-    if (cpu.shoot) frame.shoot = team;
-    if (cpu.check) frame.check = team;
-    if (cpu.turbo) frame.turbo = team;
+  const pool = win ? me : them;
+  const fallback = win ? them : me;
+  const winner =
+    pool.sort((a, b) => a.role - b.role)[0] ?? fallback.sort((a, b) => a.role - b.role)[0];
+  if (winner) {
+    state.stats.faceoffsWon[winner.team] += 1;
+    state.puck.state = 'CARRIED';
+    state.puck.carrier = winner.id;
+    state.puck.lastTouch = winner.team;
+    state.puck.x = winner.x;
+    state.puck.y = winner.y;
   }
-  return frame;
+  setPhase(state, 'PLAY', 0);
+  state.sinceAction = 0;
 }
 
-function moveSkaters(state: MatchState, input: InputFrame): void {
+/** One skater's move vector: non-finite or oversized inputs are rejected, never trusted. */
+export function sanitizeMove(v: Vec | undefined): Vec {
+  if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return EMPTY_VEC;
+  const mag = length(v.x, v.y);
+  if (!Number.isFinite(mag)) return EMPTY_VEC;
+  const scale = mag > 1 ? 1 / mag : 1;
+  return { x: v.x * scale, y: v.y * scale };
+}
+
+/** Humans keep only their own skaters' commands; every other team gets a CPU intent.
+ *  CPU commands never overwrite a human team's frame, and a human cannot command
+ *  the CPU's skaters: the frame is built team by team from one source of truth. */
+export function mergedInput(state: MatchState, input: InputFrame): InputFrame {
+  const frame: InputFrame = { move: {}, pass: null, shoot: null, check: null, turbo: null };
+  const order: InputFrame = { move: {}, pass: null, shoot: null, check: null, turbo: null };
+  for (const team of TEAMS) {
+    const human = state.cfg.humans.includes(team);
+    const intent = human
+      ? input
+      : cpuInput(state, team, team === 'home' ? state.cfg.homeCpu : state.cfg.awayCpu);
+    for (const p of state.players) {
+      const v = intent.move?.[p.id];
+      if (p.team === team && v) frame.move[p.id] = v;
+    }
+    for (const key of ['pass', 'shoot', 'check', 'turbo'] as const) {
+      const id = intent[key];
+      if (typeof id === 'string' && findSkater(state, id)?.team === team) order[key] = id;
+    }
+  }
+  // Each order is a single skater id; both teams' orders already share the frame.
+  return {
+    move: frame.move,
+    pass: order.pass,
+    shoot: order.shoot,
+    check: order.check,
+    turbo: order.turbo,
+  };
+}
+
+/** One tick of skater movement: box countdown, turbo drain, board confinement, separation. */
+function moveSkaters(state: MatchState, frame: InputFrame): void {
   for (const p of state.players) {
     if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - TICK);
     if (p.penaltyBox > 0) {
       p.penaltyBox = Math.max(0, p.penaltyBox - TICK);
-      continue;
+      if (p.penaltyBox > 0) {
+        parkBoxed(p);
+        continue;
+      }
+      // Penalty served: step back on from the bench side, inside the boards.
+      p.x = Math.sign(p.x || 1) * (RINK.length / 2 - 6);
+      p.y = p.y > 0 ? RINK.width / 2 - 6 : -(RINK.width / 2 - 6);
+      confineSkater(p);
     }
-    const move = input.move[p.id] ?? { x: 0, y: 0 };
+    const move = sanitizeMove(frame.move[p.id]);
     const mag = Math.min(1, length(move.x, move.y));
     const dir = unit(move.x, move.y);
-    const speed = SPEED * (input.turbo === p.team && p.turbo > 0 ? TURBO_MULT : 1);
+    const turbo = frame.turbo === p.id && p.turbo > 0 && mag > 0;
+    const speed = SPEED * (turbo ? TURBO_MULT : 1);
     const blend = mag > 0 ? 0.28 : 0.2;
     p.vx += (dir.x * speed - p.vx) * blend;
     p.vy += (dir.y * speed - p.vy) * blend;
     p.x += p.vx * TICK;
     p.y += p.vy * TICK;
     confineSkater(p);
-    if (input.turbo === p.team && mag > 0) {
+    if (turbo) {
       p.turbo = Math.max(0, p.turbo - TICK / 4);
       if (state.ticks % 30 === 0) emit(state, { kind: 'turbo', team: p.team, player: p.id });
     } else {
@@ -157,27 +231,38 @@ function moveSkaters(state: MatchState, input: InputFrame): void {
     }
   }
   for (let i = 0; i < state.players.length; i++) {
-    for (let j = i + 1; j < state.players.length; j++)
-      separate(state.players[i]!, state.players[j]!);
+    for (let j = i + 1; j < state.players.length; j++) {
+      const a = state.players[i]!;
+      const b = state.players[j]!;
+      if (a.penaltyBox > 0 || b.penaltyBox > 0) continue;
+      separate(a, b);
+    }
   }
 }
 
-function phaseTimer(state: MatchState, next: () => void): void {
-  state.phaseDelay -= TICK;
-  if (state.phaseDelay > 0) return;
-  state.phaseDelay = 0;
-  next();
+/** Orders only a skater on the ice and entitled to give them may act on. */
+function applyOrders(state: MatchState, frame: InputFrame): void {
+  const carrier = findSkater(state, state.puck.carrier);
+  if (carrier && carrier.penaltyBox <= 0 && carrier.role !== 3 && state.phase === 'PLAY') {
+    if (frame.shoot === carrier.id) shoot(state, carrier, frame.turbo === carrier.id);
+    else if (frame.pass === carrier.id) passPuck(state, carrier);
+  }
+  if (frame.check && state.phase === 'PLAY') {
+    const checker = findSkater(state, frame.check);
+    if (checker && checker.role < 3 && checker.penaltyBox <= 0 && checker.cooldown <= 0) {
+      checkBody(state, checker);
+    }
+  }
 }
 
-function resumeFaceoff(state: MatchState): void {
+/** After a goal, penalty or stall: carry on to the face-off or to the period break. */
+function resumeOrBreak(state: MatchState): void {
   if (state.clock <= TICK) {
     state.clock = 0;
-    state.phase = 'PERIOD_END';
-    state.phaseDelay = CELEBRATION_SECONDS;
+    setPhase(state, 'PERIOD_END', CELEBRATION_SECONDS);
     return;
   }
-  state.phase = 'FACEOFF';
-  state.phaseDelay = FACEOFF_SECONDS;
+  setPhase(state, 'FACEOFF', FACEOFF_SECONDS);
   placeFaceoff(state);
 }
 
@@ -185,75 +270,74 @@ function endPeriod(state: MatchState): void {
   state.stats.periodLengths.push(state.cfg.periodSeconds);
   emit(state, { kind: 'period_end', detail: `period ${state.period}` });
   if (state.period >= state.cfg.periods || state.period >= PERIODS) {
-    state.phase = 'MATCH_END';
-    const h = state.stats.goals.home;
-    const a = state.stats.goals.away;
-    state.winner = h === a ? null : h > a ? 'home' : 'away';
-    state.endReason = h === a ? 'TIE' : 'SCORE';
-    emit(state, { kind: 'match_end', detail: `${h}-${a}` });
+    endMatch(state, 'SCORE');
     return;
   }
   state.period += 1;
   state.clock = state.cfg.periodSeconds;
   state.stats.periodPlayTicks.push(0);
-  state.phaseDelay = FACEOFF_SECONDS;
-  state.phase = 'FACEOFF';
   state.faceoffTeam = state.period % 2 === 0 ? 'away' : 'home';
+  setPhase(state, 'FACEOFF', FACEOFF_SECONDS);
   placeFaceoff(state);
+}
+
+function advanceStoppage(state: MatchState): void {
+  state.phaseDelay -= TICK;
+  if (state.phaseDelay > 0) return;
+  state.phaseDelay = 0;
+  if (state.phase === 'FACEOFF') {
+    faceoffWinner(state);
+  } else if (state.phase === 'GOAL' || state.phase === 'PENALTY') {
+    if (state.afterStoppage === 'PERIOD_END') {
+      state.clock = Math.max(0, state.clock);
+      setPhase(state, 'PERIOD_END', CELEBRATION_SECONDS);
+    } else {
+      resumeOrBreak(state);
+    }
+  } else if (state.phase === 'PERIOD_END') {
+    endPeriod(state);
+  }
 }
 
 /** Advance exactly one fixed tick. Same state + input -> same next state. */
 export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchState {
   if (state.phase === 'MATCH_END') return state;
-  const frame = mergedInput(state, input);
   state.ticks += 1;
   state.time += TICK;
-  state.sinceAction += TICK;
 
-  if (state.phase === 'FACEOFF') {
-    phaseTimer(state, () => faceoffWinner(state));
-    return state;
-  }
-  if (state.phase === 'GOAL' || state.phase === 'PENALTY') {
-    phaseTimer(state, () => resumeFaceoff(state));
-    return state;
-  }
-  if (state.phase === 'PERIOD_END') {
-    phaseTimer(state, () => endPeriod(state));
+  if (state.phase !== 'PLAY') {
+    advanceStoppage(state);
     return state;
   }
 
-  moveSkaters(state, frame);
+  // One tick of live hockey. The period clock is debited first, so a tick that a
+  // goal, penalty or stall turns into a stoppage still spends exactly one tick of
+  // clock and exactly one PLAY tick of period stats.
+  const frame = mergedInput(state, input);
+  state.clock = Math.max(0, state.clock - TICK);
+  state.stats.playTicks.home += 1;
   state.stats.periodPlayTicks[state.period - 1] =
     (state.stats.periodPlayTicks[state.period - 1] ?? 0) + 1;
-  const carrier = state.puck.carrier
-    ? state.players.find((p) => p.id === state.puck.carrier)
-    : undefined;
-  if (carrier && frame.shoot === carrier.team) shoot(state, carrier, frame.turbo === carrier.team);
-  else if (carrier && frame.pass === carrier.team) passPuck(state, carrier);
-  if (frame.check) {
-    const checker = state.players.find(
-      (p) => p.team === frame.check && p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0,
-    );
-    if (checker) checkBody(state, checker);
-  }
-  advancePuck(state);
-  state.puck.postCooldown = Math.max(0, state.puck.postCooldown - TICK);
-  if (state.endReason === 'CARNAGE') return state;
 
-  // Stall guard: if nobody touches the puck for 10 s, drop a fresh face-off.
-  // placeFaceoff resets sinceAction, so the next stall window starts clean.
-  if (state.sinceAction >= 10) {
-    state.phaseDelay = FACEOFF_SECONDS;
-    state.phase = 'FACEOFF';
-    placeFaceoff(state);
+  moveSkaters(state, frame);
+  applyOrders(state, frame);
+  if (state.phase === 'PLAY') advancePuck(state);
+
+  // A goal, penalty or carnage ended this tick mid-play: the stoppage owns the tick.
+  if (state.phase !== 'PLAY') return state;
+
+  state.sinceAction += TICK;
+  // Stall guard: 10 s of live play without puck movement, a carrier or a hit is dead
+  // play. The clock above has already been debited for this tick.
+  if (state.sinceAction >= STALL_LIMIT_SECONDS) {
+    state.sinceAction = 0;
+    if (state.clock <= 0) setPhase(state, 'PERIOD_END', CELEBRATION_SECONDS);
+    else {
+      setPhase(state, 'FACEOFF', FACEOFF_SECONDS);
+      placeFaceoff(state);
+    }
     return state;
   }
-  state.clock -= TICK;
-  if (state.clock <= 0) {
-    state.clock = 0;
-    state.phase = 'PERIOD_END';
-    state.phaseDelay = CELEBRATION_SECONDS;
-  }
+  if (state.clock <= 0) setPhase(state, 'PERIOD_END', CELEBRATION_SECONDS);
   return state;
 }
