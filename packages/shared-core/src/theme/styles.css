@@ -2644,6 +2644,24 @@ body.gsn-touch-ready .gsn-result__change {
   overscroll-behavior: contain;
   box-sizing: border-box;
 }
+/* Very short frames: tighten the stack so both actions fit without scrolling. */
+@media (max-height: 320px) {
+  .gsn-result {
+    gap: 2px;
+    padding: 6px 12px;
+  }
+  .gsn-result__head {
+    font-size: 20px;
+  }
+  .gsn-result__score {
+    font-size: 16px;
+  }
+  .gsn-result__primary,
+  .gsn-result__change {
+    margin-top: 2px;
+    padding: 6px 12px;
+  }
+}
 
 /* ── Pre-snap overlays must stay inside the visible frame (ML-FIT) ─────────
    The huddle host is in flow below the canvas, so it could sit below the fold
