@@ -346,17 +346,25 @@ describe('headless report', () => {
     const state = createMatch({ seed: 42, humans: ['home'], awayCpu: 'easy' });
     while (state.phase !== 'MATCH_END' && state.ticks < 60 * 60 * 12) {
       const me = state.players.find((p) => p.id === state.puck.carrier && p.team === 'home');
-      const input: InputFrame = me
-        ? { move: { [me.id]: { x: 1, y: 0 } } }
-        : state.puck.carrier
-          ? noInput
-          : {
-              move: {
-                'home-0': { x: 1, y: 0 },
-                'home-1': { x: 1, y: 0 },
-                'home-2': { x: 1, y: 0 },
-              },
-            };
+      // A stranger's whole repertoire: chase the puck with everyone, and when the
+      // carrier has it skate at the net and press shoot once inside the shooting range.
+      let input: InputFrame;
+      if (me) {
+        input = {
+          move: { [me.id]: { x: 1, y: 0 } },
+          ...(me.x > 55 ? { shoot: me.id } : {}),
+        };
+      } else {
+        const move: Record<string, { x: number; y: number }> = {};
+        for (const p of state.players) {
+          if (p.team !== 'home' || p.role === 3 || p.penaltyBox > 0) continue;
+          const dx = state.puck.x - p.x;
+          const dy = state.puck.y - p.y;
+          const d = Math.hypot(dx, dy) || 1;
+          move[p.id] = { x: dx / d, y: dy / d };
+        }
+        input = { move };
+      }
       step(state, input);
     }
     expect(state.phase).toBe('MATCH_END');
