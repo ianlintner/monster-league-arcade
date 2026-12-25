@@ -255,7 +255,7 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   rowEls.kickoff = kickRow;
   screen.append(rows);
 
-  function render(focus = false): void {
+  function render(focus = false, reveal = true): void {
     const active = ROWS[row]!;
     screen.dataset.activeRow = active;
     screen.dataset.mode = mode;
@@ -296,8 +296,9 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
       if (active === 'kickoff') kickoff.focus({ preventScroll: true });
       else tile?.focus({ preventScroll: true });
       // The focused tile is inside an overflow scroller now; reveal its whole
-      // row there rather than relying on native focus scrolling.
-      revealRow(rows, active === 'kickoff' ? null : (rowEls[active] ?? null));
+      // row there rather than relying on native focus scrolling. The initial
+      // mount keeps the list at the top so the first row is the tutorial entry.
+      if (reveal) revealRow(rows, active === 'kickoff' ? null : (rowEls[active] ?? null));
     }
   }
 
@@ -415,6 +416,6 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   // The compact-chrome rule changes the host's top edge after the class lands;
   // one frame later re-measure so the panel never spills below the viewport.
   win.requestAnimationFrame(frame);
-  render(true);
+  render(true, false);
   return { element: screen, close };
 }
