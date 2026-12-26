@@ -1,0 +1,40 @@
+/** The debug handle the scene exposes on window.__mlh for scripted tests/screenshots. */
+import type { CameraFrame } from './camera';
+import type { Vec } from '../sim/types';
+import type { ScoreSnapshot } from './scoreboard';
+import type { BenchResult } from './bench';
+
+export interface HockeyDebugHandle {
+  state(): {
+    phase: string;
+    period: number;
+    clock: number;
+    clockText: string;
+    score: { home: number; away: number };
+    winner: string | null;
+    endReason: string | null;
+    puck: { x: number; y: number; state: string; carrier: string | null };
+    puckScreen: Vec;
+    puckRadiusPx: number;
+    frame: CameraFrame;
+    frameMs: number[];
+  };
+  /** Advance N sim ticks deterministically (for scripted screenshots/tests). */
+  advance(ticks: number): void;
+  /** Force a shot from the controlled skater and render it. */
+  demoShot(): void;
+  /** Force a goal into the right net and render it. */
+  demoGoal(): void;
+  setReducedMotion(on: boolean): void;
+  /** Run a scripted minute of sim ticks and report per-frame timings. */
+  bench(ticks: number): BenchResult;
+  /** Touch/mouse order, identical to what the page pads send. */
+  press(order: 'pass' | 'shoot' | 'check' | 'turbo', down: boolean): void;
+  /** Touch/mouse steering: screen pixels relative to the canvas, or null to release. */
+  steer(target: Vec | null): void;
+  cycleSkater(): void;
+  /** Feed a keyboard code (for scripted tests without a real keyboard). */
+  key(code: string, down: boolean): void;
+  /** Current displayed score/clock. */
+  score(): ScoreSnapshot;
+}

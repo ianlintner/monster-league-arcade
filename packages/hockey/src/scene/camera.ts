@@ -6,6 +6,7 @@
  * never pushes the carrier off screen.
  */
 import { RINK } from '../sim/types';
+import { GOAL_LINE_X } from '../sim/rink';
 import type { Vec } from '../sim/types';
 
 export interface CameraFrame {
@@ -30,11 +31,12 @@ export function clamp(v: number, lo: number, hi: number): number {
 }
 
 /**
- * Nearest goal mouth to the puck. `home` attacks +x (right goal at
- * +RINK.length/2) and `away` attacks -x, matching the sim's `defendSign`.
+ * Nearest goal mouth to the puck, on the sim's goal line. `home` attacks +x
+ * (right net at +GOAL_LINE_X) and `away` attacks -x, matching `defendSign`
+ * and the scoring/post geometry in sim/rink.ts.
  */
 export function nearestGoalX(puck: Vec): number {
-  return puck.x >= 0 ? RINK.length / 2 : -RINK.length / 2;
+  return puck.x >= 0 ? GOAL_LINE_X : -GOAL_LINE_X;
 }
 
 /**

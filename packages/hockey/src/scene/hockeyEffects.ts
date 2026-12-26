@@ -91,8 +91,10 @@ export class HockeyEffects {
   /** White-ice goal flash across the whole viewport. */
   goalFlash(): void {
     if (!this.flash) return;
-    this.flashLife = this.opts.reducedMotion ? 0.12 : 0.9;
-    this.flash?.setAlpha(this.opts.reducedMotion ? 0.18 : 0.7);
+    // The rectangle's alpha stays 1; the fill alpha is what fades, because a
+    // rectangle created with fill alpha 0 renders nothing no matter its alpha.
+    this.flashLife = this.opts.reducedMotion ? 0.12 : FLASH_MS / 1000;
+    this.flash.setFillStyle(0xffe08a, this.opts.reducedMotion ? 0.18 : 0.7);
   }
 
   /** React to a sim event with the matching juice. Screen positions are already resolved. */
@@ -108,6 +110,7 @@ export class HockeyEffects {
         this.spray(puckScreen, -1);
         break;
       case 'goal':
+        // goalFlash fires once, from here; the scene does not call it again.
         this.netBulge(goalScreen);
         this.goalFlash();
         this.spray(puckScreen, 1);
@@ -133,7 +136,8 @@ export class HockeyEffects {
     }
     if (this.flash && this.flashLife > 0) {
       this.flashLife -= dt;
-      this.flash.setAlpha(Math.max(0, (this.flashLife / 0.9) * 0.7));
+      const k = Math.max(0, this.flashLife / (FLASH_MS / 1000));
+      this.flash.setFillStyle(0xffe08a, k * (this.opts.reducedMotion ? 0.18 : 0.7));
     }
     if (this.bulge && this.bulgeLife > 0) {
       this.bulgeLife -= dt;

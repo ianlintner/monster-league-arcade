@@ -5,7 +5,12 @@ export interface BenchResult {
   p95Ms: number;
   maxMs: number;
   totalMs: number;
+  /** Frames slower than the card's 33 ms budget (60 fps target). */
+  over33: number;
 }
+
+/** Per-frame budget from the card: no frame above 33 ms on the test machine. */
+export const FRAME_BUDGET_MS = 33;
 
 /** Run N fixed sim ticks plus real scene renders and report per-frame timings. */
 export function runBench<T>(
@@ -31,5 +36,6 @@ export function runBench<T>(
     p95Ms: samples[Math.floor(samples.length * 0.95)]!,
     maxMs: samples.at(-1)!,
     totalMs: total,
+    over33: samples.filter((ms) => ms > FRAME_BUDGET_MS).length,
   };
 }

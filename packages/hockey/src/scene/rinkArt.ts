@@ -8,9 +8,23 @@
  */
 import type { GameObjects } from 'phaser';
 import { RINK } from '../sim/types';
+import { GOAL_LINE_X } from '../sim/rink';
 import type { CameraFrame } from './camera';
 import { worldToScreen } from './camera';
 import type { Vec } from '../sim/types';
+
+/**
+ * Goal-line x for a team's net, from the sim's own geometry (rink.ts
+ * GOAL_LINE_X = RINK.length / 2 - RINK.goalLine / 2 = ±95 ft): home attacks
+ * the +x net, away the -x net. Every place that draws or points at a net
+ * (rink art, net bulge, camera) reads this, never `RINK.length / 2`.
+ */
+export function goalXFor(team: 'home' | 'away' | undefined): number {
+  return team === 'away' ? -GOAL_LINE_X : GOAL_LINE_X;
+}
+
+/** Monospace HUD font shared by the canvas text objects. */
+export const HUD_FONT = 'monospace';
 
 const ICE = 0x9fc4d6;
 const ICE_DARK = 0x6b93aa;
@@ -106,9 +120,9 @@ export function drawRink(
     }
   }
 
-  // Goal creases and 3D nets at both ends.
-  drawGoal(g, frame, -halfL, scale, 1);
-  drawGoal(g, frame, halfL, scale, -1);
+  // Goal creases and 3D nets at both ends, on the sim's goal lines (±95 ft).
+  drawGoal(g, frame, goalXFor('away'), scale, 1);
+  drawGoal(g, frame, goalXFor('home'), scale, -1);
 }
 
 function drawCrowd(
@@ -138,9 +152,9 @@ function drawCrowd(
       g.fillRect(x + jitter - h / 2, yBot - h * 1.5, h, h * 1.5);
     }
   }
-  // Goal lamps wash the crowd amber/crimson.
+  // Goal lamps wash the crowd amber/crimson, at the sim's goal lines.
   for (const side of [0, 1]) {
-    const p = worldToScreen({ x: side ? RINK.length / 2 : -RINK.length / 2, y: 0 }, frame);
+    const p = worldToScreen({ x: side ? goalXFor('home') : goalXFor('away'), y: 0 }, frame);
     g.fillStyle(side ? 0x8bbfcb : 0xb8455a, 0.1).fillCircle(p.x, p.y, 24 * scale);
   }
 }

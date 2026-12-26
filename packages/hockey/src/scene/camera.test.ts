@@ -9,6 +9,8 @@ import {
   worldToScreen,
 } from './camera';
 import { RINK } from '../sim/types';
+import { GOAL_LINE_X } from '../sim/rink';
+import { goalXFor } from './rinkArt';
 
 describe('hockey camera', () => {
   it('keeps the puck and its nearest goal inside the visible frame', () => {
@@ -51,5 +53,14 @@ describe('hockey camera', () => {
     for (let i = 0; i < 120; i++) cur = easeCamera(cur, b, 1 / 60);
     expect(cur.x).toBeCloseTo(b.x, 1);
     expect(cur.y).toBeCloseTo(b.y, 1);
+  });
+
+  it('aims the camera and presentation helpers at the sim goal line (±95 ft), both ends', () => {
+    expect(GOAL_LINE_X).toBe(RINK.length / 2 - RINK.goalLine / 2);
+    expect(GOAL_LINE_X).toBe(95);
+    expect(nearestGoalX({ x: 10, y: 0 })).toBe(GOAL_LINE_X);
+    expect(nearestGoalX({ x: -10, y: 0 })).toBe(-GOAL_LINE_X);
+    expect(goalXFor('home')).toBe(GOAL_LINE_X);
+    expect(goalXFor('away')).toBe(-GOAL_LINE_X);
   });
 });
