@@ -303,10 +303,56 @@ async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
 
   await page.getByTestId('touch-A').tap();
   await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+  // While the pre-snap dirty-tricks drawer is actually open, assert its real
+  // bounds and that it never covers the HUD or the pad.
+  await expectDrawerFits(page, frame);
   await page.getByTestId('touch-C').tap();
   await expect.poll(() => mode(page)).toBe('LIVE');
   expect(await overlap(page, '[data-testid="touch-controls"]', '#huddle')).toBe(0);
   await page.screenshot({ path: join(screenshotDir, `mlfit-${frame.name}-after-live.png`) });
+}
+
+/** The pre-snap dirty-tricks drawer is visible during PRE_SNAP; while it is,
+ *  it must sit inside the frame and clear the toolbar, scorebug and pad. */
+async function expectDrawerFits(page: Page, frame: Frame): Promise<void> {
+  const drawer = await bounds(page, '[data-testid="nasty-presnap-drawer"]');
+  expect(drawer, `pre-snap drawer visible at ${frame.name}`).not.toBeNull();
+  expect(drawer!.top, `drawer top inside frame at ${frame.name}`).toBeGreaterThanOrEqual(0);
+  expect(drawer!.bottom, `drawer bottom inside frame at ${frame.name}`).toBeLessThanOrEqual(
+    frame.height,
+  );
+  for (const [label, sel] of [
+    ['toolbar', '.gsn-toolbar'],
+    ['scorebug', '#scorebug'],
+    ['pad', '[data-testid="touch-controls"]'],
+  ] as const) {
+    const area = await overlap(page, '[data-testid="nasty-presnap-drawer"]', sel);
+    expect(area, `drawer/${label} overlap at ${frame.name}`).toBe(0);
+  }
+  // Its rows are not squeezed out of sight: the inner drawer shows every row
+  // at 12px or more (a clipped row would mean the panel lost information).
+  const rows = await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]');
+    if (!host || host.getBoundingClientRect().height === 0) return null;
+    const list = host.querySelector<HTMLElement>('.gsn-huddle__drawer-list');
+    const items = [...host.querySelectorAll<HTMLElement>('.gsn-huddle__drawer-item')];
+    return {
+      listHeight: list ? list.scrollHeight : 0,
+      listClient: list ? list.clientHeight : 0,
+      fonts: items.map((el) => parseFloat(getComputedStyle(el).fontSize)),
+      count: items.length,
+    };
+  });
+  expect(rows, `drawer rows rendered at ${frame.name}`).not.toBeNull();
+  expect(rows!.count, `drawer lists at least one trick at ${frame.name}`).toBeGreaterThan(0);
+  for (const size of rows!.fonts) {
+    expect(size, `drawer text >= 12px at ${frame.name}`).toBeGreaterThanOrEqual(12);
+  }
+  if (frame.phone) {
+    expect(rows!.listHeight, `drawer rows are not clipped at ${frame.name}`).toBeLessThanOrEqual(
+      rows!.listClient + 1,
+    );
+  }
 }
 
 for (const frame of FRAMES.slice(0, 4)) {
@@ -473,6 +519,50 @@ test.describe('result card on phone frames', () => {
       await page.screenshot({
         path: join(screenshotDir, `mlfit-${size.width}x${size.height}-after-result.png`),
       });
+    });
+  }
+});
+
+test.describe('desktop mouse/keyboard frames', () => {
+  test.use({ hasTouch: false });
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+  ]) {
+    test(`PICK huddle is reachable without touch at ${size.width}x${size.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await page.goto('/football/?home=ghouls&away=reapers&quarter=10');
+      await expect(page.getByTestId('controls-close')).toBeVisible();
+      await page.getByTestId('controls-close').click();
+      await expect.poll(() => mode(page)).toBe('PICK');
+      // A desktop has no pad, so the huddle must stay in the document flow
+      // (not a fixed host parked at its static offset, which no scroll can
+      // bring into view). Scrolling to the page bottom must reveal it whole.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const fit = await page.evaluate(() => {
+        const host = document.querySelector<HTMLElement>('#huddle')!;
+        const box = host.getBoundingClientRect();
+        return {
+          position: getComputedStyle(host).position,
+          top: box.top,
+          bottom: box.bottom,
+          height: document.documentElement.clientHeight,
+        };
+      });
+      expect(fit.position, `huddle not promoted on desktop at ${size.width}x${size.height}`).toBe(
+        'static',
+      );
+      expect(
+        fit.top,
+        `huddle top on screen at ${size.width}x${size.height}`,
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        fit.bottom,
+        `huddle bottom on screen at ${size.width}x${size.height}`,
+      ).toBeLessThanOrEqual(fit.height);
     });
   }
 });

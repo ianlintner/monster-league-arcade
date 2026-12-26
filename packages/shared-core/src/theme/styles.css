@@ -2666,71 +2666,176 @@ body.gsn-touch-ready .gsn-result__change {
 }
 
 /* ── Pre-snap overlays must stay inside the visible frame (ML-FIT) ─────────
-   The huddle host is in flow below the canvas, so it could sit below the fold
-   in landscape or behind the fixed pad in portrait. When it actually contains
-   a play-call panel, promote the host to a frame-anchored scroller. The PAT
-   overlay also carries `.gsn-huddle`, but it is already `position: fixed` with
-   its own `top: 50%`; promoting `#banner` for it would create a containing
-   block and clip its buttons (the GO FOR 2 tap then misses). Exclude it. */
-#huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+   The huddle host is in flow below the canvas, so on a touch layout it can sit
+   below the fold in landscape or behind the fixed pad in portrait. When it
+   actually contains a play-call panel AND a touch pad is on screen (a coarse
+   pointer, or the `gsn-touch-ready` class the first real touch adds — the same
+   condition that shows the pad), promote the host to a frame-anchored scroller.
+
+   A mouse/keyboard desktop must NOT be promoted: it has no pad to clear, and a
+   fixed host with `top: auto` keeps its static offset, which page scrolling
+   cannot move into view (measured in PICK at 1280x720: y=930-1186, fully
+   off-screen). The PAT overlay also carries `.gsn-huddle`, but it is already
+   `position: fixed` with its own `top: 50%`; promoting `#banner` for it would
+   create a containing block and clip its buttons (the GO FOR 2 tap then
+   misses). Exclude it. */
+@media (pointer: coarse) {
+  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    box-sizing: border-box;
+    width: min(720px, calc(100vw - 16px));
+    bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px;
+    pointer-events: auto;
+  }
+  /* In a 260px-tall landscape frame the three play cards must stay visible
+     above the pad, so compact the huddle into one row. */
+  @media (max-height: 360px) {
+    #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+      max-height: calc(100dvh - 168px);
+    }
+    #huddle > .gsn-huddle {
+      gap: 4px;
+      padding: 4px 6px;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+    }
+    .gsn-huddle__cards {
+      flex-direction: row;
+      gap: 4px;
+      align-items: flex-start;
+    }
+    .gsn-huddle__card {
+      padding: 2px 6px;
+      gap: 4px;
+      align-self: flex-start;
+    }
+    /* The audible drawer is secondary; let it scroll inside itself so the host
+       needs no internal scrollbar in a short landscape frame. It must stay
+       scrollable by touch, so opt back into pointer events. */
+    .gsn-huddle__drawer {
+      max-height: 64px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      pointer-events: auto;
+    }
+  }
+}
+body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   z-index: 900;
   box-sizing: border-box;
   width: min(720px, calc(100vw - 16px));
-  max-height: calc(100dvh - 176px);
+  bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   margin: 0;
   padding: 4px;
   pointer-events: auto;
 }
-@media (pointer: coarse) {
-  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
-    bottom: calc(164px + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
-  }
-}
-/* Short landscape frames put the pad at the very bottom; anchor the drawer to
-   the top of the frame instead of an off-screen negative offset. The
-   touch-ready rule above sets bottom:180px, so override both selectors. */
-.gsn-nasty-presnap,
-body.gsn-touch-ready .gsn-nasty-presnap {
-  top: max(4px, env(safe-area-inset-top, 0px));
-  bottom: auto;
-  max-height: calc(100dvh - 180px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-/* In a 260px-tall landscape frame the three play cards must stay visible
-   above the pad. Compact the huddle into one row so all cards fit without
-   internal scrolling (the host is anchored 12px from the top). */
 @media (max-height: 360px) {
-  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+  body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     max-height: calc(100dvh - 168px);
   }
-  #huddle > .gsn-huddle {
+  body.gsn-touch-ready #huddle > .gsn-huddle {
     gap: 4px;
     padding: 4px 6px;
     flex-wrap: nowrap;
     align-items: flex-start;
   }
-  .gsn-huddle__cards {
+  body.gsn-touch-ready .gsn-huddle__cards {
     flex-direction: row;
     gap: 4px;
     align-items: flex-start;
   }
-  .gsn-huddle__card {
+  body.gsn-touch-ready .gsn-huddle__card {
     padding: 2px 6px;
     gap: 4px;
     align-self: flex-start;
   }
-  /* The audible drawer is secondary; let it scroll inside itself so the host
-     itself never needs an internal scrollbar in a short landscape frame. */
-  .gsn-huddle__drawer {
+  body.gsn-touch-ready .gsn-huddle__drawer {
     max-height: 64px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    pointer-events: auto;
+  }
+}
+
+/* ── Pre-snap dirty-tricks drawer ───────────────────────────────────────────
+   A fixed, non-interactive overlay (`pointer-events: none`) that lists this
+   half's dirty tricks and their `A→C → slot` combos. It must never cover the
+   toolbar or scorebug at the top, nor the pad. Default anchor: bottom-left
+   above the control bar (its base `bottom: 48px`), its height capped to the
+   room above that anchor. On touch it lifts to the same `bottom` as the
+   huddle so it clears the 164px pad strip.
+
+   In a short landscape frame the vertically stacked drawer does not fit under
+   the scorebug: at 750x260 the scorebug ends at ~101px and the pad starts at
+   ~114px, leaving a 13px strip. There the drawer switches to one inline row of
+   12px rows (measured 663x14px at 750x260) and sits exactly in that strip,
+   just under the scorebug. */
+.gsn-nasty-presnap {
+  max-height: calc(100dvh - 8px - 48px);
+  overflow: hidden;
+}
+@media (pointer: coarse) {
+  .gsn-nasty-presnap {
+    bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 164px - 16px);
+  }
+}
+body.gsn-touch-ready .gsn-nasty-presnap {
+  bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 164px - 16px);
+}
+@media (max-height: 500px) {
+  .gsn-nasty-presnap,
+  body.gsn-touch-ready .gsn-nasty-presnap {
+    top: 50px;
+    bottom: auto;
+    left: 8px;
+    right: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: none;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1;
+    overflow: hidden;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    border-top: 0;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-label {
+    display: none;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-item {
+    white-space: nowrap;
   }
 }
