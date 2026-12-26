@@ -747,20 +747,23 @@ describe('extra-point result on the last snap of a period', () => {
     return s;
   }
 
-  for (const quarter of [1, 2, 3, 4]) {
-    it(`keeps the extra-point result readable through Q${quarter}`, () => {
+  for (const [quarter, button] of [1, 2, 3, 4].flatMap((q) => [
+    [q, 'A'] as const,
+    [q, 'B'] as const,
+  ])) {
+    it(`keeps the ${button === 'A' ? 'kick' : 'conversion'} result readable through Q${quarter}`, () => {
       const s = lastSnapTdRuntime(quarter);
       const c = new MatchController(s);
-      // Dismiss the touchdown banner, then take the PAT kick: the result banner starts.
+      // Dismiss the touchdown banner, then choose: the result banner starts.
       c.updateMode(0.016);
       expect(s.session.phase).toBe('EXTRA_POINT');
       expect(s.patChoice).not.toBeNull();
       const kick = vi.spyOn(s.session, 'extraPoint');
-      s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'home';
+      s.pressedBtn = (b, team) => b === button && (team ?? 'home') === 'home';
       c.updateMode(0.016);
-      expect(kick).toHaveBeenCalledWith('KICK');
+      expect(kick).toHaveBeenCalledWith(button === 'A' ? 'KICK' : 'CONVERSION');
       const result = s.bannerText;
-      expect(result).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+      expect(result).toMatch(/EXTRA POINT GOOD|PAT FAILED|2-PT CONVERSION/);
 
       // The quarter is over, but the result banner owns the frame while it counts down.
       c.updateMode(0.016);
@@ -774,13 +777,21 @@ describe('extra-point result on the last snap of a period', () => {
       if (quarter < 4) {
         expect(s.bannerKind).toBe(quarter === 2 ? 'HALFTIME' : 'QUARTER_END');
         expect(s.session.quarter).toBe(quarter);
-        // The break banner then advances to the next period as before.
+        // The break is then read for its own full countdown, not one frame...
+        const breakText = s.bannerText;
+        c.updateMode(0.016);
+        c.updateMode(1.0);
+        expect(s.bannerText).toBe(breakText);
+        expect(s.session.quarter).toBe(quarter);
+        // ...and advances to the next period as before.
         c.updateMode(s.bannerTimer);
         expect(s.session.quarter).toBe(quarter + 1);
         expect(s.session.phase).toBe('HUDDLE_PLAYCALL');
       } else {
         expect(s.gameOver).toBe(true);
-        expect(document.getElementById('banner')?.querySelector('[data-testid="result-card"]')).not.toBeNull();
+        expect(
+          document.getElementById('banner')?.querySelector('[data-testid="result-card"]'),
+        ).not.toBeNull();
       }
     });
   }

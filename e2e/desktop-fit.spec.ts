@@ -21,10 +21,11 @@ const frame = (page: Page) =>
     return {
       scrollY,
       screen: innerHeight,
+      scorebug: box('#scorebug'),
       field: box('#game canvas'),
       prompt: box('[data-testid="onboard-prompt"]'),
       banner: box('#banner > .gsn-banner--kinetic'),
-      smallText: [...document.querySelectorAll<HTMLElement>('.gsn-scorebug *')]
+      smallText: [...document.querySelectorAll<HTMLElement>('#scorebug *')]
         .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
         .filter(
           (el) => el.getBoundingClientRect().height > 1 && !el.closest('.gsn-visually-hidden'),
@@ -68,5 +69,116 @@ for (const size of [
     );
     expect(result.field!.bottom).toBeLessThanOrEqual(result.banner!.top);
     await page.screenshot({ path: `test-results/desktop-result-${size.width}x${size.height}.png` });
+  });
+}
+
+const badge = (page: Page) => page.getByTestId('bribe-badge');
+
+/** Two-key pre-snap combo with real presses, spaced past the 60 Hz input poll. */
+async function combo(page: Page, ...keys: string[]): Promise<void> {
+  for (const key of keys) {
+    await tap(page, key);
+    await page.waitForTimeout(120);
+  }
+}
+
+/** Open the match and call a run, stopping before the snap. */
+async function toPreSnap(page: Page): Promise<void> {
+  await page.goto('/football/?home=ghouls&away=reapers');
+  await expect.poll(() => mode(page)).toBe('PICK');
+  await tap(page, P1.A);
+  await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+}
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1280, height: 380 },
+]) {
+  test.describe(`ref status at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    test('a ref-status row appearing mid-match never pushes the result off screen', async ({
+      page,
+    }) => {
+      await toPreSnap(page);
+      const before = await frame(page);
+      await combo(page, P1.B, P1.A); // bribe the ref: a new scorebug row, no window resize
+      await expect(badge(page)).toContainText('BRIBED REF');
+      const bribed = await frame(page);
+      expect(bribed.scorebug!.bottom, 'the row takes real height').toBeGreaterThan(
+        before.scorebug!.bottom,
+      );
+      expect(bribed.smallText, 'bribe text is at least 12px').toEqual([]);
+      expect(bribed.field!.bottom).toBeLessThanOrEqual(bribed.prompt!.top);
+
+      await tap(page, P1.C);
+      await expect.poll(() => mode(page), { timeout: 20_000 }).toBe('BANNER');
+      await page.waitForTimeout(300); // let the entrance animation settle
+      await expect(badge(page)).toContainText('BRIBED REF');
+      const result = await frame(page);
+      expect(result.scrollY).toBe(0);
+      expect(result.field!.top).toBeGreaterThanOrEqual(result.scorebug!.bottom);
+      expect(result.field!.bottom).toBeLessThanOrEqual(result.banner!.top);
+      expect(result.banner!.bottom, 'the result clears the prompt').toBeLessThanOrEqual(
+        result.prompt!.top,
+      );
+      expect(result.prompt!.bottom).toBeLessThanOrEqual(result.screen);
+      expect(result.smallText).toEqual([]);
+    });
+
+    test('the ref-hunt status is readable, and the field grows back when it goes', async ({
+      page,
+    }) => {
+      await toPreSnap(page);
+      const before = await frame(page);
+      await combo(page, P1.B, P1.B);
+      await expect(badge(page)).toContainText('REF HUNT');
+      const hunt = await frame(page);
+      expect(hunt.smallText, 'hunt text is at least 12px').toEqual([]);
+      expect(hunt.field!.bottom).toBeLessThanOrEqual(hunt.prompt!.top);
+
+      await tap(page, P1.C); // the hunt ends with the play
+      await expect.poll(() => mode(page), { timeout: 20_000 }).toBe('BANNER');
+      await expect(badge(page)).toHaveText('');
+      expect((await frame(page)).field).toEqual(before.field);
+    });
+  });
+}
+
+for (const { touch, ...size } of [
+  { width: 1280, height: 720, touch: false },
+  { width: 1280, height: 380, touch: false },
+  { width: 320, height: 480, touch: true },
+]) {
+  test.describe(`steady field at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size, hasTouch: touch, isMobile: touch });
+
+    test('the field keeps one size from the huddle through the result and back', async ({
+      page,
+    }) => {
+      await page.goto('/football/?home=ghouls&away=reapers');
+      await expect.poll(() => mode(page)).toBe('PICK');
+      await expect(page.getByTestId('onboard-prompt')).toBeAttached();
+      await page.waitForTimeout(200); // the prompt strip has been measured
+      await page.evaluate(() => {
+        const sizes = new Set<string>();
+        (window as unknown as { __fieldSizes: Set<string> }).__fieldSizes = sizes;
+        const sample = (): void => {
+          const box = document.querySelector('#game canvas')!.getBoundingClientRect();
+          sizes.add(`${Math.round(box.width)}x${Math.round(box.height)}@${Math.round(box.top)}`);
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await tap(page, P1.A);
+      await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+      await tap(page, P1.C);
+      await expect.poll(() => mode(page), { timeout: 20_000 }).toBe('BANNER');
+      await expect.poll(() => mode(page), { timeout: 20_000 }).toBe('PICK');
+      const sizes = await page.evaluate(() => [
+        ...(window as unknown as { __fieldSizes: Set<string> }).__fieldSizes,
+      ]);
+      expect(sizes, 'the field did not pump between plays').toHaveLength(1);
+    });
   });
 }

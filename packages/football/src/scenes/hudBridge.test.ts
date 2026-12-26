@@ -63,6 +63,9 @@ describe('syncHud', () => {
     expect(document.body.classList.contains('gsn-game-over')).toBe(true);
     syncHud(document, { ...base, phase: 'LIVE', possession: 'home' } as unknown as GameSession);
     expect(document.body.classList.contains('gsn-game-over')).toBe(false);
+    // The match has ended but the extra-point result is still up: do not dim it yet.
+    syncHud(document, base, false);
+    expect(document.body.classList.contains('gsn-game-over')).toBe(false);
     host.remove();
   });
 });
@@ -96,6 +99,17 @@ describe('composeReadyLine', () => {
     const line = composeReadyLine(s);
     expect(line.promptLine).toBe('');
     expect(line.controlLine).not.toContain('play again');
+  });
+
+  it('keeps showing the last result until the final card is up', () => {
+    const s = hudState(10);
+    s.session = { ...s.session, phase: 'GAME_OVER' } as unknown as GameSession;
+    s.mode = 'BANNER';
+    s.bannerText = 'EXTRA POINT GOOD! +1';
+    s.gameOver = false;
+    expect(composeReadyLine(s).promptLine).toBe('EXTRA POINT GOOD! +1');
+    s.gameOver = true;
+    expect(composeReadyLine(s).promptLine).toBe('');
   });
 
   it('keeps desktop keyboard prompts unchanged without touch mode', () => {

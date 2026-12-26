@@ -365,29 +365,15 @@ export function resolvePatChoice(s: MatchRuntime, kind: 'KICK' | 'CONVERSION'): 
  * and the session would sit in QUARTER_END / HALFTIME (or an unrendered GAME_OVER) forever,
  * freezing the match. Run the same wind-down here. Returns true when it acted.
  */
-/**
- * A result banner (the extra-point outcome, say) that is still counting down when
- * the session has already entered a period-end phase. `updateBanner` owns it until
- * `bannerTimer` runs out — otherwise the break or final card would replace the
- * result on the very next frame after a last-snap touchdown.
- *
- * Only a banner that is NOT the period announcement itself qualifies: once
- * `announcePeriodEnd` has put its banner up (`periodAnnounced === quarter`), the
- * next wind-down advances the period as before.
- */
-function holdingResultBanner(s: MatchRuntime): boolean {
-  if (s.mode !== 'BANNER' || s.bannerTimer <= 0) return false;
-  return s.periodAnnounced !== s.session.quarter || s.patChoice !== null;
-}
-
 export function settleExpiredPeriod(s: MatchRuntime): boolean {
   const phase = s.session.phase;
   const expired =
     phase === 'QUARTER_END' || phase === 'HALFTIME' || (phase === 'GAME_OVER' && !s.gameOver);
   if (!expired) return false;
-  // A pending human PAT choice or a still-counting result banner owns the screen:
-  // let it finish before announcing the break or showing the final card.
-  if (s.patChoice || holdingResultBanner(s)) return false;
+  // A banner on screen is still being read: the extra-point result after a last-snap
+  // touchdown, or the break announcement itself. `updateBanner` counts it down and then
+  // runs this same wind-down, so nothing here may cut it short.
+  if (s.mode === 'BANNER') return false;
   settleToNextHuddle(s);
   return true;
 }

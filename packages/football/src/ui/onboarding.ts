@@ -20,7 +20,8 @@ export interface Onboarding {
   isOpen(): boolean;
   /** Update the in-viewport prompt strip text. */
   setPrompt(text: string): void;
-  /** Remove the prompt strip, any open card and the capturing key listener. */
+  /** Remove the prompt strip, any open card and the capturing key listener.
+   *  Does not count as the player having read the card. */
   dispose(): void;
 }
 
@@ -112,10 +113,14 @@ export function mountOnboarding(
   let card: HTMLElement | null = null;
   let disposed = false;
 
+  const removeCard = (): void => {
+    card?.remove();
+    card = null;
+  };
+  /** The player dismissed the card: remember that they have seen it. */
   const close = (): void => {
     if (!card) return;
-    card.remove();
-    card = null;
+    removeCard();
     try {
       storage?.setItem(SEEN_CONTROLS_KEY, '1');
     } catch {
@@ -159,7 +164,8 @@ export function mountOnboarding(
       if (disposed) return;
       disposed = true;
       win.removeEventListener('keydown', onKey, true);
-      close();
+      // Not `close()`: a match torn down under an unread card must show it again.
+      removeCard();
       prompt.remove();
     },
   };

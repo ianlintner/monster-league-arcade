@@ -365,10 +365,18 @@ export class MatchScene extends Phaser.Scene {
     // so a single scene controls the window listener and detaches on shutdown.
     this.inputManager.attach(window);
     // Phaser does not call a method named `shutdown()` on the scene class; the
-    // lifecycle event is what actually fires when the scene stops. Subscribe here
-    // (rather than relying on an undocumented method name) so the window-level
-    // listeners are released when the scene shuts down or restarts.
-    this.events.once('shutdown', () => this.inputManager.detach());
+    // lifecycle events are what actually fire: SHUTDOWN when the scene stops or
+    // restarts, but only DESTROY when the page calls `game.destroy()` (between
+    // Monster Bowl matches). Release the window-level listeners on either one.
+    const release = (): void => {
+      this.events.off('shutdown', release);
+      this.events.off('destroy', release);
+      this.inputManager.detach();
+      this.onboarding?.dispose();
+      this.onboarding = null;
+    };
+    this.events.once('shutdown', release);
+    this.events.once('destroy', release);
 
     this.session = this.newSession();
 
@@ -411,23 +419,13 @@ export class MatchScene extends Phaser.Scene {
     // overlay is hidden entirely.
     if (MatchScene.isProduction) this.readyText.setVisible(false);
 
-    // Mount once (the scene may be restarted): the prompt strip + first-run card.
-    // Touch mode is resolved each time the card opens, so a hybrid that switches
-    // to the on-screen pad after kickoff sees the touch rows, not keyboard keys.
-    if (!this.onboarding) {
-      this.onboarding = mountOnboarding(document, window, () => ({
-        touch: isTouchMode(),
-        opponent: MatchScene.setup.away,
-      }));
-      // The card owns a capturing window key listener: release it with the scene.
-      // Phaser emits DESTROY on Game#destroy and SHUTDOWN on scene stop; cover both.
-      const releaseOnboarding = (): void => {
-        this.onboarding?.dispose();
-        this.onboarding = null;
-      };
-      this.events.once('shutdown', releaseOnboarding);
-      this.events.once('destroy', releaseOnboarding);
-    }
+    // The prompt strip + first-run card; `release` above disposes of it. The options are
+    // read each time the card opens, so a hybrid that switches to the on-screen pad after
+    // kickoff sees the touch rows, not keyboard keys.
+    this.onboarding = mountOnboarding(document, window, () => ({
+      touch: isTouchMode(),
+      opponent: MatchScene.setup.away,
+    }));
     this.refreshUi();
   }
 
@@ -687,6 +685,7 @@ export class MatchScene extends Phaser.Scene {
       session: this.session,
       mode: this.mode,
       bannerText: this.bannerText,
+      gameOver: this.gameOver,
       isKickPlay: this.isKickPlay,
       kickLocked: this.kickLocked,
       cpuPlayId: this.cpuPlayId,
@@ -710,6 +709,7 @@ export class MatchScene extends Phaser.Scene {
       session: this.session,
       mode: this.mode,
       bannerText: this.bannerText,
+      gameOver: this.gameOver,
       isKickPlay: this.isKickPlay,
       kickLocked: this.kickLocked,
       cpuPlayId: this.cpuPlayId,
@@ -721,7 +721,7 @@ export class MatchScene extends Phaser.Scene {
       activeTeam: activeTeamFor(this.controllers, this.session.possession),
     };
     updateScorebug(document, this.session);
-    syncHud(document, this.session);
+    syncHud(document, this.session, this.gameOver);
     syncNastyOverlay(document, hudState);
     syncHuddle(document, hudState); // mutates hudState.huddleFingerprint in place
     this.huddleFingerprint = hudState.huddleFingerprint;

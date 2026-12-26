@@ -1075,6 +1075,7 @@ export class GameSession {
   get secondHalfReceiver(): TeamId {
     return opponentOf(this.openingReceiver);
   }
+
   /** Leave QUARTER_END / HALFTIME. Halftime resets timeouts and kicks to the other team. */
   advancePeriod(): Phase {
     this.requirePhase('QUARTER_END', 'HALFTIME');

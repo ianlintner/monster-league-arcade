@@ -52,6 +52,9 @@ export interface HudState {
   controllers?: ControllerMap;
   /** Team whose player is currently choosing play/nasty; defaults to possession. */
   activeTeam?: TeamId;
+  /** False while the last play's result is still showing before the final card.
+   *  Absent = the card is up as soon as the session is GAME_OVER. */
+  gameOver?: boolean;
   /** L6: Monster Bowl result returns to the bracket instead of rematching. */
   isBowl?: boolean;
 }
@@ -115,9 +118,14 @@ function touchPlayCall(down: number): string {
   return `Call the play — ${calls.join(' · ')}`;
 }
 
+/** The final-result card owns the screen (not merely: the session has ended). */
+function finalCardUp(s: HudState): boolean {
+  return s.session.phase === 'GAME_OVER' && s.mode === 'BANNER' && s.gameOver !== false;
+}
+
 /** Touch-mode instruction line: arcade button names, never WASD/key binds. */
 function composeTouchPrompt(s: HudState, down: string): string {
-  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
+  if (finalCardUp(s)) return '';
   const hotSeat = twoPlayer(s);
   // In 1P the away side is the CPU; in 2P both sides are human, and the active
   // player defends when it is not the team with the ball (same rule as the
@@ -166,7 +174,7 @@ function composeTouchPrompt(s: HudState, down: string): string {
 function composePrompt(s: HudState, down: string): string {
   // The terminal result card owns the restart instructions; the floating prompt
   // and the docked control bar must not repeat them on top of the field.
-  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
+  if (finalCardUp(s)) return '';
   if (isTouchMode()) return composeTouchPrompt(s, down);
   const onDefense = s.session.possession === 'away';
   if (twoPlayer(s)) return composeTwoPlayerPrompt(s, onDefense, down);
@@ -298,8 +306,14 @@ export function clearBannerIfNotActive(doc: Document, mode: HudState['mode']): v
 }
 
 /** Sync the broadcast HUD's game-state cells (casualty skulls, down & distance,
- *  play clock, ball position, bribed-ref badge) from `GameSession` in place. */
-export function syncHud(doc: Document, session: GameSession): void {
+ *  play clock, ball position, bribed-ref badge) from `GameSession` in place.
+ *  `finalCard` dims the field behind the result card; it stays false while the last
+ *  play's result is still being read. */
+export function syncHud(
+  doc: Document,
+  session: GameSession,
+  finalCard = session.phase === 'GAME_OVER',
+): void {
   const root =
     doc.querySelector('.gsn-scorebug-shell') ?? doc.querySelector('[data-testid="scorebug"]');
   if (!root) return;
@@ -311,7 +325,7 @@ export function syncHud(doc: Document, session: GameSession): void {
     const pip = root.querySelector(`[data-testid="possession-${side}"]`);
     if (pip) pip.setAttribute('data-possession', String(s.possession === side));
   }
-  doc.body?.classList.toggle('gsn-game-over', s.phase === 'GAME_OVER');
+  doc.body?.classList.toggle('gsn-game-over', finalCard);
 
   for (const side of ['home', 'away'] as const) {
     const row = root.querySelector(`[data-testid="skulls-${side}"]`);
