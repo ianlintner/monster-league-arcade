@@ -206,32 +206,36 @@ describe('terminal transitions', () => {
     const ends = state.events.filter((e) => e.kind === 'goal').length;
     expect(ends).toBe(1);
   });
-  it('a 6th penalty ends the match by carnage once and emits match_end', () => {
+  it('a 6th penalty is carnage: the forfeit lands at the horn with match_end', () => {
     const state = createMatch({ seed: 7, humans: ['home'] });
     firstPlay(state);
-    // Carnage ends a match only after the 4-minute floor; jump the clock there.
-    state.time = MATCH_MIN_SECONDS;
     // Stage a check: home-0 standing on away-0 inside reach, on home's 22nd check
     // (the roughing trigger) with 5 penalties already charged.
     const a = state.players.find((p) => p.id === 'home-0')!;
     const b = state.players.find((p) => p.id === 'away-0')!;
-    state.players = state.players.filter((p) => p.id !== state.puck.carrier);
+    // Drop everyone but the two staged skaters so nothing interferes.
+    state.players = state.players.filter((p) => p.id === a.id || p.id === b.id);
     state.puck.state = 'LOOSE';
     state.puck.carrier = null;
     b.penaltyBox = 0;
     b.cooldown = 0;
     a.cooldown = 0;
+    a.penaltyBox = 0;
     b.x = a.x + 1;
     b.y = a.y;
     state.stats.checks.home = 21;
     state.stats.penalties.home = CARNAGE_LIMIT - 1;
     step(state, { move: { 'home-0': { x: 1, y: 0 } }, check: ['home-0'] });
     expect(state.stats.penalties.home).toBe(CARNAGE_LIMIT);
+    expect(state.fatigueTeam).toBe('home');
+    // The forfeit settles at the horn, not mid-period: play the rest of the match out.
+    while (state.phase !== 'MATCH_END' && state.ticks < 60 * 60 * 12) step(state);
     expect(state.phase).toBe('MATCH_END');
     const ends = state.events.filter((e) => e.kind === 'match_end');
     expect(ends.length).toBe(1);
     expect(state.endReason).toBe('CARNAGE');
     expect(state.winner).toBe('away');
+    expect(state.stats.periodLengths).toEqual([60, 60, 60]);
   });
   it('a boxed skater cannot win a face-off, shoot or pass', () => {
     const state = createMatch({ seed: 11, humans: ['home'] });
@@ -407,7 +411,9 @@ describe('check contact, net crossing and post cooldown', () => {
     state.players = state.players.filter((p) => p.role === 3);
     const line = RINK.length / 2 - RINK.goalLine / 2;
     const postY = RINK.netHalfWidth + 1;
+    const postCount = () => state.events.filter((e) => e.kind === 'post').length;
     const fire = () => {
+      const before = postCount();
       state.puck.state = 'LOOSE';
       state.puck.carrier = null;
       state.puck.x = line - 2;
@@ -415,13 +421,10 @@ describe('check contact, net crossing and post cooldown', () => {
       state.puck.vx = 30;
       state.puck.vy = 0;
       state.puck.shotActive = false;
-      for (let i = 0; i < 30; i++) {
-        step(state);
-        if (state.events.filter((e) => e.kind === 'post').length > 0) break;
-      }
+      for (let i = 0; i < 30 && postCount() === before; i++) step(state);
     };
     fire();
-    expect(state.events.filter((e) => e.kind === 'post').length).toBe(1);
+    expect(postCount()).toBe(1);
     expect(state.puck.postCooldown).toBeGreaterThan(0);
     // Wait out the cooldown with the puck parked mid-ice.
     state.puck.x = 0;
@@ -431,7 +434,7 @@ describe('check contact, net crossing and post cooldown', () => {
     for (let i = 0; i < 60; i++) step(state);
     expect(state.puck.postCooldown).toBe(0);
     fire();
-    expect(state.events.filter((e) => e.kind === 'post').length).toBe(2);
+    expect(postCount()).toBe(2);
   });
 });
 

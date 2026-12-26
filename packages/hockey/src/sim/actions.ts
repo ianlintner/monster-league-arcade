@@ -29,7 +29,6 @@ import type { MatchState, Skater, TeamId } from './types';
 import {
   CARNAGE_LIMIT,
   CELEBRATION_SECONDS,
-  MATCH_MIN_SECONDS,
   PENALTY_BOX_SECONDS,
   PENALTY_STOP_SECONDS,
   RINK,
@@ -202,13 +201,11 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
       state.sinceAction = 0;
     }
     if (state.stats.penalties[checker.team] >= CARNAGE_LIMIT) {
-      // Carnage is the comic last straw, but a 3 x 60s match must never be cut
-      // short of its 4-minute floor: the match ends as carnage only once that
-      // much simulated time has been played, otherwise the team plays on short.
-      if (state.time >= MATCH_MIN_SECONDS) {
-        state.fatigueTeam = checker.team;
-        endMatch(state, 'CARNAGE');
-      }
+      // Comic-book carnage is the forfeit at the horn: the team that runs out of
+      // penalty rope has played short, but the match still plays all three periods
+      // (the forfeit is settled in endPeriod) so the 3 x 60s clock and the 4-minute
+      // floor are never cut short.
+      state.fatigueTeam = checker.team;
     }
   }
   return enemy;
@@ -266,13 +263,12 @@ function resolveCarried(state: MatchState): void {
   // The puck rides in front of the carrier. It scores only when the carry point moves
   // across the goal line from the front, inside the mouth: a carrier already behind
   // the net who skates sideways or back into the mouth has not carried it in. The
-  // non-scoring carry point is clamped to the goal line, so a puck sitting on the line
-  // was parked behind the net, not in front; require the previous point to be in front.
+  // carried puck is clamped to the end wall (not the goal line) so its previous
+  // position stays honest: a puck sitting beyond the line is behind the net.
   const nx = carrier.x + ahead * 2.6;
   const ny = carrier.y;
   const prev = { x: puck.x, y: puck.y };
-  const fromFront = Math.abs(prev.x) < GOAL_LINE_X;
-  const scored = fromFront ? goalScorer(prev.x, nx, ny) : null;
+  const scored = goalScorer(prev.x, nx, ny);
   if (scored) {
     puck.x = nx;
     puck.y = ny;
@@ -281,7 +277,8 @@ function resolveCarried(state: MatchState): void {
     awardGoal(state, scored, carrier.id);
     return;
   }
-  puck.x = nx < -GOAL_LINE_X ? -GOAL_LINE_X : nx > GOAL_LINE_X ? GOAL_LINE_X : nx;
+  const maxX = RINK.length / 2 - RINK.puckRadius;
+  puck.x = nx < -maxX ? -maxX : nx > maxX ? maxX : nx;
   puck.y =
     ny < -(RINK.width / 2 - RINK.puckRadius)
       ? -(RINK.width / 2 - RINK.puckRadius)

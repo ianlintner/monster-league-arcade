@@ -315,7 +315,9 @@ function endPeriod(state: MatchState): void {
   state.stats.periodLengths.push(state.cfg.periodSeconds);
   emit(state, { kind: 'period_end', detail: `period ${state.period}` });
   if (state.period >= state.cfg.periods || state.period >= PERIODS) {
-    endMatch(state, 'SCORE');
+    // A team that ran out of penalty rope forfeits at the horn: the opponent takes
+    // the point (CARNAGE), otherwise the scoreboard decides.
+    endMatch(state, state.fatigueTeam ? 'CARNAGE' : 'SCORE');
     return;
   }
   state.period += 1;
