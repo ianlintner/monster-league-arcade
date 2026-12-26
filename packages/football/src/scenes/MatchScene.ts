@@ -412,10 +412,22 @@ export class MatchScene extends Phaser.Scene {
     if (MatchScene.isProduction) this.readyText.setVisible(false);
 
     // Mount once (the scene may be restarted): the prompt strip + first-run card.
-    this.onboarding ??= mountOnboarding(document, window, {
-      touch: isTouchMode(),
-      opponent: MatchScene.setup.away,
-    });
+    // Touch mode is resolved each time the card opens, so a hybrid that switches
+    // to the on-screen pad after kickoff sees the touch rows, not keyboard keys.
+    if (!this.onboarding) {
+      this.onboarding = mountOnboarding(document, window, () => ({
+        touch: isTouchMode(),
+        opponent: MatchScene.setup.away,
+      }));
+      // The card owns a capturing window key listener: release it with the scene.
+      // Phaser emits DESTROY on Game#destroy and SHUTDOWN on scene stop; cover both.
+      const releaseOnboarding = (): void => {
+        this.onboarding?.dispose();
+        this.onboarding = null;
+      };
+      this.events.once('shutdown', releaseOnboarding);
+      this.events.once('destroy', releaseOnboarding);
+    }
     this.refreshUi();
   }
 

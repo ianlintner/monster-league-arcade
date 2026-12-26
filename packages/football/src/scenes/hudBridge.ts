@@ -118,35 +118,39 @@ function touchPlayCall(down: number): string {
 /** Touch-mode instruction line: arcade button names, never WASD/key binds. */
 function composeTouchPrompt(s: HudState, down: string): string {
   if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
+  const hotSeat = twoPlayer(s);
+  // In 1P the away side is the CPU; in 2P both sides are human, and the active
+  // player defends when it is not the team with the ball (same rule as the
+  // keyboard 2P prompts use `choosingTeam` for).
   const onDefense = s.session.possession === 'away';
-  if (twoPlayer(s)) {
-    // No keyboard player-hint prefix on touch: it names WASD/ZXC binds.
-    if (s.mode === 'PICK') return 'D-Pad select · [A] Pick play';
-    if (s.mode === 'PRE_SNAP') return 'Pre-Snap: [C] Hike · [A] Audible · [B] Ref';
-    if (s.mode === 'LIVE') {
-      return onDefense
-        ? `Defense: D-Pad run · [B] Switch · [A] Dive`
-        : `Live: D-Pad run · [A] Dive · [C] Turbo`;
-    }
-    return s.bannerText;
-  }
+  const cpuOffense = !hotSeat && onDefense;
+  const twoPlayerDefense = hotSeat && choosingTeam(s) !== s.session.possession;
+  // 2P shares the same arcade button names; only the (keyboard) player-hint
+  // prefix is dropped, so fourth-down calls and kick instructions stay truthful
+  // for the hot-seat player too.
   switch (s.mode) {
     case 'PICK':
       if (s.cpuPlayId) return `CPU OFFENSE — ${getOffensePlay(s.cpuPlayId).name}`;
-      if (onDefense) return 'CPU has the ball — it is calling its play';
+      if (cpuOffense) return 'CPU has the ball — it is calling its play';
       return touchPlayCall(s.session.down);
     case 'PRE_SNAP':
+      if (hotSeat) {
+        return twoPlayerDefense
+          ? `Defense: [A] Audible · [B] Ref · ${down}`
+          : 'Pre-Snap: [C] Hike · [A] Audible · [B] Ref';
+      }
       return onDefense
         ? `Defense: [A] Audible · [B] Ref · ${down}`
         : `Pre-Snap: [C] Hike · [A] Audible · [B] Ref`;
     case 'LIVE':
-      if (s.isKickPlay && onDefense) return `CPU is kicking · ${down}`;
+      if (s.isKickPlay && cpuOffense) return `CPU is kicking · ${down}`;
       if (s.isKickPlay) {
         return s.kickLocked === null
           ? `Hold [C] to sweep the kick meter, release to lock · ${down}`
           : `Kick locked · ${down}`;
       }
-      if (onDefense) return 'Defense: D-Pad steer · [B] Switch · [A] Dive tackle';
+      if (onDefense && !hotSeat) return 'Defense: D-Pad steer · [B] Switch · [A] Dive tackle';
+      if (twoPlayerDefense) return 'Defense: D-Pad run · [B] Switch · [A] Dive';
       if (s.isPassPlay) {
         return s.windowsOpen
           ? 'Passing: [A] [B] [C] throw to receiver (hold = bullet)'

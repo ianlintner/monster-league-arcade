@@ -177,4 +177,26 @@ describe('composeReadyLine', () => {
     }
     document.body.classList.remove('gsn-touch-ready');
   });
+
+  it('gives 2P touch players the real fourth-down calls and the kick meter', () => {
+    document.body.classList.add('gsn-touch-ready');
+    const two = hudState(7); // down 4: A punts, B kicks, C goes for it
+    two.controllers = CONTROLLERS_2P;
+    expect(composeReadyLine(two).promptLine).toContain('[A] Punt');
+    expect(composeReadyLine(two).promptLine).toContain('[B] Field goal');
+    expect(composeReadyLine(two).promptLine).toContain('[C] Go for it');
+
+    // A human kick (either side) is worked on the pad's C button, not "run/turbo".
+    for (const possession of ['home', 'away'] as const) {
+      two.session = { ...two.session, possession } as unknown as GameSession;
+      two.mode = 'LIVE';
+      two.isKickPlay = true;
+      two.kickLocked = null;
+      const live = composeReadyLine(two).promptLine;
+      expect(live, `${possession} kick`).toContain('Hold [C] to sweep the kick meter');
+      expect(live).not.toContain('CPU is kicking');
+      expect(live).not.toContain('D-Pad run');
+    }
+    document.body.classList.remove('gsn-touch-ready');
+  });
 });

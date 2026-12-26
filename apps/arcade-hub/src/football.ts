@@ -60,6 +60,8 @@ const host = document.getElementById('game');
 const storage = window.localStorage;
 let game: ReturnType<typeof bootFootball> | null = null;
 let activeScreen: { close(): void } | null = null;
+/** Watches the live HUD rows so a height change (ref badge, wrapped prompt, banner) re-fits the field. */
+let hudObserver: ResizeObserver | null = null;
 const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
 
@@ -67,6 +69,8 @@ const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'b
 function stopMatch(): void {
   document.body.classList.remove('gsn-match-live');
   window.removeEventListener('resize', fitField);
+  hudObserver?.disconnect();
+  hudObserver = null;
   game?.destroy(true);
   game = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
@@ -104,6 +108,7 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   requestAnimationFrame(() => {
     fitField();
     window.addEventListener('resize', fitField);
+    observeLiveHud();
   });
 }
 
@@ -281,15 +286,57 @@ function applyIntegerScale(): void {
 /** Room kept under the field for the play-result banner and the pinned prompt. */
 const DESKTOP_FOOTER_PX = 98;
 
+/** Smallest field height we will shrink to before accepting a scroll instead. */
+const MIN_FIELD_HEIGHT = 180;
+
 function fitField(): void {
   applyIntegerScale();
   keepFieldOnScreen();
 }
 
 /**
- * Mouse-and-keyboard screens only (phones have their own layouts): when the field would
- * run off the bottom of the window, shrink it to the height that is left. A laptop player
- * otherwise loses the lower rows of the field and every play result below the fold.
+ * Watch every row that can change the footer reserve while a match is live: the
+ * scorebug (the ref-status badge appears/disappears), the banner host, the pinned
+ * prompt and the control bar. A ResizeObserver callback fires after layout, so
+ * `keepFieldOnScreen` measures the new heights instead of the old constant.
+ */
+function observeLiveHud(): void {
+  if (typeof ResizeObserver === 'undefined') return;
+  hudObserver?.disconnect();
+  hudObserver = new ResizeObserver(() => fitField());
+  const targets = [
+    document.getElementById('scorebug'),
+    document.getElementById('banner'),
+    document.querySelector('.gsn-onboard-prompt'),
+    document.querySelector('.gsn-control-bar'),
+  ];
+  for (const el of targets) if (el) hudObserver.observe(el);
+}
+
+/**
+ * How much vertical room the desktop layout must leave free below the field: the
+ * pinned prompt strip (fixed to the bottom of the viewport) plus, when one is
+ * showing, the play-result banner above it. Measured live so a tall HUD row (the
+ * ref-status badge, a wrapped prompt, a two-line banner) cannot push the result
+ * under the prompt, as a fixed constant could.
+ */
+function desktopFooterReserve(): number {
+  const prompt = document.querySelector<HTMLElement>('[data-testid="onboard-prompt"]');
+  const promptTop =
+    prompt && prompt.getClientRects().length > 0
+      ? window.innerHeight - prompt.getBoundingClientRect().top
+      : 0;
+  const banner = document.querySelector<HTMLElement>('#banner > .gsn-banner--kinetic');
+  const bannerH = banner ? banner.offsetHeight + 8 : 0;
+  return Math.max(DESKTOP_FOOTER_PX, promptTop + bannerH + 8);
+}
+
+/**
+ * Mouse-and-keyboard screens only (phones have their own layouts): when the field
+ * (plus whatever the control bar / banner / pinned prompt need underneath) would
+ * run off the bottom of the window, shrink the field to the height that is left.
+ * A laptop player otherwise loses the lower rows of the field and every play
+ * result below the fold.
  */
 function keepFieldOnScreen(): void {
   const canvas = host?.querySelector<HTMLCanvasElement>('canvas');
@@ -298,8 +345,10 @@ function keepFieldOnScreen(): void {
   const field = canvas.getBoundingClientRect();
   const top = field.top + window.scrollY;
   const bezelBottom = host.getBoundingClientRect().bottom - field.bottom;
-  const room = Math.floor(window.innerHeight - top - bezelBottom - DESKTOP_FOOTER_PX);
-  const height = Math.max(240, room);
+  const room = Math.floor(
+    window.innerHeight - top - bezelBottom - desktopFooterReserve(),
+  );
+  const height = Math.max(MIN_FIELD_HEIGHT, room);
   if (field.height <= height) return;
   host.style.width = '';
   canvas.style.height = `${height}px`;

@@ -718,3 +718,70 @@ describe('interactive PAT choice', () => {
     expect(document.activeElement).not.toBe(card);
   });
 });
+
+describe('extra-point result on the last snap of a period', () => {
+  /**
+   * A touchdown scored on the snap that expires the quarter leaves the session in
+   * EXTRA_POINT with `clockExpired` set: the extra point then ends the period
+   * (QUARTER_END / HALFTIME in Q1-3, GAME_OVER in Q4). The result banner must be
+   * readable for its full countdown before the break banner or final card replaces
+   * it — previously the period settlement ran on the very next frame.
+   */
+  function lastSnapTdRuntime(quarter: number): MatchRuntime {
+    const session = new GameSession({ seed: 1993 });
+    session.coinToss('home');
+    session.possession = 'home';
+    session.quarter = quarter;
+    session.phase = 'HUDDLE_PLAYCALL';
+    session.los = 95;
+    session.selectPlays('INSIDE_GORE_RUN', 'BONE_CRUSH_BASE');
+    // The snap's own runoff drains the clock to zero: the TD is the last play.
+    session.clock = 0.5;
+    session.clockRunning = true;
+    session.snap({ force: { yards: 5, fumble: false, tackleDamage: 1 } });
+    expect(session.phase).toBe('PLAY_OVER_BANNER');
+    const s = makeRuntime(session);
+    s.mode = 'BANNER';
+    s.bannerText = session.lastResult!.banner;
+    s.bannerTimer = 0;
+    return s;
+  }
+
+  for (const quarter of [1, 2, 3, 4]) {
+    it(`keeps the extra-point result readable through Q${quarter}`, () => {
+      const s = lastSnapTdRuntime(quarter);
+      const c = new MatchController(s);
+      // Dismiss the touchdown banner, then take the PAT kick: the result banner starts.
+      c.updateMode(0.016);
+      expect(s.session.phase).toBe('EXTRA_POINT');
+      expect(s.patChoice).not.toBeNull();
+      const kick = vi.spyOn(s.session, 'extraPoint');
+      s.pressedBtn = (b, team) => b === 'A' && (team ?? 'home') === 'home';
+      c.updateMode(0.016);
+      expect(kick).toHaveBeenCalledWith('KICK');
+      const result = s.bannerText;
+      expect(result).toMatch(/EXTRA POINT GOOD|PAT FAILED/);
+
+      // The quarter is over, but the result banner owns the frame while it counts down.
+      c.updateMode(0.016);
+      expect(s.bannerText).toBe(result);
+      expect(s.gameOver).toBe(false);
+      c.updateMode(1.0);
+      expect(s.bannerText).toBe(result);
+
+      // Once the countdown ends the break (Q1-3) or the final card (Q4) appears.
+      c.updateMode(2.0);
+      if (quarter < 4) {
+        expect(s.bannerKind).toBe(quarter === 2 ? 'HALFTIME' : 'QUARTER_END');
+        expect(s.session.quarter).toBe(quarter);
+        // The break banner then advances to the next period as before.
+        c.updateMode(s.bannerTimer);
+        expect(s.session.quarter).toBe(quarter + 1);
+        expect(s.session.phase).toBe('HUDDLE_PLAYCALL');
+      } else {
+        expect(s.gameOver).toBe(true);
+        expect(document.getElementById('banner')?.querySelector('[data-testid="result-card"]')).not.toBeNull();
+      }
+    });
+  }
+});

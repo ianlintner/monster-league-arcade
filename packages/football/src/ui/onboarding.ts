@@ -20,6 +20,8 @@ export interface Onboarding {
   isOpen(): boolean;
   /** Update the in-viewport prompt strip text. */
   setPrompt(text: string): void;
+  /** Remove the prompt strip, any open card and the capturing key listener. */
+  dispose(): void;
 }
 
 function safeStorage(win: Window): Storage | null {
@@ -91,11 +93,14 @@ export function buildControlsCard(doc: Document, options: ControlsCardOptions = 
   return card;
 }
 
-/** Mount the prompt strip + controls card. Safe to call once per page. */
+/** Resolve the card options at the moment the card is built, not at mount. */
+export type ControlsOptionsSource = ControlsCardOptions | (() => ControlsCardOptions);
+
+/** Mount the prompt strip + controls card. The caller owns `dispose()`. */
 export function mountOnboarding(
   doc: Document = document,
   win: Window = window,
-  options: ControlsCardOptions = {},
+  options: ControlsOptionsSource = {},
 ): Onboarding {
   const prompt = doc.createElement('div');
   prompt.className = 'gsn-onboard-prompt';
@@ -105,13 +110,8 @@ export function mountOnboarding(
 
   const storage = safeStorage(win);
   let card: HTMLElement | null = null;
+  let disposed = false;
 
-  const open = (): void => {
-    if (card) return;
-    card = buildControlsCard(doc, options);
-    card.addEventListener('click', close);
-    doc.body.append(card);
-  };
   const close = (): void => {
     if (!card) return;
     card.remove();
@@ -122,25 +122,31 @@ export function mountOnboarding(
       /* private mode: just don't remember */
     }
   };
+  const open = (): void => {
+    if (card || disposed) return;
+    // Input mode can flip after mount (a hybrid that touches the screen adds the
+    // touch class), so the rows are chosen when the card actually opens.
+    const resolved = typeof options === 'function' ? options() : options;
+    card = buildControlsCard(doc, resolved);
+    card.addEventListener('click', close);
+    doc.body.append(card);
+  };
 
   // Capture phase on `window` runs before the InputManager's bubble listener, so the
   // dismissing key (and every key while the card is up) never reaches the game.
-  win.addEventListener(
-    'keydown',
-    (e: KeyboardEvent) => {
-      if (card) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (!e.repeat) close();
-        return;
-      }
-      if (REOPEN_KEYS.has(e.key) && !e.repeat) {
-        e.stopImmediatePropagation();
-        open();
-      }
-    },
-    true,
-  );
+  const onKey = (e: KeyboardEvent): void => {
+    if (card) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) close();
+      return;
+    }
+    if (REOPEN_KEYS.has(e.key) && !e.repeat) {
+      e.stopImmediatePropagation();
+      open();
+    }
+  };
+  win.addEventListener('keydown', onKey, true);
 
   if (!hasSeenControls(storage)) open();
 
@@ -148,6 +154,13 @@ export function mountOnboarding(
     isOpen: () => card !== null,
     setPrompt: (text) => {
       if (prompt.textContent !== text) prompt.textContent = text;
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      win.removeEventListener('keydown', onKey, true);
+      close();
+      prompt.remove();
     },
   };
 }
