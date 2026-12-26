@@ -2779,11 +2779,11 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
    room above that anchor. On touch it lifts to the same `bottom` as the
    huddle so it clears the 164px pad strip.
 
-   In a short landscape frame the vertically stacked drawer does not fit under
-   the scorebug: at 750x260 the scorebug ends at ~101px and the pad starts at
-   ~114px, leaving a 13px strip. There the drawer switches to one inline row of
-   12px rows (measured 663x14px at 750x260) and sits exactly in that strip,
-   just under the scorebug. */
+   In a short landscape frame the stacked drawer does not fit at all: at
+   750x260 the toolbar ends at ~49px and the scorebug starts at ~71px, so the
+   only free band is those 22px. There the drawer becomes one inline row of
+   12px rows and is placed in that band (measured y=50-64, x=8-742 at 750x260
+   and 750x342), clear of the toolbar above and the scorebug below. */
 .gsn-nasty-presnap {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
