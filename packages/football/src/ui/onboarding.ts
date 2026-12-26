@@ -58,7 +58,8 @@ export function buildControlsCard(doc: Document): HTMLElement {
     '<p><b>Goal:</b> score more than the Deadskins. Lose 4 monsters and you forfeit.</p>' +
     '<p><b>Attack direction:</b> you drive <b>→ to the right</b>, toward the glowing arrow in the far end zone.</p>' +
     `<ul class="gsn-controls-card__keys">${keyRows}</ul>` +
-    '<p class="gsn-controls-card__dismiss">Press any key to start</p>';
+    '<p class="gsn-controls-card__dismiss">Press any key to start, or tap GOT IT.</p>' +
+    '<button class="gsn-controls-card__close" type="button" data-testid="controls-close">GOT IT</button>';
   return card;
 }
 

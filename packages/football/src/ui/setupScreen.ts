@@ -37,6 +37,37 @@ export const SKIP_SETUP_KEY = 'mla.football.skipSetup';
 type ReadStorage = Pick<Storage, 'getItem'> | null;
 type WriteStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 
+/**
+ * Bring the focused tile inside the scrolling option list without scrolling the
+ * page. `focus({ preventScroll: true })` keeps the browser from jumping the
+ * viewport, so the scroller must be moved explicitly.
+ *
+ * The target must be the tile itself, not its whole row: in a short landscape
+ * frame a row is taller than the scroller, so aligning the row can leave the
+ * selected tile completely outside the visible strip. When the target is taller
+ * than the scroller, align its top edge so the first part stays on screen.
+ */
+export function revealRow(rows: HTMLElement | null, target: HTMLElement | null): void {
+  if (!rows || !target) return;
+  const rowsBox = rows.getBoundingClientRect();
+  const targetBox = target.getBoundingClientRect();
+  const top = targetBox.top - rowsBox.top + rows.scrollTop;
+  const bottom = top + targetBox.height;
+  const margin = 6;
+  const maxScroll = Math.max(0, rows.scrollHeight - rows.clientHeight);
+  const set = (value: number): void => {
+    rows.scrollTop = Math.max(0, Math.min(maxScroll, value));
+  };
+  if (targetBox.height > rowsBox.height - 2 * margin) {
+    // Taller than the window: keep its top visible, never push it above the fold.
+    set(top - margin);
+  } else if (top < rows.scrollTop + margin) {
+    set(top - margin);
+  } else if (bottom > rows.scrollTop + rows.clientHeight - margin) {
+    set(bottom - rows.clientHeight + margin);
+  }
+}
+
 /** Any setup param (including future Players/Difficulty/Mode rows) bypasses the screen. */
 const SETUP_PARAMS = ['home', 'away', 'arena', 'players', 'difficulty', 'mode'];
 
@@ -143,6 +174,10 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
     render(true);
   };
 
+  // The setup owns the frame while it is open: compact broadcast chrome and no
+  // touch pad over the options. `close()` always restores the live-match state.
+  win.document.body.classList.add('gsn-setup-open');
+
   const screen = el('section', 'gsn-setup');
   screen.dataset.testid = 'setup-screen';
   screen.setAttribute('role', 'dialog');
@@ -225,11 +260,13 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   warning.dataset.testid = 'setup-warning';
   warning.hidden = true;
   kickRow.append(warning, kickoff);
-  rows.append(kickRow);
+  // The action sits outside the scrolling option list: Kick Off is always in
+  // the frame, while the rows above it scroll inside the panel.
+  screen.append(kickRow);
   rowEls.kickoff = kickRow;
   screen.append(rows);
 
-  function render(focus = false): void {
+  function render(focus = false, reveal = true): void {
     const active = ROWS[row]!;
     screen.dataset.activeRow = active;
     screen.dataset.mode = mode;
@@ -269,14 +306,42 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
         : undefined;
       if (active === 'kickoff') kickoff.focus({ preventScroll: true });
       else tile?.focus({ preventScroll: true });
+      // Reveal the focused tile itself: a row can be taller than the scroller
+      // on a landscape phone, so aligning the row leaves the tile off screen.
+      // Kick Off lives outside the scroller and needs no reveal.
+      if (reveal && active !== 'kickoff') revealRow(rows, tile ?? null);
     }
   }
+
+  /**
+   * Size the panel from the frame it occupies, not from a device breakpoint.
+   * The host's own top edge and the visible viewport define the budget, so a
+   * 390x560 phone, a 750x260 landscape phone and a 1366x768 desktop each get
+   * the same rule: header fixed, options scrolling, Kick Off always on screen.
+   */
+  const frame = (): void => {
+    if (closed) return;
+    const top = opts.host.getBoundingClientRect().top;
+    const frameHeight =
+      win.visualViewport?.height ?? win.document.documentElement.clientHeight ?? win.innerHeight;
+    // 12px for the host's bottom margin and 12px of breathing room inside the frame.
+    const height = Math.max(120, Math.floor(frameHeight - top - 24));
+    opts.host.style.setProperty('--gsn-setup-frame-h', `${height}px`);
+  };
+  win.addEventListener('resize', frame);
+  // Mobile URL bars and the on-screen keyboard can change the visible frame
+  // without a window resize; visualViewport reports those changes directly.
+  win.visualViewport?.addEventListener('resize', frame);
 
   function close(): void {
     if (closed) return;
     closed = true;
     win.removeEventListener('keydown', onKey, true);
+    win.removeEventListener('resize', frame);
+    win.visualViewport?.removeEventListener('resize', frame);
     win.cancelAnimationFrame(raf);
+    win.document.body.classList.remove('gsn-setup-open');
+    opts.host.style.removeProperty('--gsn-setup-frame-h');
     screen.remove();
   }
 
@@ -358,6 +423,12 @@ export function mountSetupScreen(opts: SetupScreenOptions): SetupScreenHandle {
   raf = win.requestAnimationFrame(tick);
 
   opts.host.replaceChildren(screen);
+  frame();
+  // The compact-chrome rule changes the host's top edge after the class lands;
+  // one frame later re-measure so the panel never spills below the viewport.
+  win.requestAnimationFrame(frame);
+  // Reveal the initially focused tile too: on a 60px-tall landscape scroller
+  // the first tile can sit far below the visible strip until this runs.
   render(true);
   return { element: screen, close };
 }
