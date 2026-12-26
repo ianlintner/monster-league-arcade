@@ -103,7 +103,7 @@ describe('GenesisSynth', () => {
       expect(() => s.playSfx(id)).not.toThrow();
       expect(counts.osc + counts.buf).toBeGreaterThan(0);
     }
-    expect(SFX_IDS).toHaveLength(15);
+    expect(SFX_IDS).toHaveLength(21);
   });
 
   it('plays and stops BGM, tracking the current track', () => {

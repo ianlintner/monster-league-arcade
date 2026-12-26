@@ -620,6 +620,35 @@ body.gsn-crt-on .gsn-crt-overlay {
   background: var(--gsn-void-black);
 }
 
+/* Hockey keeps both goals and the crowd in one viewport on desktop, without
+   scrolling the rink out of a 1366x768 window. */
+body.gsn-hockey-live .gsn-stage {
+  margin: 4px auto 8px;
+}
+body.gsn-hockey-live .gsn-canvas-bezel {
+  padding: 6px;
+}
+body.gsn-hockey-live .gsn-canvas-bezel canvas {
+  max-height: calc(100vh - 250px);
+  width: auto;
+  max-width: 100%;
+}
+@media (max-height: 520px) {
+  body.gsn-hockey-live .gsn-header,
+  body.gsn-hockey-live .gsn-toolbar {
+    display: none;
+  }
+  body.gsn-hockey-live .gsn-stage {
+    margin: 0 auto;
+  }
+  body.gsn-hockey-live .gsn-canvas-bezel {
+    padding: 2px;
+  }
+  body.gsn-hockey-live .gsn-canvas-bezel canvas {
+    max-height: calc(100vh - 96px);
+  }
+}
+
 .gsn-control-bar {
   display: flex;
   flex-wrap: wrap;

@@ -16,22 +16,28 @@
         <button class="gsn-btn" type="button" data-crt-toggle aria-pressed="false">
           CRT Scanlines
         </button>
+        <button
+          class="gsn-btn"
+          type="button"
+          data-mute-toggle
+          data-testid="mute-toggle"
+          aria-pressed="false"
+        >
+          Sound: On [M]
+        </button>
       </div>
       <div id="scorebug" data-testid="scorebug"></div>
-      <p class="gsn-preview-notice" data-testid="hockey-preview-notice">
-        PREVIEW — empty rink, no teams or scoring yet. Full 5v5 hockey is still being built.
-      </p>
       <div class="gsn-stage">
         <div class="gsn-canvas-bezel" id="game" data-testid="game"></div>
       </div>
       <div class="gsn-banner" id="banner"></div>
       <div class="gsn-control-bar" data-testid="control-bar">
         <span class="gsn-control-bar__prompt"
-          >Move the mouse to drag the puck &nbsp; <b>[A]</b> Shoot &nbsp; <b>[B]</b> Check &nbsp;
-          <b>[C]</b> Turbo</span
+          >Skate <b>[WASD]</b> / arrows / drag · <b>[Space]</b> Shoot · <b>[E]</b> Pass ·
+          <b>[Shift]</b> Check &amp; Turbo · <b>[Tab]</b> Switch skater</span
         >
       </div>
-      <p class="gsn-visually-hidden">Frozen-crypt rink preview · 640x360</p>
+      <p class="gsn-visually-hidden">Frozen-crypt rink · 3 skaters and a goalie a side</p>
     </div>
     <script type="module" src="/src/hockey.ts"></script>
   </body>

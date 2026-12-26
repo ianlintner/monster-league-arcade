@@ -1,4 +1,6 @@
 import { SeededRandom } from '../math/prng';
+import { isHockeySfx, playHockeySfx } from './hockeySfx';
+import type { HockeyVoices } from './hockeySfx';
 
 /**
  * Zero-dependency, deterministic Web Audio "Sega Genesis" synthesizer.
@@ -22,7 +24,14 @@ export type SfxId =
   | 'crowd-groan'
   | 'bleep-a'
   | 'bleep-b'
-  | 'bleep-c';
+  | 'bleep-c'
+  /** Hockey: blade on frozen ice, stick pass, rising slapshot, iron, glove, horn. */
+  | 'ice-skate'
+  | 'puck-pass'
+  | 'puck-shot'
+  | 'post-clang'
+  | 'glove-save'
+  | 'arena-horn';
 
 export const BGM_TRACK_IDS: readonly BgmTrackId[] = [
   'graveyard-network',
@@ -45,6 +54,12 @@ export const SFX_IDS: readonly SfxId[] = [
   'bleep-a',
   'bleep-b',
   'bleep-c',
+  'ice-skate',
+  'puck-pass',
+  'puck-shot',
+  'post-clang',
+  'glove-save',
+  'arena-horn',
 ];
 
 export type Channel = 'fm-bass' | 'fm-organ' | 'psg-square' | 'psg-noise';
@@ -173,6 +188,13 @@ export interface SynthOutputs {
 
 type TimerApi = Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'>;
 
+const hockeyVoices = (s: GenesisSynth): HockeyVoices => ({
+  osc: s.osc.bind(s),
+  noise: s.noise.bind(s),
+  fmVoice: s.fmVoice.bind(s),
+  midiToHz,
+});
+
 export class GenesisSynth {
   private readonly rng: SeededRandom;
   private noiseBuffer: AudioBuffer | null = null;
@@ -279,7 +301,7 @@ export class GenesisSynth {
     g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.01));
   }
 
-  private osc(
+  osc(
     type: OscillatorType,
     hz: number,
     t: number,
@@ -302,7 +324,7 @@ export class GenesisSynth {
   }
 
   /** 2-operator FM voice: modulator (ratio × carrier hz) drives carrier frequency by `index`. */
-  private fmVoice(
+  fmVoice(
     hz: number,
     ratio: number,
     index: number,
@@ -348,7 +370,7 @@ export class GenesisSynth {
     return this.noiseBuffer;
   }
 
-  private noise(
+  noise(
     t: number,
     dur: number,
     peak: number,
@@ -467,6 +489,9 @@ export class GenesisSynth {
       case 'bleep-c':
         this.osc('square', midiToHz(84), t, 0.05, 0.2, d, false);
         this.osc('square', midiToHz(88), t + 0.05, 0.08, 0.2, d, false);
+        break;
+      default:
+        if (isHockeySfx(id)) playHockeySfx(hockeyVoices(this), id, t, d);
         break;
     }
   }
