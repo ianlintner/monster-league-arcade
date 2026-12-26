@@ -105,6 +105,16 @@ export function composeReadyLine(s: HudState): ReadyLine {
   return { readyText: line, controlLine: line, promptLine: prompt };
 }
 
+/** What A/B/C really call on this down: 4th down swaps in the punt and field goal. */
+function touchPlayCall(down: number): string {
+  const names = { RUN: 'Run', PASS: 'Pass', PUNT: 'Punt', FIELD_GOAL: 'Field goal' } as const;
+  const calls = catalogForDown(down).map((play, i) => {
+    const name = down >= 4 && play.kind === 'RUN' ? 'Go for it' : names[play.kind];
+    return `[${'ABC'[i]}] ${name}`;
+  });
+  return `Call the play — ${calls.join(' · ')}`;
+}
+
 /** Touch-mode instruction line: arcade button names, never WASD/key binds. */
 function composeTouchPrompt(s: HudState, down: string): string {
   if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
@@ -124,12 +134,13 @@ function composeTouchPrompt(s: HudState, down: string): string {
     case 'PICK':
       if (s.cpuPlayId) return `CPU OFFENSE — ${getOffensePlay(s.cpuPlayId).name}`;
       if (onDefense) return 'CPU has the ball — it is calling its play';
-      return `Call the play — [A] Run · [B] Run · [C] Pass`;
+      return touchPlayCall(s.session.down);
     case 'PRE_SNAP':
       return onDefense
         ? `Defense: [A] Audible · [B] Ref · ${down}`
         : `Pre-Snap: [C] Hike · [A] Audible · [B] Ref`;
     case 'LIVE':
+      if (s.isKickPlay && onDefense) return `CPU is kicking · ${down}`;
       if (s.isKickPlay) {
         return s.kickLocked === null
           ? `Hold [C] to sweep the kick meter, release to lock · ${down}`
@@ -170,6 +181,7 @@ function composePrompt(s: HudState, down: string): string {
         ? `Defense: CPU snaps shortly — [A=J] Audible · [A→C → A/B/C] Nasty · [B=K → A/B] Ref · ${down}`
         : `Pre-Snap: [C=L] Hike · [A=J] Audible · [A→C → A/B/C] Nasty · [B=K → A/B] Ref · ${down}`;
     case 'LIVE':
+      if (s.isKickPlay && onDefense) return `CPU is kicking · ${down}`;
       if (s.isKickPlay) {
         return s.kickLocked === null
           ? `Hold [C=L] to sweep the kick meter, release to lock · ${down}`

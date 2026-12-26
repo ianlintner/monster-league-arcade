@@ -225,3 +225,55 @@ test.describe('landscape live', () => {
     await assertLiveLayout(page, 667, 390);
   });
 });
+
+test.describe('small landscape phone (750x342)', () => {
+  test.use({ viewport: { width: 750, height: 342 }, hasTouch: true, isMobile: true });
+
+  /** On-screen box of `selector`, plus how much of the thumb controls it covers. */
+  const placed = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el || !el.innerText.trim() || getComputedStyle(el).display === 'none') return null;
+      const b = el.getBoundingClientRect();
+      const covered = [...document.querySelectorAll('.gsn-touch-btn')].some((button) => {
+        const t = button.getBoundingClientRect();
+        return b.left < t.right && t.left < b.right && b.top < t.bottom && t.top < b.bottom;
+      });
+      return {
+        text: el.innerText,
+        font: parseFloat(getComputedStyle(el).fontSize),
+        inside: b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth,
+        clipped: el.scrollWidth > el.clientWidth + 1,
+        covered,
+      };
+    }, selector);
+
+  const readable = { inside: true, clipped: false, covered: false };
+
+  test('every step says what to press, and the play result is on screen', async ({ page }) => {
+    await page.goto('/football/');
+    await expect(page.locator('#game canvas')).toBeVisible();
+    const bar = '.gsn-control-bar';
+    await expect.poll(async () => (await state(page)).mode).toBe('PICK');
+    await expect.poll(() => placed(page, bar)).toMatchObject(readable);
+    expect((await placed(page, bar))!.text).toContain('Call the play');
+
+    await tapControl(page, 'A');
+    await expect.poll(async () => (await state(page)).mode).toBe('PRE_SNAP');
+    await expect.poll(async () => (await placed(page, bar))?.text).toContain('[C] Hike');
+    expect(await placed(page, bar)).toMatchObject(readable);
+    await page.screenshot({ path: 'test-results/landscape-presnap-750x342.png' });
+
+    await tapControl(page, 'C');
+    await expect.poll(async () => (await placed(page, bar))?.text).toContain('D-Pad run');
+    expect(await placed(page, bar)).toMatchObject(readable);
+
+    const banner = '#banner > .gsn-banner--kinetic';
+    await expect.poll(() => placed(page, banner), { timeout: 15_000 }).not.toBeNull();
+    await page.waitForTimeout(300); // let the entrance animation settle
+    const result = await placed(page, banner);
+    expect(result).toMatchObject(readable);
+    expect(result!.font).toBeGreaterThanOrEqual(12);
+    await page.screenshot({ path: 'test-results/landscape-result-750x342.png' });
+  });
+});

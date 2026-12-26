@@ -147,4 +147,34 @@ describe('composeReadyLine', () => {
     expect(hotSeat).not.toContain('arrows + Z/X/C');
     document.body.classList.remove('gsn-touch-ready');
   });
+
+  it('names the special-teams calls on 4th down for touch players', () => {
+    document.body.classList.add('gsn-touch-ready');
+    const s = hudState(7); // down 4: A punts, B kicks, C goes for it
+    const fourth = composeReadyLine(s).promptLine;
+    expect(fourth).toContain('[A] Punt');
+    expect(fourth).toContain('[B] Field goal');
+    expect(fourth).toContain('[C] Go for it');
+    s.session = { ...s.session, down: 1 } as unknown as GameSession;
+    expect(composeReadyLine(s).promptLine).toContain('[A] Run · [B] Run · [C] Pass');
+    document.body.classList.remove('gsn-touch-ready');
+  });
+
+  it('never asks the defending player to work the meter on a CPU kick', () => {
+    for (const touch of [true, false]) {
+      document.body.classList.toggle('gsn-touch-ready', touch);
+      const s = hudState(7);
+      s.session = { ...s.session, possession: 'away' } as unknown as GameSession;
+      s.mode = 'LIVE';
+      s.isKickPlay = true;
+      s.cpuPlayId = 'PUNT';
+      const line = composeReadyLine(s).promptLine;
+      expect(line).toContain('CPU is kicking');
+      expect(line).not.toContain('Hold');
+      s.session = { ...s.session, possession: 'home' } as unknown as GameSession;
+      s.cpuPlayId = null;
+      expect(composeReadyLine(s).promptLine).toContain('Hold [C');
+    }
+    document.body.classList.remove('gsn-touch-ready');
+  });
 });

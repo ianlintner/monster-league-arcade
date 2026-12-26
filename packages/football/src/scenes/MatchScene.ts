@@ -33,6 +33,7 @@ import { INITIAL_CAMERA, INITIAL_SHAKE, type CameraState, type CameraShake } fro
 import { presentCamera } from './cameraPresenter';
 import {
   composeReadyLine,
+  isTouchMode,
   updateScorebug,
   clearBannerIfNotActive,
   syncHud,
@@ -246,6 +247,8 @@ export class MatchScene extends Phaser.Scene {
   shake: CameraShake = { ...INITIAL_SHAKE };
   /** Teams already warned they are one casualty from an automatic forfeit. */
   forfeitWarned = new Set<string>();
+  /** Last quarter whose end was announced (see `announcePeriodEnd`). */
+  periodAnnounced?: number;
 
   /** Ball in flight (pass animation) — null when no ball is airborne. */
   ballFlight: {
@@ -409,7 +412,10 @@ export class MatchScene extends Phaser.Scene {
     if (MatchScene.isProduction) this.readyText.setVisible(false);
 
     // Mount once (the scene may be restarted): the prompt strip + first-run card.
-    this.onboarding ??= mountOnboarding();
+    this.onboarding ??= mountOnboarding(document, window, {
+      touch: isTouchMode(),
+      opponent: MatchScene.setup.away,
+    });
     this.refreshUi();
   }
 

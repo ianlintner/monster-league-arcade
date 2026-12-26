@@ -63,6 +63,10 @@ export function detailForKind(kind: BannerKind, raw: string): string {
     case 'PENALTY':
     case 'REF_LIQUIDATED':
       return raw;
+    case 'HALFTIME':
+    case 'QUARTER_END':
+      // The banner head already says which break this is.
+      return raw.replace(/^(HALF TIME|END OF Q\d) · /, '');
     case 'NASTY':
       return 'A dirty trick is in play.';
     case 'FORFEIT':
@@ -167,6 +171,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   shake: CameraShake;
   /** Teams already warned about being one casualty from a forfeit (per match). */
   forfeitWarned: Set<string>;
+  /** Last quarter whose end was announced, so each break is shown exactly once. */
+  periodAnnounced?: number;
 
   /** Per-match controller assignment (L4); defaults to the 1P map in stubs. */
   controllers: ControllerMap;
@@ -201,6 +207,7 @@ export interface MatchRuntime extends PreSnapRuntime {
  *  impact shake is dropped too, so no stale hit carries into the new kickoff. */
 export function resetMatchPresentation(s: MatchRuntime): void {
   s.forfeitWarned.clear();
+  s.periodAnnounced = undefined;
   s.shake = { ...INITIAL_SHAKE };
 }
 

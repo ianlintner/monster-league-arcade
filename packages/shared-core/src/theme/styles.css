@@ -1867,6 +1867,58 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
 }
 
+/* Mouse-and-keyboard screens: readable scorebug, and on laptop heights one short strip
+   of chrome, so the whole field, the play result and the pinned prompt share the screen.
+   `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
+@media (min-width: 641px) and (pointer: fine) {
+  body.gsn-match-live .gsn-scorebug__meta,
+  body.gsn-match-live .gsn-scorebug__playclock,
+  body.gsn-match-live .gsn-scorebug__los,
+  body.gsn-match-live .gsn-scorebug__difficulty,
+  body.gsn-match-live .gsn-skulls__warning {
+    font-size: 12px;
+  }
+}
+@media (min-width: 641px) and (max-height: 1000px) and (pointer: fine) {
+  body.gsn-match-live .gsn-chrome {
+    padding: 4px 20px 0;
+  }
+  body.gsn-match-live .gsn-header,
+  body.gsn-match-live .gsn-toolbar {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0;
+    padding: 0 16px 0 0;
+    border: 0;
+  }
+  body.gsn-match-live .gsn-header .gsn-brand {
+    font-size: 18px;
+    text-shadow: 2px 2px 0 var(--gsn-void-black);
+  }
+  body.gsn-match-live .gsn-toolbar .gsn-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  body.gsn-match-live .gsn-scorebug {
+    padding: 2px 0;
+  }
+  body.gsn-match-live .gsn-scorebug__center {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0 12px;
+    max-width: 330px;
+    line-height: 1.1;
+  }
+  body.gsn-match-live .gsn-canvas-bezel {
+    padding: 4px;
+  }
+  body.gsn-match-live .gsn-stage {
+    margin: 2px auto 4px;
+  }
+}
+
 /* Landscape phone: full-height 16:9 field, translucent edge-anchored controls. */
 @media (max-height: 500px) and (pointer: coarse) {
   body.gsn-match-live .gsn-chrome {
@@ -1938,6 +1990,37 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
   body.gsn-match-live .gsn-touch-controls__face {
     grid-template-columns: repeat(3, 48px);
+  }
+  /* The field fills a short screen, so in flow these two sit below the bottom edge
+     and the player never learns what to press or what the play did. Pin both to the
+     field between the thumb clusters. No transform here: it would become the
+     containing block for the fixed extra-point overlay. */
+  body.gsn-match-live .gsn-control-bar,
+  body.gsn-match-live #banner > .gsn-banner--kinetic {
+    position: fixed;
+    left: 164px;
+    right: 164px;
+    width: fit-content;
+    max-width: calc(100vw - 328px);
+    min-height: 0;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 3px 8px;
+    background: rgba(11, 7, 17, 0.86);
+    text-align: center;
+    pointer-events: none;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    z-index: 951;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    white-space: normal;
+    line-height: 1.25;
+  }
+  body.gsn-match-live #banner > .gsn-banner--kinetic {
+    top: 120px;
+    z-index: 860;
   }
 }
 

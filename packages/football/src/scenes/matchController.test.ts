@@ -254,7 +254,14 @@ describe('MatchController CPU offense cycle', () => {
     g.tickPlayClock(2);
     expect(g.phase).toBe('QUARTER_END');
 
+    // The break is announced first, then the same wind-down carries the match on.
     c.updateMode(0);
+    expect(s.mode).toBe('BANNER');
+    expect(s.bannerKind).toBe('QUARTER_END');
+    expect(s.bannerText).toMatch(/^END OF Q1 · .*0 — 0/);
+    c.updateMode(1);
+    expect(g.quarter).toBe(1); // still being read
+    c.updateMode(s.bannerTimer);
     expect(g.quarter).toBe(2);
     expect(g.phase).toBe('HUDDLE_PLAYCALL');
     expect(s.mode).toBe('PICK');
@@ -270,10 +277,31 @@ describe('MatchController CPU offense cycle', () => {
     g.tickPlayClock(2);
     expect(g.phase).toBe('HALFTIME');
 
-    new MatchController(s).updateMode(0);
+    const c = new MatchController(s);
+    c.updateMode(0);
+    expect(s.mode).toBe('BANNER');
+    expect(s.bannerKind).toBe('HALFTIME');
+    // The player is told the score and who has the ball next, not just moved on.
+    const receiver = s.session.roster[g.secondHalfReceiver].faction;
+    expect(s.bannerText).toMatch(/^HALF TIME · .*0 — 0/);
+    expect(s.bannerText).toContain(`${receiver} get the ball`);
+    c.updateMode(s.bannerTimer);
     expect(g.quarter).toBe(3);
     expect(g.phase).toBe('HUDDLE_PLAYCALL');
+    expect(g.possession).toBe(g.secondHalfReceiver);
     expect(s.mode).toBe('PICK');
+  });
+
+  it('announces the same quarter again after a restart', () => {
+    const g = awaySession();
+    const s = makeRuntime(g);
+    s.periodAnnounced = 1;
+    resetMatchPresentation(s);
+    g.clockRunning = true;
+    g.clock = 1;
+    g.tickPlayClock(2);
+    new MatchController(s).updateMode(0);
+    expect(s.bannerKind).toBe('QUARTER_END');
   });
 
   it('shows the result card when the final clock expires between plays', () => {

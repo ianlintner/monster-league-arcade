@@ -66,7 +66,7 @@ const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'b
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
   document.body.classList.remove('gsn-match-live');
-  window.removeEventListener('resize', applyIntegerScale);
+  window.removeEventListener('resize', fitField);
   game?.destroy(true);
   game = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
@@ -102,8 +102,8 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   });
   // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
   requestAnimationFrame(() => {
-    applyIntegerScale();
-    window.addEventListener('resize', applyIntegerScale);
+    fitField();
+    window.addEventListener('resize', fitField);
   });
 }
 
@@ -276,4 +276,32 @@ function applyIntegerScale(): void {
   canvas.style.maxWidth = '100%';
   canvas.style.width = bezelInnerW > 0 ? `${bezelInnerW}px` : '100%';
   canvas.style.height = 'auto';
+}
+
+/** Room kept under the field for the play-result banner and the pinned prompt. */
+const DESKTOP_FOOTER_PX = 98;
+
+function fitField(): void {
+  applyIntegerScale();
+  keepFieldOnScreen();
+}
+
+/**
+ * Mouse-and-keyboard screens only (phones have their own layouts): when the field would
+ * run off the bottom of the window, shrink it to the height that is left. A laptop player
+ * otherwise loses the lower rows of the field and every play result below the fold.
+ */
+function keepFieldOnScreen(): void {
+  const canvas = host?.querySelector<HTMLCanvasElement>('canvas');
+  if (!canvas || !host || !window.matchMedia('(min-width: 641px) and (pointer: fine)').matches)
+    return;
+  const field = canvas.getBoundingClientRect();
+  const top = field.top + window.scrollY;
+  const bezelBottom = host.getBoundingClientRect().bottom - field.bottom;
+  const room = Math.floor(window.innerHeight - top - bezelBottom - DESKTOP_FOOTER_PX);
+  const height = Math.max(240, room);
+  if (field.height <= height) return;
+  host.style.width = '';
+  canvas.style.height = `${height}px`;
+  canvas.style.width = `${Math.round((height * CANVAS_BACKING_W) / CANVAS_BACKING_H)}px`;
 }
