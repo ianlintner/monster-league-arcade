@@ -306,6 +306,7 @@ async function driveFirstSnap(page: Page, frame: Frame): Promise<void> {
   // While the pre-snap dirty-tricks drawer is actually open, assert its real
   // bounds and that it never covers the HUD or the pad.
   await expectDrawerFits(page, frame);
+  await page.screenshot({ path: join(screenshotDir, `mlfit-${frame.name}-after-presnap.png`) });
   await page.getByTestId('touch-C').tap();
   await expect.poll(() => mode(page)).toBe('LIVE');
   expect(await overlap(page, '[data-testid="touch-controls"]', '#huddle')).toBe(0);
