@@ -1,4 +1,5 @@
 /** Difficulty-tuned CPU controller. Pure: reads state, returns the same intent shape as a human. */
+import { CHECK_RADIUS } from './internal';
 import { RINK } from './types';
 import type { CpuLevel, InputFrame, MatchState, Skater, TeamId, Vec } from './types';
 import { clamp, length, unit } from './rink';
@@ -8,6 +9,7 @@ export interface CpuProfile {
   speed: number;
   accuracy: number;
   shootRange: number;
+  /** Reach the CPU is willing to try a check from; capped by the sim's CHECK_RADIUS. */
   checkRange: number;
   /** Probability per decision window of using turbo / looking for a pass. */
   turboBias: number;
@@ -33,7 +35,7 @@ export const CPU_PROFILES: Record<CpuLevel, CpuProfile> = {
     speed: 0.86,
     accuracy: 0.68,
     shootRange: 46,
-    checkRange: 4.4,
+    checkRange: CHECK_RADIUS,
     turboBias: 0.28,
     passBias: 0.28,
     goalieSkill: 0.72,
@@ -43,7 +45,7 @@ export const CPU_PROFILES: Record<CpuLevel, CpuProfile> = {
     speed: 0.94,
     accuracy: 0.98,
     shootRange: 50,
-    checkRange: 4.4,
+    checkRange: CHECK_RADIUS,
     turboBias: 0.28,
     passBias: 0.28,
     goalieSkill: 0.85,
@@ -115,8 +117,8 @@ function targetFor(state: MatchState, p: Skater, profile: CpuProfile): Vec {
 /**
  * Build a CPU input frame. Decisions use only state and tick, so identical
  * state/tick pairs always yield the same intent (no hidden RNG or wall clock).
- * Orders are skater ids from the same team: `shoot`/`pass` name the carrier,
- * `check` names the checking skater, `turbo` names whoever is driving.
+ * Every order is a skater id from the CPU's own team: `shoot`/`pass` name the
+ * carrier, `check` names the checking skater, `turbo` names whoever is driving.
  * `reserved` marks skaters a human is driving this tick: the CPU leaves them
  * alone, both for movement and for orders.
  */
@@ -134,7 +136,7 @@ export function cpuInput(
     (p) => p.team === team && p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0 && free(p),
   );
   const goalie = state.players.find((p) => p.team === team && p.role === 3 && free(p));
-  const frame: InputFrame = { move: {} };
+  const frame: InputFrame = { move: {}, shoot: [], pass: [], check: [], turbo: [] };
 
   // Movement is continuous; only discrete actions are reaction-gated.
   for (const p of [...mine, ...(goalie && goalie.penaltyBox <= 0 ? [goalie] : [])]) {
@@ -156,20 +158,20 @@ export function cpuInput(
     const jitter = ((state.ticks * 31 + team.length * 17) % 21) / 20 - 0.5;
     self.aimOffset = jitter * 2 * (1 - profile.accuracy) * RINK.netHalfWidth * 1.6;
     if (distance < profile.shootRange) {
-      frame.shoot = self.id;
-      if (state.ticks % 97 === 0) frame.turbo = self.id;
+      frame.shoot!.push(self.id);
+      if (state.ticks % 97 === 0) frame.turbo!.push(self.id);
     } else if (mate && (state.ticks + team.length * 13) % 47 < profile.passBias * 4) {
       // Reaction-gated decisions come every `reaction` ticks, so a pass comes
       // along every few dozen decisions for a normal tier.
-      frame.pass = self.id;
+      frame.pass!.push(self.id);
     } else if ((state.ticks % 83) / 83 < profile.turboBias / 2) {
-      frame.turbo = self.id;
+      frame.turbo!.push(self.id);
     }
   } else if (state.puck.state === 'LOOSE') {
     const nearest = mine.find((p) => length(p.x - state.puck.x, p.y - state.puck.y) < 4);
     if (nearest) {
       nearest.aimOffset = 0;
-      frame.shoot = nearest.id;
+      frame.shoot!.push(nearest.id);
     }
   } else {
     const enemy = state.players.find((p) => p.id === state.puck.carrier && p.team !== team);
@@ -179,7 +181,7 @@ export function cpuInput(
         .sort(
           (a, b) => length(a.x - enemy.x, a.y - enemy.y) - length(b.x - enemy.x, b.y - enemy.y),
         )[0];
-      if (hitter) frame.check = hitter.id;
+      if (hitter) frame.check!.push(hitter.id);
     }
   }
   return frame;

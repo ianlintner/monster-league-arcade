@@ -29,6 +29,7 @@ import type { MatchState, Skater, TeamId } from './types';
 import {
   CARNAGE_LIMIT,
   CELEBRATION_SECONDS,
+  MATCH_MIN_SECONDS,
   PENALTY_BOX_SECONDS,
   PENALTY_STOP_SECONDS,
   RINK,
@@ -167,11 +168,12 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
     state.puck.vx = dir.x * PASS_SPEED * 0.55;
     state.puck.vy = dir.y * PASS_SPEED * 0.55;
   }
-  // Comic-book carnage: every 5th check by a team is roughing (the victim sits for
-  // 20 s), plus the occasional cheap shot that runs the checker to the box. Only the
-  // checker's own tally is charged, and only a team's own 5th penalty ends the match.
-  const cheap = roll(state) < 0.035;
-  if (state.stats.checks[checker.team] % 14 === 0 || cheap) {
+  // Comic-book carnage: the odd roughing call on a team's 22nd check (the victim sits
+  // for 20 s), plus the occasional cheap shot that runs the checker to the box. Only
+  // the checker's team is charged, and a team's own 6th penalty (CARNAGE_LIMIT) ends
+  // the match with the opponent taking the point.
+  const cheap = roll(state) < 0.03;
+  if (state.stats.checks[checker.team] % 22 === 0 || cheap) {
     const boxed = cheap ? checker : enemy;
     boxed.penaltyBox = PENALTY_BOX_SECONDS;
     boxed.vx = 0;
@@ -200,8 +202,13 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
       state.sinceAction = 0;
     }
     if (state.stats.penalties[checker.team] >= CARNAGE_LIMIT) {
-      state.fatigueTeam = checker.team;
-      endMatch(state, 'CARNAGE');
+      // Carnage is the comic last straw, but a 3 x 60s match must never be cut
+      // short of its 4-minute floor: the match ends as carnage only once that
+      // much simulated time has been played, otherwise the team plays on short.
+      if (state.time >= MATCH_MIN_SECONDS) {
+        state.fatigueTeam = checker.team;
+        endMatch(state, 'CARNAGE');
+      }
     }
   }
   return enemy;
@@ -256,14 +263,17 @@ function resolveCarried(state: MatchState): void {
     return;
   }
   const ahead = defendSign(carrier.team) * -1;
-  // The puck rides in front of the carrier. Check the carry point against the net
-  // before clamping: a skater who skates the puck over the line inside the mouth
-  // has walked it in for a goal.
+  // The puck rides in front of the carrier. It scores only when the carry point moves
+  // across the goal line from the front, inside the mouth: a carrier already behind
+  // the net who skates sideways or back into the mouth has not carried it in. The
+  // non-scoring carry point is clamped to the goal line, so a puck sitting on the line
+  // was parked behind the net, not in front; require the previous point to be in front.
   const nx = carrier.x + ahead * 2.6;
   const ny = carrier.y;
   const prev = { x: puck.x, y: puck.y };
-  const scored = goalScorer(nx, ny);
-  if (scored && Math.abs(ny) <= RINK.netHalfWidth) {
+  const fromFront = Math.abs(prev.x) < GOAL_LINE_X;
+  const scored = fromFront ? goalScorer(prev.x, nx, ny) : null;
+  if (scored) {
     puck.x = nx;
     puck.y = ny;
     puck.lastTouch = carrier.team;
@@ -285,9 +295,12 @@ function resolveCarried(state: MatchState): void {
   if (moved(prev, puck)) state.sinceAction = 0;
 }
 
-/** Loose puck: integrate, then resolve save / goal mouth / post / boards in priority order. */
+/** One tick of puck physics: integrate, then resolve save / goal mouth / post / boards. */
 export function advancePuck(state: MatchState): void {
   const puck = state.puck;
+  // The post cooldown is wall-clock sim time: it must expire on its own, whether the
+  // puck is loose or carried, or every post contact after the first is ignored.
+  puck.postCooldown = Math.max(0, puck.postCooldown - TICK);
   if (puck.state === 'CARRIED') {
     resolveCarried(state);
     return;
@@ -304,8 +317,9 @@ export function advancePuck(state: MatchState): void {
   const goalies = state.players.filter((p) => p.role === 3 && p.penaltyBox <= 0);
   if (goalies.some((g) => goalieSave(state, g))) return;
 
-  if (goalScorer(puck.x, puck.y)) {
-    awardGoal(state, goalScorer(puck.x, puck.y)!, puck.lastTouch ?? undefined);
+  const scored = goalScorer(prev.x, puck.x, puck.y);
+  if (scored) {
+    awardGoal(state, scored, puck.lastTouch ?? undefined);
     return;
   }
   // A post only fires for a puck actually arriving at the goal line; a puck that

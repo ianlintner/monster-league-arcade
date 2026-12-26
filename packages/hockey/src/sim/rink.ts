@@ -52,13 +52,16 @@ export const BOX_X = RINK.length / 2 + 12;
 export const BOX_Y = (team: 'home' | 'away') =>
   team === 'home' ? -RINK.width / 2 - 8 : RINK.width / 2 + 8;
 
-/** True when the puck has fully crossed a goal line inside the net mouth.
- *  The mouth is the whole width between the posts: |y| <= netHalfWidth is a goal,
- *  the post is the strip outside the mouth, so no puck is ever both. */
-export function goalScorer(x: number, y: number): 'home' | 'away' | null {
-  if (Math.abs(x) < GOAL_LINE_X + RINK.puckRadius) return null;
+/** True when the puck has fully crossed a goal line, front to back, inside the mouth.
+ *  The mouth is the whole width between the posts: |y| <= netHalfWidth is a goal, and
+ *  the post is the strip outside the mouth, so no puck is ever both. A puck that was
+ *  already behind the line (behind the net or in the net) did not cross. */
+export function goalScorer(prevX: number, x: number, y: number): 'home' | 'away' | null {
+  const cross = GOAL_LINE_X + RINK.puckRadius;
   if (Math.abs(y) > RINK.netHalfWidth) return null;
-  return x > 0 ? 'home' : 'away';
+  if (x > cross && prevX <= cross) return 'home';
+  if (x < -cross && prevX >= -cross) return 'away';
+  return null;
 }
 
 /** Post contact: the puck has reached the goal line outside the mouth, inside the

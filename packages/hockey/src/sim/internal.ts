@@ -1,4 +1,5 @@
 /** Internal sim helpers shared between the rules core and the action resolver. */
+import { RINK } from './types';
 import type { MatchState, SimEvent } from './types';
 
 export const SPEED = 21;
@@ -7,7 +8,10 @@ export const PUCK_SPEED = 58;
 export const PASS_SPEED = 48;
 export const FRICTION = 0.985;
 export const PICKUP_DISTANCE = 3.2;
-export const CHECK_RADIUS = 4.4;
+/** Separation pushes overlapping skaters out to exactly 2 * playerRadius = 4.4 ft, so a
+ *  check must reach a full body width beyond contact or rounding decides the hit. */
+export const CONTACT_DISTANCE = RINK.playerRadius * 2;
+export const CHECK_RADIUS = 5;
 export const SAVE_RADIUS = 6.2;
 /** Minimum seconds between two dead-play whistles in a row, so the 10 s stall rule
  *  can never itself look like a stall. */

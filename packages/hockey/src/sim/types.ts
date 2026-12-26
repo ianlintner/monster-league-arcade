@@ -28,6 +28,8 @@ export const PERIODS = 3;
 /** Full match: 3 x 60s clock plus stoppages, face-offs and banners ≈ 4-6 minutes. */
 export const FACEOFF_SECONDS = 5;
 export const CELEBRATION_SECONDS = 4.5;
+/** Between-period banner; the final banner stretches to the floor (see `breakSeconds`). */
+export const PERIOD_BREAK_SECONDS = 11;
 export const PENALTY_STOP_SECONDS = 3;
 export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
@@ -109,15 +111,20 @@ export interface MatchConfig {
   awayCpu: CpuLevel;
 }
 
-/** Edge-triggered commands for one tick, keyed by skater id so two humans on the
- * same or opposing teams can never overwrite each other. */
+/** Edge-triggered commands for one tick. Every field is keyed or listed by skater id
+ *  so two humans — on the same team or opposing teams — never overwrite each other,
+ *  and a CPU order can only ever name a skater of its own team. */
 export interface InputFrame {
   /** Movement vector per skater id, magnitude 0..1. */
   move: Record<string, Vec>;
-  pass?: string | null;
-  shoot?: string | null;
-  check?: string | null;
-  turbo?: string | null;
+  /** Skater ids ordered to pass this tick. */
+  pass?: string[];
+  /** Skater ids ordered to shoot this tick. */
+  shoot?: string[];
+  /** Skater ids ordered to body check this tick. */
+  check?: string[];
+  /** Skater ids holding turbo this tick. */
+  turbo?: string[];
 }
 
 export interface Stats {
