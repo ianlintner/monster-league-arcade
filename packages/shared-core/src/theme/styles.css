@@ -634,9 +634,18 @@ body.gsn-hockey-live .gsn-canvas-bezel canvas {
   max-width: 100%;
 }
 @media (max-height: 520px) {
+  body.gsn-hockey-live {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
   body.gsn-hockey-live .gsn-header,
   body.gsn-hockey-live .gsn-toolbar {
     display: none;
+  }
+  body.gsn-hockey-live .gsn-preview-notice {
+    margin: 0 0 4px;
+    padding: 3px 8px;
+    font-size: 10px;
   }
   body.gsn-hockey-live .gsn-stage {
     margin: 0 auto;
@@ -644,8 +653,10 @@ body.gsn-hockey-live .gsn-canvas-bezel canvas {
   body.gsn-hockey-live .gsn-canvas-bezel {
     padding: 2px;
   }
+  /* The scorebug and the PREVIEW notice are above the rink; leave room for
+     them so both nets and the full crowd stay inside a short landscape fold. */
   body.gsn-hockey-live .gsn-canvas-bezel canvas {
-    max-height: calc(100vh - 96px);
+    max-height: calc(100vh - 152px);
   }
 }
 

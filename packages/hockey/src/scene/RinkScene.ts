@@ -30,7 +30,7 @@ const SHEETS: Record<FactionId, string> = {
 const CELL = 48;
 const COLS = 6;
 /** Player marker + puck-carrier ring sizes in logical canvas pixels. */
-export const PUCK_RADIUS_LOGICAL = 7;
+export const PUCK_RADIUS_LOGICAL = 9;
 
 export interface HockeySceneOptions {
   config?: Partial<MatchConfig>;
@@ -447,8 +447,10 @@ export class RinkScene extends Phaser.Scene {
     const carrier = this.match.puck.carrier
       ? this.match.players.find((p) => p.id === this.match.puck.carrier)
       : undefined;
+    // Always ring the puck: at phone scale the dot alone is only a few screen
+    // pixels, so the contrast ring is what keeps it findable in every frame.
     this.carrierRing.setPosition(ps.x, ps.y).setRadius(drawR + 5);
-    this.carrierRing.setStrokeStyle(2, 0xff7a3c, carrier ? 0.9 : 0);
+    this.carrierRing.setStrokeStyle(2, carrier ? 0xff7a3c : 0x6df2c1, carrier ? 0.9 : 0.75);
 
     this.effects.updateTrail(ps, this.match.puck.shotActive, dt);
     this.effects.update(dt);
