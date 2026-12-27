@@ -1,20 +1,20 @@
+/* eslint-disable max-lines -- one Phaser scene owns sim, render, input and the scripted debug seam by design. */
 /**
  * RinkScene — the playable hockey scene. Draws the code-only rink, drives the
  * merged pure sim at a fixed 60 Hz, and renders the four existing faction
  * sprite sheets for every skater and goalie.
  *
- * Input is keyboard + pointer + touch: see `inputModel.ts` for the pure state
- * and `rinkInputWiring.ts` for the page wiring. Gameplay keys apply only while
- * the rink slot owns focus and never when the event came from an interactive
- * control, so Tab, Space on a button and the mute/CRT/hub controls keep their
- * native behaviour. Held keys clear on blur; a pointer steers only while it is
- * held; the page's touch pads send the same orders through the debug handle.
+ * Every key, finger and gamepad goes through one shared InputManager, polled once
+ * per player and tick: `inputModel.ts` has the key maps, `rinkInputWiring.ts` decides
+ * which presses on the page are the game's, and the page's order pads press buttons
+ * on the same manager.
  */
 import * as Phaser from 'phaser';
 import { assetUrl } from '@monster-league/shared-core';
-import type { FactionId } from '@monster-league/shared-core';
+import type { FactionId, InputManager, InputSnapshot } from '@monster-league/shared-core';
 import { createMatch, step } from '../sim/sim';
 import { awardGoal, shoot } from '../sim/actions';
+import { canSkipBreak, skipBreak } from '../sim/pace';
 import { TICK } from '../sim/types';
 import type { InputFrame, MatchConfig, MatchState, SimEvent, Skater, Vec } from '../sim/types';
 import { cameraForPuck, easeCamera, puckScreenRadius, VIEW, worldToScreen } from './camera';
@@ -24,13 +24,23 @@ import { HockeyEffects } from './hockeyEffects';
 import { HockeyAudio } from './hockeyAudio';
 import type { HockeyAudioSink } from './hockeyAudio';
 import { runBench } from './bench';
-import { clearHeld, emptyHumanInput, moveVector, applyHumanKey, ownsRinkKey } from './inputModel';
-import type { HumanInputState } from './inputModel';
+import { controlledSkater, humanFrame, humanSlots } from './humanPlayers';
+import type { HumanSlot } from './humanPlayers';
+import { createHockeyInput, steerToward } from './inputModel';
 import { wireRinkInput } from './rinkInputWiring';
-import type { RinkKeyWiring } from './rinkInputWiring';
+import type { RinkInputWiring } from './rinkInputWiring';
 import { FrameRecorder } from './frameRecorder';
-import { bannerText, formatClock, scoreKey, scoreSnapshot } from './scoreboard';
-import type { ScoreSnapshot } from './scoreboard';
+import { skaterCell } from './skaterFrames';
+import { canvasScale, emptyBench, puckMetrics } from './teardown';
+import {
+  bannerText,
+  formatClock,
+  matchResult,
+  playLabel,
+  scoreKey,
+  scoreSnapshot,
+} from './scoreboard';
+import type { MatchResult, ScoreSnapshot } from './scoreboard';
 import type { HockeyDebugHandle } from './debugHandle';
 export type { HockeyDebugHandle };
 
@@ -41,19 +51,26 @@ const SHEETS: Record<FactionId, string> = {
   ghouls: 'salem_bayou_ghouls',
 };
 const CELL = 48;
-const COLS = 6;
+/** Ring under each human's skater: player one, then player two. */
+const PLAYER_RINGS = [0x6df2c1, 0xff7ad9] as const;
 /** Player marker + puck-carrier ring sizes in logical canvas pixels. */
 export const PUCK_RADIUS_LOGICAL = 9;
 
 export interface HockeySceneOptions {
   config?: Partial<MatchConfig>;
+  /** The page's controls, when its order pads press the same buttons. */
+  input?: InputManager;
   audioSink?: HockeyAudioSink | null;
   /** Called whenever the displayed score, clock, period or phase changes. */
   onScore?: (score: ScoreSnapshot) => void;
   reducedMotion?: () => boolean;
+  /** Fired once when the clock and any shootout have settled. */
+  onMatchEnd?: (result: MatchResult) => void;
+  /** P or a gamepad's Start: the page owns pause, so they share the button's path. */
+  onPauseToggle?: () => void;
 }
 
-export type { HumanInputState, ScoreSnapshot };
+export type { MatchResult, ScoreSnapshot };
 export { formatClock, scoreSnapshot };
 
 export class RinkScene extends Phaser.Scene {
@@ -76,11 +93,24 @@ export class RinkScene extends Phaser.Scene {
   private debug?: HockeyDebugHandle;
   private hud!: Phaser.GameObjects.Text;
   private banner!: Phaser.GameObjects.Text;
-  private inputState: HumanInputState = emptyHumanInput();
+  /** One entry per local player; touch and pointer always drive the first. */
+  private players: HumanSlot[] = humanSlots(['home']);
   private lastScoreKey = '';
-  private selectedRole = 0;
-  private keys?: RinkKeyWiring;
+  private controls!: InputManager;
+  private wiring?: RinkInputWiring;
+  /** Kept, because only the object that got the listener can take it off again. */
+  private motion?: MediaQueryList;
   private readonly frames = new FrameRecorder();
+  private paused = false;
+  private ended = false;
+  /**
+   * True once this scene has been torn down (Phaser nulls the geom of every
+   * shape, so `puckDot.radius` throws). The debug handle checks this and reports
+   * the last known values instead of touching dead objects.
+   */
+  private disposed = false;
+  /** Last drawn puck radius in logical canvas pixels (what state() reports after teardown). */
+  private puckRadiusLogical = PUCK_RADIUS_LOGICAL;
 
   constructor(options: HockeySceneOptions = {}) {
     super('frozen-crypt-rink');
@@ -91,12 +121,33 @@ export class RinkScene extends Phaser.Scene {
   private readonly onMotion = (): void => {
     this.setReducedMotion(this.prefersReduced());
   };
-  private readonly onPointerUp = (): void => {
-    this.inputState.steer = null;
+  /** The finger (or mouse) that went down on the ice. No other one steers or lets go. */
+  private finger: (Vec & { id: number }) | null = null;
+  private readonly onPointerDown = (p: Phaser.Input.Pointer): void => {
+    this.finger = { id: p.id, x: p.x, y: p.y };
   };
+  private readonly onPointerMove = (p: Phaser.Input.Pointer): void => {
+    if (p.isDown && p.id === this.finger?.id) this.onPointerDown(p);
+  };
+  private readonly onPointerUp = (p: Phaser.Input.Pointer): void => {
+    if (p.id === this.finger?.id) this.dropFinger();
+  };
+  private readonly dropFinger = (): void => {
+    this.finger = null;
+  };
+  private readonly letGo = (): void => {
+    this.controls.release();
+    this.dropFinger();
+  };
+
+  /** The player the pointer and the touch pads drive. */
+  private get p1(): HumanSlot {
+    return this.players[0]!;
+  }
 
   create(): void {
     this.match = createMatch(this.options.config);
+    this.players = humanSlots(this.match.cfg.humans);
     this.reduced = this.prefersReduced();
 
     this.load.once('complete', () => this.build());
@@ -107,39 +158,46 @@ export class RinkScene extends Phaser.Scene {
     }
     this.load.start();
 
-    // Keyboard: window listeners, but scoped to the focusable rink slot and
-    // never applied to interactive controls (Tab/Space on buttons stay native).
-    this.keys = wireRinkInput(this.game.canvas?.parentElement ?? null, this.inputState, () => {
-      /* held state is read on the next tick; nothing else to do here */
+    this.controls = this.options.input ?? createHockeyInput(this.players.length);
+    this.wiring = wireRinkInput({
+      host: this.game.canvas?.parentElement ?? null,
+      input: this.controls,
+      onRelease: this.letGo,
+      onPressOutside: this.dropFinger,
     });
-    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    motion?.addEventListener?.('change', this.onMotion);
+    this.motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.motion?.addEventListener?.('change', this.onMotion);
     this.frames.start();
 
     // Pointer/touch: a press steers only while it is held; release and cancel
     // both clear it. Phaser gives the pointer in logical canvas coordinates.
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      this.inputState.steer = { x: p.x, y: p.y };
-    });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (p.isDown) this.inputState.steer = { x: p.x, y: p.y };
-    });
+    this.input.on('pointerdown', this.onPointerDown);
+    this.input.on('pointermove', this.onPointerMove);
     this.input.on('pointerup', this.onPointerUp);
     this.input.on('pointerupoutside', this.onPointerUp);
-    this.game.canvas?.addEventListener('pointercancel', this.onPointerUp);
-    this.events.once('shutdown', () => this.detach());
+    this.game.canvas?.addEventListener('pointercancel', this.dropFinger);
+    // Phaser emits only 'destroy' for game.destroy() (how a rematch replaces the
+    // match) and only 'shutdown' when a scene is stopped; either one ends us.
+    this.events.once('shutdown', this.dispose);
+    this.events.once('destroy', this.dispose);
   }
 
-  /** Remove every listener this scene added to the page. */
-  private detach(): void {
-    this.keys?.detach();
-    window
-      .matchMedia?.('(prefers-reduced-motion: reduce)')
-      .removeEventListener?.('change', this.onMotion);
+  /**
+   * Scene teardown: drop every page listener and frame loop, then mark the scene
+   * disposed so anything still holding the debug handle stops reading Phaser
+   * objects whose geom is gone. window.__mlh is removed too, unless a newer
+   * match already put its own handle there.
+   */
+  private readonly dispose = (): void => {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.wiring?.detach();
+    this.motion?.removeEventListener?.('change', this.onMotion);
     this.frames.stop();
-    this.game.canvas?.removeEventListener('pointercancel', this.onPointerUp);
-    clearHeld(this.inputState);
-  }
+    this.game.canvas?.removeEventListener('pointercancel', this.dropFinger);
+    const w = window as unknown as { __mlh?: HockeyDebugHandle };
+    if (w.__mlh === this.debug) delete w.__mlh;
+  };
 
   private prefersReduced(): boolean {
     return this.options.reducedMotion?.() ?? false;
@@ -195,51 +253,75 @@ export class RinkScene extends Phaser.Scene {
   /** The debug handle exposed on window.__mlh for scripted screenshots/tests. */
   private makeDebug(): HockeyDebugHandle {
     return {
-      state: () => ({
-        phase: this.match.phase,
-        period: this.match.period,
-        clock: this.match.clock,
-        clockText: formatClock(this.match.clock),
-        score: { ...this.match.stats.goals },
-        winner: this.match.winner,
-        endReason: this.match.endReason,
-        puck: {
-          x: this.match.puck.x,
-          y: this.match.puck.y,
-          state: this.match.puck.state,
-          carrier: this.match.puck.carrier,
-        },
-        puckScreen: { ...this.puckScreen() },
-        /** The skater the human controls and its screen position (for input tests). */
-        controlled: (() => {
-          const c = this.controlledSkater();
-          return {
-            id: c.id,
-            x: c.x,
-            y: c.y,
-            screen: worldToScreen(c, this.cameraFrame),
-            steer: this.inputState.steer ? { ...this.inputState.steer } : null,
-          };
-        })(),
-        puckRadiusPx: this.puckDot.radius * this.scaleFactor(),
-        puckDiameterPx: this.puckDot.radius * 2 * this.scaleFactor(),
-        frame: { ...this.cameraFrame },
-        frameMs: [...this.frameTimes],
-        pageFrames: this.frames.snapshot().frames,
-        pageFrameMs: this.frames.snapshot().intervals,
-        rinkFocused: this.keys?.isFocused() ?? false,
-        reducedMotion: this.reduced,
-      }),
+      state: () => {
+        const metrics = puckMetrics(
+          this.disposed,
+          this.puckDot,
+          this.puckRadiusLogical,
+          this.scaleFactor(),
+        );
+        this.puckRadiusLogical = metrics.radiusLogical;
+        return {
+          seed: this.match.cfg.seed,
+          phase: this.match.phase,
+          period: this.match.period,
+          clock: this.match.clock,
+          clockText: formatClock(this.match.clock),
+          score: { ...this.match.stats.goals },
+          winner: this.match.winner,
+          endReason: this.match.endReason,
+          puck: {
+            x: this.match.puck.x,
+            y: this.match.puck.y,
+            state: this.match.puck.state,
+            carrier: this.match.puck.carrier,
+          },
+          puckScreen: { ...this.puckScreen() },
+          /** The skater the human controls and its screen position (for input tests). */
+          controlled: (() => {
+            const c = controlledSkater(this.match, this.p1);
+            return { id: c.id, x: c.x, y: c.y, screen: worldToScreen(c, this.cameraFrame) };
+          })(),
+          humans: this.players.map((player) => {
+            const c = controlledSkater(this.match, player);
+            return { team: player.team, id: c.id, x: c.x, y: c.y };
+          }),
+          puckRadiusPx: metrics.radiusPx,
+          puckDiameterPx: metrics.diameterPx,
+          frame: { ...this.cameraFrame },
+          frameMs: [...this.frameTimes],
+          pageFrames: this.frames.snapshot().frames,
+          pageFrameMs: this.frames.snapshot().intervals,
+          rinkFocused: this.wiring?.isFocused() ?? false,
+          paused: this.paused,
+          reducedMotion: this.reduced,
+        };
+      },
       advance: (ticks: number) => {
+        if (this.paused || this.disposed) return;
         for (let i = 0; i < ticks; i++) this.tickSim();
         this.render(0);
       },
+      pause: (on: boolean) => {
+        this.paused = on;
+        this.accumulator = 0;
+        // The button that chose RESUME must not also shoot on the next tick.
+        this.letGo();
+      },
+      isPaused: () => this.paused,
+      matchResult: () => matchResult(this.match),
+      events: (from = 0) => this.match.events.slice(from).map((event) => ({ ...event })),
+      skaters: () =>
+        this.match.players.map(({ id, team, role, x, y, penaltyBox }) => {
+          return { id, team, role, x, y, penaltyBox };
+        }),
       demoShot: () => {
+        if (this.disposed) return;
         if (this.match.phase !== 'PLAY') {
           this.match.phase = 'PLAY';
           this.match.phaseDelay = 0;
         }
-        const shooter = this.controlledSkater();
+        const shooter = controlledSkater(this.match, this.p1);
         shooter.x = 40;
         shooter.y = 0;
         shoot(this.match, shooter, true);
@@ -251,6 +333,7 @@ export class RinkScene extends Phaser.Scene {
         this.render(0);
       },
       demoGoal: () => {
+        if (this.disposed) return;
         this.match.phase = 'PLAY';
         this.match.phaseDelay = 0;
         const scorer: 'home' | 'away' = this.match.puck.x >= 0 ? 'home' : 'away';
@@ -262,7 +345,10 @@ export class RinkScene extends Phaser.Scene {
       },
       setReducedMotion: (on: boolean) => this.setReducedMotion(on),
       bench: (ticks: number) => {
-        const id = this.controlledSkater().id;
+        // A torn-down scene has no canvas to measure; report an empty bench
+        // rather than rendering into a destroyed display list.
+        if (this.disposed) return emptyBench();
+        const id = controlledSkater(this.match, this.p1).id;
         return runBench<InputFrame>(
           ticks,
           () => ({ move: {}, pass: [], shoot: [], check: [], turbo: [] }),
@@ -280,30 +366,11 @@ export class RinkScene extends Phaser.Scene {
           () => this.render(1 / 60),
         );
       },
-      press: (order, down) => {
-        // Turbo is a hold; the others are one-shot orders that fire on the next tick.
-        if (order === 'turbo') this.inputState.turbo = down;
-        else if (down) this.inputState[order] = true;
-      },
-      steer: (target) => {
-        this.inputState.steer = target ? { x: target.x, y: target.y } : null;
-      },
-      cycleSkater: () => this.cycleSkater(),
-      key: (code, down) => {
-        // Parity with the page wiring: a press is owned only while the rink
-        // slot has focus and the target is not a control. A release is always
-        // honoured for a key the rink latched (see rinkInputWiring.ts).
-        if (down) {
-          if (!ownsRinkKey(code, this.keys?.isFocused() ?? false, document.activeElement)) return;
-        } else if (!this.inputState.keys.has(code)) {
-          return;
-        }
-        applyHumanKey(this.inputState, code, down);
-      },
       score: () => scoreSnapshot(this.match),
       resetFrameStats: () => this.frames.reset(),
-      flashAlpha: () => this.effects.flashAlpha(),
+      flashAlpha: () => (this.disposed ? { fill: 0, alpha: 0 } : this.effects.flashAlpha()),
       advanceEffects: (seconds: number) => {
+        if (this.disposed) return;
         const step = 1 / 60;
         for (let t = 0; t < seconds; t += step) this.effects.update(step);
       },
@@ -317,10 +384,9 @@ export class RinkScene extends Phaser.Scene {
     this.effects?.setReducedMotion(on);
   }
 
-  /** Canvas CSS pixels per logical canvas pixel. */
+  /** Canvas CSS pixels per logical canvas pixel (1 once the scene is torn down). */
   private scaleFactor(): number {
-    const canvas = this.game.canvas;
-    return canvas ? canvas.clientWidth / VIEW.width : 1;
+    return canvasScale(this.disposed, this.game.canvas?.clientWidth);
   }
 
   private sheetFor(p: Skater): string {
@@ -330,79 +396,38 @@ export class RinkScene extends Phaser.Scene {
     return p.team === 'home' ? sheet : `${sheet}-away`;
   }
 
-  private humanTeam(): 'home' | 'away' {
-    return this.match.cfg.humans.includes('away') ? 'away' : 'home';
-  }
-
-  private controlledSkater(): Skater {
-    const team = this.humanTeam();
-    const mates = this.match.players.filter(
-      (p) => p.team === team && p.role < 3 && p.penaltyBox <= 0,
-    );
-    const carrier = this.match.puck.carrier
-      ? this.match.players.find((p) => p.id === this.match.puck.carrier && p.team === team)
-      : undefined;
-    return (
-      (carrier && carrier.role < 3 ? carrier : undefined) ??
-      mates[this.selectedRole % Math.max(1, mates.length)] ??
-      mates[0] ??
-      this.match.players[0]!
-    );
-  }
-
-  private onIceMates(): Skater[] {
-    const team = this.humanTeam();
-    return this.match.players.filter((p) => p.team === team && p.role < 3 && p.penaltyBox <= 0);
-  }
-
-  private cycleSkater(step = 1): void {
-    const mates = this.onIceMates();
-    if (!mates.length) return;
-    this.selectedRole = (this.selectedRole + step + mates.length) % mates.length;
-  }
-
-  private buildFrame(): InputFrame {
-    const st = this.inputState;
-    if (st.cycle > 0) for (let i = 0; i < st.cycle; i++) this.cycleSkater(1);
-    else if (st.cycle < 0) for (let i = 0; i < -st.cycle; i++) this.cycleSkater(-1);
-    st.cycle = 0;
-
-    const ctrl = this.controlledSkater();
-    const move = moveVector(st, worldToScreen(ctrl, this.cameraFrame));
-    const frame: InputFrame = {
-      move: { [ctrl.id]: move },
-      pass: [],
-      shoot: [],
-      check: [],
-      turbo: [],
-    };
-    if (st.pass) {
-      frame.pass?.push(ctrl.id);
-      st.pass = false;
-    }
-    if (st.shoot) {
-      frame.shoot?.push(ctrl.id);
-      st.shoot = false;
-    }
-    if (st.check) {
-      frame.check?.push(ctrl.id);
-      st.check = false;
-    }
-    if (st.turbo) frame.turbo?.push(ctrl.id);
-    return frame;
-  }
-
   /** Advance one fixed sim tick with an explicit input frame (also used by bench). */
   private stepSim(frame: InputFrame): void {
     const before = this.match.events.length;
     step(this.match, frame);
     for (let i = before; i < this.match.events.length; i++) this.onEvent(this.match.events[i]!);
-    const ctrl = this.controlledSkater();
+    const ctrl = controlledSkater(this.match, this.p1);
     this.audio.skate(Math.hypot(ctrl.vx, ctrl.vy));
   }
 
   private tickSim(): void {
-    this.stepSim(this.buildFrame());
+    if (this.paused) return;
+    const controls = this.pollControls();
+    if (this.paused) return; // Start was among them
+    // Between periods (and at the final horn) any player's SHOOT ends the wait.
+    if (controls.some(({ pressed }) => pressed.A)) skipBreak(this.match);
+    this.stepSim(humanFrame(this.match, this.players, controls));
+    if (this.match.phase === 'MATCH_END' && !this.ended) {
+      this.ended = true;
+      this.options.onMatchEnd?.(matchResult(this.match));
+    }
+  }
+
+  /**
+   * One poll per player. The manager hands out each press in exactly one poll, so a tick
+   * gets it once, and a frame that is too short for a tick loses none.
+   */
+  private pollControls(): InputSnapshot[] {
+    const skater = worldToScreen(controlledSkater(this.match, this.p1), this.cameraFrame);
+    this.controls.setTouchStick(this.p1.player, steerToward(this.finger, skater));
+    const polled = this.players.map(({ player }) => this.controls.poll(player));
+    if (polled.some(({ pressed }) => pressed.START)) this.options.onPauseToggle?.();
+    return polled;
   }
 
   /** Push the displayed score/clock to the page only when a displayed value changed. */
@@ -428,7 +453,10 @@ export class RinkScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
-    if (!this.match || !this.rinkGfx) return;
+    if (!this.match || !this.rinkGfx || this.disposed) return;
+    // No ticks while paused, but Start must still resume. Every other press is dropped
+    // here, so nothing queues up behind the pause screen.
+    if (this.paused) this.pollControls();
     const now = performance.now();
     if (this.lastFrameAt) {
       this.frameTimes.push(now - this.lastFrameAt);
@@ -446,6 +474,9 @@ export class RinkScene extends Phaser.Scene {
   }
 
   private render(dt: number): void {
+    // Once Phaser tore the display list down every Arc/Rectangle here has a
+    // null geom; rendering into it would throw. A disposed scene draws nothing.
+    if (this.disposed) return;
     const target = cameraForPuck(this.match.puck);
     // Reduced motion: no camera easing, the frame snaps to the target.
     this.cameraFrame = this.reduced ? target : easeCamera(this.cameraFrame, target, dt);
@@ -457,26 +488,24 @@ export class RinkScene extends Phaser.Scene {
       VIEW.height,
     );
 
-    const ctrl = this.controlledSkater();
+    const driven = this.players.map((player) => controlledSkater(this.match, player).id);
     // Skaters and goalies from the four existing sprite sheets.
-    const frameIdx = this.reduced ? 0 : Math.floor(this.match.time * 8) % 6;
     for (const p of this.match.players) {
       const a = this.actors.get(p.id);
       if (!a) continue;
       const s = worldToScreen(p, this.cameraFrame);
       const scale = (VIEW.width / this.cameraFrame.viewWidth) * 0.32;
       a.img.setPosition(s.x, s.y).setScale(scale);
-      a.img.setFrame(
-        p.role === 3 ? 0 : Math.hypot(p.vx, p.vy) > 0.2 ? 1 * COLS + frameIdx : frameIdx,
-      );
-      a.img.setFlipX(p.vx < 0);
-      const mine = p.id === ctrl.id;
+      a.img.setFrame(skaterCell(p, this.match.time, this.reduced));
+      const driver = driven.indexOf(p.id);
+      const mine = driver >= 0;
+      const colour = PLAYER_RINGS[Math.max(0, driver)] ?? PLAYER_RINGS[0];
       a.marker.setPosition(s.x, s.y - 20 * scale);
       a.marker.setRadius(Math.max(2, 3.5 * scale));
       a.marker.setFillStyle(0xffd36b, mine ? 1 : 0);
       a.ring.setPosition(s.x, s.y);
       a.ring.setRadius(Math.max(4, 12 * scale));
-      a.ring.setStrokeStyle(Math.max(1, 1.5 * scale), 0x6df2c1, mine ? 0.95 : 0);
+      a.ring.setStrokeStyle(Math.max(1, 1.5 * scale), colour, mine ? 0.95 : 0);
     }
 
     // Puck: always drawn last and always findable.
@@ -497,9 +526,10 @@ export class RinkScene extends Phaser.Scene {
 
     const snap = scoreSnapshot(this.match);
     this.hud.setText(
-      `P${snap.period}  ${snap.clock}   ${snap.home} - ${snap.away}   ${snap.phase}`,
+      `P${snap.period}  ${snap.clock}   ${snap.home} - ${snap.away}   ${playLabel(this.match)}`,
     );
-    const banner = bannerText(this.match);
+    const skippable = canSkipBreak(this.match) ? '\nSHOOT TO SKIP' : '';
+    const banner = `${bannerText(this.match)}${skippable}`;
     if (banner !== this.banner.text) this.banner.setText(banner);
     this.publishScore();
   }
@@ -521,6 +551,9 @@ export function bootHockey(parent: HTMLElement, options: HockeySceneOptions = {}
       height: VIEW.height,
     },
     render: { antialias: false, roundPixels: true },
+    // Phaser also tracks fingers on the order pads. With its default of one, a thumb
+    // already holding TURBO would leave no pointer for the finger that steers.
+    input: { activePointers: 3 },
     scene: new RinkScene(options),
   });
 }

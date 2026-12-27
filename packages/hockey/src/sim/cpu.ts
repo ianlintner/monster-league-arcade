@@ -1,8 +1,8 @@
 /** Difficulty-tuned CPU controller. Pure: reads state, returns the same intent shape as a human. */
-import { CHECK_RADIUS } from './internal';
+import { CHECK_RADIUS, CONTACT_DISTANCE } from './internal';
 import { RINK } from './types';
 import type { CpuLevel, InputFrame, MatchState, Skater, TeamId, Vec } from './types';
-import { clamp, length, unit } from './rink';
+import { GOAL_LINE_X, clamp, length, unit } from './rink';
 
 export interface CpuProfile {
   /** Max move speed multiplier and reaction jitter. */
@@ -115,6 +115,23 @@ function targetFor(state: MatchState, p: Skater, profile: CpuProfile): Vec {
 }
 
 /**
+ * Two skaters leaning on each other head-on would stand there until the whistle, so the
+ * carrier slips round the opponent, on the side away from the boards.
+ */
+function aroundBlocker(state: MatchState, p: Skater, way: Vec): Vec {
+  const blocker = state.players.find((other) => {
+    if (other.team === p.team || other.penaltyBox > 0) return false;
+    const far = length(other.x - p.x, other.y - p.y);
+    const ahead = (other.x - p.x) * way.x + (other.y - p.y) * way.y;
+    return far <= CONTACT_DISTANCE + 0.2 && ahead > far * 0.8;
+  });
+  if (!blocker) return way;
+  const to = unit(blocker.x - p.x, blocker.y - p.y);
+  const side = Math.sign(to.x || 1) * (p.y > 0 ? -1 : 1);
+  return unit(way.x * 0.3 - to.y * side, way.y * 0.3 + to.x * side);
+}
+
+/**
  * Build a CPU input frame. Decisions use only state and tick, so identical
  * state/tick pairs always yield the same intent (no hidden RNG or wall clock).
  * Every order is a skater id from the CPU's own team: `shoot`/`pass` name the
@@ -141,7 +158,8 @@ export function cpuInput(
   // Movement is continuous; only discrete actions are reaction-gated.
   for (const p of [...mine, ...(goalie && goalie.penaltyBox <= 0 ? [goalie] : [])]) {
     const goal = targetFor(state, p, profile);
-    const v = unit(goal.x - p.x, goal.y - p.y);
+    const way = unit(goal.x - p.x, goal.y - p.y);
+    const v = p.id === state.puck.carrier ? aroundBlocker(state, p, way) : way;
     frame.move[p.id] = { x: v.x * profile.speed, y: v.y * profile.speed };
   }
   if (mine.length === 0) return frame;
@@ -157,7 +175,9 @@ export function cpuInput(
     // puts the puck inside the posts, an easy tier sprays it wide of the crease.
     const jitter = ((state.ticks * 31 + team.length * 17) % 21) / 20 - 0.5;
     self.aimOffset = jitter * 2 * (1 - profile.accuracy) * RINK.netHalfWidth * 1.6;
-    if (distance < profile.shootRange) {
+    // From behind the goal line there is nothing to hit: skate out in front first.
+    const inFront = state.puck.x * dir < GOAL_LINE_X;
+    if (distance < profile.shootRange && inFront) {
       frame.shoot!.push(self.id);
       if (state.ticks % 97 === 0) frame.turbo!.push(self.id);
     } else if (mate && (state.ticks + team.length * 13) % 47 < profile.passBias * 4) {

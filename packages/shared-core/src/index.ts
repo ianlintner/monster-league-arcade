@@ -6,3 +6,4 @@ export * from './math/projection25d';
 export * from './math/prng';
 export * from './audio/index';
 export * from './assets';
+export * from './storage';

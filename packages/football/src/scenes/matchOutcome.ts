@@ -7,7 +7,7 @@
  */
 import type { GameSession, HazardHit } from '../sim/index';
 import { projectActor } from '../field/fieldMapper';
-import { projectToScreen, toPhaserColor } from '@monster-league/shared-core';
+import { projectToScreen, safeStorage, toPhaserColor } from '@monster-league/shared-core';
 import { detailForKind, type MatchRuntime } from './matchController';
 import { CARNAGE_LIMIT } from '../sim/Roster';
 import { kickShake } from './cameraRig';
@@ -448,11 +448,7 @@ const RESTART_LOCKOUT_SECONDS = 0.6;
 
 /** Reload to the setup screen (without URL params) from the result card. */
 export function changeTeams(): void {
-  try {
-    window.localStorage.removeItem('mla.football.skipSetup');
-  } catch {
-    /* storage disabled: the URL still has no setup params */
-  }
+  safeStorage.removeItem('mla.football.skipSetup');
   window.location.assign(new URL('.', window.location.href).pathname);
 }
 

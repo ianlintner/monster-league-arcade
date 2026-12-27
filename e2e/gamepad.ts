@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
  * Gamepad API through `navigator.getGamepads()`. Playwright cannot attach real
  * hardware, so this helper installs a stable fake `Gamepad` at index 0 before
  * the page scripts run, then lets a test press/release standard-mapping face
- * buttons (South=A, East=B, West=C, Start=9) by mutating their `pressed` state
+ * buttons (South=A, East=B, West=C, North=SWITCH, Start=9) by mutating their `pressed` state
  * through an in-page API. It is a *gamepad* driver — every gameplay action the
  * scene observes still arrives through `InputManager`'s real gamepad path, never
  * through `window.__mlf.pick()/snap()`.
@@ -21,14 +21,14 @@ export interface FakePad {
   index: number;
 }
 
-/** Standard-mapping indices (A=0, B=1, C=2, START=9) live inside the init script below. */
-type PadButton = 'A' | 'B' | 'C' | 'START';
+/** Their standard-mapping indices live inside the init script below. */
+type PadButton = 'A' | 'B' | 'C' | 'SWITCH' | 'START';
 
 /** Install a fake `Gamepad` at index 0 and expose a `window.__pad` driver. */
 export async function installFakeGamepad(page: Page): Promise<void> {
   await page.addInitScript(() => {
     // Serialized into the page: must not close over module-level bindings.
-    const GAMEPAD_BUTTONS = { A: 0, B: 1, C: 2, START: 9 } as const;
+    const GAMEPAD_BUTTONS = { A: 0, B: 1, C: 2, SWITCH: 3, START: 9 } as const;
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
     const pad: FakePad = {
       buttons,

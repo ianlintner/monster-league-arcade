@@ -5,6 +5,7 @@ import { trackErrors } from './errors';
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('mla.football.skipSetup', '1');
+    window.localStorage.setItem('mla.hockey.skipSetup', '1');
   });
 });
 
@@ -39,16 +40,16 @@ test('hub navigates to both games and back', async ({ page }) => {
   await expect(page).toHaveURL(/\/hockey\/$/);
 });
 
-test('hub labels football as the game and hockey as a preview', async ({ page }) => {
+test('hub labels football and hockey as playable games', async ({ page }) => {
   await page.goto('/');
   const football = page.getByTestId('card-football');
   const hockey = page.getByTestId('card-hockey');
   await expect(football).toHaveText('Play Football');
   await expect(football).toHaveClass(/gsn-btn--cta/);
-  await expect(hockey).toHaveText('Preview Hockey');
-  await expect(hockey).not.toHaveClass(/gsn-btn--cta/);
-  await expect(hockey.locator('xpath=ancestor::article')).toHaveAttribute('data-status', 'preview');
-  await expect(page.locator('article[data-status="preview"]')).toContainText('Preview');
+  await expect(hockey).toHaveText('Play Hockey');
+  await expect(hockey).toHaveClass(/gsn-btn--cta/);
+  await expect(hockey.locator('xpath=ancestor::article')).toHaveAttribute('data-status', 'live');
+  await expect(page.locator('article[data-game="hockey"]')).toContainText('FULL MATCH');
 });
 
 test('hub roster inspector and CRT toggle work', async ({ page }) => {

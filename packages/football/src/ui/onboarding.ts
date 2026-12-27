@@ -8,7 +8,7 @@
  * never also picks a play), remembered in `localStorage`, and reopened with `?`/H.
  */
 
-import { getFaction, type FactionId } from '@monster-league/shared-core';
+import { getFaction, safeStorage, type FactionId } from '@monster-league/shared-core';
 
 export const SEEN_CONTROLS_KEY = 'mla.football.seenControls';
 
@@ -23,14 +23,6 @@ export interface Onboarding {
   /** Remove the prompt strip, any open card and the capturing key listener.
    *  Does not count as the player having read the card. */
   dispose(): void;
-}
-
-function safeStorage(win: Window): Storage | null {
-  try {
-    return win.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function hasSeenControls(storage: Pick<Storage, 'getItem'> | null): boolean {
@@ -109,7 +101,6 @@ export function mountOnboarding(
   prompt.setAttribute('role', 'status');
   doc.body.append(prompt);
 
-  const storage = safeStorage(win);
   let card: HTMLElement | null = null;
   let disposed = false;
 
@@ -121,11 +112,7 @@ export function mountOnboarding(
   const close = (): void => {
     if (!card) return;
     removeCard();
-    try {
-      storage?.setItem(SEEN_CONTROLS_KEY, '1');
-    } catch {
-      /* private mode: just don't remember */
-    }
+    safeStorage.setItem(SEEN_CONTROLS_KEY, '1');
   };
   const open = (): void => {
     if (card || disposed) return;
@@ -153,7 +140,7 @@ export function mountOnboarding(
   };
   win.addEventListener('keydown', onKey, true);
 
-  if (!hasSeenControls(storage)) open();
+  if (!hasSeenControls(safeStorage)) open();
 
   return {
     isOpen: () => card !== null,
