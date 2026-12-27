@@ -63,7 +63,7 @@ async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
 }
 
 /** Let the driver play until `done` says so. */
-async function playUntil(page, player, done, limit = 40_000) {
+async function playUntil(page, player, done, limit = 60_000) {
   const end = Date.now() + limit;
   while (Date.now() < end) {
     const state = await player.look(page);

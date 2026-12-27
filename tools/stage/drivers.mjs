@@ -217,7 +217,7 @@ export const DRIVERS = {
     create: () => new HockeyPlayer(),
     moments: {
       faceoff: (s) => s.phase === 'FACEOFF' && s.for > 1500,
-      rush: (s) => s.phase === 'PLAY' && s.ours && s.puck.w > 122,
+      rush: (s) => s.phase === 'PLAY' && s.ours && s.puck.w > 110,
       check: (s) => s.phase === 'PLAY' && s.falling,
       net: (s) => s.phase === 'PLAY' && s.puck.w > 166,
     },
