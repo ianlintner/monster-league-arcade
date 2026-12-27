@@ -30,6 +30,7 @@ import type { HumanInputState } from './inputModel';
 import { wireRinkInput } from './rinkInputWiring';
 import type { RinkKeyWiring } from './rinkInputWiring';
 import { FrameRecorder } from './frameRecorder';
+import { canvasScale, emptyBench, puckMetrics } from './teardown';
 import { bannerText, formatClock, scoreKey, scoreSnapshot } from './scoreboard';
 import type { ScoreSnapshot } from './scoreboard';
 import type { HockeyDebugHandle } from './debugHandle';
@@ -258,42 +259,51 @@ export class RinkScene extends Phaser.Scene {
   /** The debug handle exposed on window.__mlh for scripted screenshots/tests. */
   private makeDebug(): HockeyDebugHandle {
     return {
-      state: () => ({
-        phase: this.match.phase,
-        period: this.match.period,
-        clock: this.match.clock,
-        clockText: formatClock(this.match.clock),
-        score: { ...this.match.stats.goals },
-        winner: this.match.winner,
-        endReason: this.match.endReason,
-        puck: {
-          x: this.match.puck.x,
-          y: this.match.puck.y,
-          state: this.match.puck.state,
-          carrier: this.match.puck.carrier,
-        },
-        puckScreen: { ...this.puckScreen() },
-        /** The skater the human controls and its screen position (for input tests). */
-        controlled: (() => {
-          const c = this.controlledSkater();
-          return {
-            id: c.id,
-            x: c.x,
-            y: c.y,
-            screen: worldToScreen(c, this.cameraFrame),
-            steer: this.inputState.steer ? { ...this.inputState.steer } : null,
-          };
-        })(),
-        puckRadiusPx: this.puckRadiusLogicalNow() * this.scaleFactor(),
-        puckDiameterPx: this.puckRadiusLogicalNow() * 2 * this.scaleFactor(),
-        frame: { ...this.cameraFrame },
-        frameMs: [...this.frameTimes],
-        pageFrames: this.frames.snapshot().frames,
-        pageFrameMs: this.frames.snapshot().intervals,
-        rinkFocused: this.keys?.isFocused() ?? false,
-        paused: this.paused,
-        reducedMotion: this.reduced,
-      }),
+      state: () => {
+        const metrics = puckMetrics(
+          this.disposed,
+          this.puckDot,
+          this.puckRadiusLogical,
+          this.scaleFactor(),
+        );
+        this.puckRadiusLogical = metrics.radiusLogical;
+        return {
+          phase: this.match.phase,
+          period: this.match.period,
+          clock: this.match.clock,
+          clockText: formatClock(this.match.clock),
+          score: { ...this.match.stats.goals },
+          winner: this.match.winner,
+          endReason: this.match.endReason,
+          puck: {
+            x: this.match.puck.x,
+            y: this.match.puck.y,
+            state: this.match.puck.state,
+            carrier: this.match.puck.carrier,
+          },
+          puckScreen: { ...this.puckScreen() },
+          /** The skater the human controls and its screen position (for input tests). */
+          controlled: (() => {
+            const c = this.controlledSkater();
+            return {
+              id: c.id,
+              x: c.x,
+              y: c.y,
+              screen: worldToScreen(c, this.cameraFrame),
+              steer: this.inputState.steer ? { ...this.inputState.steer } : null,
+            };
+          })(),
+          puckRadiusPx: metrics.radiusPx,
+          puckDiameterPx: metrics.diameterPx,
+          frame: { ...this.cameraFrame },
+          frameMs: [...this.frameTimes],
+          pageFrames: this.frames.snapshot().frames,
+          pageFrameMs: this.frames.snapshot().intervals,
+          rinkFocused: this.keys?.isFocused() ?? false,
+          paused: this.paused,
+          reducedMotion: this.reduced,
+        };
+      },
       advance: (ticks: number) => {
         if (this.paused || this.disposed) return;
         for (let i = 0; i < ticks; i++) this.tickSim();
@@ -336,11 +346,9 @@ export class RinkScene extends Phaser.Scene {
       },
       setReducedMotion: (on: boolean) => this.setReducedMotion(on),
       bench: (ticks: number) => {
-        // A tore-down scene has no canvas to measure; report an empty bench
+        // A torn-down scene has no canvas to measure; report an empty bench
         // rather than rendering into a destroyed display list.
-        if (this.disposed) {
-          return { frames: 0, avgMs: 0, p95Ms: 0, maxMs: 0, totalMs: 0, over33: 0 };
-        }
+        if (this.disposed) return emptyBench();
         const id = this.controlledSkater().id;
         return runBench<InputFrame>(
           ticks,
@@ -401,23 +409,9 @@ export class RinkScene extends Phaser.Scene {
     this.effects?.setReducedMotion(on);
   }
 
-  /** Canvas CSS pixels per logical canvas pixel. */
+  /** Canvas CSS pixels per logical canvas pixel (1 once the scene is torn down). */
   private scaleFactor(): number {
-    if (this.disposed) return 1;
-    const canvas = this.game.canvas;
-    return canvas ? canvas.clientWidth / VIEW.width : 1;
-  }
-
-  /**
-   * The puck dot's logical radius, tracking the last drawn value once the scene
-   * is torn down: Shape.preDestroy nulls the Arc's geom, so reading `radius`
-   * after shutdown throws (CIE 2026-12-27, hockey-full-match desktop spec).
-   */
-  private puckRadiusLogicalNow(): number {
-    if (this.disposed) return this.puckRadiusLogical;
-    const r = this.puckDot.radius;
-    if (Number.isFinite(r)) this.puckRadiusLogical = r;
-    return r;
+    return canvasScale(this.disposed, this.game.canvas?.clientWidth);
   }
 
   private sheetFor(p: Skater): string {
