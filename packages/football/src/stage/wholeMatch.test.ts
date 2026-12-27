@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GroundView } from '@monster-league/shared-core/stage';
 import { FOOTBALL_LENS } from './graveyard';
-import { WINDOWS, startMatch, type PlayedMatch } from './testScene';
+import { WINDOWS, tagged } from './testMatch';
+import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
 
@@ -30,7 +31,8 @@ function player(): () => void {
 
 describe('the ball', () => {
   it.each(Object.entries(WINDOWS))('is in view on every frame of a match %s', (_, window) => {
-    match = startMatch({}, { blind: true, window });
+    const shown = tagged('ball');
+    match = startMatch({}, { paintEvery: 20, window });
     const { scene, stage } = match;
     const { width, height, cover } = window;
     const shape = height > width ? 'portrait' : 'landscape';
@@ -57,6 +59,8 @@ describe('the ball', () => {
         (x + 7 >= width - right.width && y >= height - right.height);
       expect(underThumb, name).toBe(false);
       expect(stage.players, name).toHaveLength(14);
+      // With everything that is drawn over the field, and the words of the moment.
+      if (match.painted()) expect(shown(stage.picture), name).toBe(1);
     };
     Object.assign(scene.session, { clock: 40 });
     const act = player();

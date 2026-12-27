@@ -11,7 +11,7 @@ import {
 } from '@monster-league/shared-core';
 import {
   FrameClock,
-  NO_COVER,
+  NO_INSETS,
   StageScreen,
   drawStandInHud,
   exposeStage,
@@ -65,7 +65,7 @@ export class HockeyGame {
   private readonly forget: () => void;
   private readonly touch: () => boolean;
   private readonly finger: Finger;
-  private insets: PictureInsets = standInInsets(NO_COVER);
+  private insets: PictureInsets = NO_INSETS;
   /** Where everybody was one tick ago. */
   private readonly before = new Map<string, Vec>();
   private puckBefore: Vec = { x: 0, y: 0 };
@@ -91,7 +91,7 @@ export class HockeyGame {
     this.audio = new HockeyAudio(options.audio);
     this.show = new HockeyStage(art.props, art.teams, humans[0] ?? 'home');
     this.screen = new StageScreen(place, (picture, covered) => {
-      this.insets = standInInsets(covered);
+      this.insets = standInInsets(covered, picture.width);
       this.show.resize(picture, this.insets);
     });
     this.finger = new Finger(this.screen, () => this.insets);
@@ -151,8 +151,8 @@ export class HockeyGame {
     });
     const puck = between(match.puck, this.puckBefore);
     show.update(dt, match, (skater) => between(skater, this.before.get(skater.id)), puck);
-    show.draw(...(match.phase === 'MATCH_END' ? [] : humans.map(({ selected }) => selected)));
-    drawStandInHud(screen.picture, this.words, this.insets);
+    const steered = match.phase === 'MATCH_END' ? [] : humans.map(({ selected }) => selected);
+    show.draw(steered, (picture) => drawStandInHud(picture, this.words, this.insets));
     screen.present();
     this.tellScore();
   }

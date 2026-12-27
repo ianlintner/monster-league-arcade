@@ -1,8 +1,10 @@
 /** Stand-ins for tests of the stage: plain blocks instead of pictures, and a match at rest. */
 import { vi } from 'vitest';
 import {
+  NO_COVER,
   Stage,
   makeKit,
+  type Cover,
   type Picture,
   type PropBox,
   type SpriteFrame,
@@ -18,6 +20,31 @@ function block(width: number, height: number): SpriteFrame {
   const pixels = new Uint8Array(width * height).fill(1);
   return { width, height, footX: width >> 1, footY: height - 1, pixels };
 }
+
+export interface TestWindow {
+  readonly width: number;
+  readonly height: number;
+  /** What the touch controls lie over. */
+  readonly cover: Cover;
+}
+
+/** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
+export const WINDOWS: Readonly<Record<string, TestWindow>> = {
+  'on a laptop': { width: 480, height: 270, cover: NO_COVER },
+  'in half of a desktop': { width: 240, height: 243, cover: NO_COVER },
+  'on an upright phone': { width: 293, height: 633, cover: { bottom: 190 } },
+  'on a small upright phone': { width: 250, height: 445, cover: { bottom: 107 } },
+  'on a sideways phone': {
+    width: 633,
+    height: 293,
+    cover: { bottom: 0, left: { width: 114, height: 115 }, right: { width: 131, height: 84 } },
+  },
+  'on a small sideways phone': {
+    width: 445,
+    height: 250,
+    cover: { bottom: 0, left: { width: 102, height: 102 }, right: { width: 122, height: 75 } },
+  },
+};
 
 /** Every prop as a solid block of its real size, so it covers at least what the real one does. */
 export function anyProp(): PropBox {

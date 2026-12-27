@@ -181,7 +181,8 @@ export class FootballStage {
     this.words = [];
   }
 
-  draw(match: MatchView): void {
+  /** Draw the picture. `words` writes the interface, which must not hide the ball. */
+  draw(match: MatchView, words?: Layer): void {
     const { arena, stage } = this;
     const traps = arena.hazards.bodies(stage.time);
     const bodies = [...traps, ...this.bodies(match), ballAt(this.ball, stage.time)];
@@ -192,7 +193,10 @@ export class FootballStage {
       const reach = Math.round((CATCH_RING.least + CATCH_RING.more * spot.left) * scale);
       picture.ring(x, y, reach, RINGS.carrier, RING_EDGE);
     };
-    stage.draw(bodies, landing, () => this.write());
+    stage.draw(bodies, landing, (picture, camera) => {
+      this.write();
+      words?.(picture, camera);
+    });
   }
 
   private watchHazards(dt: number, match: MatchView): void {

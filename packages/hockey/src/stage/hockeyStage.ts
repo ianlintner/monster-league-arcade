@@ -11,6 +11,7 @@ import {
   makeKit,
   toPicture,
   type Kit,
+  type Layer,
   type Picture,
   type PictureInsets,
   type PropBox,
@@ -216,13 +217,17 @@ export class HockeyStage {
     return particles.count;
   }
 
-  /** Draw the picture. `steered` are the skaters of the first and of the second player. */
-  draw(...steered: readonly (string | null)[]): void {
-    this.stage.draw([...this.bodies(steered)], (picture) => {
+  /**
+   * Draw the picture. `steered` are the skaters of the first and of the second player, `words`
+   * writes the interface, which must not hide the puck.
+   */
+  draw(steered: readonly (string | null)[], words?: Layer): void {
+    const light: Layer = (picture) => {
       this.drawGoalLight(picture);
       this.drawStreak(picture);
       if (this.loose) this.drawLooseLight(picture);
-    });
+    };
+    this.stage.draw([...this.bodies(steered)], light, words);
   }
 
   private movePuck(dt: number, match: MatchState, seen: { u: number; w: number }): void {

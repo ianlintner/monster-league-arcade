@@ -224,7 +224,7 @@ export class Stage {
 
   /**
    * Draw the frame. `under` runs between the painted ground and the shadows, `over` after all that
-   * stands or flies in the place, but below the ball.
+   * stands or flies in the place. The ball comes last, so words that `over` writes cannot hide it.
    */
   draw(bodies: readonly Upright[], under?: Layer, over?: Layer): void {
     const { picture, view, floor, arena } = this;
@@ -287,7 +287,7 @@ export class Stage {
       }
     });
     over?.(picture, camera);
-    // The ball and the puck come last: no letter, no flash and no wall may hide them.
+    // The ball and the puck come last: no letter, no message, no flash and no wall hides them.
     for (const one of placed) {
       const { item, x, y } = one;
       if (!item.onTop) continue;

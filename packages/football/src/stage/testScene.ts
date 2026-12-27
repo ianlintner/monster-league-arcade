@@ -7,7 +7,6 @@ import { vi } from 'vitest';
 import { InputManager, type ArcadeButton } from '@monster-league/shared-core';
 import {
   NO_COVER,
-  type Cover,
   type HudLines,
   type StageHandle,
   type StagePlace,
@@ -19,20 +18,9 @@ import type { Onboarding } from '../ui/onboarding';
 import { FootballStage } from './footballStage';
 import { hudLines } from './hudLines';
 import { StageScene } from './stageScene';
-import { anyProp, blockTeam } from './testMatch';
+import { anyProp, blockTeam, type TestWindow } from './testMatch';
 
 const FRAME = 1 / 60;
-
-/** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
-export const WINDOWS: Readonly<Record<string, { width: number; height: number; cover: Cover }>> = {
-  'on a laptop': { width: 480, height: 270, cover: NO_COVER },
-  'on an upright phone': { width: 293, height: 633, cover: { bottom: 190 } },
-  'on a sideways phone': {
-    width: 633,
-    height: 293,
-    cover: { bottom: 0, left: { width: 108, height: 107 }, right: { width: 121, height: 81 } },
-  },
-};
 
 /** The rules of a match, and somebody at the buttons. */
 export interface Play<S extends MatchScene = MatchScene> {
@@ -54,13 +42,15 @@ export interface PlayedMatch extends Play<StageScene> {
   readonly stage: StageHandle & { readonly ball: BallPlace };
   /** The words in the picture. */
   words(touch?: boolean): HudLines;
+  /** Whether the last frame was painted. */
+  painted(): boolean;
 }
 
 export interface Circumstances {
   readonly reducedMotion?: boolean;
-  /** Everything happens, but nobody paints it: many times faster. */
-  readonly blind?: boolean;
-  readonly window?: { width: number; height: number; cover: Cover };
+  /** Paint only every so many frames, or none at all with 0: many times faster. */
+  readonly paintEvery?: number;
+  readonly window?: TestWindow;
 }
 
 const SMALL = { width: 320, height: 240, cover: NO_COVER };
@@ -145,7 +135,7 @@ export function startRules(options: Options = {}, reducedMotion = false): Play<P
 /** The whole match as `?look=new` shows it. */
 export function startMatch(
   options: Options = {},
-  { reducedMotion = false, blind = false, window: size }: Circumstances = {},
+  { reducedMotion = false, paintEvery = 1, window: size }: Circumstances = {},
 ): PlayedMatch {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
@@ -153,7 +143,16 @@ export function startMatch(
     return { canvas: this, putImageData: () => {}, drawImage: () => {} } as never;
   });
   vi.stubGlobal('ImageData', class {});
-  if (blind) vi.spyOn(FootballStage.prototype, 'draw').mockImplementation(() => {});
+  const { draw } = FootballStage.prototype;
+  let frames = 0;
+  let painted = false;
+  vi.spyOn(FootballStage.prototype, 'draw').mockImplementation(function (
+    this: FootballStage,
+    ...frame
+  ) {
+    painted = paintEvery > 0 && frames++ % paintEvery === 0;
+    if (painted) draw.apply(this, frame);
+  });
   StageScene.place = place(size);
   StageScene.art = { props: anyProp(), teams: { home: blockTeam(), away: blockTeam() } };
   const match = play(options, reducedMotion, () => new StageScene());
@@ -161,5 +160,6 @@ export function startMatch(
     ...match,
     stage: (window as unknown as { __stage: PlayedMatch['stage'] }).__stage,
     words: (touch = false) => hudLines(match.scene, MatchScene.setup, touch),
+    painted: () => painted,
   };
 }

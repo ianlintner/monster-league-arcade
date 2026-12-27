@@ -9,7 +9,7 @@ afterEach(() => match.end());
 
 /** Three runs up the field into the tacklers, as the rules and as the player see them. */
 function threeRuns(reducedMotion: boolean) {
-  match = startMatch({}, { blind: true, reducedMotion });
+  match = startMatch({}, { paintEvery: 0, reducedMotion });
   const { scene } = match;
   const ticks: string[] = [];
   const advance = LivePlay.prototype.advance;

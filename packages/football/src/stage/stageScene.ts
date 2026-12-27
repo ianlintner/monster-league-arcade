@@ -4,7 +4,7 @@
  */
 import {
   FrameClock,
-  NO_COVER,
+  NO_INSETS,
   StageScreen,
   drawStandInHud,
   exposeStage,
@@ -37,7 +37,7 @@ export class StageScene extends MatchScene {
   static art: FootballArt;
   private screen!: StageScreen;
   private show!: FootballStage;
-  private insets: PictureInsets = standInInsets(NO_COVER);
+  private insets: PictureInsets = NO_INSETS;
   private readonly clock = new FrameClock();
   private readonly touch = seldom(() => isTouchMode());
   /** Less motion: no hit holds the match, neither the stage's hold nor the freeze of a tackle. */
@@ -49,7 +49,7 @@ export class StageScene extends MatchScene {
   protected override buildView(): void {
     this.show = new FootballStage(StageScene.art.props, StageScene.art.teams);
     this.screen = new StageScreen(StageScene.place, (picture, covered) => {
-      this.insets = standInInsets(covered);
+      this.insets = standInInsets(covered, picture.width);
       this.show.resize(picture, this.insets);
     });
     const forget = onReducedMotion((reduced) => {
@@ -97,9 +97,8 @@ export class StageScene extends MatchScene {
     show.update(dt, this);
     this.damagePopups = show.popups(this.damagePopups, dt);
     this.casualties = show.casualties(this.casualties, dt);
-    show.draw(this);
+    show.draw(this, (picture) => drawStandInHud(picture, this.words, this.insets));
     if (this.looseBall && (this.looseBall.ttl -= dt) <= 0) this.looseBall = null;
-    drawStandInHud(screen.picture, this.words, this.insets);
     screen.present();
   }
 

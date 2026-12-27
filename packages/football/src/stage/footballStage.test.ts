@@ -4,13 +4,13 @@ import {
   Picture,
   RINGS,
   drawStandInHud,
+  standInInsets,
   toPicture,
   type HudLines,
-  type PictureInsets,
 } from '@monster-league/shared-core/stage';
 import { FootballStage } from './footballStage';
 import type { MatchView } from './matchView';
-import { anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
+import { WINDOWS, anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
 
 const RED = toPicture(0xff2449);
 
@@ -100,39 +100,27 @@ describe('the ball', () => {
 });
 
 describe('the ball in the finished picture', () => {
-  const bars = { top: 13, right: 0, bottom: 16, left: 0 };
-  /** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
-  const windows: Record<string, { width: number; height: number; insets: PictureInsets }> = {
-    'on a laptop': { width: 480, height: 270, insets: bars },
-    'on an upright phone': { width: 293, height: 633, insets: { ...bars, bottom: 206 } },
-    'on a sideways phone': {
-      width: 633,
-      height: 293,
-      insets: {
-        ...bars,
-        lowerLeft: { width: 108, height: 107 },
-        lowerRight: { width: 121, height: 81 },
-      },
-    },
-  };
-  /** As much as the interface ever writes. */
+  /** As much as the interface ever writes while the ball moves. */
   const words: HudLines = {
     score: ['STALKERS 21', 'REAPERS 14', 'Q4 2:31', '3RD & GOAL'],
-    headline: 'TOUCHDOWN!!!!!',
+    headline: 'NASTY REFUSED - THE DEMON REF CANNOT BE BOUGHT',
     detail: 'STALKERS WIN - REAPERS LOST TOO MANY MONSTERS',
-    prompts: ['A', 'B', 'C'].map((button) => ({ button, text: 'GRAVEDIGGER SWEEP LEFT' })),
+    prompts: [
+      { button: 'C', text: 'FIND RECEIVERS' },
+      { button: 'B', text: 'DROP THE GAS' },
+    ],
     meter: null,
   };
 
-  it.each(Object.entries(windows))('is never covered by anything %s', (_, window) => {
-    const { width, height, insets } = window;
+  it.each(Object.entries(WINDOWS))('is never covered by anything %s', (_, window) => {
+    const { width, height, cover } = window;
+    const insets = standInInsets(cover, width);
     const shown = tagged('ball');
     const picture = new Picture(width, height);
     const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
     show.resize(picture, insets);
     const check = (match: MatchView, what: string): void => {
-      show.draw(match);
-      drawStandInHud(picture, words, insets);
+      show.draw(match, () => drawStandInHud(picture, words, insets));
       expect(shown(picture), what).toBe(1);
     };
 
@@ -189,6 +177,14 @@ describe('the ball in the finished picture', () => {
         check(flying, `${frame} frames after a ${style} from ${los} to ${x}, ${y}`);
       }
     }
+  });
+
+  it('stays on top of the words, wherever they are', () => {
+    const shown = tagged('ball');
+    const match = runningMatch();
+    const show = open(match);
+    show.draw(match, ({ pixels }) => pixels.fill(1));
+    expect(shown(show.stage.picture)).toBe(1);
   });
 });
 

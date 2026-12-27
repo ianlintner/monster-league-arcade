@@ -1,16 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  Picture,
-  RINGS,
-  drawStandInHud,
-  type PictureInsets,
-} from '@monster-league/shared-core/stage';
+import { Picture, RINGS, drawStandInHud, standInInsets } from '@monster-league/shared-core/stage';
 import { createMatch, step } from '../sim/sim';
 import type { MatchState, TeamId } from '../sim/types';
 import { HockeyStage } from './hockeyStage';
 import { hudLines } from './hudLines';
 import { Human } from './humans';
-import { blockTeam as team, props, tagged } from './testGame';
+import { WINDOWS, blockTeam as team, props, tagged } from './testGame';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,13 +46,13 @@ describe('HockeyStage', () => {
       Object.assign(match.puck, { x: 2, y: 0, carrier: null, state: 'LOOSE' });
     };
     const { show, match, amount } = play(loose);
-    show.draw('home-1');
+    show.draw(['home-1']);
     const lit = amount(RINGS.carrier);
     expect(lit).toBeGreaterThan(20);
     expect(lit).toBeLessThan(120);
     match.phase = 'FACEOFF';
     show.update(1 / 60, match, (skater) => skater, match.puck);
-    show.draw('home-1');
+    show.draw(['home-1']);
     expect(amount(RINGS.carrier)).toBe(0);
   });
 
@@ -67,7 +62,7 @@ describe('HockeyStage', () => {
       ['away-1', true],
     ] as const) {
       const { show, amount } = play(carriedBy(carrier));
-      show.draw('home-1');
+      show.draw(['home-1']);
       expect(amount(RINGS.you), carrier).toBeGreaterThan(30);
       expect(amount(RINGS.carrier) > 30, carrier).toBe(hunted);
     }
@@ -85,28 +80,18 @@ describe('HockeyStage', () => {
 });
 
 describe('the puck', () => {
-  const bars = { top: 13, right: 0, bottom: 16, left: 0 };
-  /** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
-  const windows: Record<string, { width: number; height: number; insets: PictureInsets }> = {
-    'on a laptop': { width: 480, height: 270, insets: bars },
-    'on an upright phone': { width: 293, height: 633, insets: { ...bars, bottom: 206 } },
-    'on a sideways phone': {
-      width: 633,
-      height: 293,
-      insets: {
-        ...bars,
-        lowerLeft: { width: 114, height: 115 },
-        lowerRight: { width: 131, height: 84 },
-      },
-    },
-  };
-
-  it.each(Object.entries(windows))('is in view on every frame of a match %s', (_, window) => {
-    const { width, height, insets } = window;
+  it.each(Object.entries(WINDOWS))('is in view on every frame of a match %s', (_, window) => {
+    const { width, height, cover } = window;
+    const insets = standInInsets(cover, width);
     const { lowerLeft: left = { width: 0, height: 0 }, lowerRight: right = left } = insets;
     const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
-    show.resize(new Picture(width, height), insets);
+    const shown = tagged('puck');
+    const picture = new Picture(width, height);
+    show.resize(picture, insets);
+    const humans = [new Human('home', 0), new Human('away', 1)];
+    const state = { humans, paused: false, settled: true, canChangeTeams: true, touch: false };
     const seen = new Set<string>();
+    let frames = 0;
     /** Watch a match until a second after its end, or only for some ticks. */
     const watch = (seed: number, ticks = Infinity): void => {
       const match = createMatch({ seed, humans: [] });
@@ -127,6 +112,10 @@ describe('the puck', () => {
           (x - 6 < left.width && y >= height - left.height) ||
           (x + 6 >= width - right.width && y >= height - right.height);
         expect(underThumb, name).toBe(false);
+        // Once a second with all that is drawn over the ice, and the words of the moment.
+        if (frames++ % 60 > 0) continue;
+        show.draw([], () => drawStandInHud(picture, hudLines({ match, ...state }), insets));
+        expect(shown(picture), name).toBe(1);
       }
     };
     watch(1);
@@ -140,8 +129,9 @@ describe('the puck', () => {
   /** The corners, the boards, behind both nets and the middle, as the engine counts them. */
   const PLACES = [-100, -95, 0, 95, 100].flatMap((x) => [-45, 0, 45].map((y) => ({ x, y })));
 
-  it.each(Object.entries(windows))('is never covered by anything %s', (_, window) => {
-    const { width, height, insets } = window;
+  it.each(Object.entries(WINDOWS))('is never covered by anything %s', (_, window) => {
+    const { width, height, cover } = window;
+    const insets = standInInsets(cover, width);
     const shown = tagged('puck');
     const picture = new Picture(width, height);
     const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
@@ -159,8 +149,7 @@ describe('the puck', () => {
       for (let i = 0; i < frames; i++) show.update(1 / 60, match, (skater) => skater, match.puck);
     };
     const check = (what: string): void => {
-      show.draw('home-1', 'away-1');
-      drawStandInHud(picture, hudLines(moment), insets);
+      show.draw(['home-1', 'away-1'], () => drawStandInHud(picture, hudLines(moment), insets));
       expect(shown(picture), `${match.phase}, ${what}`).toBe(1);
     };
     match.winner = 'home';
@@ -183,6 +172,13 @@ describe('the puck', () => {
         if (Math.abs(x % 12) < 1.5) check(`shot at ${x * way}`);
       }
     }
+  });
+
+  it('stays on top of the words, wherever they are', () => {
+    const shown = tagged('puck');
+    const { show } = play(carriedBy('home-1'));
+    show.draw(['home-1'], ({ pixels }) => pixels.fill(1));
+    expect(shown(show.stage.picture)).toBe(1);
   });
 
   it('never jumps, not even when the rules move it across the rink at once', () => {
