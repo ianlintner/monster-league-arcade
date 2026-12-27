@@ -9,19 +9,22 @@ export interface StagePage extends StagePlace {
   close(): void;
 }
 
-/** Held upright, the touch pad covers the whole lower edge; held sideways only both corners. */
-function coverOf(pad: HTMLElement): Cover {
+/**
+ * What the touch pad covers of the picture in `host`: held upright the whole lower edge, held
+ * sideways only both corners.
+ */
+function coverOf(pad: HTMLElement, host: HTMLElement): Cover {
   if (pad.offsetHeight === 0) return NO_COVER;
-  const { innerWidth, innerHeight } = window;
-  if (innerHeight > innerWidth) {
-    return { bottom: innerHeight - pad.getBoundingClientRect().top };
+  const picture = host.getBoundingClientRect();
+  if (picture.height > picture.width) {
+    return { bottom: Math.max(0, picture.bottom - pad.getBoundingClientRect().top) };
   }
   const [stick, buttons] = [...pad.children].map((part) => part.getBoundingClientRect());
   if (!stick || !buttons) return NO_COVER;
   return {
     bottom: 0,
-    left: { width: stick.right, height: innerHeight - stick.top },
-    right: { width: innerWidth - buttons.left, height: innerHeight - buttons.top },
+    left: { width: stick.right - picture.left, height: picture.bottom - stick.top },
+    right: { width: picture.right - buttons.left, height: picture.bottom - buttons.top },
   };
 }
 
@@ -38,7 +41,7 @@ export function openStagePage(pad: HTMLElement): StagePage {
   document.body.classList.add('stage-live');
   return {
     host,
-    covered: () => coverOf(pad),
+    covered: () => coverOf(pad, host),
     ready: () => wait.remove(),
     close: () => {
       host.remove();

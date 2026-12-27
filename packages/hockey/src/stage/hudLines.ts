@@ -97,6 +97,9 @@ function prompts(moment: HockeyMoment): Prompt[] {
   const changeTeams: readonly Line[] = canChangeTeams ? [['B', 'CHANGE TEAMS']] : [];
   if (moment.paused) return on([['START', 'GO ON'], ...changeTeams]);
   switch (match.phase) {
+    // It works at any time, but here is the time to read it.
+    case 'FACEOFF':
+      return on([['START', 'PAUSE']]);
     case 'PLAY':
       return humans.flatMap((human) => on(inPlay(match, human), human.player));
     case 'PERIOD_END':
