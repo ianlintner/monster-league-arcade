@@ -47,25 +47,33 @@ def run(style):
         pose["head"] = {"lean": s["look"] + [0, 5, 0, -3][h], "yaw": -yaw * 0.25, "roll": 0,
                         "jaw": 6 + 10 * max(hang, 0), "up": -0.5 * max(hang, 0)}
         pose["pads"] = {"rock": 7 * _wave(i, 8, 1.3) * s["pads"], "flap": 7 * hang * s["pads"], "lift": 0.7 * hang * s["pads"]}
+        pose["side"] = {"footR": {"x": -0.45 * s["width"], "turn": -6}, "footL": {"x": -0.45 * s["width"], "turn": -6},
+                        "armR": {"out": -0.4 * s["armOut"]}, "armL": {"out": -0.4 * s["armOut"]}}
         out.append({"pose": pose, "ms": s["ms"], "event": {1: "step", 5: "step"}.get(i)})
     return out
 
 
-PASSER = {
-    "pelvis": {"z": -0.24, "lean": 10, "yaw": -8, "y": -0.06}, "chest": {"lean": 12, "yaw": -4}, "head": {"lean": -8, "yaw": 0, "jaw": 4},
-    "armR": {"reach": [1.06, 0.34, 0.02], "poleX": 0.5, "poleY": -0.3, "poleZ": -1.0, "wrist": 0},
-    "armL": {"reach": [1.12, 0.20, -0.62], "poleX": 1.0, "poleY": -0.7, "poleZ": 0.2},
-    "footR": {"x": 0.70, "y": -0.34, "turn": 30, "knee": 26}, "footL": {"x": 0.70, "y": 0.30, "turn": 18, "knee": 20},
+PASSER = {  # left shoulder downfield, ball hand by the ear, eyes scanning
+    "pelvis": {"z": -0.27, "lean": 11, "yaw": -14, "y": -0.04}, "chest": {"lean": 13, "yaw": -8, "roll": -4},
+    "head": {"lean": -6, "yaw": 0, "jaw": 4},
+    "armR": {"reach": [1.00, 0.26, -0.06], "poleX": 0.6, "poleY": -0.2, "poleZ": -1.0, "wrist": 0},
+    "armL": {"reach": [1.06, 0.40, -0.44], "poleX": 1.0, "poleY": -0.6, "poleZ": 0.0},
+    "footR": {"x": 0.84, "y": -0.32, "turn": 34, "knee": 38}, "footL": {"x": 0.84, "y": 0.30, "turn": 20, "knee": 32},
     "pads": {},
+    "side": {"footR": {"x": -0.46, "y": -0.20, "turn": -14, "knee": -20}, "footL": {"x": -0.46, "y": 0.22, "turn": -8, "knee": -18},
+             "armR": {"reach": [0, -0.32, 0.04]}, "armL": {"reach": [-0.16, 0.24, -0.04]}},
 }
-LINEMAN = {
-    "pelvis": {"z": -0.22, "lean": 12, "y": -0.10}, "chest": {"lean": 14}, "head": {"lean": -4, "jaw": 8},
-    "armR": {"reach": [0.98, 0.50, -0.42], "poleX": 1.2, "poleY": -0.6, "poleZ": 0.0},
-    "armL": {"reach": [0.98, 0.50, -0.42], "poleX": 1.2, "poleY": -0.6, "poleZ": 0.0},
-    "footR": {"x": 0.86, "y": -0.26, "turn": 24, "knee": 28}, "footL": {"x": 0.86, "y": 0.24, "turn": 22, "knee": 26},
+LINEMAN = {  # weight low and forward, fists ready to strike
+    "pelvis": {"z": -0.36, "lean": 20, "y": -0.16}, "chest": {"lean": 22}, "head": {"lean": -6, "jaw": 8},
+    "armR": {"reach": [0.96, 0.62, -0.46], "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
+    "armL": {"reach": [0.96, 0.62, -0.46], "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
+    "footR": {"x": 1.04, "y": -0.26, "turn": 30, "knee": 40}, "footL": {"x": 1.04, "y": 0.24, "turn": 28, "knee": 38},
     "pads": {},
+    "side": {"footR": {"x": -0.58, "y": -0.24, "turn": -16, "knee": -24}, "footL": {"x": -0.58, "y": 0.26, "turn": -14, "knee": -22},
+             "armR": {"reach": [-0.10, -0.06, -0.12]}, "armL": {"reach": [-0.10, 0.10, -0.24]}},
 }
 STANCES = {"passer": PASSER, "lineman": LINEMAN}
+SCAN = [-0.8, -1.0, -1.0, -0.4, 0.5, 0.8, 0.8, 0.1]  # where the eyes go while standing
 
 
 def stance_pose(style):
@@ -73,17 +81,18 @@ def stance_pose(style):
 
 
 def stance(style):
-    """Six frames of breathing and weight shifting. The chest rises first, the pads follow."""
+    """Eight frames of heavy breathing. The chest rises first, the pads follow, the head looks about."""
     base = stance_pose(style)
-    depth = style.get("breath", 1.0)
+    depth, look, n = style.get("breath", 1.0), style.get("scan", 24), len(SCAN)
     out = []
-    for i in range(6):
-        a = 0.5 - 0.5 * np.cos(2 * np.pi * i / 6)
-        late = 0.5 - 0.5 * np.cos(2 * np.pi * (i - 1) / 6)
-        up = {"pelvis": {"z": base["pelvis"]["z"] - 0.055 * a * depth, "x": 0.03 * _wave(i, 6) * depth},
+    for i in range(n):
+        a = 0.5 - 0.5 * np.cos(2 * np.pi * i / n)
+        late = 0.5 - 0.5 * np.cos(2 * np.pi * (i - 1.3) / n)
+        up = {"pelvis": {"z": base["pelvis"]["z"] - 0.055 * a * depth, "x": 0.03 * _wave(i, n) * depth},
               "chest": {"lean": base["chest"]["lean"] + 2.0 * a * depth},
+              "head": {"yaw": base["head"].get("yaw", 0) + look * SCAN[i], "jaw": base["head"].get("jaw", 0) + 5 * late * depth},
               "pads": {"flap": 4 * late * depth, "lift": 0.5 * late * depth}}
-        out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 120)})
+        out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130)})
     return out
 
 
@@ -120,6 +129,24 @@ def clip(move, settings):
     if move not in BOOK:
         from . import moves_action  # noqa: F401  (registers the action moves)
     return BOOK[move](style)
+
+
+def seen_from(pose, heading):
+    """The pose as an artist would cheat it for one view.
+
+    Seen from the side, a wide stance puts one boot far above the other and hides an arm behind the
+    head. ``pose["side"]`` holds small changes that fade in as the body turns sideways.
+    """
+    change, share = pose.get("side"), abs(np.sin(np.radians(heading)))
+    if not change or share < 0.05:
+        return pose
+    out = {k: v for k, v in pose.items() if k != "side"}
+    for part, more in change.items():
+        now = dict(out.get(part, {}))
+        for k, v in more.items():
+            now[k] = [a + share * b for a, b in zip(now[k], v)] if isinstance(v, list) else now.get(k, 0) + share * v
+        out[part] = now
+    return out
 
 
 def shows(part, shot):

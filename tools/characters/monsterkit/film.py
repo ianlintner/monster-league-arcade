@@ -28,9 +28,9 @@ def save_gif(frames, ms, path, scale=4):
 def panel(cid, slots, pal, anchor, size=1.0, pad=4, ground=preview.GRASS, box=None):
     """One frame with its shadow on plain grass, cropped to ``box`` in cell pixels."""
     h, w = slots.shape
-    pic = np.full((h, w, 3), ground, np.uint8)
-    wide = {"zombie-lineman": 22}.get(cid, 16) * size
-    scene.shadow(pic, anchor[0], anchor[1] - 1, wide, wide * 0.3, (34, 40, 24))
+    pic, dark = np.full((h, w, 3), ground, np.uint8), np.zeros((h, w), bool)
+    scene.shadow(dark, slots, anchor, (anchor[0], anchor[1] - 1))
+    scene.shade(pic, dark)
     scene.put(pic, slots, pal, anchor, anchor)
     x0, y0, x1, y1 = box
     return pic[max(y0 - pad, 0): y1 + pad, max(x0 - pad, 0): x1 + pad]

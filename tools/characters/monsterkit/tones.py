@@ -35,6 +35,16 @@ def brightness(facts, lamp):
     return lamp["base"] + lamp["key"] * light + lamp["sky"] * sky + lamp["side"] * side + lamp["up"] * up + lamp["face"] * face
 
 
+def gloss(facts, lamp):
+    """Extra light for hard surfaces: a small hot spot at the top left, a thin glow on the dark rim."""
+    n = facts["normal"].astype(float) / 127
+    to_lamp = np.array(lamp["from"], float) / np.linalg.norm(lamp["from"])
+    half = to_lamp + [0, 0, 1]
+    hot = np.clip(n @ (half / np.linalg.norm(half)), 0, 1) ** lamp["tight"]
+    rim = np.clip(-(n @ to_lamp) - 0.1, 0, 1) * np.clip(1 - n[..., 2], 0, 1) ** 1.5
+    return lamp["shine"] * hot * (facts["light"] > 40) + lamp["rim"] * rim
+
+
 def calm(v, facts, amount):
     """Even out the light inside each part, so thin bones do not sparkle along their length."""
     same = [(shift(facts["part"], *d) == facts["part"]) & (shift(facts["label"], *d) == facts["label"]) for d in RING]
@@ -43,13 +53,23 @@ def calm(v, facts, amount):
     return np.where(n > 0, v * (1 - amount) + amount * total / np.maximum(n, 1), v)
 
 
+def behind(facts, tilt, px):
+    """How far each pixel lies behind the middle of the body, along the ground."""
+    solid = facts["cover"] > 127
+    e, rows = np.radians(tilt), np.arange(solid.shape[0])[:, None]
+    away = facts["depth"].astype(float) * np.cos(e) - rows / px * np.sin(e)
+    return np.where(solid, away - np.median(away[solid]) if solid.any() else 0.0, 0.0)
+
+
 def paint(facts, style, parts=()):
     """Slot number for every covered pixel."""
     v = calm(brightness(facts, style["lamp"]), facts, style.get("calm", 0.0))
+    if "behind" in facts:  # the far arm and leg step back into the shade
+        v = v - np.clip((facts["behind"] - style["far"]["free"]) * style["far"]["slope"], 0, style["far"]["most"])
     for start, more in style.get("partBias", {}).items():
         ids = [i for i, n in enumerate(parts) if n.startswith(start)]
         v = v + more * np.isin(facts["part"], ids)
-    lab = facts["label"]
+    lab, extra = facts["label"], gloss(facts, style["lamp"])
     out = np.zeros(lab.shape, np.uint8)
     for name, mat in style["materials"].items():
         here = lab == INDEX[name]
@@ -57,7 +77,7 @@ def paint(facts, style, parts=()):
             continue
         ramp = np.array(mat["ramp"], np.uint8)
         steps = np.array(mat.get("steps", style["steps"][str(len(ramp))]), float) if len(ramp) > 1 else np.array([])
-        out[here] = ramp[np.digitize(v[here] + mat.get("bias", 0.0), steps)]
+        out[here] = ramp[np.digitize(v[here] + mat.get("bias", 0.0) + mat.get("gloss", 0.0) * extra[here], steps)]
     return out
 
 
@@ -120,7 +140,7 @@ def outline(slots, mask, facts=None, style=None):
     for name, mat in style["materials"].items():
         if "edge" in mat:
             rim[INDEX[name]] = mat["edge"]
-            lit[INDEX[name], mat["ramp"][-2:]] = True
+            lit[INDEX[name], mat["ramp"][-3:]] = True
     dark_side = shift(mask, -1, 0, fill=False) | shift(mask, 0, -1, fill=False)
     for d in ((1, 0), (0, 1)):  # the body lies below or to the right: this edge faces the light
         lab, tone = shift(facts["label"], *d), shift(slots, *d)

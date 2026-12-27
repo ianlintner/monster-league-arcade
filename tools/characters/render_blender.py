@@ -175,17 +175,17 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     dirs = list(view.HEADINGS) if a.dirs == "all" else a.dirs.split(",")
     names = ["skin"] if a.guide else moves.names(st) if a.moves == "all" else a.moves.split(",")
-    voice = resolve.weights(st.get("voice"))
     rig, t0, total = Rig(st["body"]), time.time(), 0
     fine = 2 if a.guide else a.zoom
     for size in [float(s) for s in a.sizes.split(",")]:
-        cam = Camera(st, size, a.zoom, a.threads)
+        cam, voice = Camera(st, size, a.zoom, a.threads), resolve.weights(st.get("voice"), size)
         for move in names:
             clip = [{"pose": moves.skin_pose(st), "ms": 0}] if a.guide else moves.clip(move, st)
             frames = []
             for shot in clip:
-                row, joints = [], rig.solve(shot["pose"])
+                row = []
                 for d in dirs:
+                    joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
                     row.append(resolve.resolve(cam.shoot(joints, d, shot), fine, voice))
                 frames.append(row)
             meta = {"move": move, "size": size, "dirs": dirs, "parts": cam.names, "cell": cam.cell, "labels": resolve.LABELS,

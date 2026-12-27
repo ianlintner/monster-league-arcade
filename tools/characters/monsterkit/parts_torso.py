@@ -77,7 +77,7 @@ def barrel(t):
 
 def jersey(t, number):
     j = t["jersey"]
-    m = loft(j["rings"], "kit", 144, 14)
+    m = loft(j["rings"], "cloth", 144, 14)
     hem, rag, teeth = j["hem"], j["ragged"], j["teeth"]
     arch = {1: j.get("archFront", (0, 1)), -1: j.get("archBack", (0, 1))}  # how far it is torn open
 
@@ -124,8 +124,9 @@ def pads(p):
     parts = []
     for name, s in (("R", 1), ("L", -1)):
         k = {**p, **p.get(name, {})}
-        m = ellipsoid(k["size"], "kit", (2.3, 2.2), (120, 60))
-        inner = ellipsoid([v * 0.92 for v in k["size"]], "dark", (2.3, 2.2), (40, 24))
+        square = k.get("square", (2.3, 2.2))
+        m = ellipsoid(k["size"], "kit", square, (120, 60))
+        inner = ellipsoid([v * 0.92 for v in k["size"]], "dark", square, (40, 24))
         low = -k["size"][2] * k["cut"]
         rag = k.get("ragged", 0)
 
@@ -137,8 +138,8 @@ def pads(p):
         edge = k.get("edge", 0)
         if edge:
             m.paint(k.get("edgeLabel", "trim"), lambda x, y, z: z < low + edge)
-        if k.get("ridge"):
-            m.paint("fold", lambda x, y, z: abs(z - low - k["ridge"]) < 0.36)
+        for h, tone in k.get("seams", []):  # the dome is made of plates: a dark line, light under it
+            m.paint(tone, lambda x, y, z, h=h: abs(z - h) < 0.36)
         for c in k.get("cracks", []):
             m.paint("dark", _crack(c, s))
         for h in k.get("holes", []):
@@ -150,9 +151,6 @@ def pads(p):
             q.turn(rx(k.get("pitch", 0)) @ ry(s * k["slope"])).move(s * k["offset"][0], k["offset"][1], k["offset"][2])
         parts += [("pad" + name, "pad" + name, m), ("pad" + name, "padIn", inner)]
         parts += [("pad" + name, "skirt" + name if i == 0 else "padIn", q) for i, q in enumerate(skirt)]
-        for sp in k.get("rivets", []):
-            r = ellipsoid((0.7, 0.7, 0.7), "metal", seg=(14, 8)).move(s * sp[0], sp[1], sp[2])
-            parts.append(("pad" + name, "rivet", r))
     if p.get("yoke"):
         y = p["yoke"]
         parts.append(("chest", "yoke", ellipsoid(y["size"], "kit", (2.6, 2.4), (72, 36)).move(*y["at"])))
@@ -164,9 +162,9 @@ def _skirt(k):
     v = k["skirt"]
     x, y = k["size"][0] * v["wide"], k["size"][1] * v["wide"]
     top, low = v["top"], v["low"]
-    m = loft([(top, x * 0.86, y * 0.86), ((top + low) / 2, x * 0.95, y * 0.95), (low, x * 1.04, y * 1.04)], "kit", 110, 8, square=2.3, caps=False)
+    m = loft([(top, x * 0.86, y * 0.86), ((top + low) / 2, x * 0.95, y * 0.95), (low, x * 1.04, y * 1.04)], "kit", 110, 8, square=v.get("square", 2.3), caps=False)
     m.paint(v.get("hemLabel", "trim"), lambda a, b, c: c < low + v["hem"])
-    lining = loft([(top, x * 0.8, y * 0.8), (low + 0.3, x * 0.96, y * 0.96)], "dark", 48, 3, square=2.3)
+    lining = loft([(top, x * 0.8, y * 0.8), (low + 0.3, x * 0.96, y * 0.96)], "dark", 48, 3, square=v.get("square", 2.3))
     return [m, lining]
 
 

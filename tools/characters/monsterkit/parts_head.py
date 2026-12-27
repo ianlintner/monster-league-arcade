@@ -109,17 +109,36 @@ def _dent(x, y, z, d):
 
 
 def _cracks(shell, d):
-    """A ragged dark star in the dent with a bright lower lip, so the hit reads at a glance."""
+    """The dent lies in shadow, its lower lip catches light, and cracks run out of it."""
     p, r = np.array(d["at"], float), d["star"]
+    n = p - [0, 0, d["mid"]]
+    n /= np.linalg.norm(n)
+    across = np.cross([0, 0, 1.0], n)
+    across /= np.linalg.norm(across)
+    up = np.cross(n, across)
 
-    def star(x, y, z, grow=1.0, dx=0.0):
-        u, v = (y - p[1]) + 0.6 * (x - p[0]) - dx, (z - p[2]) - 0.7 * (x - p[0]) + dx
-        a = np.arctan2(v, u)
-        return np.hypot(u, v) < r * grow * (0.62 + 0.38 * np.abs(np.cos(2.5 * a + 0.4)))
+    def flat(x, y, z):  # position on the shell as seen from straight above the dent
+        q = np.stack([x, y, z], -1) - p
+        return q @ across, q @ up, q @ n > -r * 1.6
 
-    near = lambda x, y, z: (x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2 < (d["radius"] * 1.2) ** 2
-    shell.paint("lite", lambda x, y, z: near(x, y, z) & star(x, y, z, 1.0, 0.8))
-    shell.paint("dark", lambda x, y, z: near(x, y, z) & star(x, y, z))
+    def shade(x, y, z):
+        u, v, near = flat(x, y, z)
+        return near & (np.hypot(u, v) < r)
+
+    def lip(x, y, z):
+        u, v, near = flat(x, y, z)
+        return near & (np.abs(np.hypot(u, v) - r - 0.3) < 0.4) & (v < 0.2 * r)
+
+    shell.paint("shade", shade).paint("lite", lip)
+    for angle, length in d.get("cracks", []):
+        c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+
+        def crack(x, y, z):
+            u, v, near = flat(x, y, z)
+            a, b = u * c + v * s, v * c - u * s
+            return near & (a > r * 0.7) & (a < length) & (np.abs(b - 0.5 * np.sin(1.9 * a)) < 0.36)
+
+        shell.paint("seam", crack)
 
 
 def skull(h):
@@ -153,7 +172,7 @@ def skull(h):
 
 
 def zombie(h):
-    """Heavy green head: brow like a shelf, lit eyes, huge underbite held on with stitches."""
+    """Heavy green head: brow like a shelf, lit eyes, a huge underbite. Its stitches are drawn as marks."""
     k = h["zombie"]
     cx, cy, cz = k["centre"]
     r = np.array(k["size"], float)
@@ -178,11 +197,6 @@ def zombie(h):
     jaw = block((w, d, t), "skin", 3.6, (110, 60))
     jaw.move(0, d / 2 - 0.8, -t * 0.22)
     top, face_y = -t * 0.22 + t / 2, d - 0.8
-    seam = -t * 0.22 - 0.1
-    jaw.paint("dark", lambda x, y, z: (y > 0.5) & (abs(z - seam) < 0.34) & (abs(x) < w * 0.46))
-    step = k.get("stitch", 1.9)
-    tick = lambda x: np.abs((x / step) - np.round(x / step)) * step < 0.42
-    jaw.paint("cream", lambda x, y, z: (y > 0.5) & tick(x) & (abs(z - seam) < 1.05) & (abs(x) < w * 0.46))
     parts.append(("jaw", "jaw", jaw))
     for x, size in k["teeth"]:
         tooth = spike((x, face_y - 1.0, top - 0.5), (0, 0.1, 1), size[0], size[1], "tooth")

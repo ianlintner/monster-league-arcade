@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import view
+from . import tones, view
 
 SMALL = {
     "0": "111 101 101 101 111", "1": "11 01 01 01 01", "2": "111 001 111 100 111", "3": "111 001 111 001 111",
@@ -62,19 +62,21 @@ class Marker:
                 self.dot(x, y, self.slot[d["slot"]], d["on"])
 
     def row(self, d):
-        """A line of alternating pixels between two points: teeth, or a seam with stitches."""
+        """A line of pixels between two points: teeth (a repeating pattern) or a seam with stitches."""
         if self.facing(d["joint"], d["out"]) < d.get("least", 0.3):
             return
         a, b = self.place(d["joint"], d["from"]), self.place(d["joint"], d["to"])
         n = int(max(abs(round(b[0] - a[0])), abs(round(b[1] - a[1])), 1))
-        pattern, mid = d["pattern"], (n - 1) / 2
+        pattern, middle, knots = d["pattern"], n // 2, d.get("stitch", {})
         for i in range(n):
             t = (i + 0.5) / n
             x, y = int(np.floor(a[0] + (b[0] - a[0]) * t)), int(np.floor(a[1] + (b[1] - a[1]) * t))
-            name = pattern[int(abs(i - mid) + 0.5) % len(pattern)]
-            for dy in range(-(d.get("tick", 0) if name == d.get("tickSlot") else 0), 1 + (d.get("tick", 0) if name == d.get("tickSlot") else 0)):
-                if name:
-                    self.dot(x, y + dy, self.slot[name], d["on"])
+            name = pattern[abs(i - middle) % len(pattern)]
+            if name:
+                self.dot(x, y, self.slot[name], d["on"])
+            if knots and (i - middle) % knots["every"] == 0:
+                for up in (-1, 1):
+                    self.dot(x, y + up, self.slot[knots["slot"]], d["on"])
 
     def number(self, d, text):
         """Digits, upright and never mirrored, narrower when the surface turns away."""
@@ -99,6 +101,44 @@ class Marker:
             x += len(g[0]) + 1
 
 
+    def ribs(self, d, direction):
+        """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
+
+        A beaded column runs down the middle: the spine from behind and from the side, the breastbone
+        from the front. Ribs fall away from it on every second row, lit on the left. Rows count from
+        the chest's own pixel, so the pattern rides along and never crawls.
+        """
+        h, w = self.out.shape
+        on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
+        other = (self.out > 0) & ~on
+        near = np.zeros_like(on)  # one dark pixel stays next to the cloth
+        near[1:] |= other[:-1]
+        near[:, 1:] |= other[:, :-1]
+        near[:, :-1] |= other[:, 1:]
+        bone = [self.slot[n] for n in d["ramp"]]
+        front = direction in ("S", "SE", "SW")
+        cage, spine = d["front"] if front else d["back"], d["back"]
+        y0 = int(round(self.place(d["joint"], (0, 0, 0))[1]))
+        low = self.place(d["joint"], (0, cage[0], cage[1]))[1]
+        for y in np.nonzero(on.any(1))[0]:
+            inside = y + 0.5 < low
+            deep, z0 = cage if inside else spine
+            a, b = self.place(d["joint"], (0, deep, z0)), self.place(d["joint"], (0, deep, z0 + 8))
+            axis = int(np.floor(a[0] + (b[0] - a[0]) * np.clip((a[1] - y) / max(a[1] - b[1], 1e-6), -1, 1.5)))
+            dim = 2 if front and not inside else 0  # the spine seen through the belly lies in the dark
+            for x in np.nonzero(on[y])[0]:
+                u = x - axis
+                far = max(-u, u - 1, 0)
+                beat = (y - y0 + int(far * d["fall"])) % 2
+                if far == 0:
+                    tone = (4, 3)[beat] - u * (1 + beat)
+                elif near[y, x] or beat or not (inside or far == 1):
+                    tone = -9
+                else:
+                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)
+                self.out[y, x] = tones.INK if tone < 0 else bone[max(tone - dim, 0)]
+
+
 def draw(slots, facts, meta, settings, joints, direction, size):
     """All marks of the settings file, in order, on top of a finished picture."""
     basis = view.basis(direction, settings["camera"])
@@ -111,6 +151,8 @@ def draw(slots, facts, meta, settings, joints, direction, size):
         if d["kind"] == "number":
             if settings.get("number"):
                 m.number(d, settings["number"])
+        elif d["kind"] == "ribs":
+            m.ribs(d, direction)
         elif d["kind"] == "row":
             m.row(d)
         else:

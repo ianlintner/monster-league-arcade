@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import decals, moves, tones
+from . import decals, moves, tones, view
 from .body import merge
 from .rig import Rig
 
@@ -51,9 +51,11 @@ def finished(cid, move, size, st=None, dirs=None, kind="facts"):
     clip = [{"pose": moves.skin_pose(st)}] if move == "skin" else moves.clip(move, st)
     out = []
     for f, shot in enumerate(clip):
-        joints, row = rig.solve(shot["pose"]), []
+        row = []
         for d in pick:
+            joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[meta["dirs"][d]]))
             one = {k: v[f, d] for k, v in facts.items()}
+            one["behind"] = tones.behind(one, st["camera"]["tilt"], meta["cell"]["px"])
             slots = tones.finish(one, style, meta["parts"])
             if not meta["fine"]:
                 slots = decals.draw(slots, one, meta, st, joints, meta["dirs"][d], size)

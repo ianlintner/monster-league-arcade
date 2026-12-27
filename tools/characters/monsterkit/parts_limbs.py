@@ -32,7 +32,7 @@ def bone_arm(a, name):
 
 
 def bone_pair(f, right):
-    """``[length, shaft, knob]`` for one bone, plus ``[gap, thin]`` for a second beside it."""
+    """``[length, shaft, knob]`` for one bone, plus ``[gap, thin]`` for a second and a dark core between."""
     n, shaft, knob, *pair = f
     if not pair:
         return [long_bone(n, shaft, knob, "bone").move(z=0.5)]
@@ -41,7 +41,8 @@ def bone_pair(f, right):
     off = gap / 2
     main = long_bone(n, shaft, knob, "bone").move(x=-s * (off + shaft * 0.5), z=0.5)
     second = long_bone(n * 0.94, thin, thin * 1.35, "bone").move(x=s * (off + thin), z=0.2)
-    return [main, second]
+    core = block((gap + 0.3, shaft * 1.5, n * 0.74), "hollow", 4.0, (20, 12)).move(z=-n * 0.47)
+    return [main, second, core]
 
 
 def bands(a, name):
@@ -67,7 +68,7 @@ def flesh_arm(a, name, s):
     parts.append(("fore" + name, "fore" + name, ellipsoid([a["elbow"]] * 3, "skin", seg=(36, 20))))
     v = a.get("sleeve")
     if v:
-        m = loft(v["rings"], "kit", 96, 10)
+        m = loft(v["rings"], "cloth", 96, 10)
         inner = loft([(z, q * 0.92, w * 0.92, *rest) for z, q, w, *rest in v["rings"]], "dark", 40, 6)
 
         def under(x, y, z):
@@ -81,7 +82,7 @@ def flesh_arm(a, name, s):
         parts += [("arm" + name, "sleeve" + name, m), ("arm" + name, "sleeveIn" + name, inner)]
     v = a.get("cuffed")
     if v:  # a long sleeve that covers the forearm too
-        m = loft(v["rings"], "kit", 96, 8)
+        m = loft(v["rings"], "cloth", 96, 8)
         m.paint("trim", lambda x, y, z: (z > v["stripe"][0]) & (z < v["stripe"][1]))
         for z, slope, width in v.get("folds", []):
             m.paint("fold", lambda x, y, pz, z=z, k=slope, w=width: np.abs(pz - z - k * x) < w)

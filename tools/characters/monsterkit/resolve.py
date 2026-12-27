@@ -10,18 +10,23 @@ from __future__ import annotations
 import numpy as np
 
 LABELS = [
-    "none", "dark", "kit", "fold", "trim", "number", "bone", "spike", "tooth", "eye", "metal",
+    "none", "dark", "kit", "cloth", "fold", "trim", "number", "bone", "spike", "tooth", "eye", "metal",
     "skin", "sore", "cream", "creamShade", "boot", "bootCap", "sole", "pants", "ball", "lace",
-    "lite", "crease", "gold", "hair",
+    "lite", "crease", "seam", "hollow", "shade", "gold", "hair",
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
 VOICE = {"eye": 4.0, "tooth": 1.8, "spike": 1.5, "number": 1.25, "trim": 1.25, "metal": 1.9, "cream": 1.3, "sore": 1.1, "lace": 2.0}
+LINES = ("fold", "lite", "crease", "seam", "hollow")  # modelled about 0.7 pixels wide, see weights()
 FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth")
 
 
-def weights(extra=None):
+def weights(extra=None, size=1.0):
+    """How loud each label votes. A line of width w wins one pixel across, never two and never none,
+    when it needs a share of w / 2, so thin lines stay whole wherever they fall on the pixel grid.
+    """
     w = np.ones(len(LABELS))
-    for k, v in {**VOICE, **(extra or {})}.items():
+    line = 2 / (0.7 * size) - 1
+    for k, v in {**VOICE, **dict.fromkeys(LINES, line), **(extra or {})}.items():
         w[INDEX[k]] = v
     w[0] = 0.0
     return w
