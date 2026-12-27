@@ -335,7 +335,8 @@ test('SHOOT skips the wait between periods', async ({ page }) => {
   });
   expect((await hockeyState(page)).phase).toBe('PERIOD_END');
   await page.keyboard.press('Space');
-  await expect.poll(async () => (await hockeyState(page)).period).toBe(2);
+  // The break still has about nine seconds to run, so only a skip gets here this fast.
+  await expect.poll(async () => (await hockeyState(page)).period, { timeout: 3000 }).toBe(2);
 });
 
 test('rematches do not pile up listeners or leave the old match on the page', async ({ page }) => {
