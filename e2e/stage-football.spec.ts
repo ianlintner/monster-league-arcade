@@ -3,16 +3,16 @@
  * tests press real keys and look at the picture the player gets.
  */
 import type { Page } from '@playwright/test';
-import sharp from 'sharp';
 import { trackErrors } from './errors';
 import { expect, test } from './fixtures';
 import { P1, tap } from './keys';
+import { WINDOWS, measureGrid, type Grid } from './stage-grid';
 
 interface Seen {
   mode: string;
   down: number;
   possession: string;
-  grid: { scale: number; width: number; height: number; dpr: number; portrait: boolean };
+  grid: Grid;
   camera: { u: number; w: number };
   carrier: { u: number; w: number; facing: number; move: string } | null;
   players: { id: string; u: number; w: number; facing: number; move: string }[];
@@ -45,36 +45,7 @@ async function snap(page: Page, button: string): Promise<void> {
   await expect.poll(async () => (await see(page)).mode).toBe('LIVE');
 }
 
-/**
- * Every game pixel must be a square of `scale` x `scale` equal device pixels, from one edge of the
- * screenshot to the other, and neighbours must differ often enough to show it is not a bigger grid.
- */
-async function measureGrid(page: Page, scale: number): Promise<{ broken: number; steps: number }> {
-  const shot = await page.screenshot({ scale: 'device' });
-  const { data, info } = await sharp(shot).raw().toBuffer({ resolveWithObject: true });
-  const colour = (x: number, y: number): number => {
-    const at = (y * info.width + x) * info.channels;
-    return (data[at]! << 16) | (data[at + 1]! << 8) | data[at + 2]!;
-  };
-  let broken = 0;
-  let steps = 0;
-  for (let y = 0; y < info.height; y++) {
-    for (let x = 0; x < info.width; x++) {
-      const [left, top] = [x - (x % scale), y - (y % scale)];
-      if (colour(x, y) !== colour(left, top)) broken++;
-      if (x === left && y === top && x > 0 && colour(x, y) !== colour(x - 1, y)) steps++;
-    }
-  }
-  return { broken, steps };
-}
-
-for (const { name, dpr, ...viewport } of [
-  { name: 'a laptop', width: 1366, height: 768, dpr: 1 },
-  { name: 'a desktop', width: 1920, height: 1080, dpr: 1 },
-  { name: 'an upright phone', width: 390, height: 844, dpr: 3 },
-  { name: 'a sideways phone', width: 844, height: 390, dpr: 3 },
-  { name: 'a laptop at 125 percent', width: 1536, height: 864, dpr: 1.25 },
-]) {
+for (const { name, dpr, ...viewport } of WINDOWS) {
   test.describe(`on ${name}`, () => {
     test.use({ viewport, deviceScaleFactor: dpr });
 

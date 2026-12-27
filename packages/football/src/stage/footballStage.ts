@@ -199,12 +199,8 @@ export class FootballStage {
     let goal: BallPlace = { u: 0, w: line - 0.2, lift: 0, flying: false };
     const live = match.mode === 'LIVE' || match.mode === 'BANNER';
     const holder = live && match.ballHolderId ? this.players.get(match.ballHolderId) : undefined;
-    if (holder) {
-      const down = holder.move === 'fall' || holder.move === 'die';
-      const side = holder.facing > 4 ? -1 : 1;
-      const lift = down ? 0.3 : holder.move === 'aim' ? SHOULDER : HAND;
-      goal = { ...goal, u: holder.u + side * 0.95, w: holder.w - 0.02, lift };
-    } else if (match.looseBall) {
+    if (holder) goal = { ...goal, ...this.inHands(holder) };
+    else if (match.looseBall) {
       const spot = unprojectOldScreen(match.looseBall.x, match.looseBall.y);
       goal = { ...goal, u: spot.y - 26.5, w: spot.x };
     } else if (live) goal = { ...goal, u: this.ball.u, w: this.ball.w };
@@ -220,9 +216,23 @@ export class FootballStage {
     };
   }
 
+  /** Where a held ball is: in the drawn hand when the sheet knows it, else about there. */
+  private inHands(holder: Player): Omit<BallPlace, 'flying'> {
+    const { hold } = this.teams[holder.team].book.drawing(holder.pose, 0);
+    const w = holder.w - 0.02;
+    if (hold) {
+      const pixels = this.stage.actionScale;
+      return { u: holder.u + hold.x / pixels, w, lift: Math.max(0.2, -hold.y / pixels) };
+    }
+    const down = holder.move === 'fall' || holder.move === 'die';
+    const side = holder.facing > 4 ? -1 : 1;
+    const lift = down ? 0.3 : holder.move === 'aim' ? SHOULDER : HAND;
+    return { u: holder.u + side * 0.95, w, lift };
+  }
+
   /** Where the camera looks: the ball, and downfield of a passer who is still waiting. */
   private lookAt(match: MatchView, line: number): FollowTarget {
-    if (match.mode === 'PICK') return { u: 0, w: line - 2.5, vu: 0, vw: 0 };
+    if (match.mode === 'PICK') return { u: 0, w: line - 3.6, vu: 0, vw: 0 };
     if (match.mode === 'PRE_SNAP') return { u: 0, w: line - 0.5, vu: 0, vw: 0 };
     if (match.ballFlight) {
       const { fromX, fromY, toX, toY, dur } = match.ballFlight;

@@ -7,6 +7,22 @@
 import { fitPixelGrid, windowToPicture, type PixelGrid } from './pixelGrid';
 import { Picture } from './picture';
 
+/** What a page tells about the room around the picture, in CSS pixels. */
+export interface StagePlace {
+  readonly host: HTMLElement;
+  /** Height at the bottom that touch controls cover. */
+  readonly covered: () => number;
+}
+
+/** Follow the player's wish for less motion; returns how to stop following it. */
+export function onReducedMotion(tell: (reduced: boolean) => void): () => void {
+  const wish = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const follow = (): void => tell(wish.matches);
+  follow();
+  wish.addEventListener('change', follow);
+  return () => wish.removeEventListener('change', follow);
+}
+
 export interface StageScreenOptions {
   /** Called with the new picture, right away and whenever the window changes. */
   readonly onFit: (grid: PixelGrid, picture: Picture) => void;

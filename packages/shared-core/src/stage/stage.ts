@@ -4,7 +4,7 @@
  * It knows nothing about a sport. An arena brings the ground, its paint, its light and the things
  * that stand around; the match brings its players on every frame.
  */
-import { BADGES, type BadgeLetter } from './badges';
+import { ARROW, BADGES, type BadgeLetter } from './badges';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
 import {
@@ -22,8 +22,11 @@ import { Impact } from './impact';
 import type { LightMap } from './lightMap';
 import { Particles } from './particles';
 import type { Picture } from './picture';
+import type { Drawing } from './pose';
 import { sizeStepAt, type Kit } from './sprites';
-import type { Drawing } from './standIns';
+
+/** A small drawing of its own next to a body whose foot is on pixel `x`, `y`. */
+export type Extra = (picture: Picture, x: number, y: number, size: number) => void;
 
 /** Anything that stands on the ground or flies above it. */
 export interface Upright {
@@ -42,6 +45,11 @@ export interface Upright {
   readonly badge?: BadgeLetter;
   /** Lit by itself: the arena's light does not touch it. */
   readonly bright?: boolean;
+  /** Drawn over all bodies: the ball and the puck are never hidden. */
+  readonly onTop?: boolean;
+  /** Drawn right behind and right before the body, like a stick in its hands. */
+  readonly behind?: Extra;
+  readonly infront?: Extra;
 }
 
 /** What the scenery gets to draw with. */
@@ -63,6 +71,8 @@ export interface Arena {
   readonly props: readonly Upright[];
   /** Colour table of the bare ground; may be another one on every frame. */
   readonly groundColours: Uint32Array;
+  /** Shiny ground, like ice: the colour table for the mirror image of a body. */
+  readonly mirror?: Uint32Array;
   /** Lines and marks on the ground. */
   paint(painter: GroundPainter, floor: Floor, camera: GroundCamera): void;
   /** What stands behind every player: stands, walls, the sky beyond the far end. */
@@ -88,6 +98,21 @@ interface Placed {
   size: number;
   band: number;
   drawing: Drawing;
+}
+
+/** Whether nearer bodies cover a good part of the ring under body `i`. `placed` runs far to near. */
+function hidden(placed: readonly Placed[], i: number): boolean {
+  const { x, groundY, drawing } = placed[i]!;
+  const reach = Math.round(drawing.frame.height * 0.52);
+  const covered = new Set<number>();
+  for (const { item, drawing: other, x: at, groundY: foot } of placed.slice(i + 1)) {
+    if (item.shadow !== 'body' || foot - groundY > other.frame.height * 0.8) continue;
+    const half = other.frame.width >> 1;
+    for (let dx = Math.max(-reach, at - half - x); dx <= Math.min(reach, at + half - x); dx++) {
+      covered.add(dx);
+    }
+  }
+  return covered.size > reach * 0.9;
 }
 
 const RING_EDGE = toPicture(0x002449);
@@ -168,6 +193,12 @@ export class Stage {
     arena.backdrop?.(scene);
 
     const placed = this.place(bodies, camera, action);
+    if (arena.mirror) {
+      for (const { item, drawing, x, groundY } of placed) {
+        if (item.shadow !== 'body') continue;
+        picture.mirror(drawing.frame, x, groundY, arena.mirror, drawing.flip);
+      }
+    }
     for (const { item, drawing, x, groundY } of placed) {
       if (item.shadow === 'body') picture.castShadow(drawing.frame, x, groundY, drawing.flip);
       else if (item.shadow === 'spot') {
@@ -180,21 +211,29 @@ export class Stage {
       if (item.ring === undefined) continue;
       picture.ring(x, groundY, Math.round(drawing.frame.height * 0.52), item.ring, RING_EDGE);
     }
-    for (const { item, drawing, x, y, band } of placed) {
+    const body = ({ item, drawing, x, y, size, band }: Placed): void => {
+      item.behind?.(picture, x, y, size);
       picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip);
-    }
+      item.infront?.(picture, x, y, size);
+    };
+    for (const one of placed) if (!one.item.onTop) body(one);
+    for (const one of placed) if (one.item.onTop) body(one);
     this.particles.draw(picture, view, camera);
     arena.foreground?.(scene);
-    for (const { item, drawing, x, y } of placed) {
-      if (!item.badge) continue;
-      const { frame, kit } = BADGES[item.badge];
-      const bob = Math.sin(this.time * 6) > 0 ? 1 : 0;
-      picture.sprite(frame, x, y - drawing.frame.footY - 3 - bob, kit.bands[2]!);
-    }
+    const bob = Math.sin(this.time * 6) > 0 ? 1 : 0;
+    placed.forEach(({ item, drawing, x, y }, i) => {
+      const above = y - drawing.frame.footY - 3 - bob;
+      if (item.badge) {
+        const { frame, kit } = BADGES[item.badge];
+        picture.sprite(frame, x, above, kit.bands[2]!);
+      } else if (item.ring !== undefined && hidden(placed, i)) {
+        picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring));
+      }
+    });
   }
 
-  /** The line a body stands on when it is as big as its largest sheet. */
-  private get actionScale(): number {
+  /** Pixels per ground unit where the action rests: bodies there have their largest drawing. */
+  get actionScale(): number {
     const { top, bottom } = this.insets;
     const free = this.view.height - top - bottom;
     return this.view.scaleAt(top + this.lens.follow.anchor * free);

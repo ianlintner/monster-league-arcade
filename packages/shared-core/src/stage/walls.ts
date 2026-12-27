@@ -47,3 +47,56 @@ export function wallColumns(
     visit({ x, y, w: camera.w + view.aheadOf(y), scale });
   }
 }
+
+/** A point of a wall's path, close to the next one (two units or less). */
+export interface WallPoint {
+  readonly u: number;
+  readonly w: number;
+  /** Distance from the start of the path. */
+  readonly along: number;
+}
+
+/**
+ * Visit the picture columns of a wall that follows a path, like the boards of a rink with their
+ * round corners. In what `visit` gets, `w` is the distance along the path. The part of the path
+ * that is visited must not turn back on screen; draw such a wall in two parts.
+ */
+export function wallAlong(
+  view: GroundView,
+  camera: GroundCamera,
+  path: readonly WallPoint[],
+  rise: number,
+  visit: (column: WallColumn, point: number) => void,
+): void {
+  const lowest = view.height + rise * view.nearScale * 1.6;
+  const at = (point: WallPoint) => {
+    const row = view.rowOf(Math.max(point.w - camera.w, -view.ahead[0]! * 0.6));
+    const scale = view.scaleAt(row);
+    return { x: view.width / 2 + (point.u - camera.u) * scale, row, scale };
+  };
+  let from = at(path[0]!);
+  for (let i = 1; i < path.length; i++) {
+    const to = at(path[i]!);
+    const [left, right] = from.x <= to.x ? [from, to] : [to, from];
+    const inView = Math.max(from.row, to.row) >= 0 && Math.min(from.row, to.row) <= lowest;
+    // A column belongs to the piece of wall that covers its middle: no gaps, nothing twice.
+    const first = Math.max(0, Math.ceil(left.x - 0.5));
+    const end = Math.min(view.width, Math.ceil(right.x - 0.5));
+    if (inView) {
+      for (let x = first; x < end; x++) {
+        const share = (x + 0.5 - from.x) / (to.x - from.x);
+        const [a, b] = [path[i - 1]!.along, path[i]!.along];
+        visit(
+          {
+            x,
+            y: Math.round(from.row + (to.row - from.row) * share),
+            w: a + (b - a) * share,
+            scale: from.scale + (to.scale - from.scale) * share,
+          },
+          i,
+        );
+      }
+    }
+    from = to;
+  }
+}

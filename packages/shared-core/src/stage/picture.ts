@@ -63,6 +63,27 @@ export class Picture {
     }
   }
 
+  /**
+   * The mirror image of a standing sprite on shiny ground: every other line below the feet, down
+   * to two thirds of its height, through a colour table.
+   */
+  mirror(frame: SpriteFrame, x: number, y: number, table: Uint32Array, flip = false): void {
+    const { width: w, pixels } = frame;
+    const left = x - (flip ? w - 1 - frame.footX : frame.footX);
+    for (let above = 1; above < frame.footY * 0.66; above += 2) {
+      const line = y + above;
+      if (line < 0 || line >= this.height) continue;
+      const row = (frame.footY - above) * w;
+      for (let column = 0; column < w; column++) {
+        const px = left + column;
+        if (px < 0 || px >= this.width) continue;
+        if (pixels[row + (flip ? w - 1 - column : column)] === 0) continue;
+        const at = line * this.width + px;
+        this.pixels[at] = table[tableIndex(this.pixels[at]!)]!;
+      }
+    }
+  }
+
   /** Collect an oval shadow, for the ball, the puck and things that stand still. */
   ovalShadow(x: number, y: number, reachX: number, reachY: number): void {
     for (let dy = -reachY; dy <= reachY; dy++) {
@@ -108,6 +129,21 @@ export class Picture {
       for (let dx = -outer; dx <= outer; dx++) {
         if (Math.abs(dx) > hole) this.dot(x + dx, y + dy, colour);
       }
+    }
+  }
+
+  /** A straight stroke from pixel to pixel, `thick` pixels wide, for sticks and ropes. */
+  stroke(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    colour: number,
+    thick = 1,
+  ): void {
+    const steps = Math.max(1, Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    for (let i = 0; i <= steps; i++) {
+      const x = Math.round(from.x + ((to.x - from.x) * i) / steps);
+      const y = Math.round(from.y + ((to.y - from.y) * i) / steps);
+      this.box(x, y, thick, thick, colour);
     }
   }
 

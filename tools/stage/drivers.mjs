@@ -66,7 +66,11 @@ class FootballPlayer {
       const filmed = window.__film?.done === true;
       const steered = carrierId && players.find((p) => p.id === carrierId);
       const mine = controlledDefenderId && players.find((p) => p.id === controlledDefenderId);
-      return { mode, isPassPlay, windowsOpen, possession, players, filmed, steered, mine };
+      const falling = players.some((p) => p.move === 'fall');
+      return {
+        ...{ mode, isPassPlay, windowsOpen, possession },
+        ...{ players, filmed, steered, mine, falling },
+      };
     });
     if (state.mode !== this.mode) {
       this.mode = state.mode;
@@ -82,8 +86,8 @@ class FootballPlayer {
     const { thumbs } = this;
     const ours = state.possession === 'home';
     if (state.mode === 'PICK' && ours && state.for > 900) {
-      // Pass, run, pass, run: both are worth seeing.
-      await thumbs.tap(page, ['C', 'A', 'C', 'B'][this.calls++ % 4]);
+      // Run, pass, run, pass: both are worth seeing.
+      await thumbs.tap(page, ['A', 'C', 'B', 'C'][this.calls++ % 4]);
     } else if (state.mode === 'PRE_SNAP' && ours && state.for > 1100) {
       await thumbs.tap(page, 'C');
     } else if (state.mode === 'LIVE' && ours && state.isPassPlay) {
@@ -132,6 +136,69 @@ class FootballPlayer {
   }
 }
 
+class HockeyPlayer {
+  constructor() {
+    this.thumbs = new Thumbs();
+    this.phase = '';
+    this.since = 0;
+    this.pressed = 0;
+  }
+
+  async look(page) {
+    const state = await page.evaluate(() => {
+      const { match, puck, steered, players } = window.__stage;
+      const filmed = window.__film?.done === true;
+      const mine = players.find((p) => p.id === steered);
+      return { ...match, puck, mine, players: players.map((p) => ({ ...p })), filmed };
+    });
+    if (state.phase !== this.phase) {
+      this.phase = state.phase;
+      this.since = Date.now();
+    }
+    state.for = Date.now() - this.since;
+    state.ours = state.mine !== undefined && state.carrier === state.mine.id;
+    state.falling = state.players.some((p) => p.move === 'fall');
+    return state;
+  }
+
+  async act(page, state) {
+    const { thumbs } = this;
+    const { mine, puck, players } = state;
+    if (state.phase === 'MATCH_END' && state.for > 2000) await thumbs.tap(page, 'A');
+    if (state.phase !== 'PLAY' || !mine) {
+      await thumbs.stick(page, []);
+      return;
+    }
+    const now = Date.now();
+    const rested = now - this.pressed > 450;
+    if (state.ours) {
+      // Skate at the net from the side, pass on the way, shoot from close by.
+      const goal = { u: mine.u > 0 ? 9 : -9, w: 168 };
+      await thumbs.stick(page, ways(goal.u - mine.u, goal.w - mine.w));
+      const crowded = players.some(
+        (p) => p.id.startsWith('away') && Math.hypot(p.u - mine.u, p.w - mine.w) < 9,
+      );
+      if (mine.w > 138 && rested) {
+        this.pressed = now;
+        await thumbs.tap(page, 'A');
+      } else if (crowded && mine.w > 70 && rested) {
+        this.pressed = now;
+        await thumbs.tap(page, 'B');
+      }
+      return;
+    }
+    await thumbs.stick(page, ways(puck.u - mine.u, puck.w - mine.w));
+    const near = Math.hypot(puck.u - mine.u, puck.w - mine.w);
+    if (rested && near < 6.5) {
+      this.pressed = now;
+      await thumbs.tap(page, 'C');
+    } else if (rested && near > 45) {
+      this.pressed = now;
+      await thumbs.tap(page, 'B');
+    }
+  }
+}
+
 export const DRIVERS = {
   football: {
     url: '/football/?look=new',
@@ -139,10 +206,21 @@ export const DRIVERS = {
     /** Moments worth a picture, in the order they come up. */
     moments: {
       huddle: (s) => s.mode === 'PICK' && s.for > 700,
-      pass: (s) => s.mode === 'LIVE' && s.windowsOpen && s.for > 1200,
       run: (s) => s.mode === 'LIVE' && !s.isPassPlay && s.for > 1100,
-      tackle: (s) => s.mode === 'BANNER' && s.for > 350,
+      tackle: (s) => s.mode === 'BANNER' && s.for > 350 && s.falling,
+      pass: (s) => s.mode === 'LIVE' && s.windowsOpen && s.for > 1200,
     },
     clipFrom: (s) => s.mode === 'PRE_SNAP' && s.for > 500,
+  },
+  hockey: {
+    url: '/hockey/?look=new',
+    create: () => new HockeyPlayer(),
+    moments: {
+      faceoff: (s) => s.phase === 'FACEOFF' && s.for > 1500,
+      rush: (s) => s.phase === 'PLAY' && s.ours && s.puck.w > 122,
+      check: (s) => s.phase === 'PLAY' && s.falling,
+      net: (s) => s.phase === 'PLAY' && s.puck.w > 166,
+    },
+    clipFrom: (s) => s.phase === 'PLAY' && s.for > 300,
   },
 };

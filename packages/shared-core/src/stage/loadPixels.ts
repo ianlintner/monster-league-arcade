@@ -3,7 +3,10 @@ import { assetUrl } from '../assets';
 import type { FactionId } from '../factions';
 import { OLD_CAST, type OldCast } from './oldCast';
 import { cutProps, type PropBox, type PropPlaces } from './props';
-import { standIn, type ImagePixels, type StandIn } from './standIns';
+import { readCharacter, type CharacterNote } from './characterSheet';
+import type { Dressed, ImagePixels } from './pose';
+import { SIZE_STEPS } from './sprites';
+import { standIn } from './standIns';
 
 async function fetched(path: string): Promise<Response> {
   const response = await fetch(assetUrl(path));
@@ -36,11 +39,19 @@ export async function loadProps(): Promise<PropBox> {
 }
 
 /** One of today's teams, both kits. */
-export async function loadStandIn(team: FactionId): Promise<StandIn & Pick<OldCast, 'zone'>> {
+export async function loadStandIn(team: FactionId): Promise<Dressed & Pick<OldCast, 'zone'>> {
   const { sheet, repaint, zone } = OLD_CAST[team];
   const [home, away] = await Promise.all([
     loadPixels(`assets/sprites/${sheet}.png`),
     loadPixels(`assets/sprites/${sheet}-away.png`),
   ]);
   return { ...standIn(home, away, repaint), zone };
+}
+
+/** One of the new characters, by the name of its sheet, like `skeleton-qb`. */
+export async function loadCharacter(name: string): Promise<Dressed> {
+  const folder = 'assets/characters';
+  const note = (await (await fetched(`${folder}/${name}.json`)).json()) as CharacterNote;
+  const sheets = SIZE_STEPS.map((step) => loadPixels(`${folder}/${note.sizes[step]!.sheet}`));
+  return readCharacter(note, await Promise.all(sheets));
 }

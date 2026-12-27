@@ -68,6 +68,7 @@ export function ballAt(place: BallPlace, time: number): Upright {
     lift: place.lift,
     kit: KIT,
     bright: true,
+    onTop: true,
     shadow: 'spot',
     drawing: (size) => ({ frame: set[size]![turn]!, flip: false }),
   };

@@ -9,6 +9,7 @@
  * Lines and numbers are not in here. They are painted on every frame (see `fieldMarks.ts`).
  */
 import {
+  LightRow,
   SoftNoise,
   groundLevel,
   scatter,
@@ -18,7 +19,7 @@ import {
   type LightMap,
 } from '@monster-league/shared-core/stage';
 import { EARTH_MOTIFS, FINDS, GRASS_MOTIFS, INK } from './turfMotifs';
-import { LIGHT, TONE, ZONE } from './turf';
+import { TONE, ZONE } from './turf';
 
 /** Field sizes in yards. `w` runs from the back of the near end zone (0) to the far one (120). */
 export const FIELD = {
@@ -92,13 +93,14 @@ function drawLevel(level: GroundLevel, shapes: FieldShapes, light: LightMap): vo
   const { texels, width, height, perU, perW } = level;
   const wear = new Float32Array(width);
   const growth = new Float32Array(width);
+  const lights = new LightRow(width);
   const step = 1 / perU;
   const u0 = GROUND.u0 + step / 2;
   for (let row = 0, at = 0; row < height; row++) {
     const w = GROUND.w0 + (row + 0.5) / perW;
     shapes.wear(wear, w, u0, step);
     shapes.growth(growth, w, u0, step);
-    const lights = lightRow(light, w, u0, step, growth);
+    lights.read(light, w, u0, step);
     const onField = w > 0 && w < FIELD.length;
     // Mown in strips of five yards: every other strip leans to the light.
     const mown = Math.floor(w / 5) % 2 === 0;
@@ -110,46 +112,9 @@ function drawLevel(level: GroundLevel, shapes: FieldShapes, light: LightMap): vo
       if (wear[column]! > BARE) tone = wear[column]! > TRODDEN ? TONE.EARTH_DARK : TONE.EARTH;
       else if (g > (inside && mown ? 0.66 : 0.73)) tone = TONE.LIGHT;
       else if (g < (inside && !mown ? 0.25 : 0.2)) tone = TONE.DARK;
-      texels[at] = tone | lights[column]! | (inside ? zone : 0);
+      texels[at] = tone | lights.bits(column, g - 0.5) | (inside ? zone : 0);
     }
   }
-}
-
-const lightBits = new Uint8Array(4096);
-
-/** Light bits for a row. The growth frays the border between two lights a little. */
-function lightRow(
-  light: LightMap,
-  w: number,
-  u0: number,
-  step: number,
-  growth: Float32Array,
-): Uint8Array {
-  // Light changes slowly: look it up every eighth pixel and draw straight lines between.
-  const every = 8;
-  let bright = light.brightnessAt(u0, w);
-  let warm = light.warmthAt(u0, w);
-  for (let i = 0; i < growth.length; i += every) {
-    const nextU = u0 + (i + every) * step;
-    const nextBright = light.brightnessAt(nextU, w);
-    const nextWarm = light.warmthAt(nextU, w);
-    for (let k = 0; k < every && i + k < growth.length; k++) {
-      const t = k / every;
-      const fray = growth[i + k]! - 0.5;
-      const level = bright + (nextBright - bright) * t + fray * 0.16;
-      lightBits[i + k] =
-        warm + (nextWarm - warm) * t + fray * 0.5 > 0.5
-          ? LIGHT.FIRE
-          : level < 0.2
-            ? LIGHT.NIGHT
-            : level < 0.42
-              ? LIGHT.DIM
-              : LIGHT.LIT;
-    }
-    bright = nextBright;
-    warm = nextWarm;
-  }
-  return lightBits;
 }
 
 /**

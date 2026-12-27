@@ -66,8 +66,8 @@ const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
 /** `?look=new` shows the match on the new stage. Nothing links to it yet. */
 const newLook = new URLSearchParams(window.location.search).get('look') === 'new';
-/** Full-window home of the new stage while a match is on. */
-let stageHost: HTMLElement | null = null;
+/** Gives the window back when a match on the new stage ends. */
+let closeStage: (() => void) | null = null;
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
@@ -77,9 +77,8 @@ function stopMatch(): void {
   stopWatchingHud = null;
   game?.destroy(true);
   game = null;
-  document.body.classList.remove('stage-live');
-  stageHost?.remove();
-  stageHost = null;
+  closeStage?.();
+  closeStage = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
   document.getElementById('banner')?.replaceChildren();
   if (host) {
@@ -124,19 +123,16 @@ async function startOnStage(
   options: NonNullable<Parameters<typeof bootFootball>[1]>,
   pad: HTMLElement,
 ): Promise<void> {
-  const place = document.createElement('div');
-  place.className = 'stage-host';
-  stageHost = place;
-  const { bootFootballStage } = await import('@monster-league/football/stage');
-  if (stageHost !== place) return;
-  document.body.append(place);
-  document.body.classList.add('stage-live');
-  // Held upright, the touch pad covers the bottom; held sideways only the two corners.
-  const covered = (): number =>
-    pad.offsetHeight > 0 && window.innerHeight > window.innerWidth
-      ? window.innerHeight - pad.getBoundingClientRect().top
-      : 0;
-  game = await bootFootballStage({ host: place, covered }, options);
+  let left = false;
+  closeStage = () => (left = true);
+  const [{ openStagePage }, { bootFootballStage }] = await Promise.all([
+    import('./stagePage'),
+    import('@monster-league/football/stage'),
+  ]);
+  if (left) return;
+  const page = openStagePage(pad);
+  closeStage = page.close;
+  game = await bootFootballStage(page, options);
 }
 
 /** Display the setup screen, including the L6 Monster Bowl mode switch. */

@@ -1,4 +1,4 @@
-/** Embers over the fires, breath in the cold and turf torn up by a tackle. */
+/** Embers over the fires, breath in the cold, and turf torn up by running feet and tackles. */
 import {
   randomSource,
   toPicture,
@@ -39,6 +39,16 @@ const TURF: ParticleKind = {
   size: 2,
   lies: true,
 };
+/** A bit of earth from under a boot. */
+const CLOD: ParticleKind = {
+  colours: colours(0x92926d, 0x6d6d24, 0x492424),
+  life: [0.35, 0.7],
+  fall: 24,
+  drag: 0.5,
+  sway: 0,
+  size: 2,
+  lies: false,
+};
 const BONES: ParticleKind = {
   colours: colours(0xffffdb, 0xffffdb, 0xdbdbb6, 0xb6b692),
   life: [1.6, 2.6],
@@ -67,6 +77,10 @@ export class FieldWeather {
       }
     }
     for (const player of players) {
+      if (player.move === 'run' && player.speed > 4 && this.random() < dt * 7) {
+        const [vu, vw] = [player.vu * -0.12, player.vw * -0.12];
+        this.particles.add(CLOD, 1, { u: player.u, w: player.w - 0.1, vu, vw, vz: 3, spread: 1.6 });
+      }
       const upright = player.move === 'stand' || player.move === 'run';
       if (!upright || this.random() > dt * 0.45) continue;
       const turn = (player.facing * Math.PI) / 4;

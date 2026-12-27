@@ -21,6 +21,8 @@ export interface ParticleKind {
   readonly size: 1 | 2;
   /** Stays where it lands instead of vanishing. */
   readonly lies: boolean;
+  /** Dark lower right edge while it is big, for bright bits over bright ground. */
+  readonly shade?: number;
 }
 
 export interface Launch {
@@ -113,8 +115,10 @@ export class Particles {
       const y = Math.round(row - this.z[i]! * scale);
       const share = this.age[i]! / this.life[i]!;
       const colour = kind.colours[Math.floor(share * kind.colours.length)]!;
-      if (kind.size === 2 && share < 0.5) picture.box(x, y - 1, 2, 2, colour);
-      else picture.dot(x, y, colour);
+      if (kind.size === 2 && share < 0.5) {
+        if (kind.shade !== undefined) picture.box(x + 1, y, 2, 2, kind.shade);
+        picture.box(x, y - 1, 2, 2, colour);
+      } else picture.dot(x, y, colour);
     }
   }
 }

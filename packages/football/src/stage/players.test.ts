@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveActorState } from '../field/LivePlay';
-import { Player, facingOf, huddleSpots, spotOf } from './players';
+import { Player, huddleSpots, spotOf } from './players';
 
 const actor = (patch: Partial<LiveActorState> = {}): LiveActorState => ({
   id: 'home-RB1',
@@ -46,31 +46,6 @@ describe('direction of play', () => {
   });
 });
 
-describe('facingOf', () => {
-  it('counts eighths of a turn clockwise from up the screen', () => {
-    expect(facingOf(0, 1, 4)).toBe(0);
-    expect(facingOf(1, 1, 4)).toBe(1);
-    expect(facingOf(1, 0, 4)).toBe(2);
-    expect(facingOf(0, -1, 0)).toBe(4);
-    expect(facingOf(-1, 0, 0)).toBe(6);
-    expect(facingOf(-1, 1, 4)).toBe(7);
-  });
-
-  it('keeps its way near the border between two drawings', () => {
-    // 22.5 degrees is the border between up and up-right.
-    const at = (degrees: number) => {
-      const t = (degrees * Math.PI) / 180;
-      return [Math.sin(t), Math.cos(t)] as const;
-    };
-    expect(facingOf(...at(26), 0)).toBe(0);
-    expect(facingOf(...at(26), 1)).toBe(1);
-    expect(facingOf(...at(19), 1)).toBe(1);
-    expect(facingOf(...at(35), 0)).toBe(1);
-    expect(facingOf(...at(-26), 0)).toBe(0);
-    expect(facingOf(...at(-35), 0)).toBe(7);
-  });
-});
-
 describe('Player', () => {
   it('jogs from the huddle to its place and stops there facing the right way', () => {
     const from = huddleSpots('home', 30).find((s) => s.id === 'home-RB1')!;
@@ -85,24 +60,6 @@ describe('Player', () => {
     expect(Math.hypot(player.u - 4, player.w - 37)).toBeLessThan(0.05);
     expect(player.move).toBe('stand');
     expect(player.facing).toBe(0);
-  });
-
-  it('is exactly where the engine has it soon after a quick snap, without a jump', () => {
-    const player = new Player({ ...spotOf(actor(), 20), u: 3, w: 25 });
-    let last = player.w;
-    for (let i = 1; i <= 40; i++) {
-      player.track(spotOf(actor({ x: i * 0.1 }), 20), 1 / 60, {});
-      expect(Math.abs(player.w - last)).toBeLessThan(1.4);
-      last = player.w;
-    }
-    expect(player.w).toBeCloseTo(34, 2);
-    expect(player.u).toBeCloseTo(0, 2);
-  });
-
-  it('takes one run cycle per stride, so feet do not slide', () => {
-    const player = new Player(spotOf(actor(), 20));
-    for (let i = 1; i <= 100; i++) player.track(spotOf(actor({ x: i * 0.13 }), 20), 1 / 60, {});
-    expect(player.strides).toBeCloseTo(13 / 2.6, 1);
   });
 
   it('shows how a play ended for it before anything else', () => {

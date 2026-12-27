@@ -3,13 +3,11 @@
  * default look carries none of it.
  */
 import * as Phaser from 'phaser';
+import type { StagePlace } from '@monster-league/shared-core/stage';
 import { MatchScene } from '../scenes/MatchScene';
 import { prepareMatch, type MatchOptions } from '../scenes/matchBoot';
 import { loadFootballArt } from './loadArt';
-import { StageScene, type StagePlace } from './stageScene';
-import './stage.css';
-
-export type { StageHandle, StagePlace } from './stageScene';
+import { StageScene } from './stageScene';
 
 export async function bootFootballStage(
   place: StagePlace,

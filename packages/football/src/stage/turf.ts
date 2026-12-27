@@ -27,8 +27,6 @@ export const TONE = {
   LEAF: 13,
 } as const;
 
-/** How the ground is lit: under the stands, at the edge, on the field, next to a fire. */
-export const LIGHT = { NIGHT: 0, DIM: 1 << 4, LIT: 2 << 4, FIRE: 3 << 4 } as const;
 /** Inside the painted end zone at the near and at the far end of the picture. */
 export const ZONE = { NONE: 0, NEAR: 1 << 6, FAR: 2 << 6 } as const;
 

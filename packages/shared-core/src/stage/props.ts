@@ -2,9 +2,9 @@
  * Painted things that stand around: each has one kit and a drawing for each of the four sizes.
  * They come as one picture and a list of places in it.
  */
+import type { ImagePixels } from './pose';
 import type { Upright } from './stage';
 import { makeKit, type Kit, type SpriteFrame } from './sprites';
-import type { ImagePixels } from './standIns';
 
 /** For each prop, where its four sizes are: left, top, width, height. */
 export type PropPlaces = Readonly<Record<string, readonly (readonly number[])[]>>;

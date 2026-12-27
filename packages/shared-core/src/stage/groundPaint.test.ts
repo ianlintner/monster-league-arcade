@@ -152,4 +152,91 @@ describe('GroundPainter', () => {
     const base = shape(1.5);
     for (const u of [1.6, 1.7, 1.85, 2, 2.1, 2.3]) expect(shape(u)).toBe(base);
   });
+
+  describe('circles and emblems', () => {
+    /** Painted pixels of the frame as offsets from the pixel that shows a ground point. */
+    const shapeAround = (u: number, w: number, camera: { u: number; w: number }): Set<string> => {
+      const centre = floor.stand(u, w, camera);
+      const shape = new Set<string>();
+      pixels.forEach((colour, at) => {
+        if (colour !== BONE) return;
+        shape.add(`${(at % W) - centre.x},${Math.floor(at / W) - centre.y}`);
+      });
+      return shape;
+    };
+
+    it('paints a circle through the ground points that lie on it', () => {
+      const camera = { u: 2, w: 30 };
+      paintAt(camera, (p) => p.circle(4, 42, 6, 0.4, plain));
+      for (const [u, w] of [
+        [10, 42],
+        [-2, 42],
+        [4, 48],
+        [4, 36],
+      ] as const) {
+        const { x, y } = floor.stand(u, w, camera);
+        const near = [-1, 0, 1].flatMap((dy) =>
+          [-1, 0, 1].map((dx) => pixels[(y + dy) * W + x + dx]),
+        );
+        expect(near, `${u}, ${w}`).toContain(BONE);
+      }
+      const middle = floor.stand(4, 42, camera);
+      expect(pixels[middle.y * W + middle.x]).toBe(GRASS);
+    });
+
+    it('keeps a circle rigid while the camera pans sideways', () => {
+      const shapes = [0, 1, 2, 3, 4, 5].map((step) => {
+        const camera = view.snap({ u: step / view.nearScale, w: 30 });
+        paintAt(camera, (p) => p.circle(0, 42, 6, 0.4, plain));
+        return [...shapeAround(0, 42, camera)].sort().join(' ');
+      });
+      // The circle is drawn from its own middle, so at most its place moves by a pixel.
+      const sizes = shapes.map((shape) => shape.split(' ').length);
+      expect(new Set(sizes).size).toBe(1);
+    });
+
+    it('closes the ring on every line, even where it is one pixel thin', () => {
+      const camera = { u: 0, w: 30 };
+      paintAt(camera, (p) => p.circle(0, 50, 5, 0.01, plain));
+      const rows = new Map<number, number>();
+      pixels.forEach((colour, at) => {
+        if (colour === BONE) rows.set(Math.floor(at / W), (rows.get(Math.floor(at / W)) ?? 0) + 1);
+      });
+      const lines = [...rows.keys()].sort((a, b) => a - b);
+      expect(lines.at(-1)! - lines[0]! + 1).toBe(lines.length);
+      for (const count of rows.values()) expect(count).toBeGreaterThanOrEqual(2);
+    });
+
+    it('fills a spot, and only one half of it when asked', () => {
+      const camera = { u: 0, w: 30 };
+      const count = (half?: 'far' | 'near'): number => {
+        paintAt(camera, (p) => p.spot(0, 45, 6, plain, half));
+        return pixels.reduce((n, colour) => n + (colour === BONE ? 1 : 0), 0);
+      };
+      const whole = count();
+      const near = count('near');
+      expect(near).toBeGreaterThan(whole * 0.4);
+      expect(near).toBeLessThan(whole * 0.65);
+      const { y } = floor.stand(0, 45, camera);
+      expect(paintedLines(240).every((line) => line >= y)).toBe(true);
+      expect(near + count('far')).toBeGreaterThanOrEqual(whole);
+    });
+
+    it('paints a drawing the right way up and at its size on the ground', () => {
+      const camera = { u: 0, w: 30 };
+      const rows = [[{ from: 0, to: 2 }], [{ from: 0, to: 1 }]];
+      paintAt(camera, (p) =>
+        p.stencil({ rows, columns: 2 }, 0, 40, { width: 8, height: 6 }, plain),
+      );
+      const at = (u: number, w: number): number => {
+        const { x, y } = floor.stand(u, w, camera);
+        return pixels[y * W + x]!;
+      };
+      expect(at(-2, 44.5)).toBe(BONE);
+      expect(at(2, 44.5)).toBe(BONE);
+      expect(at(-2, 41)).toBe(BONE);
+      expect(at(2, 41)).toBe(GRASS);
+      expect(at(5, 44.5)).toBe(GRASS);
+    });
+  });
 });

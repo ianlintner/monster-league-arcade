@@ -5,7 +5,8 @@
  * away kit. The two pictures have the same shapes, so every pair (home colour, away colour) becomes
  * one colour number: one drawing, two kits. The three smaller sizes are made here.
  */
-import { SIZE_STEPS, cutFrame, makeKit, shrinkFrame, type Kit, type SpriteFrame } from './sprites';
+import type { Drawing, Dressed, ImagePixels, Move, Pose, SpriteBook } from './pose';
+import { SIZE_STEPS, cutFrame, makeKit, shrinkFrame, type SpriteFrame } from './sprites';
 
 const CELL = 48;
 const COLUMNS = 6;
@@ -20,38 +21,6 @@ const RUN_FRAMES = 6;
 const CALM_FRAME = 4;
 /** Row offset for each of the eight ways to face, counted clockwise from away (up the screen). */
 const RUN_ORDER = [4, 3, 2, 1, 0, 7, 6, 5] as const;
-
-/** Ways to face, clockwise from up the screen: 0 is away from the camera, 4 is toward it. */
-export type Facing = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
-
-export type Move = 'stand' | 'run' | 'aim' | 'throw' | 'dive' | 'fall' | 'die' | 'cheer';
-
-/** What a body does right now. */
-export interface Pose {
-  readonly move: Move;
-  readonly facing: Facing;
-  /** Seconds since the move began. */
-  readonly clock: number;
-  /** Ground covered so far in strides; drives the run, so feet do not slide. */
-  readonly strides: number;
-}
-
-export interface Drawing {
-  readonly frame: SpriteFrame;
-  readonly flip: boolean;
-}
-
-/** All frames of one character, in every size. */
-export interface SpriteBook {
-  drawing(pose: Pose, size: number): Drawing;
-}
-
-/** The part of an image the stage needs; canvas image data fits. */
-export interface ImagePixels {
-  readonly width: number;
-  readonly height: number;
-  readonly data: Uint8ClampedArray;
-}
 
 const THROW_ROW = 9;
 const ONE_SHOTS: Partial<Record<Move, { row: number; frames: number }>> = {
@@ -107,12 +76,6 @@ class SheetBook implements SpriteBook {
   }
 }
 
-export interface StandIn {
-  readonly book: SpriteBook;
-  readonly home: Kit;
-  readonly away: Kit;
-}
-
 /**
  * Prepare one of today's characters. `repaint` lifts colours that were made for the old, brighter
  * field to the new night palette; both are 0xRRGGBB.
@@ -121,7 +84,7 @@ export function standIn(
   home: ImagePixels,
   away: ImagePixels = home,
   repaint: Readonly<Record<number, number>> = {},
-): StandIn {
+): Dressed {
   const numbers = new Map<number, number>();
   const homeColours: number[] = [];
   const awayColours: number[] = [];

@@ -1,11 +1,10 @@
 /** The words of the stand-in score line and prompts, from the running match. */
-import { OLD_CAST } from '@monster-league/shared-core/stage';
+import { OLD_CAST, type HudLines, type Prompt } from '@monster-league/shared-core/stage';
 import { KICK_METER, meterValue } from '../field/KickMeter';
 import { catalogForDown, type MatchRuntime } from '../scenes/matchController';
 import type { MatchSetup } from '../scenes/matchSetup';
 import { CONTROLLERS_1P, PLAYER_HINTS, activeTeamFor } from '../scenes/playerControl';
 import { getOffensePlay } from '../sim/index';
-import type { HudLines, Prompt } from './standInHud';
 
 const ORDINALS = ['', '1ST', '2ND', '3RD', '4TH'];
 

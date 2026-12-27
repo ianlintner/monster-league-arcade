@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GroundView } from './groundView';
-import { wallColumns, type WallColumn } from './walls';
+import { wallAlong, wallColumns, type WallColumn, type WallPoint } from './walls';
 
 const view = new GroundView({ width: 480, height: 270, nearScale: 12, tilt: 0.8, farRatio: 0.72 });
 
@@ -46,5 +46,41 @@ describe('wallColumns', () => {
     const far: WallColumn[] = [];
     wallColumns(view, { u: 0, w: 40 }, 20, 0, 30, 2.4, (c) => far.push(c));
     expect(far).toHaveLength(0);
+  });
+});
+
+describe('wallAlong', () => {
+  /** A wall that comes up the left side, turns a round corner and runs across the far end. */
+  const path: WallPoint[] = [];
+  let along = 0;
+  const add = (u: number, w: number): void => {
+    const last = path.at(-1);
+    if (last) along += Math.hypot(u - last.u, w - last.w);
+    path.push({ u, w, along });
+  };
+  for (let w = 20; w < 62; w += 1) add(-14, w);
+  for (let a = 0; a <= 90; a += 6) {
+    const turn = (a * Math.PI) / 180;
+    add(-6 - 8 * Math.cos(turn), 62 + 8 * Math.sin(turn));
+  }
+  for (let u = -5; u <= 14; u += 1) add(u, 70);
+  const camera = { u: 0, w: 40 };
+  const seen: WallColumn[] = [];
+  wallAlong(view, camera, path, 2, (column) => seen.push(column));
+
+  it('visits every picture column of the wall exactly once', () => {
+    const columns = seen.map((c) => c.x).sort((a, b) => a - b);
+    expect(columns.length).toBeGreaterThan(200);
+    expect(columns).toEqual(Array.from({ length: columns.length }, (_, i) => columns[0]! + i));
+  });
+
+  it('stands where the ground point of the path is', () => {
+    for (const point of path) {
+      const foot = view.project(point.u, point.w, camera);
+      if (foot.y < 0 || foot.y > 269 || foot.x < 2 || foot.x > 477) continue;
+      const column = seen.find((c) => c.x === foot.x);
+      if (!column) continue;
+      expect(Math.abs(column.w - point.along), `${point.u}, ${point.w}`).toBeLessThan(1.6);
+    }
   });
 });

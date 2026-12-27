@@ -1,6 +1,6 @@
-/** The round A, B and C badges that float over the players a button would pick. */
+/** The round A, B and C badges that float over the players a button would pick, and an arrow. */
 import { letterRows } from './smallText';
-import { makeKit, type Kit, type SpriteFrame } from './sprites';
+import { drawnFrame, makeKit, type Kit, type SpriteFrame } from './sprites';
 
 export type BadgeLetter = 'A' | 'B' | 'C';
 
@@ -49,3 +49,18 @@ export const BADGES: Readonly<Record<BadgeLetter, { frame: SpriteFrame; kit: Kit
   B: { frame: drawBadge('B'), kit: makeKit([OUTLINE, 0xdb2424, 0xff6d49, FACE_COLOUR, 0xff6d49]) },
   C: { frame: drawBadge('C'), kit: makeKit([OUTLINE, 0x9249db, 0xdb92ff, FACE_COLOUR, 0xffdb49]) },
 };
+
+/** Points down at the player you control when the ring under him is hidden: 1 edge, 2 ring. */
+export const ARROW = drawnFrame(
+  [
+    '.ooooooooo.',
+    'orrrrrrrrro',
+    'orrrrrrrrro',
+    '.orrrrrrro.',
+    '..orrrrro..',
+    '...orrro...',
+    '....oro....',
+    '.....o.....',
+  ],
+  { o: 1, r: 2 },
+);

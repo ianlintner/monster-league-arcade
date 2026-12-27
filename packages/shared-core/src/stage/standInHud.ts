@@ -2,15 +2,11 @@
  * A plain score line and button prompts inside the picture. They stand in until the real interface
  * is plugged in; everything is on the game's pixel grid and nothing covers the action.
  */
-import {
-  TEXT_HEIGHT,
-  colourTable,
-  drawText,
-  textWidth,
-  toPicture,
-  type Picture,
-  type PictureInsets,
-} from '@monster-league/shared-core/stage';
+import { BLOCK_HEIGHT, BLOCK_LETTERS, BLOCK_WIDTH } from './blockLetters';
+import { colourTable, toPicture } from './colour9';
+import type { PictureInsets } from './followCamera';
+import type { Picture } from './picture';
+import { TEXT_HEIGHT, drawText, textWidth } from './smallText';
 
 /** A button and what it does; an empty button is plain text. */
 export interface Prompt {
@@ -33,9 +29,18 @@ const DARK = toPicture(0x240024);
 const GREEN = toPicture(0x49b624);
 const SHADE = colourTable((r, g, b) => [r * 0.3, g * 0.22, b * 0.35 + 0.4]);
 
-/** Rows the score line takes at the top of the picture. */
-export const SCORE_HEIGHT = 13;
 const ROW = TEXT_HEIGHT + 5;
+/** Rows the score line takes at the top of the picture, and one line of prompts at the bottom. */
+export const SCORE_HEIGHT = 13;
+export const PROMPT_HEIGHT = ROW + 4;
+
+/** What the stand-in covers, on top of `covered` rows that touch controls take at the bottom. */
+export const standInInsets = (covered: number): PictureInsets => ({
+  top: SCORE_HEIGHT,
+  right: 0,
+  bottom: covered + PROMPT_HEIGHT,
+  left: 0,
+});
 
 const plain = (text: string): string => text.toUpperCase().replace(/[—–]/g, '-').replace(/·/g, '-');
 
@@ -45,16 +50,10 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
   picture.box(0, SCORE_HEIGHT, width, 1, DARK);
   centred(picture, plain(lines.score), 3, BONE);
 
-  if (lines.headline) {
-    const text = plain(lines.headline);
-    const wide = Math.min(width, textWidth(text) + 16);
-    const y = SCORE_HEIGHT + 8;
-    picture.tint((width - wide) >> 1, y, wide, ROW, SHADE);
-    centred(picture, text, y + 3, GOLD);
-  }
+  if (lines.headline) drawHeadline(picture, plain(lines.headline));
 
   const rows = wrap(lines.prompts, width - 12);
-  let y = height - insets.bottom - rows.length * ROW - 4;
+  let y = height - insets.bottom + PROMPT_HEIGHT - rows.length * ROW - 4;
   if (lines.meter) drawMeter(picture, lines.meter, y - 14);
   for (const row of rows) {
     let x = (width - rowWidth(row)) >> 1;
@@ -70,6 +69,43 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
       x += textWidth(text) + GAP;
     }
     y += ROW;
+  }
+}
+
+/** One or two short words in block letters, anything longer as a line of text. */
+function drawHeadline(picture: Picture, text: string): void {
+  const { width } = picture;
+  const bold = text.length <= 14 && [...text].every((c) => c === ' ' || BLOCK_LETTERS.has(c));
+  const long = bold ? text.length * (BLOCK_WIDTH + 2) - 2 : textWidth(text);
+  const tall = bold ? BLOCK_HEIGHT * 2 : TEXT_HEIGHT;
+  const wide = Math.min(width, long + 20);
+  const y = SCORE_HEIGHT + 8;
+  picture.tint((width - wide) >> 1, y, wide, tall + 7, SHADE);
+  if (bold) drawBlockText(picture, text, (width - long) >> 1, y + 3, GOLD, DARK);
+  else centred(picture, text, y + 3, GOLD);
+}
+
+/** Block letters, every cell one pixel wide and two tall, with a dark edge to the lower right. */
+export function drawBlockText(
+  picture: Picture,
+  text: string,
+  x: number,
+  y: number,
+  colour: number,
+  shadow: number,
+): void {
+  for (const [offset, ink] of [
+    [1, shadow],
+    [0, colour],
+  ] as const) {
+    [...text].forEach((letter, i) => {
+      const left = x + i * (BLOCK_WIDTH + 2) + offset;
+      BLOCK_LETTERS.get(letter)?.forEach((runs, row) => {
+        for (const { from, to } of runs) {
+          picture.box(left + from, y + row * 2 + offset, to - from, 2, ink);
+        }
+      });
+    });
   }
 }
 

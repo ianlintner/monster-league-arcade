@@ -9,7 +9,7 @@
  * The clip is a raw file, gzipped: one byte of red, green and blue per game pixel, frame after
  * frame. `clip.json` next to it has its size and frame rate, ready for ffmpeg.
  */
-/* global window, document, requestAnimationFrame, performance */
+/* global window, document, requestAnimationFrame */
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -31,11 +31,17 @@ const WINDOWS = [
   { name: '844x390', viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, touch: true },
 ];
 
+const browser = await chromium.launch();
 const server = spawn('node', ['scripts/serve-dist.mjs'], {
   env: { ...process.env, E2E_PORT: String(port) },
   stdio: 'inherit',
 });
-const browser = await chromium.launch();
+process.on('exit', () => server.kill());
+const home = `http://127.0.0.1:${port}`;
+for (let tries = 0; !(await fetch(home).catch(() => null))?.ok; tries++) {
+  if (tries > 40) throw new Error('the server did not answer');
+  await new Promise((r) => setTimeout(r, 250));
+}
 
 async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
   const context = await browser.newContext({
@@ -51,12 +57,7 @@ async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
   const page = await context.newPage();
   page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && console.error(`console: ${m.text()}`));
-  for (let tries = 0; ; tries++) {
-    const answer = await page.goto(`http://127.0.0.1:${port}${driver.url}`).catch(() => null);
-    if (answer?.ok()) break;
-    if (tries > 40) throw new Error('the server did not answer');
-    await new Promise((r) => setTimeout(r, 250));
-  }
+  await page.goto(`${home}${driver.url}`);
   await page.waitForFunction(() => window.__stage?.players.length > 0, null, { timeout: 30_000 });
   return page;
 }
@@ -90,13 +91,16 @@ async function pictures() {
 async function speed() {
   const page = await open(WINDOWS[1]);
   const player = driver.create();
-  const end = Date.now() + 12_000;
   let particles = 0;
-  await playUntil(page, player, () => {
-    if (Date.now() > end) return true;
-    void page.evaluate(() => window.__stage.flurry(300)).then((n) => (particles = n));
-    return false;
-  });
+  const playFor = (seconds) => {
+    const end = Date.now() + seconds * 1000;
+    return playUntil(page, player, () => {
+      if (Date.now() > end) return true;
+      void page.evaluate(() => window.__stage.flurry(300)).then((n) => (particles = n));
+      return false;
+    });
+  };
+  await playFor(12);
   const { times, bodies, grid } = await page.evaluate(() => ({
     times: [...window.__stage.frameTimes],
     bodies: window.__stage.players.length,
@@ -116,6 +120,22 @@ async function speed() {
   };
   writeFileSync(join(out, `${sport}-speed.json`), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify(result));
+
+  // Where the time goes, from a separate stretch of play: watching costs time itself.
+  const inspector = await page.context().newCDPSession(page);
+  await inspector.send('Profiler.enable');
+  await inspector.send('Profiler.start');
+  await playFor(6);
+  const { profile } = await inspector.send('Profiler.stop');
+  const own = new Map();
+  profile.samples.forEach((id, i) => own.set(id, (own.get(id) ?? 0) + profile.timeDeltas[i]));
+  const names = new Map();
+  for (const { id, callFrame } of profile.nodes) {
+    const name = callFrame.functionName || `line ${callFrame.lineNumber}:${callFrame.columnNumber}`;
+    names.set(name, (names.get(name) ?? 0) + (own.get(id) ?? 0) / 1000);
+  }
+  const costly = [...names].sort((a, b) => b[1] - a[1]).slice(0, 14);
+  for (const [name, time] of costly) console.log(`  ${time.toFixed(0).padStart(6)} ms  ${name}`);
   await page.context().close();
 }
 
@@ -191,5 +211,4 @@ try {
   failed = true;
 }
 await browser.close();
-server.kill();
 process.exit(failed ? 1 : 0);
