@@ -84,10 +84,79 @@ export function defenderNear(s: CarrierSteering): boolean {
 }
 
 // A scramble is an escape hatch, not a design feature: cap it in time and gain.
-const SCRAMBLE_WINDOW_SECONDS = 2.2;
-const SCRAMBLE_YARD_CAP = 10;
+export const SCRAMBLE_WINDOW_SECONDS = 2.2;
+export const SCRAMBLE_YARD_CAP = 10;
 const FIELD_LENGTH_YARDS = 100;
 const GOAL_LINE_TURBO_BUFFER = 12;
+/**
+ * How far past the designed route a held downfield stick may keep driving.
+ * Past the final waypoint the play is over for the designed lane; forward
+ * control must stay usable (so a held stick never parks the sim in RUNNING)
+ * without letting a plain right stick become a free touchdown breakaway.
+ */
+export const RUN_TAIL_YARDS = 1;
+
+export interface RouteStep {
+  heading: Heading;
+  /** Waypoint index to resume from next tick (skips waypoints already passed). */
+  index: number;
+}
+
+/**
+ * Heading a scripted route-runner (a receiver, not the carrier) takes toward its
+ * next waypoint, skipping waypoints it has already reached. Pure so LivePlay
+ * keeps its per-file line budget; the caller persists `index`.
+ */
+export function nextRouteDirection(
+  x: number,
+  y: number,
+  route: readonly Heading[],
+  index: number,
+): RouteStep {
+  let idx = index;
+  while (idx < route.length - 1) {
+    const wp = route[idx]!;
+    const dx = wp.x - x;
+    const dy = wp.y - y;
+    const m = Math.hypot(dx, dy);
+    if (m < 0.5) {
+      idx += 1;
+      continue;
+    }
+    return { heading: { x: dx / m, y: dy / m }, index: idx };
+  }
+  const wp = route[route.length - 1] ?? route[0];
+  if (!wp) return { heading: { x: 1, y: 0 }, index: idx };
+  const dx = wp.x - x;
+  const dy = wp.y - y;
+  const m = Math.hypot(dx, dy) || 1;
+  return { heading: { x: dx / m, y: dy / m }, index: idx };
+}
+
+/**
+ * Should a held downfield stick's down be brought to an end here? True once the
+ * carrier has spent the short tail budget past the designed route (run) or the
+ * scramble gain cap (pass). For a run play the carrier's x is pinned exactly on
+ * the budget so the committed spot is the bound, not a tick of overshoot.
+ * `scrambleStartX` is the carrier's x when the pass scramble began.
+ */
+export function heldStickSpent(
+  s: CarrierSteering,
+  scrambleStartX: number | null,
+  carrier: { x: number },
+): boolean {
+  if (!s.isPassPlay && s.waypointIndex >= s.route.length) {
+    const last = s.route[s.route.length - 1];
+    if (last && s.carrier.x > last.x + RUN_TAIL_YARDS) {
+      carrier.x = last.x + RUN_TAIL_YARDS;
+      return true;
+    }
+  }
+  if (s.isPassPlay && scrambleStartX !== null && s.steerX > 0) {
+    return s.carrier.x >= scrambleStartX + SCRAMBLE_YARD_CAP + RUN_TAIL_YARDS;
+  }
+  return false;
+}
 
 /** Inside the limited scramble window (time, gain and distance to the goal). */
 export function scrambleWindowOpen(s: CarrierSteering): boolean {
@@ -98,6 +167,17 @@ export function scrambleWindowOpen(s: CarrierSteering): boolean {
     s.carrier.x - s.scrambleStartX <= SCRAMBLE_YARD_CAP &&
     s.carrier.x <= FIELD_LENGTH_YARDS - s.los - SCRAMBLE_YARD_CAP
   );
+}
+
+/**
+ * Pace factor for a held downfield stick on a pass play: 1 inside the scramble
+ * window, throttled once it closes so a QB who keeps running is slowed and
+ * caught instead of the stick being zeroed (stall) or a free touchdown.
+ */
+export const SCRAMBLE_CLOSED_SPEED_MULT = 0.4;
+export function scrambleSpeedMult(s: CarrierSteering): number {
+  if (!s.isPassPlay || !steeringDownfield(s)) return 1;
+  return scrambleWindowOpen(s) ? 1 : SCRAMBLE_CLOSED_SPEED_MULT;
 }
 
 /**
@@ -114,13 +194,32 @@ export function canSprint(s: CarrierSteering): boolean {
 }
 
 /**
+ * Turn a downfield steer into a heading that always keeps positive forward
+ * component (blending lateral drift toward the stick's y). The stick was already
+ * checked as downfield, so x > 0; this just tempers a hard diagonal.
+ */
+const blendForward = (steer: Heading, route: Heading): Heading => {
+  const lateral = clamp(steer.y * 0.5, -1, 1);
+  const norm = Math.hypot(0.85, lateral);
+  const blended = { x: 0.85 / norm, y: lateral / norm };
+  // Keep the designed route's lateral aim when it is still moving forward, so
+  // the scramble stays inside the play instead of drifting off it.
+  return route.x >= 0.35 ? { x: blended.x, y: route.y * 0.5 + blended.y * 0.5 } : blended;
+};
+
+/**
  * Heading for the carrier. A sideways/backward stick is a manual cut and always
- * wins. A stick pointed downfield on a pass is a QB scramble (ignore the
- * dropback route). On a run it follows the play lane; with a defender close,
- * heading and pace mirror idle exactly so sprinting cannot turn a safe gain
- * into an early tackle. Past the final waypoint a held downfield stick
- * converges on that waypoint (never past it), so it can never become a
- * breakaway and can never finish short of where idle stops.
+ * wins. The stick only ever *adds* forward control:
+ *
+ * - On a pass play, forward input inside the capped scramble window drives the
+ *   QB out of pressure; outside the window the play follows its designed route
+ *   exactly like letting go, so a held steer cannot turn a sack into a score.
+ * - On a run, the designed lane is followed whenever it already makes forward
+ *   progress (and the tackle corridor mirrors idle so a sprint cannot turn a
+ *   safe gain into an earlier tackle). Wherever the route stalls — sideways,
+ *   backward or exhausted — a held downfield stick keeps the carrier driving
+ *   toward the end zone, so the down always ends in a whistle from the pursuit
+ *   or the goal line instead of parking in a clear field.
  */
 export function carrierHeading(s: CarrierSteering): Heading {
   if (!steeringDownfield(s)) {
@@ -130,11 +229,17 @@ export function carrierHeading(s: CarrierSteering): Heading {
   const m = Math.hypot(s.steerX, s.steerY);
   const steer = { x: s.steerX / m, y: s.steerY / m };
   if (s.isPassPlay) {
-    // A pass carrier may step up out of pressure only inside a short, capped
-    // scramble window. Anywhere else — and once the window closes — the play
-    // follows its designed route exactly like letting go of the stick, so a
-    // held steer cannot turn a sack into a free touchdown.
-    return scrambleWindowOpen(s) && defenderNear(s) ? steer : forwardRouteHeading(s, false);
+    // A held forward stick always keeps positive downfield motion — never the
+    // zero heading of an exhausted dropback route, which parked the QB in open
+    // field. The scramble window (time, gain, distance to the goal) governs
+    // *pace* instead: inside it the QB moves at normal speed, outside it the
+    // carrier is throttled (`scrambleSpeedMult`) so pursuit can catch him
+    // rather than the stick being zeroed or a free touchdown being handed out.
+    const routeHeading = forwardRouteHeading(s, false);
+    if (scrambleWindowOpen(s)) {
+      return defenderNear(s) ? steer : blendForward(steer, routeHeading);
+    }
+    return blendForward(steer, routeHeading);
   }
 
   // Mirror the idle path whenever it already makes forward progress; only
@@ -142,22 +247,22 @@ export function carrierHeading(s: CarrierSteering): Heading {
   // keeps a held downfield stick from finishing behind an untouched carrier on
   // plays whose designed route is already sound.
   const idleHeading = forwardRouteHeading(s, false);
-  // The designed route has ended. Idle coasts to a stop wherever the `m < 0.5`
-  // waypoint test fired; a sprint fires that test at a slightly different
-  // distance, so just dropping to `{0,0}` lets a steered carrier come to rest a
-  // fraction of a yard short of where idle rests. While still short of the
-  // final waypoint keep heading at it — never past it — so both converge on
-  // the same spot. This is bounded to the designed target (no breakaway) and
-  // takes precedence over the corridor mirror, which only guards the lane.
   if (idleHeading.x === 0 && idleHeading.y === 0) {
+    // The designed route has ended or stalled. If the carrier is still short of
+    // the final waypoint, converge on it first — idle is still driving toward
+    // it and a faster sprint that breaks away a tick early would finish behind
+    // the untouched carrier. Only once the waypoint is actually reached does a
+    // held downfield stick keep driving forward (the bounded tail), so forward
+    // control stays available past the route and the down ends in a whistle
+    // instead of the carrier parking in open field.
     const last = s.route[s.route.length - 1];
-    if (last && s.carrier.x < last.x) {
+    if (last && s.carrier.x < last.x - 0.1) {
       const dx = last.x - s.carrier.x;
       const dy = last.y - s.carrier.y;
       const d = Math.hypot(dx, dy);
       if (d > 1e-3) return { x: dx / d, y: dy / d };
     }
-    return idleHeading;
+    return steer;
   }
   if (defenderNear(s) || idleHeading.x >= 0.35) return idleHeading;
   const lane = forwardRouteHeading(s, true);

@@ -469,25 +469,28 @@ describe('LivePlay downfield steering', () => {
     expect(steered.finalX).toBeGreaterThan(3);
   });
 
-  it('parks on the final waypoint and never breaks away past it', () => {
+  it('keeps driving a short tail past the final waypoint and ends in a whistle', () => {
     const session = new GameSession();
     const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
     const lastWaypoint = input.carrierRoute[input.carrierRoute.length - 1]!;
     // Clear the pursuit out of the way so `defenderNear` is false at the tail:
-    // even then a held downfield stick must converge on the last waypoint, not
-    // run past it into open field (that would be an un-tacklable breakaway).
+    // even then a held downfield stick must stay bounded to a short tail past
+    // the last waypoint (not run to the end zone) and the down must still end
+    // in a whistle rather than parking in RUNNING forever.
     for (const a of input.actors) if (a.side === 'DEFENSE') a.x = 200;
     const lp = new LivePlay(input);
     lp.command({ steerX: 1, steerY: 0, turbo: true });
     for (let i = 0; i < 60 * 20 && lp.snapshot().outcome.kind === 'RUNNING'; i++) lp.advance();
     const res = lp.result();
-    expect(res.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1);
+    expect(res.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1.0001);
+    expect(res.finalX).toBeGreaterThan(lastWaypoint.x);
     expect(res.touchdown).toBe(false);
-    // With nobody left to tackle, the carrier simply holds at the waypoint.
-    expect(res.outcome.kind).toBe('RUNNING');
+    // The down must end on its own: with no defender left to tackle, the
+    // bounded tail spends its budget and the pursuit brings the carrier down.
+    expect(res.outcome).toMatchObject({ kind: 'WHISTLE', reason: 'TACKLE' });
   });
 
-  it('a clear-field sprint still reaches the final waypoint without running past it', () => {
+  it('a clear-field sprint keeps its tail bounded and is not behind the jog', () => {
     const session = new GameSession();
     session.los = 25;
     const lastWaypoint = buildLivePlayInput(
@@ -508,9 +511,37 @@ describe('LivePlay downfield steering', () => {
     const sprint = run(true);
     const jog = run(false);
     // Bounded tail: both finish near the last waypoint (not at the end zone),
-    // and the sprint is not behind the jog.
-    expect(sprint.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1);
+    // both end in a whistle, and the sprint is not behind the jog.
+    expect(sprint.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1.0001);
     expect(sprint.finalX).toBeGreaterThanOrEqual(jog.finalX - 1e-9);
+    expect(sprint.outcome.kind).toBe('WHISTLE');
+    expect(jog.outcome.kind).toBe('WHISTLE');
+  });
+
+  it('a held downfield stick on a pass play keeps the QB moving forward instead of parking him', () => {
+    // Round 2 regression: once clear of defenders the pass branch fell back to
+    // the (zero) dropback heading and the QB stood still in open field. A held
+    // forward stick must keep positive downfield motion every live tick until
+    // the scramble cap brings the down to a whistle.
+    for (const offensePlayId of PASS_PLAYS) {
+      const session = new GameSession({ seed: 12345 });
+      const input = buildLivePlayInput(session, offensePlayId, 'BONE_CRUSH_BASE', 12345);
+      const lp = new LivePlay(input);
+      lp.command({ steerX: 1, steerY: 0, turbo: true });
+      let ticks = 0;
+      let stalled = 0;
+      while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 15) {
+        const before = lp.carrier.x;
+        lp.advance();
+        // Hit-stop ticks legitimately freeze the carrier right before contact.
+        const live = lp.snapshot().outcome.kind === 'RUNNING' && lp.snapshot().hitStopSeconds <= 0;
+        if (live && lp.carrier.x <= before + 1e-4) stalled++;
+      }
+      expect(stalled, `${offensePlayId}: QB parked for ${stalled} ticks`).toBeLessThanOrEqual(0);
+      expect(lp.result().finalX).toBeGreaterThan(0);
+      expect(lp.result().outcome.kind, `${offensePlayId}: down must end`).toBe('WHISTLE');
+      expect(lp.result().touchdown).toBe(false);
+    }
   });
 
   it('a downfield stick on a pass play scrambles out of pressure without a free touchdown', () => {
@@ -546,27 +577,65 @@ describe('LivePlay downfield steering', () => {
     }
   });
 
-  it('a dive with the downfield stick never loses yardage to idle', () => {
+  it('a dive with the downfield stick fires a forward lunge that moves the carrier toward the end zone', () => {
+    // Round 2/3 regression: the dive used to be silently dropped whenever the
+    // stick pointed downfield. Assert the press actually starts the lunge, that
+    // the lunge drives the carrier forward (a real burst, not zero velocity),
+    // and that diving works at the route tail too (where the old guard + zero
+    // tail heading left the player unable to either run or dive).
     for (const offensePlayId of RUN_PLAYS) {
       for (const defensePlayId of DEFENSES) {
         for (const seed of SEEDS) {
           const session = new GameSession({ seed });
           const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
           const lp = new LivePlay(input);
+          lp.command({ steerX: 1, steerY: 0, turbo: true });
           let ticks = 0;
+          let dived = false;
           while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 30) {
-            lp.command({ steerX: 1, steerY: 0, turbo: true, dive: true });
+            const press = !dived && ticks === 20;
+            if (press) lp.command({ steerX: 1, steerY: 0, turbo: true, dive: true });
+            const before = lp.carrier.x;
             lp.advance();
+            if (lp.carrier.diving) {
+              dived = true;
+              expect(lp.carrier.vx).toBeGreaterThan(0);
+              // The lunge must actually carry the carrier downfield while the
+              // down is still live (a hit-stop or whistle right after contact
+              // can legitimately freeze the position).
+              if (lp.snapshot().outcome.kind === 'RUNNING') {
+                lp.advance();
+                expect(lp.carrier.x).toBeGreaterThanOrEqual(before);
+              }
+            }
           }
-          const diving = lp.result();
-          const idle = playWith(seed, undefined, offensePlayId, defensePlayId);
           expect(
-            diving.finalX,
-            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: dive ${diving.finalX} vs idle ${idle.finalX}`,
-          ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+            dived,
+            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: dive never started`,
+          ).toBe(true);
         }
       }
     }
+  });
+
+  it('a dive at the route tail still moves the carrier forward (and starts the lunge)', () => {
+    const session = new GameSession();
+    session.los = 25;
+    const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
+    const last = input.carrierRoute[input.carrierRoute.length - 1]!;
+    for (const a of input.actors) if (a.side === 'DEFENSE') a.x = 200;
+    const lp = new LivePlay(input);
+    lp.command({ steerX: 1, steerY: 0, turbo: true });
+    // Run to the tail (just short of the tail budget), then dive.
+    for (let i = 0; i < 60 * 10 && lp.carrier.x < last.x; i++) lp.advance();
+    expect(lp.snapshot().outcome.kind).toBe('RUNNING');
+    const before = lp.carrier.x;
+    lp.command({ steerX: 1, steerY: 0, turbo: true, dive: true });
+    lp.advance();
+    expect(lp.carrier.diving).toBe(true);
+    expect(lp.carrier.vx).toBeGreaterThan(0);
+    lp.advance();
+    expect(lp.carrier.x).toBeGreaterThan(before);
   });
 
   it('never lets a held scramble score from any field position', () => {

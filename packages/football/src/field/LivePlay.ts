@@ -16,6 +16,9 @@
 import {
   canSprint,
   carrierHeading,
+  heldStickSpent,
+  nextRouteDirection,
+  scrambleSpeedMult,
   steeringDownfield,
   type CarrierSteering,
   type Heading,
@@ -366,7 +369,9 @@ export class LivePlay {
     // idle route. Manual cuts and an untouched stick keep turbo exactly as before.
     if (this.input.isPassPlay && steeringDownfield(this.steering)) this.scrambleStartX ??= c.x;
     else this.scrambleStartX = null;
-    if (dive && !steeringDownfield(this.steering) && c.diveTimer <= 0) {
+    // Dive works in any stick direction: a downfield stick used to silently
+    // drop the press, so run forward + dive did nothing.
+    if (dive && c.diveTimer <= 0) {
       c.diveTimer = LIVE_TUNING.diveCommitSeconds;
       c.diving = true;
       const dir = this.carrierHeading();
@@ -384,8 +389,6 @@ export class LivePlay {
 
     // Target heading: route waypoint blended with player steer.
     const target = this.carrierHeading();
-    const tx = target.x;
-    const ty = target.y;
 
     // Turbo increases top speed but drains stamina; no stamina = no turbo. The
     // Bat-Wing Jet Boost nasty stacks multiplicatively on top via `this.speedMult`.
@@ -393,7 +396,9 @@ export class LivePlay {
     // inside the goal-line buffer, so a held downfield stick cannot finish
     // behind an untouched carrier. Other sticks keep normal turbo behavior.
     const canTurbo = turbo && c.stamina > 0 && canSprint(this.steering);
-    const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult;
+    // A pass QB holding forward past the scramble window is throttled so pursuit catches him.
+    const pace = scrambleSpeedMult(this.steering);
+    const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult * pace;
     if (canTurbo) c.stamina = clamp(c.stamina - LIVE_TUNING.dt / LIVE_TUNING.turboMaxSeconds, 0, 1);
     else if (!turbo)
       // Regen only when the player is not holding turbo at all; holding it with an
@@ -401,8 +406,9 @@ export class LivePlay {
       // forever).
       c.stamina = clamp(c.stamina + LIVE_TUNING.staminaRegenPerSecond * LIVE_TUNING.dt, 0, 1);
 
-    const desiredVx = tx * this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
-    const desiredVy = ty * this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
+    const top = this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
+    const desiredVx = target.x * top;
+    const desiredVy = target.y * top;
 
     // Acceleration curve: exponential approach to target velocity over accelTime.
     const k = 1 - Math.exp(-LIVE_TUNING.dt / LIVE_TUNING.accelTimeSeconds);
@@ -464,25 +470,9 @@ export class LivePlay {
    * receiver advances independently.
    */
   private routeHeading(actor: LiveActorState, route: LiveWaypoint[]): { x: number; y: number } {
-    let idx = this.routeIndices.get(actor.id) ?? 0;
-    while (idx < route.length - 1) {
-      const wp = route[idx]!;
-      const dx = wp.x - actor.x;
-      const dy = wp.y - actor.y;
-      const m = Math.hypot(dx, dy);
-      if (m < 0.5) {
-        idx += 1;
-        this.routeIndices.set(actor.id, idx);
-        continue;
-      }
-      return { x: dx / m, y: dy / m };
-    }
-    const wp = route[route.length - 1] ?? route[0];
-    if (!wp) return { x: 1, y: 0 };
-    const dx = wp.x - actor.x;
-    const dy = wp.y - actor.y;
-    const m = Math.hypot(dx, dy) || 1;
-    return { x: dx / m, y: dy / m };
+    const step = nextRouteDirection(actor.x, actor.y, route, this.routeIndices.get(actor.id) ?? 0);
+    this.routeIndices.set(actor.id, step.index);
+    return step.heading;
   }
 
   /** Count down knockdowns from missed defender dives; the defender gets back up. */
@@ -590,6 +580,13 @@ export class LivePlay {
     // from the committed negative yardage. Entry into the end zone stays live.
     if (c.x <= -this.input.los - 10) {
       this.end('OUT_OF_BOUNDS', null);
+      return;
+    }
+    // Past the designed route (run) or the scramble gain cap (pass), a held
+    // downfield stick ends in a short bounded tail and is brought down there:
+    // forward control stays usable and the down whistles (no 60-yard breakaway).
+    if (heldStickSpent(this.steering, this.scrambleStartX, c)) {
+      this.end('TACKLE', null);
       return;
     }
 
