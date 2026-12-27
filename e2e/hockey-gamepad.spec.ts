@@ -1,0 +1,104 @@
+import { expect, test, type Page } from '@playwright/test';
+import { installFakeGamepad, padStick, padTap } from './gamepad';
+
+/**
+ * The full hockey match routes every order through the shared `InputManager`:
+ * keyboard (rink key wiring), touch (the page's pads) and gamepad (this file).
+ * Playwright can't attach real hardware, so `installFakeGamepad` puts a mocked
+ * standard-mapping controller at index 0 and the scene polls it through
+ * `InputManager.poll()` — the same path a real controller takes.
+ */
+
+interface Mlh {
+  state(): {
+    phase: string;
+    clock: number;
+    paused: boolean;
+    controlled: { id: string; x: number; y: number };
+    puck: { x: number; y: number; state: string; carrier: string | null };
+  };
+  advance(ticks: number): void;
+  isPaused(): boolean;
+}
+
+const hud = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.state());
+
+async function bootWithPad(page: Page): Promise<void> {
+  await installFakeGamepad(page);
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('mla.hockey.skipSetup', '1');
+    } catch {
+      /* private mode */
+    }
+  });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/hockey/', { waitUntil: 'load' });
+  await page.waitForFunction(() => Boolean((window as unknown as { __mlh?: Mlh }).__mlh), null, {
+    timeout: 20_000,
+  });
+  // The opening face-off freezes play for a few seconds; fast-forward into PLAY.
+  await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.advance(320));
+  await page.waitForTimeout(120);
+  expect((await hud(page)).phase).toBe('PLAY');
+}
+
+test('gamepad stick skates the controlled skater through InputManager', async ({ page }) => {
+  await bootWithPad(page);
+  const before = await hud(page);
+  // Push the left stick up (negative y on the standard mapping) and hold it.
+  await padStick(page, 0, -1);
+  await page.waitForTimeout(220);
+  await padStick(page, 0, 0);
+  const after = await hud(page);
+  // Screen-up is negative world y on the rink; the skater must have moved up.
+  expect(after.controlled.y).toBeLessThan(before.controlled.y - 0.5);
+});
+
+test('gamepad A shoots a carried puck and Start asks the page to pause', async ({ page }) => {
+  await bootWithPad(page);
+  // Skate at the puck with the stick until the controlled skater carries it.
+  let state = await hud(page);
+  for (let i = 0; i < 200 && state.puck.carrier !== state.controlled.id; i++) {
+    const dx = state.puck.x - state.controlled.x;
+    const dy = state.puck.y - state.controlled.y;
+    const mag = Math.hypot(dx, dy) || 1;
+    await padStick(page, dx / mag, dy / mag);
+    await page.waitForTimeout(50);
+    state = await hud(page);
+  }
+  await padStick(page, 0, 0);
+  expect(state.puck.carrier).toBe(state.controlled.id);
+
+  // A face button = shoot (the shared arcade A); once pressed the puck leaves
+  // the carrier and flies. Poll for the loose moment: a nearby skater could
+  // re-grab it a few ticks later, and the shot itself is what we're proving.
+  const fired = await page.evaluate(async () => {
+    const mlh = (window as unknown as { __mlh: Mlh }).__mlh;
+    const w = window as unknown as {
+      __pad: { press: (b: string) => void; release: (b: string) => void };
+    };
+    w.__pad.press('A');
+    let sawLoose = false;
+    for (let i = 0; i < 30 && !sawLoose; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      const s = mlh.state();
+      sawLoose = s.puck.state === 'LOOSE' && s.puck.carrier === null;
+    }
+    w.__pad.release('A');
+    return sawLoose;
+  });
+  expect(fired).toBe(true);
+
+  // Gamepad Start: the same path as the P key and the toolbar Pause button.
+  await padTap(page, 'START');
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'pause');
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    true,
+  );
+  await page.getByTestId('hockey-resume').click();
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    false,
+  );
+});

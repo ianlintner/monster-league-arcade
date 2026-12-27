@@ -157,6 +157,7 @@ function startMatch(setup: HockeySetup, focusRink = true): void {
     audioSink: audio,
     reducedMotion: reduced,
     onScore: renderScorebug,
+    onPauseToggle: togglePause,
     onMatchEnd: (result) => {
       document.body.dataset.hockeyMatch = 'over';
       overlay.showResults({
@@ -216,10 +217,10 @@ function wireTouchPads(): void {
 }
 wireTouchPads();
 
-/** Pause control: the toolbar button and the P key share one path. */
+/** Pause control: the toolbar button, the P key and gamepad Start share one path. */
 function togglePause(): void {
   const s = scene();
-  if (!s || !document.body.dataset.hockeyMatch) return;
+  if (!s || document.body.dataset.hockeyMatch !== 'on') return;
   if (s.isPaused()) {
     s.pause(false);
     overlay.close();

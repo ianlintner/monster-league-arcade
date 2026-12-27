@@ -63,6 +63,10 @@ export interface HumanInputState {
   keys: Set<string>;
   /** Held pointer steering target in screen pixels, or null when nothing is held. */
   steer: Vec | null;
+  /** Held gamepad stick / d-pad vector for this poll, or null when centred. */
+  pad: Vec | null;
+  /** Held gamepad C button (turbo), kept apart from the keyboard's Shift flag. */
+  padTurbo: boolean;
   pass: boolean;
   shoot: boolean;
   check: boolean;
@@ -79,6 +83,8 @@ export function emptyHumanInput(): HumanInputState {
     right: false,
     keys: new Set<string>(),
     steer: null,
+    pad: null,
+    padTurbo: false,
     pass: false,
     shoot: false,
     check: false,
@@ -115,12 +121,17 @@ export function applyHumanKey(st: HumanInputState, code: string, down: boolean):
 
 /**
  * Move vector for one tick: keyboard wins when held (no deadzone, the pad is a
- * promise to skate), otherwise a held pointer steers toward the target until
- * it is within a few pixels of the skater. A released pointer never steers.
+ * promise to skate), then a held gamepad stick/d-pad vector, otherwise a held
+ * pointer steers toward the target until it is within a few pixels of the
+ * skater. A released pointer never steers.
  */
 export function moveVector(st: HumanInputState, skaterScreen: Vec): Vec {
   let x = (st.right ? 1 : 0) - (st.left ? 1 : 0);
   let y = (st.down ? 1 : 0) - (st.up ? 1 : 0);
+  if (x === 0 && y === 0 && st.pad) {
+    x = st.pad.x;
+    y = st.pad.y;
+  }
   if (x === 0 && y === 0 && st.steer) {
     const dx = st.steer.x - skaterScreen.x;
     const dy = st.steer.y - skaterScreen.y;
@@ -142,6 +153,8 @@ export function clearHeld(st: HumanInputState): void {
   st.right = false;
   st.keys.clear();
   st.steer = null;
+  st.pad = null;
+  st.padTurbo = false;
   st.turbo = false;
   st.pass = false;
   st.shoot = false;

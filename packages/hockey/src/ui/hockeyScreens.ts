@@ -64,6 +64,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
   panel.setAttribute('aria-label', 'Hockey match menu');
   const screen = el('div', 'gsn-hockey-overlay');
   screen.dataset.testid = 'hockey-overlay';
+  screen.hidden = true; // visible only while a screen is open (see open/close)
   screen.append(panel);
   opts.host.replaceChildren(screen);
 
@@ -189,6 +190,10 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
         ['SHIFT / CHECK', 'Body check a rival; hold it for turbo.'],
         ['Q / SWITCH', 'Take control of another skater.'],
         ['P / PAUSE', 'Freeze the match; resume or head back to the arcade.'],
+        [
+          'GAMEPAD',
+          'Stick or D-pad skates, A shoots, B passes, C checks and holds turbo, Start pauses.',
+        ],
       ];
       for (const [key, text] of lines) {
         const line = el('p', 'gsn-hockey-howto__line');
@@ -342,6 +347,11 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     ],
   ];
   function onKey(event: KeyboardEvent): void {
+    // Nothing of the overlay's is on screen until a screen is opened. The host
+    // (`opts.host`) is hidden then, not `screen`, and a returning player who
+    // skipped setup would otherwise have Space/J/WASD swallowed by this
+    // capture-phase listener before the page's own controls ever see them.
+    if (kind === null || screen.hidden) return;
     if (event.code === 'Escape') {
       event.preventDefault();
       if (kind === 'howto') open(returnTo ?? 'setup');
@@ -352,7 +362,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
       return;
     }
     const action = actionsForKeys.find(([codes]) => codes.includes(event.code));
-    if (!action || event.repeat || screen.hidden) return;
+    if (!action || event.repeat) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     action[1]();

@@ -27,7 +27,7 @@ All game input routes through the shared `InputManager` (Genesis 3-button arcade
 - **Passing**: `C` opens receiver windows, then `A`/`B`/`C` throw (tap lob, hold bullet).
 - **Ball carrier**: `A` dive, `B` spin/stiff-arm, `C` turbo.
 - **Defense**: `A` big hit, `B` switch defender, `C` strip/burst.
-- **Hockey**: `WASD`/arrows or drag to skate, `Space` shoot, `E` pass, `Shift` check and turbo hold, `Q` switch skater, `P` pause. Gamepad uses the same shared `InputManager` maps; touch pads expose every order. The setup screen supports W/S row, A/D option and `J`/`Space` choose.
+- **Hockey**: `WASD`/arrows or drag to skate, `Space` shoot, `E` pass, `Shift` check and turbo hold, `Q` switch skater, `P` pause. Gamepad uses the same shared `InputManager` maps (stick/d-pad skate, `A` shoot, `B` pass, `C` check/turbo, `Start` pause); touch pads expose every order. The setup screen supports W/S row, A/D option and `J`/`Space` choose, with gamepad row/option nav too.
 
 ## Art & sound provenance
 

@@ -101,4 +101,18 @@ describe('hockey input model', () => {
     applyHumanKey(st, 'Space', false);
     expect(st.shoot).toBe(false);
   });
+
+  it('a gamepad vector skates, yields to the keyboard, and clears on blur', () => {
+    const st = emptyHumanInput();
+    st.pad = { x: 0, y: -1 };
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: -1 });
+    // Held keyboard direction still wins over the stick.
+    applyHumanKey(st, 'ArrowRight', true);
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 1, y: 0 });
+    applyHumanKey(st, 'ArrowRight', false);
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: -1 });
+    clearHeld(st);
+    expect(st.pad).toBeNull();
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: 0 });
+  });
 });

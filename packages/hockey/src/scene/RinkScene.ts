@@ -12,7 +12,7 @@
  * held; the page's touch pads send the same orders through the debug handle.
  */
 import * as Phaser from 'phaser';
-import { assetUrl } from '@monster-league/shared-core';
+import { assetUrl, GAMEPAD_BUTTONS, InputManager } from '@monster-league/shared-core';
 import type { FactionId } from '@monster-league/shared-core';
 import { createMatch, step } from '../sim/sim';
 import { awardGoal, shoot } from '../sim/actions';
@@ -60,6 +60,8 @@ export interface HockeySceneOptions {
     reason: string;
     shootout: { home: number; away: number } | null;
   }) => void;
+  /** Gamepad Start / menu button: the page owns pause so the pad shares its path. */
+  onPauseToggle?: () => void;
 }
 
 export type { HumanInputState, ScoreSnapshot };
@@ -89,6 +91,10 @@ export class RinkScene extends Phaser.Scene {
   private lastScoreKey = '';
   private selectedRole = 0;
   private keys?: RinkKeyWiring;
+  /** Shared InputManager: the gamepad half of the same arcade model the keyboard uses. */
+  private pad?: InputManager;
+  /** Previous poll's raw gamepad START level, for a pad-only pause edge. */
+  private padStartHeld = false;
   private readonly frames = new FrameRecorder();
   private paused = false;
   private ended = false;
@@ -123,6 +129,10 @@ export class RinkScene extends Phaser.Scene {
     this.keys = wireRinkInput(this.game.canvas?.parentElement ?? null, this.inputState, () => {
       /* held state is read on the next tick; nothing else to do here */
     });
+    // Gamepad: the shared InputManager's poll() reads navigator.getGamepads()
+    // each tick, so a controller is the same arcade model as the keyboard.
+    this.pad = new InputManager();
+    this.pad.attach(window);
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     motion?.addEventListener?.('change', this.onMotion);
     this.frames.start();
@@ -144,6 +154,8 @@ export class RinkScene extends Phaser.Scene {
   /** Remove every listener this scene added to the page. */
   private detach(): void {
     this.keys?.detach();
+    this.pad?.detach();
+    this.pad = undefined;
     window
       .matchMedia?.('(prefers-reduced-motion: reduce)')
       .removeEventListener?.('change', this.onMotion);
@@ -427,7 +439,7 @@ export class RinkScene extends Phaser.Scene {
       frame.check?.push(ctrl.id);
       st.check = false;
     }
-    if (st.turbo) frame.turbo?.push(ctrl.id);
+    if (st.turbo || st.padTurbo) frame.turbo?.push(ctrl.id);
     return frame;
   }
 
@@ -471,8 +483,38 @@ export class RinkScene extends Phaser.Scene {
     return worldToScreen(this.match.puck, this.cameraFrame);
   }
 
+  /**
+   * Read one poll from the shared InputManager and fold the gamepad into the
+   * same input state the keyboard writes: stick/d-pad skate, A shoots, B
+   * passes, C checks and holds turbo, START asks the page to pause. The pad is
+   * read even while paused so START can resume; gameplay orders are dropped
+   * while paused so nothing queues behind the pause screen.
+   */
+  private pumpGamepad(): void {
+    if (!this.pad) return;
+    const snap = this.pad.poll(0);
+    // The page owns the keyboard P pause; only a *controller* START edge asks
+    // the page to toggle, so a P keypress never toggles pause twice.
+    const pad =
+      typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads()[0] : null;
+    const startHeld = Boolean(pad?.buttons?.[GAMEPAD_BUTTONS.START]?.pressed);
+    if (startHeld && !this.padStartHeld) this.options.onPauseToggle?.();
+    this.padStartHeld = startHeld;
+    if (this.paused) {
+      this.inputState.pad = null;
+      return;
+    }
+    const mag = Math.hypot(snap.x, snap.y);
+    this.inputState.pad = mag > 0 ? { x: snap.x, y: snap.y } : null;
+    if (snap.pressed.A) this.inputState.shoot = true;
+    if (snap.pressed.B) this.inputState.pass = true;
+    if (snap.pressed.C) this.inputState.check = true;
+    this.inputState.padTurbo = snap.buttons.C;
+  }
+
   override update(_time: number, delta: number): void {
     if (!this.match || !this.rinkGfx) return;
+    this.pumpGamepad();
     const now = performance.now();
     if (this.lastFrameAt) {
       this.frameTimes.push(now - this.lastFrameAt);
