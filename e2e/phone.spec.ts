@@ -110,6 +110,19 @@ test('forfeit warning stays visible on compact portrait phones', async ({ page }
   }
 });
 
+test('forfeit warning stays visible on compact landscapes', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/football/?quarter=120&casualties=3');
+  await expect(page.getByTestId('touch-controls')).toBeVisible();
+  const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
+  await expect(warning).toBeVisible();
+  expect(
+    await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(12);
+  expect((await warning.boundingBox())!.height).toBeGreaterThan(0);
+  await noOverflow(page, 844);
+});
+
 test('tap-only drive: pick a play, snap and reach the whistle', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/football/');

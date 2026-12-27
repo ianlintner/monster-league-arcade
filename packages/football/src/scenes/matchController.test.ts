@@ -943,4 +943,16 @@ describe('banner detail adds to its headline', () => {
     expect(detail).toContain('NO KICK');
     expect(detail).not.toContain('NO GOOD');
   });
+
+  it('does not call an aborted punt a normal punt', () => {
+    const session = committed('away', 'PUNT');
+    const result = session.snap({
+      hazards: [{ team: 'away', side: 'OFFENSE', slot: 'QB', amount: 999, source: 'HAZARD' }],
+    });
+    expect(result.kind).toBe('PUNT');
+    expect(result.fumble).toBe(true);
+    expect(result.banner).toContain('ABORTED');
+    const detail = detailForKind('NEUTRAL', result.banner, session);
+    expect(detail).toContain('PUNT ABORTED');
+  });
 });

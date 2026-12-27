@@ -3181,6 +3181,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   (max-width: 374px) and (max-height: 600px) and (pointer: coarse) {
   /* The warning is the only notice before an automatic forfeit: show the row
      while it is active, without stealing field height from quiet downs. */
+  body.gsn-match-live .gsn-header,
   body.gsn-match-live #scorebug .gsn-scorebug__crest {
     display: none;
   }
