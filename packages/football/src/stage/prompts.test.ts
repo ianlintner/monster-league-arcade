@@ -101,7 +101,7 @@ const STATES: Record<string, (match: Play) => void> = {
     match.tap('A');
     match.tap('C');
     Object.assign(match.scene.live!.carrier, { x: 200, y: 0 });
-    match.until(() => match.scene.patChoice != null);
+    match.until(() => Boolean(match.scene.patChoice));
   },
   'the final result': ({ scene, until }) => {
     Object.assign(scene.session, { quarter: 4, clock: 0.1, clockRunning: true });

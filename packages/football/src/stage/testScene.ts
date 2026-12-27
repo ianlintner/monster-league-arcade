@@ -13,6 +13,7 @@ import {
 } from '@monster-league/shared-core/stage';
 import { MatchScene } from '../scenes/MatchScene';
 import { prepareMatch, type MatchOptions } from '../scenes/matchBoot';
+import type { MatchRuntime } from '../scenes/matchController';
 import type { BallPlace } from './ball';
 import type { Onboarding } from '../ui/onboarding';
 import { FootballStage } from './footballStage';
@@ -24,7 +25,7 @@ const FRAME = 1 / 60;
 
 /** The rules of a match, and somebody at the buttons. */
 export interface Play<S extends MatchScene = MatchScene> {
-  readonly scene: S;
+  readonly scene: S & Pick<MatchRuntime, 'mode' | 'patChoice'>;
   /** Let one frame pass. */
   frame(): void;
   /** Let frames pass until something is so; `each` looks at every one of them. */

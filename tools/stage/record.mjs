@@ -120,11 +120,19 @@ async function speed() {
   const page = await open(WINDOWS[1]);
   const player = driver.create();
   let particles = 0;
+  /** Keep the air full. The last call may come when the page is already closed. */
+  const fill = () =>
+    page
+      .evaluate(() => window.__stage.flurry(300))
+      .then(
+        (n) => (particles = n),
+        () => {},
+      );
   const playFor = (seconds) => {
     const end = Date.now() + seconds * 1000;
     return playUntil(page, player, () => {
       if (Date.now() > end) return true;
-      void page.evaluate(() => window.__stage.flurry(300)).then((n) => (particles = n));
+      void fill();
       return false;
     });
   };

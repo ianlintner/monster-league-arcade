@@ -7,7 +7,14 @@ function later<T>() {
   const promise = new Promise<T>((resolve, reject) => (settle = { resolve, reject }));
   return { promise, ...settle };
 }
-const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 20));
+/**
+ * Let everything happen that is ready to. The page around the match is fetched on demand as well,
+ * and on a busy machine that takes longer than any fixed time.
+ */
+const settled = async (): Promise<void> => {
+  await import('./stagePage');
+  await new Promise((done) => setTimeout(done, 20));
+};
 
 const open = (): boolean => document.body.classList.contains('stage-live');
 const count = (selector: string): number => document.querySelectorAll(selector).length;
