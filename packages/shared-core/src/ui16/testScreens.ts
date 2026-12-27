@@ -88,6 +88,17 @@ export const PAUSE: PauseState = {
     { button: 'B', label: 'SWITCH' },
   ],
 };
+/** More lines and longer ones than any menu of today. */
+export const PAUSE_LONG: PauseState = {
+  items: ['RESUME', 'RESTART MATCH', 'NEW TEAMS', 'SOUND OFF', 'CONTROLS', 'ARCADE HUB'],
+  picked: 1,
+  hints: [
+    { dirs: ['up', 'left', 'down', 'right'], label: 'RUN' },
+    { button: 'A', label: 'DIVE TACKLE' },
+    { button: 'B', label: 'USE TRICK' },
+    { button: 'C', label: 'CHECK & TURBO' },
+  ],
+};
 export const BANNERS: readonly Banner[] = [
   { kind: 'kickoff', team: 'deadskins', line: 'BRIMSTONE HELLFIRE PIT' },
   { kind: 'touchdown', team: 'nightstalkers', line: 'TRANSYLVANIA NIGHTSTALKERS 21 - 20' },
@@ -100,10 +111,20 @@ export const BANNERS: readonly Banner[] = [
     line: 'GRISTLE GUNDERSON',
     skulls: { lost: 3, limit: 4 },
   },
+  {
+    kind: 'casualty',
+    team: 'reapers',
+    line: 'CRYPT KEEPER & CLAVICLE KID',
+    skulls: { lost: 4, limit: 4 },
+  },
+  // hockey counts to six
+  { kind: 'casualty', team: 'ghouls', line: 'NIGHTSTALKERS', skulls: { lost: 5, limit: 6 } },
   { kind: 'penalty', team: 'reapers', line: 'BREATHING ON THE ZOMBIE: 5 YARDS' },
   { kind: 'trick', team: 'ghouls', line: 'BAT-WING JET BOOST', trick: 2 },
   { kind: 'trick', team: 'reapers', words: 'REFUSED!', line: `KILL REF: ${REFUSAL}`, trick: 8 },
 ];
+
+export const bannerName = (b: Banner): string => `banner ${b.kind} ${b.words ?? ''} ${b.line}`;
 
 export interface Sample {
   name: string;
@@ -183,7 +204,7 @@ export const SAMPLES: readonly Sample[] = [
     must: ['NO PLAY TO CALL', 'TRICKS 6'],
   },
   ...BANNERS.map((b): Sample => ({
-    name: `banner ${b.kind} ${b.words ?? ''}`.trim(),
+    name: bannerName(b),
     draw: plain((ui) => drawBanner(ui, b, bannerTime(b.kind) - 0.3)),
     must: [b.line!, ...(b.words ? [b.words] : [])],
   })),
@@ -231,5 +252,15 @@ export const SAMPLES: readonly Sample[] = [
     name: 'pause',
     draw: (ui, t) => drawPause(ui, PAUSE, t),
     must: ['TIME OUT', ...PAUSE.items, 'CHOOSE RESUME'],
+  },
+  {
+    name: 'pause with a long list',
+    draw: (ui, t) => drawPause(ui, PAUSE_LONG, t),
+    must: [...PAUSE_LONG.items, 'CHOOSE RESUME'],
+  },
+  {
+    name: 'pause with one line',
+    draw: (ui, t) => drawPause(ui, { items: ['RESUME'], picked: 0, hints: [] }, t),
+    must: ['TIME OUT', 'RESUME', 'CHOOSE RESUME'],
   },
 ];

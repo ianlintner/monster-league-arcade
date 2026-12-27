@@ -27,15 +27,22 @@ const RAMPS: Record<Metal, { rail: readonly Ink[]; joint: readonly Ink[] }> = {
 };
 
 const store = new Map<string, Bitmap>();
+/** Pixels that are kept, 16 MB: a whole visit in one window, menus and match, needs a quarter. */
+const STORED = 4e6;
+let stored = 0;
 /** Finished parts are kept, so a frame is worked out once and then only copied. */
 export function cached(key: string, make: () => Bitmap): Bitmap {
-  let b = store.get(key);
-  if (!b) {
-    // many window sizes in one visit would pile up; starting over costs one frame
-    if (store.size > 600) store.clear();
-    store.set(key, (b = make()));
+  const known = store.get(key);
+  if (known) return known;
+  const made = make();
+  // many window sizes in one visit would pile up; starting over costs one frame
+  if (stored > STORED) {
+    store.clear();
+    stored = 0;
   }
-  return b;
+  stored += made.w * made.h;
+  store.set(key, made);
+  return made;
 }
 
 /** Steps on the ramp for the three visible rows of a rail: highlight, face, underside. */

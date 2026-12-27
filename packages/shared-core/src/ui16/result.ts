@@ -208,7 +208,8 @@ function table(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
   ] as const) {
     s.rect(x, start, 3, at.head + st.rows.length * at.rowH, teamLook(st[who].team).ramp[2]);
     if (at.head) drawCrest(s, ui.art, st[who].team, 16, crest, start + 1);
-    else drawCrest(s, ui.art, st[who].team, 16, corner, box.y - 6);
+    else
+      drawCrest(s, ui.art, st[who].team, 16, Math.max(0, Math.min(ui.w - 16, corner)), box.y - 6);
   }
   const font = at.rowH >= capHeight(ui.plain) + 2 ? ui.plain : ui.fine;
   if (at.head)

@@ -4,7 +4,7 @@ import type { Art } from './art';
 import { drawBanner, type BannerKind } from './banner';
 import { onGrid } from './colors';
 import { canWrite, capHeight, textWidth, wrap, wrapEven } from './font';
-import { drawFrame, drawPlaque } from './frame';
+import { cached, drawFrame, drawPlaque } from './frame';
 import { pickGrid } from './grid';
 import { MENU_ART } from './menus';
 import { HUD_ART } from './hud';
@@ -13,7 +13,7 @@ import { drawScoreBar } from './scorebar';
 import { drawArenaSelect } from './arenaSelect';
 import { drawTeamSelect } from './teamSelect';
 import { drawMatchUp } from './matchup';
-import { Surface } from './surface';
+import { Surface, bitmap, type Bitmap } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
 import { TITLE_ART, drawTitleScreen } from './titleScreen';
 import { PICTURES, WINDOWS, everyWindow, handsFor, sizeName, testArt, uiFor } from './testKit';
@@ -55,6 +55,23 @@ describe('the pixel grid', () => {
         bad.push(`${sizeName(size)}: ${g.w}x${g.h}`);
     }
     expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
+  });
+
+  it('keeps finished parts, but not without end while a window is dragged through many sizes', () => {
+    const background = (n: number, painted: number[]): Bitmap =>
+      cached(`size ${n}`, () => {
+        painted.push(n);
+        return bitmap(480, 270);
+      });
+    const first: number[] = [];
+    for (let n = 0; n < 300; n++) background(n, first);
+    expect(first).toHaveLength(300);
+    const again: number[] = [];
+    background(299, again);
+    expect(again, 'the last one is still there').toEqual([]);
+    for (let n = 299; n >= 0; n--) background(n, again);
+    // 300 windows full of pixels are 156 MB; no more than 40 are kept
+    expect((300 - again.length) * 480 * 270 * 4).toBeLessThan(40e6);
   });
 
   it('refuses to place a picture between two pixels or stretch a frame', () => {

@@ -71,6 +71,9 @@ function faults(ui: Ui, notes: readonly Note[], must: readonly string[]): string
       out.push(`"${w.text}" is cut off: ${w.x}, ${w.y}, ${w.w} wide in ${ui.w}x${ui.h}`);
     out.push(...hits(notes, notes.indexOf(w)));
   }
+  for (const p of notes)
+    if (p.kind === 'picture' && !within({ x: 0, y: 0, w: ui.w, h: ui.h }, p))
+      out.push(`a picture is cut off: ${p.x}, ${p.y}, ${p.w}x${p.h} in ${ui.w}x${ui.h}`);
   return out;
 }
 

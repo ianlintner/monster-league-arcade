@@ -2,7 +2,7 @@
 import { badgeSize } from './badge';
 import { capHeight, drawText, textWidth, type FontName } from './font';
 import { ink } from './colors';
-import { RAIL, boneBar, drawFrame, snapUp } from './frame';
+import { RAIL, boneBar, drawFrame, snap, snapUp } from './frame';
 import { badgesWidth, drawBadges, drawFooter, stripHeight, type Prompt } from './prompt';
 import { drawTitle } from './scenery';
 import type { Rect } from './surface';
@@ -25,7 +25,8 @@ export const PAUSE_PROMPTS: readonly Prompt[] = [
 const hintRow = (ui: Ui): number => badgeSize(ui) + 2;
 
 export interface PauseLayout {
-  title: { mid: number; y: number };
+  /** Null in the smallest windows when the list needs its rows; the words say it. */
+  title: { mid: number; y: number } | null;
   menu: Rect;
   /** One box for each entry, in one column or in two. */
   rows: Rect[];
@@ -37,39 +38,47 @@ export interface PauseLayout {
 const TITLE_H = 32;
 const FRAME = RAIL * 2 + 4;
 
-/** Low windows: first the air goes, then the list stands in two columns. */
+/**
+ * Low windows: first the air goes, then the list stands in two columns, or the title goes, and in
+ * the end the rows move together.
+ */
 export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
   const { mid, w: free } = across(ui);
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
   const top = ui.safe.top + 2;
   const count = Math.max(1, st.items.length);
-  const rowH = Math.max(22, ui.touch > 24 ? ui.touch : 0);
-  const listH = (columns: number): number => snapUp(Math.ceil(count / columns) * rowH + FRAME);
-  const columns = top + TITLE_H + listH(1) <= footer ? 1 : 2;
-  const menuH = listH(columns);
+  const finger = Math.max(22, ui.touch > 24 ? ui.touch : 0);
+  const listH = (columns: number): number => snapUp(Math.ceil(count / columns) * finger + FRAME);
   const widest = (font: FontName): number =>
     Math.max(0, ...st.items.map((i) => textWidth(font, i)));
-  const large = snapUp(columns * (widest('head') + 50) + FRAME) <= free - 8;
-  const menuW = snapUp(columns * (large ? widest('head') + 50 : widest(ui.plain) + 12) + FRAME);
+  const listW = (columns: number, large: boolean): number =>
+    snapUp(columns * (large ? widest('head') + 50 : widest(ui.plain) + 12) + FRAME);
+  const high = top + TITLE_H + listH(1) <= footer;
+  const titleH = high || listW(2, false) <= free - 8 ? TITLE_H : 0;
+  const columns = high || !titleH ? 1 : 2;
+  const lines = Math.ceil(count / columns);
+  const menuH = Math.min(listH(columns), snap(footer - top - titleH));
+  const rowH = Math.min(finger, Math.floor((menuH - FRAME) / lines));
+  const large = listW(columns, true) <= free - 8;
+  const menuW = listW(columns, large);
 
   const hints = shown(ui, st);
   const labels = Math.max(0, ...hints.map((h) => textWidth(ui.plain, h.label)));
   const hintW = hints.length ? snapUp(badgeColumn(ui, hints) + 8 + labels + 28) : 0;
   const hintH = hints.length ? snapUp(hints.length * hintRow(ui) + RAIL * 2 + 6) : 0;
-  const beside = hintW > 0 && menuW + 12 + hintW <= free - 16 && top + TITLE_H + hintH <= footer;
-  const below = hintH > 0 && !beside && top + TITLE_H + menuH + 12 + hintH <= footer;
+  const beside = hintW > 0 && menuW + 12 + hintW <= free - 16 && top + titleH + hintH <= footer;
+  const below = hintH > 0 && !beside && top + titleH + menuH + 12 + hintH <= footer;
   const h = beside ? Math.max(menuH, hintH) : menuH;
   const all = h + (below ? 12 + hintH : 0);
-  const air = Math.max(0, Math.min(8, footer - top - TITLE_H - all));
-  const y = top + Math.floor((footer - top - TITLE_H - air - all) / 2);
-  const menuY = y + TITLE_H + air;
+  const air = Math.max(0, Math.min(8, footer - top - titleH - all));
+  const y = top + Math.floor((footer - top - titleH - air - all) / 2);
+  const menuY = y + titleH + air;
   const x = mid - Math.floor((menuW + (beside ? 12 + hintW : 0)) / 2);
   const menu = { x, y: menuY, w: menuW, h };
   const inner = Math.floor((menuW - FRAME) / columns);
-  const lines = Math.ceil(count / columns);
   const first = menuY + Math.floor((h - lines * rowH) / 2);
   return {
-    title: { mid, y },
+    title: titleH ? { mid, y } : null,
     menu,
     rows: st.items.map((_, i) => ({
       x: x + FRAME / 2 + Math.floor(i / lines) * inner,
@@ -98,7 +107,7 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
   const at = layoutPause(ui, st);
   const { menu } = at;
   drawFrame(s, menu.x, menu.y, menu.w, menu.h, { fill: 'pit' });
-  drawTitle(ui, st.title ?? 'TIME OUT', { mid: at.title.mid, y: at.title.y, metal: 'gold' });
+  if (at.title) drawTitle(ui, st.title ?? 'TIME OUT', { ...at.title, metal: 'gold' });
   const font: FontName = at.large ? 'head' : ui.plain;
   const hots = st.items.flatMap((item, i) => {
     const row = at.rows[i]!;

@@ -25,7 +25,18 @@ import { Surface, type Rect } from './surface';
 import { TEAM_IDS } from './teams';
 import { layoutTeamSelect, tightTeamSelect } from './teamSelect';
 import { TOUCH, apart, everyWindow, sizeName, testArt, uiFor, unseen, within } from './testKit';
-import { BANNERS, BAR, BLURBS, PAUSE, PLAYS, RESULTS, STOPS, TRICKS } from './testScreens';
+import {
+  BANNERS,
+  BAR,
+  BLURBS,
+  PAUSE,
+  PAUSE_LONG,
+  PLAYS,
+  RESULTS,
+  STOPS,
+  TRICKS,
+  bannerName,
+} from './testScreens';
 import { TITLE_ART, layoutTitle } from './titleScreen';
 import { layoutTrick } from './trickCard';
 import { TEXT_CSS, type Insets, type Ui } from './ui';
@@ -69,7 +80,7 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
   'one play': call([{ title: 'PUNT', tag: 'KICK' }]),
   ...Object.fromEntries(
     BANNERS.map((b) => [
-      `banner ${b.kind}`,
+      bannerName(b),
       (ui: Ui): Parts => {
         const { sign, text, font } = layoutBanner(ui, b);
         return flat({ ...sign, w: SIGN, h: SIGN }, { ...text, h: capHeight(font) });
@@ -149,11 +160,16 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
       },
     ]),
   ),
-  pause: (ui) => {
-    const at = layoutPause(ui, PAUSE);
-    const title = { x: at.title.mid - 60, y: at.title.y, w: 120, h: 32 };
-    return [...framed(at.menu, at.hints), ...flat(title)];
-  },
+  ...Object.fromEntries(
+    [PAUSE, PAUSE_LONG].map((st) => [
+      `pause with ${st.items.length} lines`,
+      (ui: Ui): Parts => {
+        const at = layoutPause(ui, st);
+        const title = at.title && { x: at.title.mid - 60, y: at.title.y, w: 120, h: 32 };
+        return [...framed(at.menu, at.hints), ...flat(title)];
+      },
+    ]),
+  ),
 };
 /** These have no strip along the bottom, or it is one of their parts. */
 const NO_FOOT = /bar|banner|title|play|defence|tricks/;
