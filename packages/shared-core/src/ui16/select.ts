@@ -10,6 +10,7 @@ import {
   fitText,
   textWidth,
   wrap,
+  wrapEven,
   type FontName,
   type StyleName,
 } from './font';
@@ -336,10 +337,10 @@ function note(ui: Ui, arena: ArenaId, box: Rect): void {
   const list = a.hazards.map((h) => h.toUpperCase());
   let lines: [string, StyleName, FontName][] = [];
   for (const font of ['text', ui.fine] as const) {
-    const joined = wrap(font, list.join(' • '), room);
+    const joined = wrapEven(font, list.join(' • '), room);
     const danger = rows(font) >= 5 ? list : joined;
     lines = [
-      ...wrap(font, about, room).map((l) => [l, 'bone', font] as [string, StyleName, FontName]),
+      ...wrapEven(font, about, room).map((l) => [l, 'bone', font] as [string, StyleName, FontName]),
       ...danger.map((l) => [l, 'gold', font] as [string, StyleName, FontName]),
     ];
     if (lines.length <= rows(font)) break;

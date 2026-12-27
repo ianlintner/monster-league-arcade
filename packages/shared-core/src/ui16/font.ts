@@ -300,6 +300,20 @@ export function wrap(name: FontName, text: string, width: number): string[] {
   return out;
 }
 
+/** As many lines as `wrap`, but about equally long: better for centred text. */
+export function wrapEven(name: FontName, text: string, width: number): string[] {
+  const best = wrap(name, text, width);
+  // never so narrow that a word would be split that fits as a whole
+  const word = Math.max(...text.split(/\s+/).map((w) => textWidth(name, w)));
+  let [low, high] = [Math.min(width, Math.max(Math.floor(width / 2), word)), width];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (wrap(name, text, mid).length > best.length) low = mid + 1;
+    else high = mid;
+  }
+  return wrap(name, text, high);
+}
+
 export interface Fitted {
   font: FontName;
   lines: string[];

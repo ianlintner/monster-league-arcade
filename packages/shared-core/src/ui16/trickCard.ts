@@ -1,5 +1,5 @@
 /** The inside of a dirty trick's card: a picture and the whole sentence about it. */
-import { capHeight, drawText, textWidth, wrap } from './font';
+import { capHeight, drawText, textWidth, wrapEven } from './font';
 import { drawPlaque } from './frame';
 import type { Rect } from './surface';
 import type { Ui } from './ui';
@@ -32,7 +32,7 @@ export function layoutTrick(ui: Ui, box: Rect, blurb: string): TrickLayout {
   const wide = box.w >= 180;
   const lineH = capHeight(ui.fine) + (wide ? 4 : 2);
   const w = wide ? box.w - TRICK_PIC - 24 : box.w - 8;
-  const lines = wrap(ui.fine, blurb.replace(/\.$/, '').toUpperCase(), w);
+  const lines = wrapEven(ui.fine, blurb.replace(/\.$/, '').toUpperCase(), w);
   const h = lines.length * lineH - (lineH - capHeight(ui.fine));
   const height = wide ? Math.max(TRICK_PIC, h) : TRICK_PIC + 3 + h;
   const y = box.y + Math.max(0, Math.floor((box.h - (wide ? TRICK_PIC : height)) / 2));

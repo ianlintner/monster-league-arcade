@@ -3,7 +3,7 @@ import { ARENAS, FACTIONS } from '../factions/index';
 import type { Art } from './art';
 import { drawBanner, type BannerKind } from './banner';
 import { onGrid } from './colors';
-import { canWrite, capHeight, textWidth, wrap } from './font';
+import { canWrite, capHeight, textWidth, wrap, wrapEven } from './font';
 import { drawFrame, drawPlaque } from './frame';
 import { pickGrid } from './grid';
 import { MENU_ART } from './menus';
@@ -116,6 +116,16 @@ describe('letters', () => {
     expect(lines.join(' ')).toBe(text);
     for (const l of lines) expect(textWidth('small', l)).toBeLessThanOrEqual(120);
     expect(wrap('small', 'FLEA-FLICKER FRIGHT', 63)).toEqual(['FLEA-', 'FLICKER', 'FRIGHT']);
+  });
+
+  it('spreads words evenly, so none stands alone on the last line', () => {
+    const text = 'TOMBSTONE OBSTACLES • OPEN GRAVE PITS • JACK-O-LANTERN LANDMINES';
+    const width = textWidth('text', text) - 8;
+    expect(wrap('text', text, width).at(-1)).toBe('LANDMINES');
+    const lines = wrapEven('text', text, width).map((l) => textWidth('text', l));
+    expect(lines).toHaveLength(2);
+    expect(Math.min(...lines) / Math.max(...lines)).toBeGreaterThan(0.75);
+    expect(wrapEven('text', 'ONE LINE', 200)).toEqual(['ONE LINE']);
   });
 
   it('shows the zombie team under its new name', () => {
