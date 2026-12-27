@@ -197,6 +197,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   steerRightEdge(team?: TeamId): boolean;
   /** Active CPU difficulty (defaults to 'normal' when omitted in unit-test stubs). */
   readonly difficulty?: MatchDifficulty;
+  /** The player asked for less motion: the freeze of a tackle passes unseen (see `updateLive`). */
+  readonly skipFreeze?: boolean;
   /** Start a fresh match from the terminal result screen. */
   restartMatch(): void;
 }

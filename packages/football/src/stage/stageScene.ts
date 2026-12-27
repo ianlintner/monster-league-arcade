@@ -39,6 +39,8 @@ export class StageScene extends MatchScene {
   private insets: PictureInsets = standInInsets(NO_COVER);
   private readonly clock = new FrameClock();
   private readonly touch = seldom(() => isTouchMode());
+  /** Less motion: no hit holds the match, neither the stage's hold nor the freeze of a tackle. */
+  skipFreeze = false;
 
   /** The stage brings its own pictures, loaded before the match starts. */
   override preload(): void {}
@@ -51,6 +53,7 @@ export class StageScene extends MatchScene {
     });
     const forget = onReducedMotion((reduced) => {
       this.show.stage.impact.reducedMotion = reduced;
+      this.skipFreeze = reduced;
     });
     const release = (): void => {
       this.events.off('shutdown', release);

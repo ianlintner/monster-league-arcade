@@ -94,9 +94,14 @@ export function updateLive(s: MatchRuntime, dt: number): void {
   const fixedDt = 1 / 60;
   let steps = 0;
   while (s.simAccumulator >= fixedDt && steps < 4) {
-    s.simAccumulator -= fixedDt;
+    // The freeze of a tackle is part of the play: its ticks always run, with everything that
+    // counts them, so a seed or a replay gives the same match for everybody. For a player who
+    // asked for less motion they take no time, and so nobody sees the field stand still.
+    if (!(s.skipFreeze && live.isHitStopActive())) {
+      s.simAccumulator -= fixedDt;
+      steps++;
+    }
     s.liveElapsed += fixedDt;
-    steps++;
 
     // Advance the nasty-field clocks once per fixed step (hex/gas/shroud timers,
     // grenade/gas triggers) and capture the snapshot that movement, input and

@@ -15,6 +15,7 @@ import {
 import { MatchScene } from '../scenes/MatchScene';
 import { prepareMatch, type MatchOptions } from '../scenes/matchBoot';
 import type { BallPlace } from './ball';
+import type { Onboarding } from '../ui/onboarding';
 import { FootballStage } from './footballStage';
 import { hudLines } from './hudLines';
 import { StageScene } from './stageScene';
@@ -33,20 +34,26 @@ export const WINDOWS: Readonly<Record<string, { width: number; height: number; c
   },
 };
 
-export interface PlayedMatch {
-  readonly scene: StageScene;
-  readonly stage: StageHandle & { readonly ball: BallPlace };
-  /** The words in the picture. */
-  words(touch?: boolean): HudLines;
+/** The rules of a match, and somebody at the buttons. */
+export interface Play<S extends MatchScene = MatchScene> {
+  readonly scene: S;
   /** Let one frame pass. */
   frame(): void;
   /** Let frames pass until something is so; `each` looks at every one of them. */
   until(done: () => boolean, each?: () => void, seconds?: number): void;
-  /** Press a button for a moment, like a thumb on the touch controls. */
+  /** Hold a button or let go of it, like a thumb on the touch controls. */
+  hold(button: ArcadeButton, down?: boolean): void;
+  /** Press a button for a moment. */
   tap(button: ArcadeButton): void;
   /** Push the stick on the screen, until it is told otherwise. */
   push(...ways: ('up' | 'down' | 'left' | 'right')[]): void;
   end(): void;
+}
+
+export interface PlayedMatch extends Play<StageScene> {
+  readonly stage: StageHandle & { readonly ball: BallPlace };
+  /** The words in the picture. */
+  words(touch?: boolean): HudLines;
 }
 
 export interface Circumstances {
@@ -65,41 +72,42 @@ function place({ width, height, cover } = SMALL): StagePlace {
   return { host, covered: () => cover };
 }
 
-export function startMatch(
-  options: Omit<MatchOptions, 'input'> = {},
-  { reducedMotion = false, blind = false, window: size }: Circumstances = {},
-): PlayedMatch {
+/** A match with no picture at all, for tests of rules and words. */
+class PlainScene extends MatchScene {
+  skipFreeze = false;
+  protected override buildView(): void {}
+  protected override drawMatch(): void {}
+  protected override mountPrompts(): Onboarding {
+    return { isOpen: () => false, setPrompt: () => {}, dispose: () => {} };
+  }
+}
+
+type Options = Omit<MatchOptions, 'input'>;
+
+function play<S extends MatchScene>(options: Options, reducedMotion: boolean, make: () => S) {
   let now = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-    this: HTMLCanvasElement,
-  ) {
-    return { canvas: this, putImageData: () => {}, drawImage: () => {} } as never;
-  });
-  vi.stubGlobal('ImageData', class {});
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduced-motion') && reducedMotion,
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
-
-  if (blind) vi.spyOn(FootballStage.prototype, 'draw').mockImplementation(() => {});
-
   const input = new InputManager();
   prepareMatch({ ...options, input });
-  StageScene.place = place(size);
-  StageScene.art = { props: anyProp(), teams: { home: blockTeam(), away: blockTeam() } };
-  const scene = new StageScene();
+  const scene = make();
   scene.create();
 
   const frame = (): void => {
     now += FRAME * 1000;
     scene.update(now, FRAME * 1000);
   };
-  return {
+  const hold = (button: ArcadeButton, down = true): void => {
+    input.setTouch(0, button, down);
+    frame();
+    frame();
+  };
+  const controls: Play<S> = {
     scene,
-    stage: (window as unknown as { __stage: PlayedMatch['stage'] }).__stage,
-    words: (touch = false) => hudLines(scene, MatchScene.setup, touch),
     frame,
     until(done, each = () => {}, seconds = 30) {
       for (let left = seconds / FRAME; !done(); left--) {
@@ -108,13 +116,10 @@ export function startMatch(
         each();
       }
     },
+    hold,
     tap(button) {
-      input.setTouch(0, button, true);
-      frame();
-      frame();
-      input.setTouch(0, button, false);
-      frame();
-      frame();
+      hold(button);
+      hold(button, false);
     },
     push(...ways) {
       for (const way of ['up', 'down', 'left', 'right'] as const) {
@@ -126,5 +131,35 @@ export function startMatch(
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     },
+  };
+  return controls;
+}
+
+/** Only the rules and the buttons. */
+export function startRules(options: Options = {}, reducedMotion = false): Play<PlainScene> {
+  const match = play(options, reducedMotion, () => new PlainScene());
+  match.scene.skipFreeze = reducedMotion;
+  return match;
+}
+
+/** The whole match as `?look=new` shows it. */
+export function startMatch(
+  options: Options = {},
+  { reducedMotion = false, blind = false, window: size }: Circumstances = {},
+): PlayedMatch {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return { canvas: this, putImageData: () => {}, drawImage: () => {} } as never;
+  });
+  vi.stubGlobal('ImageData', class {});
+  if (blind) vi.spyOn(FootballStage.prototype, 'draw').mockImplementation(() => {});
+  StageScene.place = place(size);
+  StageScene.art = { props: anyProp(), teams: { home: blockTeam(), away: blockTeam() } };
+  const match = play(options, reducedMotion, () => new StageScene());
+  return {
+    ...match,
+    stage: (window as unknown as { __stage: PlayedMatch['stage'] }).__stage,
+    words: (touch = false) => hudLines(match.scene, MatchScene.setup, touch),
   };
 }
