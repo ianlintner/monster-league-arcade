@@ -401,6 +401,26 @@ function currentName(oldName: string): string {
 }
 
 /**
+ * Older saves keyed the MVP tally by `${faction}:${starName}`. Renaming a star
+ * must merge the old key into the canonical one so points are not split.
+ */
+function migrateTally(tally: MvpTally): void {
+  for (const [key, entry] of Object.entries(tally)) {
+    const renamed = currentName(entry.name);
+    if (renamed === entry.name) continue;
+    delete tally[key];
+    const canonicalKey = `${entry.faction}:${renamed}`;
+    const existing = tally[canonicalKey];
+    if (existing) {
+      existing.td += entry.td;
+      existing.cas += entry.cas;
+    } else {
+      tally[canonicalKey] = { ...entry, name: renamed };
+    }
+  }
+}
+
+/**
  * Older saves stored the franchise name as it was when the run began. Faction
  * ids are stable, so refresh the displayed names from the canonical registry:
  * a saved run keeps its bracket and stats but never shows a retired name.
@@ -420,7 +440,7 @@ function refreshNames(run: BowlRun): BowlRun {
   bowl.champion = bowl.champion ? team(bowl.champion) : null;
   bowl.runnerUp = bowl.runnerUp ? team(bowl.runnerUp) : null;
   if (bowl.mvp) bowl.mvp.playerName = currentName(bowl.mvp.playerName);
-  for (const entry of Object.values(run.mvpTally)) entry.name = currentName(entry.name);
+  migrateTally(run.mvpTally);
   return run;
 }
 

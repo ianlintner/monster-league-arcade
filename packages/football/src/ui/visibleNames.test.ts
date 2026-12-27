@@ -5,6 +5,7 @@ import { buildControlsCard } from './onboarding';
 import { mountSetupScreen } from './setupScreen';
 import { mountBracketScreen } from './bracketScreen';
 import { startBowlRun, serializeBowlRun, loadBowlRun } from '../modes/bowlRun';
+import { displayTeamName } from '../scenes/matchOutcome';
 import { resultCard } from '../../../hockey/src/ui/hockeyPanels';
 
 /** The retired franchise name must never reach a player, in any letter case. */
@@ -108,5 +109,62 @@ describe('retired team names never appear in player-facing text', () => {
         ]),
       ),
     ).toBe(false);
+  });
+
+  it('merges legacy MVP tally keys into the renamed star entries', () => {
+    const run = startBowlRun('reapers', { seed: 1993 });
+    const legacy = JSON.parse(serializeBowlRun(run)) as Record<string, unknown>;
+    legacy.mvpTally = {
+      'reapers:Femur Fitzgerald': {
+        name: 'Femur Fitzgerald',
+        faction: 'reapers',
+        td: 2,
+        cas: 1,
+      },
+      'reapers:Femur Fracturo': {
+        name: 'Femur Fracturo',
+        faction: 'reapers',
+        td: 1,
+        cas: 3,
+      },
+      'deadskins:Lurch Lombardi': {
+        name: 'Lurch Lombardi',
+        faction: 'deadskins',
+        td: 4,
+        cas: 0,
+      },
+    };
+    const loaded = loadBowlRun(JSON.stringify(legacy));
+    expect(loaded).not.toBeNull();
+    expect(loaded!.mvpTally).toEqual({
+      'reapers:Femur Fracturo': {
+        name: 'Femur Fracturo',
+        faction: 'reapers',
+        td: 3,
+        cas: 4,
+      },
+      'deadskins:Lurch McSlab': {
+        name: 'Lurch McSlab',
+        faction: 'deadskins',
+        td: 4,
+        cas: 0,
+      },
+    });
+    expect(
+      RETIRED.test(
+        Object.values(loaded!.mvpTally)
+          .map((e) => e.name)
+          .join(' '),
+      ),
+    ).toBe(false);
+  });
+
+  it('uses the full franchise name for sim labels and the short form for the goal line', () => {
+    expect(displayTeamName('DEADSKINS')).toBe('FESTER VALLEY STIFFS');
+    for (const faction of ['REAPERS', 'DEADSKINS', 'NIGHTSTALKERS', 'GHOULS'] as const) {
+      expect(RETIRED.test(displayTeamName(faction))).toBe(false);
+    }
+    const card = buildControlsCard(document, { opponent: 'deadskins' });
+    expect(card.textContent).toContain('score more than the Stiffs');
   });
 });

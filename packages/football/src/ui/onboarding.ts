@@ -61,9 +61,14 @@ const TOUCH_ROWS: [string, string][] = [
   ['Defense', 'D-pad steer defender · B switch · A dive tackle'],
 ];
 
-/** Short team name: the last word of the franchise ("Fester Valley Stiffs"). */
+/** Short team names used in the How to Play goal line. */
+const SHORT_NAMES: Partial<Record<FactionId, string>> = {
+  deadskins: 'Stiffs',
+};
+
+/** The short franchise name, independent of how many words the full name has. */
 function teamName(id: FactionId): string {
-  return getFaction(id).name.split(' ').at(-1)!;
+  return SHORT_NAMES[id] ?? getFaction(id).name.split(' ').at(-1)!;
 }
 
 /** The controls card content: goal, attack direction and the working controls. */
