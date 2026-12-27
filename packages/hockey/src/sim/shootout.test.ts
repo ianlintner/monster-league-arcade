@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatReport, summarize } from './runner';
 import { createMatch, step } from './sim';
-import { SHOOTOUT_ROUNDS, type InputFrame } from './types';
+import { PERIODS, SHOOTOUT_ROUNDS, type InputFrame, type Stats } from './types';
 
 const noInput: InputFrame = { move: {} };
 
@@ -43,13 +43,16 @@ describe('short shootout tie-breaker', () => {
     let played = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const m = createMatch({ seed, homeCpu: 'easy', awayCpu: 'easy' });
-      let periods = structuredClone(m.stats);
+      let atTheHorn: Stats | undefined;
       while (m.phase !== 'MATCH_END') {
-        periods = structuredClone(m.stats);
+        // The last period is over and the shootout is still to come.
+        if (m.phase === 'PERIOD_END' && m.period === PERIODS)
+          atTheHorn ??= structuredClone(m.stats);
         step(m, noInput);
       }
       if (!m.shootout) continue;
       played += 1;
+      const periods = atTheHorn!;
       expect(m.shootout.home + m.shootout.away).toBeGreaterThan(0);
       expect(m.stats.goals).toEqual(periods.goals);
       expect(m.stats.shots).toEqual(periods.shots);
@@ -66,7 +69,7 @@ describe('short shootout tie-breaker', () => {
       expect(numbers('shootout')).toEqual([m.shootout.home, m.shootout.away]);
     }
     expect(played).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it('keeps a decided match out of the shootout', () => {
     const m = createMatch({

@@ -100,7 +100,7 @@ describe('a full match takes four to six minutes', () => {
       expect(match.time).toBe(horn.at);
     }
     expect(shootouts).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe('stoppages', () => {

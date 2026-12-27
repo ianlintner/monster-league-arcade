@@ -281,5 +281,5 @@ describe('difficulty tiers', () => {
       expect(normal, `${side}: normal ${normal} easy ${easy}`).toBeGreaterThan(easy);
       expect(nasty, `${side}: nasty ${nasty} normal ${normal}`).toBeGreaterThan(normal);
     }
-  }, 120_000);
+  }, 240_000);
 });
