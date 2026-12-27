@@ -170,7 +170,10 @@ export class UiHost {
       calm: this.calm?.matches ?? false,
     });
     this.surface.clear();
-    this.hots = screen.draw(ui, t, dt);
+    const hots = screen.draw(ui, t, dt);
+    // a banner that ends may have opened another screen; then nothing of this one is written back
+    if (this.screen !== screen) return;
+    this.hots = hots;
     if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
@@ -198,6 +201,7 @@ export class UiHost {
     const { win, canvas } = this;
     const grid = pickGrid(win.innerWidth, win.innerHeight, win.devicePixelRatio || 1);
     this.grid = grid;
+    this.hots = [];
     canvas.style.width = `${grid.w * grid.css}px`;
     canvas.style.height = `${grid.h * grid.css}px`;
     if (canvas.width !== grid.w || canvas.height !== grid.h || !this.image) {

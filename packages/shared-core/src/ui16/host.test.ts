@@ -128,6 +128,51 @@ describe('on the page', () => {
     host.destroy();
   });
 
+  it('leaves nothing behind when a screen ends while it is being drawn', () => {
+    // the last banner of a match ends, and what follows it opens the result
+    const next: Screen = { draw: () => [], words: () => 'Final score.' };
+    const { host, now } = setup({
+      draw: () => {
+        host.show(next);
+        return [spot('A')];
+      },
+      words: () => 'Call a play.',
+      facts: () => 'Reapers 7, Ghouls 3.',
+      actions: () => 'J key: choose.',
+      news: () => 'Ghoul Gas is used.',
+    });
+    host.tick(now + 16);
+    expect(host.hots).toEqual([]);
+    expect(host.live.root.textContent).toBe('');
+    host.tick(performance.now() + 32);
+    expect(host.live.root.textContent).toBe('Final score.');
+    host.destroy();
+  });
+
+  it('forgets the targets when the window changes its size, until the next picture', () => {
+    const { host, now } = setup({ draw: () => [spot('A')] });
+    host.tick(now + 16);
+    expect(host.hots).toHaveLength(1);
+    const old = window.innerWidth;
+    Object.assign(window, { innerWidth: 500 });
+    window.dispatchEvent(new Event('resize'));
+    expect(host.hots).toEqual([]);
+    host.tick(now + 32);
+    expect(host.hots).toHaveLength(1);
+    Object.assign(window, { innerWidth: old });
+    host.destroy();
+  });
+
+  it('survives a window without any size', () => {
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 0, innerHeight: 0 });
+    const { host, now } = setup({ draw: (ui) => (ui.s.rect(0, 0, 9, 9, 1), []) });
+    expect(() => host.tick(now + 16)).not.toThrow();
+    expect(host.grid.w).toBeGreaterThan(0);
+    Object.assign(window, { innerWidth, innerHeight });
+    host.destroy();
+  });
+
   it('opens a screen with clean hands: no press and no push from the one before', () => {
     const seen: InputSnapshot[] = [];
     const { host, input, now } = setup({ draw: () => [spot('A')] });
