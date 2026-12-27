@@ -1,21 +1,28 @@
 /**
  * Unified Genesis 3-button arcade input: A, B, C, Start + 8-way/360° direction.
  * Sources: keyboard (P1 WASD/JKL, P2 Arrows/Z-X-C), Gamepad API, on-screen touch.
+ * A game can bring its own keys and two controls of its own (see `ExtraButton`).
  */
 export type ArcadeButton = 'A' | 'B' | 'C' | 'START';
+/**
+ * Controls beyond the arcade pad, for a game with keys or touch buttons for them. They follow
+ * the same rules as the four buttons; a game that does not map them can ignore them.
+ */
+export type ExtraButton = 'SWITCH' | 'TURBO';
+export type ButtonStates = Record<ArcadeButton, boolean> & Partial<Record<ExtraButton, boolean>>;
 export type PlayerIndex = 0 | 1;
 
 export interface InputSnapshot {
   /** Normalised direction vector, magnitude 0..1 (360° analog, 8-way digital). */
   x: number;
   y: number;
-  buttons: Record<ArcadeButton, boolean>;
+  buttons: ButtonStates;
   /**
    * Edge-buffered presses: true for a button whose keydown arrived since the last
    * `poll()`, even if it was released again before this poll (a fast tap between
    * two frames is still delivered exactly once). Consumed by the next poll.
    */
-  pressed: Record<ArcadeButton, boolean>;
+  pressed: ButtonStates;
 }
 
 export interface KeyMap {
@@ -27,6 +34,8 @@ export interface KeyMap {
   B: string[];
   C: string[];
   START: string[];
+  SWITCH?: string[];
+  TURBO?: string[];
 }
 
 export const KEY_MAPS: Record<PlayerIndex, KeyMap> = {
@@ -52,11 +61,13 @@ export const KEY_MAPS: Record<PlayerIndex, KeyMap> = {
   },
 };
 
-/** Standard-mapping gamepad: South=A, East=B, West=C, Start=9. */
-export const GAMEPAD_BUTTONS: Record<ArcadeButton, number> = { A: 0, B: 1, C: 2, START: 9 };
+/** Standard-mapping gamepad: South=A, East=B, West=C, North=SWITCH, Start=9. */
+export const GAMEPAD_BUTTONS: Record<ArcadeButton, number> & Partial<Record<ExtraButton, number>> =
+  { A: 0, B: 1, C: 2, START: 9, SWITCH: 3 };
 const STICK_DEADZONE = 0.25;
 
-const BUTTONS: ArcadeButton[] = ['A', 'B', 'C', 'START'];
+type Button = ArcadeButton | ExtraButton;
+const BUTTONS: Button[] = ['A', 'B', 'C', 'START', 'SWITCH', 'TURBO'];
 
 export function emptySnapshot(): InputSnapshot {
   return {
@@ -83,8 +94,6 @@ export function digitalDirection(up: boolean, down: boolean, left: boolean, righ
   return mag === 0 ? { x: 0, y: 0 } : { x: x / mag, y: y / mag };
 }
 
-const ALL_MAPPED_CODES = new Set(Object.values(KEY_MAPS).flatMap((m) => Object.values(m).flat()));
-
 const INTERACTIVE_SELECTOR =
   'input, textarea, select, button, a[href], summary, [role="button"], [role="link"], [contenteditable=""], [contenteditable="true"]';
 
@@ -95,10 +104,18 @@ export function isInteractiveOrEditableTarget(target: EventTarget | null): boole
   return el.isContentEditable === true || el.closest(INTERACTIVE_SELECTOR) !== null;
 }
 
+function padButtonDown(pad: Gamepad, button: Button): boolean {
+  const index = GAMEPAD_BUTTONS[button];
+  return index !== undefined && pad.buttons[index]?.pressed === true;
+}
+
 export class InputManager {
   private keys = new Set<string>();
   private touch: Record<PlayerIndex, Set<string>> = { 0: new Set(), 1: new Set() };
+  private touchStick: Record<PlayerIndex, { x: number; y: number } | null> = { 0: null, 1: null };
   private target: Window | null = null;
+  private owns: ((e: KeyboardEvent) => boolean) | null = null;
+  private readonly mappedCodes: ReadonlySet<string>;
   /**
    * Edge latches: a keydown (or touch/gamepad press) sets the latch; the next
    * `poll()` reads it into `snapshot.pressed` and clears it. This is what makes a
@@ -106,7 +123,7 @@ export class InputManager {
    */
   private pressedKeys = new Set<string>();
   private pressedTouch: Record<PlayerIndex, Set<string>> = { 0: new Set(), 1: new Set() };
-  private prevPadButtons: Record<PlayerIndex, Set<ArcadeButton>> = {
+  private prevPadButtons: Record<PlayerIndex, Set<Button>> = {
     0: new Set(),
     1: new Set(),
   };
@@ -117,21 +134,28 @@ export class InputManager {
    * ~30 ms press is captured before it is released; `poll()` then consumes the
    * latch exactly once, just like keyboard/touch edges.
    */
-  private latchedPadButtons: Record<PlayerIndex, Set<ArcadeButton>> = {
+  private latchedPadButtons: Record<PlayerIndex, Set<Button>> = {
     0: new Set(),
     1: new Set(),
   };
 
+  constructor(private readonly keyMaps: Record<PlayerIndex, KeyMap> = KEY_MAPS) {
+    const codes = Object.values(keyMaps).flatMap((map) => Object.values(map) as string[][]);
+    this.mappedCodes = new Set(codes.flat());
+  }
+
   private onKeyDown = (e: KeyboardEvent): void => {
+    // A press the page keeps for itself leaves no trace here.
+    if (this.owns && !this.owns(e)) return;
     this.keys.add(e.code);
     // Only latch a press edge when the key actually reaches the game: a key typed
     // into a form field must not queue a game edge (nor be preventDefault'd).
-    if (isInteractiveOrEditableTarget(e.target)) return;
+    if (!this.owns && isInteractiveOrEditableTarget(e.target)) return;
     // Ignore auto-repeat: only a fresh keydown (repeat === false) latches an edge,
     // otherwise holding a key would re-fire "pressed" at the OS repeat rate — the
     // old `JustDown` path did not.
     if (!e.repeat) this.pressedKeys.add(e.code);
-    if (ALL_MAPPED_CODES.has(e.code)) e.preventDefault();
+    if (this.mappedCodes.has(e.code)) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
@@ -141,12 +165,7 @@ export class InputManager {
     // pending press-edge latches, otherwise a key pressed before blur (or a P2
     // code the scene never polls for) would leave a stale edge that re-fires on
     // the next relevant poll.
-    this.keys.clear();
-    this.pressedKeys.clear();
-    this.pressedTouch[0].clear();
-    this.pressedTouch[1].clear();
-    this.latchedPadButtons[0].clear();
-    this.latchedPadButtons[1].clear();
+    this.release();
   };
 
   private padSampleHandle: number | null = null;
@@ -156,9 +175,15 @@ export class InputManager {
     this.padSampleHandle = requestAnimationFrame(this.padSampleLoop);
   };
 
-  attach(target: Window = window): void {
+  /**
+   * Listen for keys on `target`. A page with its own focus rules passes `owns` to decide which
+   * presses are the game's; without it every key counts except one typed into a control. A
+   * release is always taken, whatever has the focus by then, so no key can get stuck.
+   */
+  attach(target: Window = window, owns?: (e: KeyboardEvent) => boolean): void {
     this.detach();
     this.target = target;
+    this.owns = owns ?? null;
     target.addEventListener('keydown', this.onKeyDown);
     target.addEventListener('keyup', this.onKeyUp);
     target.addEventListener('blur', this.onBlur);
@@ -192,7 +217,29 @@ export class InputManager {
     this.prevPadButtons[1].clear();
   }
 
-  /** Drive from on-screen touch controls: names are 'up','down','left','right','A','B','C','START'. */
+  /** Let go of every key, and forget key presses nobody has polled yet. Fingers and pads stay. */
+  releaseKeys(): void {
+    this.keys.clear();
+    this.pressedKeys.clear();
+  }
+
+  /**
+   * Let go of everything: keys, fingers, and presses nobody has polled yet. For when the game
+   * stops listening for a moment (a menu opens, the page goes out of sight). A controller
+   * button that is down right now counts as a press again only after it was let go.
+   */
+  release(): void {
+    this.sampleGamepads();
+    this.releaseKeys();
+    for (const player of [0, 1] as const) {
+      this.touch[player].clear();
+      this.touchStick[player] = null;
+      this.pressedTouch[player].clear();
+      this.latchedPadButtons[player].clear();
+    }
+  }
+
+  /** Drive from on-screen touch controls: a direction ('up', 'down', 'left', 'right') or a button. */
   setTouch(player: PlayerIndex, control: string, pressed: boolean): void {
     if (pressed) {
       this.touch[player].add(control);
@@ -200,6 +247,11 @@ export class InputManager {
     } else {
       this.touch[player].delete(control);
     }
+  }
+
+  /** A finger on the field instead of a d-pad: any direction, held until it is set to null. */
+  setTouchStick(player: PlayerIndex, direction: { x: number; y: number } | null): void {
+    this.touchStick[player] = direction;
   }
 
   /** Inject a key state directly (tests / synthetic input). */
@@ -212,9 +264,14 @@ export class InputManager {
     }
   }
 
+  private codesFor(player: PlayerIndex, control: keyof KeyMap): readonly string[] {
+    return this.keyMaps[player][control] ?? [];
+  }
+
   private held(player: PlayerIndex, control: keyof KeyMap): boolean {
     return (
-      KEY_MAPS[player][control].some((c) => this.keys.has(c)) || this.touch[player].has(control)
+      this.codesFor(player, control).some((c) => this.keys.has(c)) ||
+      this.touch[player].has(control)
     );
   }
 
@@ -236,10 +293,7 @@ export class InputManager {
     for (const player of [0, 1] as const) {
       const pad = this.gamepadFor(player);
       if (!pad) continue;
-      const now = new Set<ArcadeButton>();
-      for (const b of BUTTONS) {
-        if (pad.buttons[GAMEPAD_BUTTONS[b]]?.pressed) now.add(b);
-      }
+      const now = new Set(BUTTONS.filter((b) => padButtonDown(pad, b)));
       for (const b of now) {
         if (!this.prevPadButtons[player].has(b)) this.latchedPadButtons[player].add(b);
       }
@@ -261,6 +315,8 @@ export class InputManager {
       this.held(player, 'right'),
     );
     let { x, y } = dir;
+    const stick = this.touchStick[player];
+    if (stick && x === 0 && y === 0) ({ x, y } = normalizeDirection(stick.x, stick.y, 0));
     for (const b of BUTTONS) snap.buttons[b] = this.held(player, b);
 
     // Edge-buffered presses: a button is "pressed" this poll if its key/touch
@@ -268,12 +324,12 @@ export class InputManager {
     // false→true since the last poll. Consume the latches now so each press is
     // delivered exactly once.
     for (const b of BUTTONS) {
-      const keyPressed = KEY_MAPS[player][b].some((c) => this.pressedKeys.has(c));
+      const keyPressed = this.codesFor(player, b).some((c) => this.pressedKeys.has(c));
       const touchPressed = this.pressedTouch[player].has(b);
       snap.pressed[b] = keyPressed || touchPressed;
     }
     for (const b of BUTTONS) {
-      for (const c of KEY_MAPS[player][b]) this.pressedKeys.delete(c);
+      for (const c of this.codesFor(player, b)) this.pressedKeys.delete(c);
       this.pressedTouch[player].delete(b);
     }
 
@@ -281,16 +337,14 @@ export class InputManager {
     if (pad) {
       const dx = (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0);
       const dy = (pad.buttons[13]?.pressed ? 1 : 0) - (pad.buttons[12]?.pressed ? 1 : 0);
-      const stick = normalizeDirection(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+      const padStick = normalizeDirection(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
       const padDir =
-        dx !== 0 || dy !== 0 ? digitalDirection(dy < 0, dy > 0, dx < 0, dx > 0) : stick;
+        dx !== 0 || dy !== 0 ? digitalDirection(dy < 0, dy > 0, dx < 0, dx > 0) : padStick;
       if (padDir.x !== 0 || padDir.y !== 0) {
         x = padDir.x;
         y = padDir.y;
       }
-      for (const b of BUTTONS) {
-        if (pad.buttons[GAMEPAD_BUTTONS[b]]?.pressed) snap.buttons[b] = true;
-      }
+      for (const b of BUTTONS) if (padButtonDown(pad, b)) snap.buttons[b] = true;
       // Latched false→true edges (from `sampleGamepads()` since the last poll)
       // are delivered now and consumed; a tap between polls is never dropped.
       for (const b of this.latchedPadButtons[player]) {

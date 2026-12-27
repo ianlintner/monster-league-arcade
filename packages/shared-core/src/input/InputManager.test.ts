@@ -250,4 +250,123 @@ describe('InputManager', () => {
 
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: undefined });
   });
+
+  describe('one set of rules for every device', () => {
+    const button = (pressed: boolean) => ({ pressed, touched: false, value: 0 });
+    function plugIn(buttons: ReturnType<typeof button>[]) {
+      const pad = { buttons, axes: [0, 0] } as unknown as Gamepad;
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+      return () =>
+        Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: undefined });
+    }
+
+    it('a button is held while any key, finger or gamepad holds it', () => {
+      const buttons = new Array(16).fill(button(false));
+      const unplug = plugIn(buttons);
+      const im = new InputManager();
+      const hold = {
+        key: (on: boolean) => im.setKey('KeyL', on),
+        finger: (on: boolean) => im.setTouch(0, 'C', on),
+        pad: (on: boolean) => void (buttons[2] = button(on)),
+      };
+      for (const first of ['key', 'finger', 'pad'] as const)
+        for (const second of ['key', 'finger', 'pad'] as const) {
+          if (first === second) continue;
+          hold[first](true);
+          hold[second](true);
+          expect(im.poll(0).buttons.C).toBe(true);
+          hold[second](false);
+          expect(im.poll(0).buttons.C, `${first} still holds it`).toBe(true);
+          hold[first](false);
+          expect(im.poll(0).buttons.C, 'nobody holds it').toBe(false);
+        }
+      unplug();
+    });
+
+    it('takes a game with its own keys and extra buttons', () => {
+      const none = { up: [], down: [], left: [], right: [], A: [], B: [], C: [], START: [] };
+      const im = new InputManager({ 0: { ...none, A: ['KeyF'], SWITCH: ['KeyQ'] }, 1: none });
+      im.setKey('KeyJ', true);
+      expect(im.poll(0).pressed.A).toBe(false);
+      im.setKey('KeyF', true);
+      im.setKey('KeyQ', true);
+      im.setTouch(0, 'TURBO', true);
+      const snap = im.poll(0);
+      expect(snap.pressed).toMatchObject({ A: true, SWITCH: true, TURBO: true });
+      expect(im.poll(0)).toMatchObject({
+        pressed: { A: false, SWITCH: false, TURBO: false },
+        buttons: { A: true, SWITCH: true, TURBO: true },
+      });
+    });
+
+    it('a finger on the field steers in any direction until it is lifted; keys come first', () => {
+      const im = new InputManager();
+      im.setTouchStick(0, { x: 0.6, y: -0.8 });
+      expect(im.poll(0)).toMatchObject({ x: 0.6, y: -0.8 });
+      expect(im.poll(1)).toMatchObject({ x: 0, y: 0 });
+      im.setKey('KeyA', true);
+      expect(im.poll(0)).toMatchObject({ x: -1, y: 0 });
+      im.setKey('KeyA', false);
+      expect(im.poll(0)).toMatchObject({ x: 0.6, y: -0.8 });
+      im.setTouchStick(0, null);
+      expect(im.poll(0)).toMatchObject({ x: 0, y: 0 });
+    });
+
+    it('a page can keep presses for itself, and a release always gets through', () => {
+      const im = new InputManager();
+      let playing = false;
+      im.attach(window, () => playing);
+      const key = (type: string) => {
+        const e = new KeyboardEvent(type, { code: 'Space', cancelable: true });
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      expect(key('keydown')).toBe(false);
+      expect(im.poll(0)).toMatchObject({ pressed: { A: false }, buttons: { A: false } });
+      playing = true;
+      expect(key('keydown')).toBe(true);
+      expect(im.poll(0).buttons.A).toBe(true);
+      playing = false;
+      key('keyup');
+      expect(im.poll(0).buttons.A).toBe(false);
+      im.detach();
+    });
+
+    it('releaseKeys leaves fingers alone; release lets go of both', () => {
+      const im = new InputManager();
+      const press = () => {
+        im.setKey('KeyJ', true);
+        im.setTouch(0, 'B', true);
+        im.setTouchStick(0, { x: 1, y: 0 });
+      };
+      press();
+      im.releaseKeys();
+      expect(im.poll(0)).toMatchObject({
+        x: 1,
+        buttons: { A: false, B: true },
+        pressed: { A: false, B: true },
+      });
+      press();
+      im.release();
+      expect(im.poll(0)).toMatchObject({
+        x: 0,
+        buttons: { A: false, B: false },
+        pressed: { A: false, B: false },
+      });
+    });
+
+    it('a gamepad button that is down during a release is not a new press afterwards', () => {
+      const buttons = new Array(16).fill(button(false));
+      const unplug = plugIn(buttons);
+      const im = new InputManager();
+      buttons[0] = button(true);
+      im.release();
+      expect(im.poll(0)).toMatchObject({ pressed: { A: false }, buttons: { A: true } });
+      buttons[0] = button(false);
+      im.poll(0);
+      buttons[0] = button(true);
+      expect(im.poll(0).pressed.A).toBe(true);
+      unplug();
+    });
+  });
 });

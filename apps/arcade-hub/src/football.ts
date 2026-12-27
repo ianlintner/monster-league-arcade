@@ -1,4 +1,9 @@
-import { AudioManager, InputManager, mountTouchControls } from '@monster-league/shared-core';
+import {
+  AudioManager,
+  InputManager,
+  mountTouchControls,
+  safeStorage,
+} from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import {
@@ -57,7 +62,7 @@ audio.attachAutoUnlock();
 wireMuteControls(audio);
 
 const host = document.getElementById('game');
-const storage = window.localStorage;
+const storage = safeStorage;
 let game: ReturnType<typeof bootFootball> | null = null;
 let activeScreen: { close(): void } | null = null;
 /** Stops the live-HUD watchers (see `watchLiveHud`); null when no match is on. */
@@ -94,7 +99,6 @@ function closeScreen(): void {
 
 function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   closeScreen();
-  saveSetup(setup, storage);
   document.body.classList.add('gsn-match-live');
   document.getElementById('scorebug')?.replaceChildren(buildScorebug(initialHud(setup)));
   if (!host) return;
@@ -153,6 +157,8 @@ function showSetup(): void {
     initialMode: bowlEntry ? 'bowl' : undefined,
     onKickoff: (setup, mode) => {
       if (mode !== 'bowl') {
+        // Only what the player chose here is theirs to keep. A match link is not.
+        saveSetup(setup, storage);
         startMatch(setup);
         return;
       }

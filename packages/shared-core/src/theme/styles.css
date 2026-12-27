@@ -3222,3 +3222,436 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     white-space: normal;
   }
 }
+
+/* ── Hockey menus: setup, How to Play, pause and results ────────────────────
+   One panel over an inert page. The title and the buttons never scroll; only the
+   middle does, so FACE OFF and RESUME are on screen in every frame. Same iron,
+   amber and pumpkin as football's setup screen. */
+.gsn-hockey-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgb(11 7 17 / 88%);
+}
+.gsn-hockey-overlay__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 100%);
+  max-height: 100%;
+  padding: 14px 16px;
+  border: 3px solid var(--gsn-void-black);
+  background: linear-gradient(180deg, rgb(0 240 255 / 9%), transparent 40%), var(--gsn-crypt-slate);
+  box-shadow: inset 0 0 0 2px var(--gsn-tombstone-gray);
+  color: var(--gsn-bone-white);
+  font-family: var(--gsn-font-ui);
+}
+.gsn-hockey-overlay[data-screen='pause'] .gsn-hockey-overlay__panel,
+.gsn-hockey-overlay[data-screen='results'] .gsn-hockey-overlay__panel {
+  width: min(620px, 100%);
+}
+.gsn-hockey-overlay__title {
+  flex: 0 0 auto;
+  margin: 0;
+  font-family: var(--gsn-font-display);
+  font-size: 20px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--gsn-hellfire-amber);
+  text-shadow: 2px 2px 0 var(--gsn-void-black);
+}
+.gsn-hockey-overlay__sub {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-hockey-overlay__body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--gsn-tombstone-gray) var(--gsn-void-black);
+}
+.gsn-hockey-overlay :focus-visible {
+  outline: 3px solid var(--gsn-ecto-green);
+  outline-offset: -3px;
+}
+.gsn-hockey-rows {
+  display: grid;
+  gap: 6px;
+}
+.gsn-hockey-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 5px 6px;
+  border-left: 3px solid transparent;
+}
+.gsn-hockey-row.is-active {
+  border-left-color: var(--gsn-ecto-green);
+  background: rgb(57 255 20 / 6%);
+}
+.gsn-hockey-row__label {
+  display: grid;
+  font-family: var(--gsn-font-display);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.gsn-hockey-row__label small {
+  font-family: var(--gsn-font-ui);
+  font-size: 12px;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-hockey-row__options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.gsn-hockey-row__options[data-count='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gsn-hockey-row__options[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gsn-hockey-tile {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 2px solid var(--gsn-tombstone-gray);
+  background: var(--gsn-void-black);
+  color: var(--gsn-bone-white);
+  font-family: var(--gsn-font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gsn-hockey-tile__swatch {
+  flex: 0 0 12px;
+  height: 22px;
+  border: 1px solid var(--gsn-aged-parchment);
+}
+.gsn-hockey-tile.is-selected {
+  border-color: var(--gsn-hellfire-amber);
+  background: var(--gsn-iron-bezel);
+  color: var(--gsn-hellfire-amber);
+}
+.gsn-hockey-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.gsn-hockey-btn {
+  flex: 1 1 30%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 2px solid var(--gsn-tombstone-gray);
+  background: var(--gsn-iron-bezel);
+  color: var(--gsn-bone-white);
+  font-family: var(--gsn-font-display);
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gsn-hockey-btn--cta {
+  border-color: var(--gsn-void-black);
+  background: var(--gsn-pumpkin-orange);
+  color: var(--gsn-void-black);
+}
+.gsn-hockey-legend {
+  flex: 0 0 auto;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-hockey-howto {
+  display: grid;
+  gap: 7px;
+}
+.gsn-hockey-howto__line {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.gsn-hockey-howto__line b {
+  font-family: var(--gsn-font-display);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--gsn-spectral-cyan);
+}
+.gsn-hockey-result {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+}
+.gsn-hockey-result__verdict {
+  font-family: var(--gsn-font-display);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--gsn-spectral-cyan);
+}
+.gsn-hockey-result__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.gsn-hockey-result__team:first-child {
+  text-align: right;
+}
+.gsn-hockey-result__team:last-child {
+  text-align: left;
+}
+.gsn-hockey-result__score {
+  font-family: var(--gsn-font-display);
+  font-size: 36px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.gsn-hockey-result__detail {
+  font-size: 13px;
+  color: var(--gsn-aged-parchment);
+}
+.gsn-hockey-shootout {
+  display: grid;
+  gap: 3px;
+  max-width: 100%;
+}
+.gsn-hockey-shootout__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+.gsn-hockey-shootout__name {
+  min-width: 170px;
+  text-align: left;
+}
+.gsn-hockey-shootout__mark {
+  padding: 1px 5px;
+  border: 1px solid var(--gsn-tombstone-gray);
+  color: var(--gsn-aged-parchment);
+}
+.gsn-hockey-shootout__mark[data-shot='goal'] {
+  border-color: var(--gsn-ecto-green);
+  color: var(--gsn-ecto-green);
+}
+/* Phones held upright: captions above their options, two teams per line. */
+@media (max-width: 560px) {
+  .gsn-hockey-overlay__panel {
+    padding: 12px 10px;
+  }
+  .gsn-hockey-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .gsn-hockey-row__label {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .gsn-hockey-row__options[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gsn-hockey-btn {
+    flex-basis: 40%;
+  }
+  .gsn-hockey-btn--cta {
+    flex-basis: 100%;
+  }
+  .gsn-hockey-howto__line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .gsn-hockey-shootout__name {
+    min-width: 100%;
+  }
+}
+/* Phones held sideways and short windows: height is what runs out. */
+@media (max-height: 520px) {
+  .gsn-hockey-overlay__panel {
+    padding: 8px 10px;
+  }
+  .gsn-hockey-overlay__title {
+    font-size: 16px;
+  }
+  .gsn-hockey-overlay[data-screen='setup'] .gsn-hockey-overlay__sub {
+    display: none;
+  }
+  .gsn-hockey-overlay__body {
+    margin-top: 6px;
+  }
+  .gsn-hockey-rows {
+    gap: 2px;
+  }
+  .gsn-hockey-row {
+    padding: 3px 6px;
+  }
+  .gsn-hockey-actions {
+    margin-top: 6px;
+  }
+  .gsn-hockey-howto {
+    gap: 3px;
+  }
+  .gsn-hockey-howto__line {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .gsn-hockey-legend {
+    display: none;
+  }
+}
+/* No keys to explain on a touch screen. */
+@media (pointer: coarse) {
+  .gsn-hockey-legend,
+  .gsn-keys-hint {
+    display: none;
+  }
+}
+
+/* Steering has no button of its own, so the pads say how it works. */
+.gsn-touch-pads {
+  grid-template-rows: auto;
+}
+.gsn-touch-pads__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--gsn-aged-parchment);
+}
+/* Order pads by posture. Upright there is room under the rink for two rows of
+   full-size buttons; PASS and SHOOT sit nearest the thumbs. */
+@media (orientation: portrait) {
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-touch-pads {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: clamp(44px, 9vh, 76px);
+    gap: 6px;
+  }
+  body.gsn-hockey-live .gsn-touchpad {
+    grid-column: span 2;
+    font-size: 12px;
+  }
+  body.gsn-hockey-live .gsn-touchpad[data-hockey-order='pass'],
+  body.gsn-hockey-live .gsn-touchpad[data-hockey-order='shoot'] {
+    grid-column: span 3;
+  }
+}
+/* Upright phones: names above their own scores with the clock between them, so the
+   two scores can be compared at a glance. */
+@media (orientation: portrait) and (max-width: 640px) {
+  body.gsn-hockey-live .gsn-scorebug {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      'home clock away'
+      'home-score clock away-score';
+    gap: 0 10px;
+    align-items: center;
+    justify-items: center;
+    padding: 4px 6px;
+    line-height: 1.25;
+    text-align: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__team:nth-child(1) {
+    grid-area: home;
+    justify-self: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__score:nth-child(2) {
+    grid-area: home-score;
+    justify-self: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__center {
+    grid-area: clock;
+    justify-self: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__score:nth-child(4) {
+    grid-area: away-score;
+    justify-self: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__team:nth-child(5) {
+    grid-area: away;
+    justify-self: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__team {
+    flex-wrap: nowrap;
+    justify-content: center;
+  }
+  body.gsn-hockey-live .gsn-scorebug__score {
+    font-size: 20px;
+  }
+}
+/* Four toolbar buttons wrap on a narrow phone; two even rows beat three and a stray. */
+@media (orientation: portrait) and (max-width: 520px) {
+  body.gsn-hockey-live .gsn-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.gsn-hockey-live .gsn-toolbar .gsn-btn {
+    text-align: center;
+  }
+}
+/* Sideways the pads dock to the right edge for one thumb while the other steers
+   on the ice. The rink then gets the whole height instead of what a row of
+   buttons under it would leave. */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-stage,
+  body.gsn-hockey-live[data-hockey-pads='on'] #scorebug {
+    margin-right: calc(164px + env(safe-area-inset-right));
+  }
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-header,
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-preview-notice {
+    display: none;
+  }
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-toolbar .gsn-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  body.gsn-hockey-live[data-hockey-pads='on'] .gsn-touch-pads {
+    position: fixed;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: clamp(44px, 18vh, 72px);
+    gap: 6px;
+    width: 152px;
+    margin: 0;
+    padding: 0;
+  }
+  body.gsn-hockey-live .gsn-touchpad {
+    font-size: 12px;
+  }
+  body.gsn-hockey-live .gsn-touchpad[data-hockey-order='shoot'] {
+    grid-column: 1 / -1;
+  }
+}
