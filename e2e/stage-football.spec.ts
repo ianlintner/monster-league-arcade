@@ -75,16 +75,19 @@ test('a run: huddle, snap, up runs up the screen, tackle, next down', async ({ p
 
   const before = await see(page);
   await page.keyboard.down(P1.up);
-  // Wait for the distance, not for a time: a busy machine draws fewer frames.
+  // Wait for distances, not for a time: a busy machine draws fewer frames.
   let running = before;
   const gained = async (): Promise<number> => {
     running = await see(page);
     return (running.carrier?.w ?? 0) - before.carrier!.w;
   };
   await expect.poll(gained, { timeout: 8_000 }).toBeGreaterThan(2);
-  await page.keyboard.up(P1.up);
   expect(running.carrier!.facing % 7).toBeLessThanOrEqual(1);
-  expect(running.camera.w).toBeGreaterThan(before.camera.w);
+  // The camera first goes back to the runner behind the line, then up the field with him.
+  await expect
+    .poll(async () => (await see(page)).camera.w, { timeout: 8_000 })
+    .toBeGreaterThan(before.camera.w);
+  await page.keyboard.up(P1.up);
 
   await expect
     .poll(async () => (await see(page)).mode, { timeout: 15_000 })
