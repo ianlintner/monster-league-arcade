@@ -95,3 +95,79 @@ describe('a stick that is still pushed', () => {
     expect(call.onPlay).toHaveBeenLastCalledWith('play3');
   });
 });
+
+describe('every list a game can hand over', () => {
+  const tricks = (n: number): Choice[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `trick${i}`,
+      card: { title: `TRICK ${i}`, tag: '', trick: { icon: i, blurb: 'Boom.', used: false } },
+    }));
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('offers exactly what is there: %i plays', (n) => {
+    hud.callPlay({ ...call, plays: plays(n), coach: null });
+    const seen: string[] = [];
+    for (let page = 0; page < Math.max(1, Math.ceil(n / 3)); page++) {
+      const here = Math.min(3, n - page * 3);
+      const ids = run(1);
+      expect(ids.filter((id) => id.length === 1)).toEqual(['A', 'B', 'C'].slice(0, here));
+      expect(ids.includes('right'), 'more plays').toBe(n > 3);
+      expect(ids.includes('down'), 'no tricks to show').toBe(false);
+      const words = hud.words(ui);
+      for (let i = 0; i < here; i++) seen.push(words.match(/Play \d/g)![i]!);
+      expect(words).not.toMatch(/undefined|null|trick/i);
+      expect(/more plays/i.test(words)).toBe(n > 3);
+      hud.input(push(1, 0));
+      hud.input(still);
+    }
+    expect(seen).toEqual(plays(n).map((_, i) => `Play ${i}`));
+  });
+
+  it.each(['A', 'B', 'C'] as const)('does nothing on %s when there is no card for it', (b) => {
+    hud.callPlay({ ...call, plays: [], coach: 'gone' });
+    run(1);
+    for (const [x, y] of [
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+    ] as const) {
+      hud.input(push(x, y));
+      hud.input(still);
+      hud.input(press(b));
+      run(0.1);
+    }
+    expect(call.onPlay).not.toHaveBeenCalled();
+    expect(call.onTrick).not.toHaveBeenCalled();
+    expect(hud.choosing).toBe(true);
+    expect(hud.words(ui)).toBe('No play to call.');
+  });
+
+  it.each([1, 2, 3, 4, 7])('pages through %i dirty tricks', (n) => {
+    hud.callPlay({ ...call, tricks: () => tricks(n), tricksLeft: () => n });
+    expect(run(1)).toContain('down');
+    hud.input(push(0, 1));
+    hud.input(still);
+    const ids = run(1);
+    expect(ids.filter((id) => id.length === 1)).toEqual(['A', 'B', 'C'].slice(0, Math.min(3, n)));
+    expect(ids).toContain('up');
+    expect(ids.includes('right')).toBe(n > 3);
+    hud.input(press('C'));
+    expect(call.onTrick).toHaveBeenCalledTimes(n >= 3 ? 1 : 0);
+  });
+
+  it('copes with a list of tricks that runs out while it is open', () => {
+    let n = 7;
+    hud.callPlay({ ...call, tricks: () => tricks(n), tricksLeft: () => n });
+    hud.input(push(0, 1));
+    hud.input(still);
+    hud.input(push(-1, 0));
+    expect(run(1).filter((id) => id.length === 1)).toEqual(['A']);
+    n = 2;
+    expect(run(1).filter((id) => id.length === 1)).toEqual(['A', 'B']);
+    n = 0;
+    expect(run(1)).toEqual(['START', 'up']);
+    expect(hud.words(ui)).toMatch(/^No dirty tricks\./);
+    hud.input(press('A'));
+    expect(call.onTrick).not.toHaveBeenCalled();
+  });
+});

@@ -39,8 +39,9 @@ export function playTag(p: Pick<OffenseShape, 'kind' | 'avgYards'>): string {
 }
 
 /**
- * Offence in pages of three: a run on A, a short pass on B, a deep pass on C, so a thumb learns
- * where to go. Kicks come last. Shorter lists start again rather than leave a hole.
+ * Offence for pages of three. With runs, short and deep passes at hand every page has a run on A, a
+ * short pass on B and a deep one on C, so a thumb learns where to go; the shorter lists start again,
+ * and kicks come last. A list without all three is shown as it comes. Any length will do, none too.
  */
 export function offenseChoices(
   plays: readonly OffenseShape[],
@@ -57,13 +58,11 @@ export function offenseChoices(
   });
   const by = (tag: string): Choice[] => plays.filter((p) => playTag(p) === tag).map(make);
   const columns = [by('RUN'), by('SHORT'), by('DEEP')];
+  if (columns.some((c) => !c.length)) return plays.map(make);
   const pages = Math.max(...columns.map((c) => c.length));
   const out: Choice[] = [];
-  for (let page = 0; page < pages; page++)
-    for (const c of columns) if (c.length) out.push(c[page % c.length]!);
+  for (let page = 0; page < pages; page++) for (const c of columns) out.push(c[page % c.length]!);
   const kicks = plays.filter((p) => p.kind !== 'RUN' && p.kind !== 'PASS').map(make);
-  // a page always has three cards; the first run fills it up
-  while (kicks.length % 3) kicks.push(out[0]!);
   return [...out, ...kicks];
 }
 
@@ -73,7 +72,7 @@ export function defenseChoices(
   formations: Readonly<Record<string, FormationShape>>,
   against: FormationShape,
 ): Choice[] {
-  const out = plays.map((p) => {
+  return plays.map((p) => {
     const best = Math.max(p.runStop, p.passCover, p.pressure);
     const tag = best === p.pressure ? 'BLITZ' : best === p.runStop ? 'STOP RUN' : 'COVER';
     return {
@@ -85,8 +84,6 @@ export function defenseChoices(
       },
     };
   });
-  while (out.length % 3) out.push(out[out.length % 3]!);
-  return out;
 }
 
 /** Dirty tricks with their pictures, in the order of the picture sheet. */

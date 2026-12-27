@@ -25,6 +25,7 @@ const CALL: PlayCallState = {
   cards: [card('INSIDE GORE RUN'), card('QUICK SLANTS'), card('POST CORNER')],
   gold: 1,
   showing: 'plays',
+  more: true,
   tricksLeft: 3,
   since: 9,
 };

@@ -52,6 +52,7 @@ const call: PlayCallState = {
   gold: 1,
   coach: 1,
   showing: 'plays',
+  more: true,
   tricksLeft: 6,
   playClock: 25,
   since: 9,

@@ -3,7 +3,7 @@ import { getArena, getFaction, type ArenaId, type FactionId } from '../factions/
 import { bannerWord, type Banner } from './banner';
 import type { MatchUp } from './matchup';
 import type { PauseState } from './pause';
-import type { PlayCallState } from './playcall';
+import { emptyWords, type PlayCallState } from './playcall';
 import type { ResultState } from './result';
 import type { BarState } from './scorebar';
 import type { TeamSelectState } from './select';
@@ -73,10 +73,17 @@ export function playCallWords(st: PlayCallState, hands: Hands): string {
     const coach = st.coach === i && !tricks ? ", the coach's pick" : '';
     return `${buttonName((['A', 'B', 'C'] as const)[i]!, hands)}: ${spoken(c.title)}${about}${coach}.`;
   });
-  const tail = tricks
-    ? `${push('up', hands)}: back to the plays.`
-    : `${push('down', hands)}: dirty tricks, ${st.tricksLeft} left. ${push('right', hands)}: more plays.`;
-  return `${tricks ? 'Choose a dirty trick.' : 'Call a play.'} ${cards.join(' ')} ${tail}`;
+  const title = !cards.length
+    ? `${sentence(emptyWords(st))}.`
+    : tricks
+      ? 'Choose a dirty trick.'
+      : 'Call a play.';
+  const out = [title, ...cards];
+  if (tricks) out.push(`${push('up', hands)}: back to the plays.`);
+  else if (st.tricksLeft !== null)
+    out.push(`${push('down', hands)}: dirty tricks, ${st.tricksLeft} left.`);
+  if (st.more) out.push(`${push('right', hands)}: more ${tricks ? 'tricks' : 'plays'}.`);
+  return out.join(' ');
 }
 
 export function bannerWords(b: Banner): string {

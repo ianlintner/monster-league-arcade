@@ -18,9 +18,9 @@ import { hot, type Hot, type Ui } from './ui';
 export const HUD_ART: readonly string[] = ['crests-32', 'signs', 'tricks'];
 
 export interface PlayCall {
-  /** Three to a page. */
+  /** Shown three to a page; any number, none too. */
   plays: readonly Choice[];
-  /** Asked again after every trick, so used ones show at once. */
+  /** Asked again after every trick, so used ones show at once. An empty list hides the way there. */
   tricks: () => readonly Choice[];
   /** Id of the play the coach would call. */
   coach?: string | null;
@@ -183,7 +183,8 @@ export class MatchHud implements Screen {
     if (!open || !this.choosing || open.trick) return;
     if (dir === 'right') this.turnPage(open, 1);
     else if (dir === 'left') this.turnPage(open, -1);
-    else if (dir === 'down' && open.showing === 'plays') this.flip(open, 'tricks');
+    else if (dir === 'down' && open.showing === 'plays' && open.call.tricks().length)
+      this.flip(open, 'tricks');
     else if (dir === 'up' && open.showing === 'tricks') this.flip(open, 'plays');
     const slot = SLOTS.findIndex((b) => snap.pressed[b]);
     if (slot >= 0) this.choose(open, slot as 0 | 1 | 2);
@@ -211,11 +212,14 @@ export class MatchHud implements Screen {
     return open.showing === 'plays' ? open.call.plays : open.call.tricks();
   }
 
-  private page(open: Open): readonly [Choice, Choice, Choice] {
-    const all = this.list(open);
-    const at = open.page * 3;
-    const pick = (n: number): Choice => all[at + n] ?? all[n % all.length]!;
-    return [pick(0), pick(1), pick(2)];
+  private pages(open: Open): number {
+    return Math.ceil(this.list(open).length / 3);
+  }
+
+  /** The cards on show; the last page may have fewer than three, and a list may shrink. */
+  private page(open: Open): readonly Choice[] {
+    const at = Math.max(0, Math.min(open.page, this.pages(open) - 1)) * 3;
+    return this.list(open).slice(at, at + 3);
   }
 
   private cards(open: Open): PlayCallState {
@@ -227,11 +231,12 @@ export class MatchHud implements Screen {
       open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
     const left = open.called?.at ?? open.away;
     return {
-      cards: [page[0].card, page[1].card, page[2].card],
+      cards: page.map((c) => c.card),
       gold: slot,
       coach: coach >= 0 ? (coach as 0 | 1 | 2) : null,
       showing,
-      tricksLeft: call.tricksLeft(),
+      more: this.pages(open) > 1,
+      tricksLeft: call.tricks().length ? call.tricksLeft() : null,
       playClock: call.playClock?.(),
       since: this.clock - open.since,
       open: this.clock - open.at,
@@ -240,8 +245,9 @@ export class MatchHud implements Screen {
   }
 
   private turnPage(open: Open, by: number): void {
-    const pages = Array.from({ length: Math.ceil(this.list(open).length / 3) }, (_, i) => i);
-    open.page = turn(pages, open.page, by);
+    const pages = Array.from({ length: this.pages(open) }, (_, i) => i);
+    if (pages.length < 2) return;
+    open.page = turn(pages, Math.min(open.page, pages.length - 1), by);
     open.since = this.clock - SOON;
   }
 
@@ -253,6 +259,7 @@ export class MatchHud implements Screen {
 
   private choose(open: Open, slot: 0 | 1 | 2): void {
     const choice = this.page(open)[slot];
+    if (!choice) return;
     if (open.showing === 'plays') {
       open.called = { slot, at: this.clock };
       open.call.onPlay(choice.id);

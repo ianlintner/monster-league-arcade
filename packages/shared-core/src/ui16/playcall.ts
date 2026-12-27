@@ -46,11 +46,15 @@ export interface PlayCard {
 }
 
 export interface PlayCallState {
-  cards: readonly [PlayCard, PlayCard, PlayCard];
+  /** What this page offers on A, B and C, in this order: three at most, none when the list is empty. */
+  cards: readonly PlayCard[];
   /** The card in gold: the coach's tip, or the card that was just called. */
   gold: 0 | 1 | 2 | null;
   showing: 'plays' | 'tricks';
-  tricksLeft: number;
+  /** There is another page. */
+  more: boolean;
+  /** Dirty tricks that can still be called, or null when there are none to look at. */
+  tricksLeft: number | null;
   /** Seconds left to call the play. */
   playClock?: number;
   /** The card the coach would call, for the spoken words; on the picture gold says it. */
@@ -98,7 +102,7 @@ export function layoutPlayCall(
     const one = fitText(t, textRoom, names, 1);
     return one.width <= textRoom ? one : fitText(t, textRoom, names.slice(-1), 3);
   });
-  const tall = Math.max(...fitted.map((f) => f.lines.length * (capHeight(f.font) + 2) - 2));
+  const tall = Math.max(0, ...fitted.map((f) => f.lines.length * (capHeight(f.font) + 2) - 2));
   const header = Math.max(BADGE + 1, tall + 5);
   const usual = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
   // cards with a dirty trick grow until the whole sentence fits
@@ -109,9 +113,10 @@ export function layoutPlayCall(
     usual,
     Math.min(snap(room), snapUp(Math.max(0, ...sentence) + RAIL * 3 + header)),
   );
-  const total = stacked ? h * 3 + GAP * 2 : w * 3 + GAP * 2;
+  // fewer than three cards stand in the middle
+  const total = titles.length * ((stacked ? h : w) + GAP) - GAP;
   const x0 = stacked ? Math.floor((left + right - w) / 2) : Math.floor((left + right - total) / 2);
-  const cards = SLOTS.map((_, i) =>
+  const cards = titles.map((_, i) =>
     stacked
       ? { x: x0, y: bottom - total + i * (h + GAP), w, h }
       : { x: x0 + i * (w + GAP), y: bottom - h, w, h },
@@ -262,54 +267,70 @@ function face(
   });
 }
 
+/** The strip offers only what there is: the other list on the left, the next page on the right. */
 function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
+  const tricks = st.showing === 'tricks';
+  const other = tricks || st.tricksLeft !== null;
+  if (!other && !st.more) return [];
   const { s } = ui;
   const box = drawStrip(ui, 640, dy);
   const mid = box.y + Math.floor(box.h / 2);
-  const tricks = st.showing === 'tricks';
   const dir = directionWidth(ui);
   const words = (long: boolean): [string, string] => [
-    tricks ? (long ? 'BACK TO PLAYS' : 'PLAYS') : long ? 'DIRTY TRICKS' : 'TRICKS',
-    long ? (tricks ? 'MORE TRICKS' : 'MORE PLAYS') : 'MORE',
+    !other ? '' : tricks ? (long ? 'BACK TO PLAYS' : 'PLAYS') : long ? 'DIRTY TRICKS' : 'TRICKS',
+    !st.more ? '' : long ? (tricks ? 'MORE TRICKS' : 'MORE PLAYS') : 'MORE',
   ];
   const count = tricks ? '' : ` ${st.tricksLeft}`;
   const size = ([a, b]: [string, string]): number =>
-    BOMB.w +
-    6 +
-    textWidth('text', a + count) +
-    textWidth('text', `→ ${b}`) +
-    (dir ? dir * 2 + 10 : 0) +
+    (other ? BOMB.w + 6 + textWidth('text', a + count) + (dir ? dir + 5 : 0) : 0) +
+    (b ? textWidth('text', `→ ${b}`) + (dir ? dir + 5 : 0) : 0) +
     36;
   const pair = size(words(true)) <= box.w ? words(true) : words(false);
+  const hots: Hot[] = [];
   let x = box.x + RAIL + 5;
-  s.blit(BOMB, x, mid - 12);
-  x += BOMB.w + 4;
-  x += drawText(s, pair[0] + count, x, mid - 5) + 5;
-  if (dir) x += drawDirection(ui, tricks ? 'up' : 'down', x, mid - 9);
-  const leftEnd = x;
-  let r = box.x + box.w - RAIL - 6;
-  if (dir) {
-    r -= dir;
-    drawDirection(ui, 'right', r, mid - 9);
-    r -= 5;
+  if (other) {
+    s.blit(BOMB, x, mid - 12);
+    x += BOMB.w + 4;
+    x += drawText(s, pair[0] + count, x, mid - 5) + 5;
+    if (dir) x += drawDirection(ui, tricks ? 'up' : 'down', x, mid - 9);
+    hots.push(
+      ...hot(ui, tricks ? 'up' : 'down', { x: box.x, y: box.y, w: x - box.x, h: box.h }),
+    );
   }
-  r -= textWidth('text', pair[1]);
-  drawText(s, pair[1], r, mid - 5);
-  r -= 5 + textWidth('text', '→');
-  drawText(s, '→', r, mid - 5, { style: 'gold' });
+  let r = box.x + box.w - RAIL - 6;
+  if (st.more) {
+    if (dir) {
+      r -= dir;
+      drawDirection(ui, 'right', r, mid - 9);
+      r -= 5;
+    }
+    r -= textWidth('text', pair[1]);
+    drawText(s, pair[1], r, mid - 5);
+    r -= 5 + textWidth('text', '→');
+    drawText(s, '→', r, mid - 5, { style: 'gold' });
+    hots.push(...hot(ui, 'right', { x: r - 4, y: box.y, w: box.x + box.w - r + 4, h: box.h }));
+  }
   // the one rule about tricks, where it fits between the two ends
   const rule = 'EACH ONCE A HALF';
-  if (tricks && r - leftEnd >= textWidth(ui.fine, rule) + 24)
-    drawText(s, rule, Math.floor((leftEnd + r) / 2), mid - Math.ceil(capHeight(ui.fine) / 2), {
+  if (tricks && st.cards.length && r - x >= textWidth(ui.fine, rule) + 24)
+    drawText(s, rule, Math.floor((x + r) / 2), mid - Math.ceil(capHeight(ui.fine) / 2), {
       font: ui.fine,
       align: 'center',
       style: 'gold',
     });
-  return [
-    ...hot(ui, tricks ? 'up' : 'down', { x: box.x, y: box.y, w: leftEnd - box.x, h: box.h }),
-    ...hot(ui, 'right', { x: r - 4, y: box.y, w: box.x + box.w - r + 4, h: box.h }),
-  ];
+  return hots;
 }
+
+/** An empty list says so, where the cards would be. */
+function nothing(ui: Ui, st: PlayCallState, below: number): void {
+  const words = emptyWords(st);
+  const w = snapUp(textWidth('text', words) + RAIL * 2 + 16);
+  const box = { x: Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2), y: below - 48, w, h: 32 };
+  drawFrame(ui.s, box.x, box.y, box.w, box.h, { fill: 'pit' });
+  drawText(ui.s, words, box.x + Math.floor(w / 2), box.y + 11, { align: 'center' });
+}
+export const emptyWords = (st: PlayCallState): string =>
+  st.showing === 'tricks' ? 'NO DIRTY TRICKS' : 'NO PLAY TO CALL';
 
 /** Seconds left to call a play, on a small plate that hangs from the score bar. */
 function playClock(ui: Ui, seconds: number, dy: number): void {
@@ -334,7 +355,9 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
   const hots: Hot[] = [];
   const low = stripDrop(ui, plan, st);
   const edge = plan.strip.y + low;
-  const order = [0, 1, 2].sort((a, b) => Number(st.gold === a) - Number(st.gold === b));
+  const order = st.cards
+    .map((_, i) => i)
+    .sort((a, b) => Number(st.gold === a) - Number(st.gold === b));
   if (st.playClock !== undefined && low < 24) playClock(ui, st.playClock, low);
   ui.s.clip({ x: 0, y: 0, w: ui.w, h: edge + Math.floor(plan.strip.h / 2) }, () => {
     for (const i of order) {
@@ -345,6 +368,7 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
       hots.push(...hot(ui, SLOTS[i]!, at, { x: 0, y: 0, w: ui.w, h: edge }));
     }
   });
+  if (!st.cards.length && !low) nothing(ui, st, plan.strip.y);
   if (edge < ui.h + KNOB) hots.push(...strip(ui, st, low));
   return st.called === undefined ? hots : [];
 }

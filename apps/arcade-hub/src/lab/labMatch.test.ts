@@ -27,8 +27,8 @@ describe('cards from the real playbook', () => {
   );
 
   it('offers every play, three to a page, with run, short and deep under the same thumb', () => {
-    expect(offense.length % 3).toBe(0);
-    expect(defense.length % 3).toBe(0);
+    expect(offense.slice(18).map((c) => c.card.tag)).toEqual(['PUNT', 'FIELD GOAL']);
+    expect(defense).toHaveLength(Object.keys(DEFENSE_PLAYS).length);
     expect(new Set(offense.map((c) => c.id))).toEqual(new Set(Object.keys(OFFENSE_PLAYS)));
     expect(new Set(defense.map((c) => c.id))).toEqual(new Set(Object.keys(DEFENSE_PLAYS)));
     offense
