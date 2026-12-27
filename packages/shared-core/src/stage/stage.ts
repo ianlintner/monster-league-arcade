@@ -56,6 +56,8 @@ export interface Upright {
   readonly bright?: boolean;
   /** Drawn over all bodies: the ball and the puck are never hidden. */
   readonly onTop?: boolean;
+  /** Colour of the light around something small on top while bodies stand before it. */
+  readonly halo?: number;
   /** Drawn right behind and right before the body, like a stick in its hands. */
   readonly behind?: Extra;
   readonly infront?: Extra;
@@ -123,6 +125,15 @@ function hidden(placed: readonly Placed[], i: number): boolean {
   }
   return covered.size > reach * 0.9;
 }
+
+/** Whether a body stands before something small, so it is one of many colours in a pile. */
+const inPile = (placed: readonly Placed[], { x, y, groundY }: Placed): boolean =>
+  placed.some(({ item, drawing: { frame }, x: at, y: foot, groundY: ground }) => {
+    if (item.shadow !== 'body' || ground <= groundY) return false;
+    return Math.abs(x - at) <= frame.width >> 1 && y > foot - frame.footY;
+  });
+/** Half the width of the light around it, in pixels. */
+const HALO = 10;
 
 /** The colour that marks a body: its ring, or that of its letter. */
 const markOf = ({ ring, badge }: Upright): number | undefined =>
@@ -250,7 +261,14 @@ export class Stage {
     placed.forEach(({ item, drawing, x, y }, i) => {
       if (buried[i]) picture.outline(drawing.frame, x, y, markOf(item)!, drawing.flip);
     });
-    for (const one of placed) if (one.item.onTop) body(one);
+    for (const one of placed) {
+      const { item, x, y } = one;
+      if (!item.onTop) continue;
+      if (item.halo !== undefined && inPile(placed, one)) {
+        picture.ring(x, y - 2, HALO, item.halo, RING_EDGE);
+      }
+      body(one);
+    }
     this.particles.draw(picture, view, camera);
     this.bursts.draw(picture, view, camera);
     arena.foreground?.(scene);

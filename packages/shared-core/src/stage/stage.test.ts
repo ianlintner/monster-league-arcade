@@ -130,6 +130,27 @@ describe('Stage', () => {
     expect(count(show([me, ...others]), 0, 50).above).toBe(0);
   });
 
+  it('puts a light around a puck under a pile of bodies, and only then', () => {
+    const dot: SpriteFrame = {
+      width: 9,
+      height: 5,
+      footX: 4,
+      footY: 4,
+      pixels: new Uint8Array(45).fill(1),
+    };
+    const puck = body('puck', 0, 52, {
+      onTop: true,
+      shadow: 'spot',
+      halo: RING,
+      drawing: () => ({ frame: dot, flip: false }),
+    });
+    const lit = (...others: Upright[]): number =>
+      show([puck, ...others]).picture.pixels.filter((colour) => colour === RING).length;
+    expect(lit(body('before it', 0.4, 50))).toBeGreaterThan(20);
+    expect(lit()).toBe(0);
+    expect(lit(body('behind it', 0, 54), body('beside it', 5, 50))).toBe(0);
+  });
+
   it('never hides the ball or the puck', () => {
     const ball = body('ball', 0, 53, { onTop: true, shadow: 'spot', kit: makeKit([0xffffff]) });
     const { stage, picture } = show([ball, body('near', 0, 50)]);

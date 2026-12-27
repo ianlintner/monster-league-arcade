@@ -294,6 +294,7 @@ export class HockeyStage {
       shadow: 'spot',
       bright: true,
       onTop: true,
+      halo: RINGS.carrier,
       drawing: (size) => PUCK[size]!,
     };
   }
