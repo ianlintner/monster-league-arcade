@@ -8,7 +8,13 @@
  *   &hands=pad:xbox (or keys, touch)  &at=2.5 (stand still at that second, 20 at the most)
  * Anything unknown means the usual. Keys 1 to 9 jump from screen to screen.
  */
-import { InputManager, getArena, type ArenaId, type FactionId } from '@monster-league/shared-core';
+import {
+  InputManager,
+  getArena,
+  getFaction,
+  type ArenaId,
+  type FactionId,
+} from '@monster-league/shared-core';
 import {
   Art,
   ArenaSelectScreen,
@@ -159,7 +165,12 @@ const NEWS: Record<BannerKind, Banner> = {
   goal: { kind: 'goal', team: home, line: scored('goal') },
   firstDown: { kind: 'firstDown', team: home, line: '12 YARDS' },
   fumble: { kind: 'fumble', team: away, line: `${teamLook(away).nick} BALL` },
-  casualty: { kind: 'casualty', team: away, line: 'LURCH LOMBARDI', skulls: { lost: 3, limit: 4 } },
+  casualty: {
+    kind: 'casualty',
+    team: away,
+    line: getFaction(away).stars[1]!.name.toUpperCase(),
+    skulls: { lost: 3, limit: 4 },
+  },
   penalty: { kind: 'penalty', team: away, line: 'DELAY OF GAME: 5 YARDS' },
   trick: { kind: 'trick', team: home, line: 'GHOUL GAS', trick: trickIcon('GHOUL_GAS') },
 };

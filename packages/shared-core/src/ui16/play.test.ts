@@ -159,7 +159,7 @@ describe('over the match', () => {
       {
         kind: 'casualty',
         team: 'deadskins',
-        line: 'LURCH LOMBARDI',
+        line: 'GRISTLE GUNDERSON',
         skulls: { lost: 2, limit: 4 },
       },
       () => order.push('casualty'),
@@ -168,7 +168,7 @@ describe('over the match', () => {
       order.push('touchdown'),
     );
     run(0.5);
-    expect(hud.words(ui)).toBe('Casualty! Lurch Lombardi. 2 of 4 lost.');
+    expect(hud.words(ui)).toBe('Casualty! Gristle Gunderson. 2 of 4 lost.');
     expect(hud.urgent).toBe(true);
     run(2);
     expect(order).toEqual(['casualty']);
