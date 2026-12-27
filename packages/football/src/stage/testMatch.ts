@@ -16,12 +16,10 @@ function block(width: number, height: number): SpriteFrame {
   return { width, height, footX: width >> 1, footY: height - 1, pixels };
 }
 
-/** A prop box that has every prop anybody asks for: a small block. */
+/** Every prop is the same small block. */
 export function anyProp(): PropBox {
   const art: PropArt = { kit: makeKit([0xdb6db6]), sizes: SIZE_STEPS.map(() => block(20, 16)) };
-  return new Proxy(new Map<string, PropArt>(), {
-    get: (map, key) => (key === 'get' ? () => art : Reflect.get(map, key, map)),
-  });
+  return { get: () => art };
 }
 
 export function blockTeam(): StageTeam {

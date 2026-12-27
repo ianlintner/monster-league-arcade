@@ -3,7 +3,7 @@
  * They have fixed seats in the stadium and stand in the shade behind the fence or the glass.
  */
 import { randomSource } from './groundBrush';
-import type { PropArt, PropBox } from './props';
+import { FAN_KINDS, type PropArt, type PropBox } from './props';
 import type { Backdrop } from './stage';
 
 export interface Seat {
@@ -23,9 +23,6 @@ interface Fan extends Seat {
   readonly mood: number;
 }
 
-/** How many different monsters the props hold. */
-const KINDS = 12;
-
 export class Crowd {
   /** 0 is a quiet moment, 1 a touchdown. Falls back by itself. */
   excitement = 0;
@@ -36,11 +33,11 @@ export class Crowd {
     this.fans = [...seats]
       .sort((a, b) => b.w - a.w || Math.abs(b.u) - Math.abs(a.u))
       .map((seat) => {
-        const kind = Math.floor(random() * KINDS);
+        const kind = Math.floor(random() * FAN_KINDS);
         return {
           ...seat,
-          calm: art.get(`fan${kind}-calm`)!,
-          cheer: art.get(`fan${kind}-cheer`)!,
+          calm: art.get(`fan${kind}-calm`),
+          cheer: art.get(`fan${kind}-cheer`),
           flip: random() < 0.5,
           mood: random(),
         };

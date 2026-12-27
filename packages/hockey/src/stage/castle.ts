@@ -155,7 +155,7 @@ export class CastleHall implements Arena {
       const kind = (i * 7 + 84) % 12;
       const wild = this.crowd.excitement;
       const up = (time * (0.7 + wild) + i * 0.37) % 3 < 0.35 + wild * 2;
-      const art = this.art.get(`fan${kind}-${up ? 'cheer' : 'calm'}`)!;
+      const art = this.art.get(`fan${kind}-${up ? 'cheer' : 'calm'}`);
       const x = Math.floor(view.width / 2 + (i * 7.4 + ((i * 3) & 1) - camera.u) * scale);
       const y = row + 13 + ((i * 5) & 7) - (up ? 2 + Math.round(wild * 5) : 0);
       picture.sprite(art.sizes[0]!, x - 1, y - 1, RIM, i % 2 === 0);
@@ -167,7 +167,8 @@ export class CastleHall implements Arena {
     FIRES.forEach(({ u, w }, i) => {
       const foot = view.project(u, w, camera);
       if (foot.y < 0 || foot.y > view.height + 80) return;
-      const art = this.art.get(`brazier-${Math.floor(time * 9 + i * 0.7) % 2}`)!;
+      const high = Math.floor(time * 9 + i * 0.7) % 2 === 1;
+      const art = this.art.get(high ? 'brazier-1' : 'brazier-0');
       const y = foot.y - Math.round(1.5 * foot.scale);
       picture.sprite(art.sizes[sizeAt(foot.y)]!, foot.x, y, art.kit.bands[2]!, u > 0);
     });

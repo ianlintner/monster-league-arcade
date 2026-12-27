@@ -4,7 +4,42 @@
  */
 import type { ImagePixels } from './pose';
 import type { Upright } from './stage';
-import { makeKit, type Kit, type SpriteFrame } from './sprites';
+import { SIZE_STEPS, makeKit, type Kit, type SpriteFrame } from './sprites';
+
+/** How many different monsters sit in a crowd. */
+export const FAN_KINDS = 12;
+
+const THINGS = [
+  'arch',
+  'banner',
+  'brazier-0',
+  'brazier-1',
+  'crooked-tree',
+  'cross',
+  'crypt',
+  'firebowl',
+  'floodlight',
+  'gargoyle',
+  'lantern',
+  'pillar',
+  'pumpkin',
+  'statue',
+  'stump',
+  'tombstone',
+  'torch',
+  'tree',
+] as const;
+
+export type PropName = (typeof THINGS)[number] | `fan${number}-${'calm' | 'cheer'}`;
+
+/** Every prop that the places of both sports ask for. */
+export const PROP_NAMES: readonly PropName[] = [
+  ...THINGS,
+  ...Array.from(
+    { length: FAN_KINDS },
+    (_, kind) => [`fan${kind}-calm`, `fan${kind}-cheer`] as const,
+  ),
+].flat();
 
 /** For each prop, where its four sizes are: left, top, width, height. */
 export type PropPlaces = Readonly<Record<string, readonly (readonly number[])[]>>;
@@ -14,12 +49,24 @@ export interface PropArt {
   readonly sizes: readonly SpriteFrame[];
 }
 
-export type PropBox = ReadonlyMap<string, PropArt>;
+export interface PropBox {
+  get(name: PropName): PropArt;
+}
 
-/** Cut all props out of their picture. Props stand on the middle of their lowest line. */
+/**
+ * Cut the props out of their picture. Props stand on the middle of their lowest line. A picture and
+ * a list that do not fit this version of the game, like old ones from a cache, are refused here:
+ * later the match would stop at the first prop that is missing.
+ */
 export function cutProps(image: ImagePixels, places: PropPlaces): PropBox {
-  const box = new Map<string, PropArt>();
-  for (const [name, boxes] of Object.entries(places)) {
+  const box = new Map<PropName, PropArt>();
+  for (const name of PROP_NAMES) {
+    const boxes = places[name] ?? [];
+    const fits = boxes.every(
+      ([left = 0, top = 0, width = 0, height = 0]) =>
+        width > 0 && height > 0 && left + width <= image.width && top + height <= image.height,
+    );
+    if (boxes.length !== SIZE_STEPS.length || !fits) throw new Error(`props: no usable ${name}`);
     const numbers = new Map<number, number>();
     const sizes = boxes.map((place): SpriteFrame => {
       const [left, top, width, height] = place as [number, number, number, number];
@@ -37,7 +84,13 @@ export function cutProps(image: ImagePixels, places: PropPlaces): PropBox {
     });
     box.set(name, { kit: makeKit([...numbers.keys()]), sizes });
   }
-  return box;
+  return {
+    get(name) {
+      const art = box.get(name);
+      if (!art) throw new Error(`props: no ${name}`);
+      return art;
+    },
+  };
 }
 
 /** Stand a prop somewhere. */

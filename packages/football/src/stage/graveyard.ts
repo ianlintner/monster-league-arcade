@@ -17,6 +17,7 @@ import {
   type Lens,
   type PropArt,
   type PropBox,
+  type PropName,
   type Seat,
   type Upright,
 } from '@monster-league/shared-core/stage';
@@ -90,8 +91,8 @@ function lamps(): Lamp[] {
 /** Everything that stands around the field; what is beyond the back fence comes first. */
 function furniture(art: PropBox): Upright[] {
   const props: Upright[] = [];
-  const put = (name: string, u: number, w: number, extra?: Parameters<typeof stand>[3]): number =>
-    props.push(stand(art.get(name)!, u, w, extra));
+  const put = (name: PropName, u: number, w: number, extra?: Parameters<typeof stand>[3]): number =>
+    props.push(stand(art.get(name), u, w, extra));
   put('crypt', 0, 128.6, { bright: true, shadow: 'none' });
   for (const side of SIDES) {
     const flip = side > 0;
@@ -156,7 +157,7 @@ export class Graveyard implements Arena {
     const all = furniture(art);
     this.props = all.filter(({ w }) => w <= BACK_FENCE);
     this.beyond = all.filter(({ w }) => w > BACK_FENCE).sort((a, b) => b.w - a.w);
-    this.mast = art.get('floodlight')!;
+    this.mast = art.get('floodlight');
     this.crowd = new Crowd(art, seats());
     this.hazards = new Hazards(art);
     this.marks = { scrimmage: null, firstDown: null, near, far };

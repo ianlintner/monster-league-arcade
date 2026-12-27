@@ -223,8 +223,8 @@ export class Hazards {
     let body = this.standing.get(spot.id);
     if (!body) {
       const { u, w } = hazardPlace(spot);
-      if (spot.kind === 'MINE') body = stand(this.art.get('pumpkin')!, u, w, { bright: true });
-      else body = stand(this.art.get('tombstone')!, u, w);
+      if (spot.kind === 'MINE') body = stand(this.art.get('pumpkin'), u, w, { bright: true });
+      else body = stand(this.art.get('tombstone'), u, w);
       body = { ...body, id: spot.id };
       this.standing.set(spot.id, body);
     }

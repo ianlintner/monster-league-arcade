@@ -24,10 +24,8 @@ const block = (width: number, height: number): SpriteFrame => ({
 });
 const art: PropArt = { kit: makeKit([0xdb6db6]), sizes: SIZE_STEPS.map(() => block(20, 16)) };
 
-/** A prop box that has every prop anybody asks for. */
-export const props: PropBox = new Proxy(new Map<string, PropArt>(), {
-  get: (map, key) => (key === 'get' ? () => art : Reflect.get(map, key, map)),
-});
+/** Every prop is the same small block. */
+export const props: PropBox = { get: () => art };
 
 export const blockTeam = (): HockeyTeam => ({
   book: { drawing: () => ({ frame: block(24, 48), flip: false }) },

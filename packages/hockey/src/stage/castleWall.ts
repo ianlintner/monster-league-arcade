@@ -65,7 +65,7 @@ function paintWall(art: PropBox): Picture {
     if (dark > 0) wall.pixels[at] = (dark > 1 ? night : dusk)[tableIndex(wall.pixels[at]!)]!;
   }
   for (const { name, x, up } of FITTINGS) {
-    const { sizes, kit } = art.get(name)!;
+    const { sizes, kit } = art.get(name);
     const band = name === 'banner' ? 2 : name === 'statue' ? 2 : 1;
     for (const side of [-1, 1]) {
       wall.sprite(sizes[0]!, WIDTH / 2 + side * x, HEIGHT - 1 - up, kit.bands[band]!, side > 0);
@@ -101,7 +101,7 @@ export class CastleWall {
         picture.pixels.set(this.strip.pixels.subarray(from, from + view.width), line);
       }
     }
-    const torch = this.art.get('torch')!;
+    const torch = this.art.get('torch');
     for (const x of TORCHES) {
       for (const side of [-1, 1]) {
         const flicker = Math.floor(time * 10 + x) % 3 === 0;
