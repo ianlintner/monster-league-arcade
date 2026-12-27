@@ -620,6 +620,224 @@ body.gsn-crt-on .gsn-crt-overlay {
   background: var(--gsn-void-black);
 }
 
+/* Hockey: the canvas keeps the 16:9 logical ratio at every viewport. The page
+   script (hockeyLayout.ts) picks one width/height pair from the space left
+   around the rink and writes both; CSS never caps one axis on its own.
+   The chrome is a single screen-height column: no big bottom gutter, and the
+   toolbar buttons stay visible on every viewport so mute, CRT and hub are
+   never keyboard-only. */
+body.gsn-hockey-live .gsn-chrome {
+  padding: 12px 20px 8px;
+}
+body.gsn-hockey-live .gsn-header {
+  padding-bottom: 6px;
+  margin-bottom: 0;
+}
+body.gsn-hockey-live .gsn-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+body.gsn-hockey-live .gsn-scorebug {
+  margin-bottom: 4px;
+}
+body.gsn-hockey-live .gsn-preview-notice {
+  margin: 0 0 6px;
+}
+body.gsn-hockey-live .gsn-stage {
+  margin: 0 auto 6px;
+}
+body.gsn-hockey-live .gsn-canvas-bezel {
+  padding: 6px;
+  border-width: 3px;
+}
+/* The rink slot is focusable (tabindex="0") so gameplay keys are scoped to it
+   and never stolen from the chrome. Focus is drawn as a ring on the bezel. */
+body.gsn-hockey-live .gsn-canvas-bezel:focus {
+  outline: none;
+}
+body.gsn-hockey-live .gsn-canvas-bezel:focus-visible {
+  outline: 2px solid var(--gsn-spectral-cyan);
+  outline-offset: 2px;
+}
+body.gsn-hockey-live .gsn-banner:empty,
+body.gsn-hockey-live .gsn-banner {
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+}
+body.gsn-hockey-live .gsn-control-bar {
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  body.gsn-hockey-live .gsn-chrome {
+    padding: 8px 8px 6px;
+  }
+  body.gsn-hockey-live .gsn-brand {
+    font-size: 18px;
+  }
+  body.gsn-hockey-live .gsn-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  body.gsn-hockey-live .gsn-toolbar .gsn-btn {
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+  body.gsn-hockey-live .gsn-preview-notice {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  body.gsn-hockey-live .gsn-control-bar {
+    display: none;
+  }
+}
+
+@media (max-height: 520px) {
+  body.gsn-hockey-live .gsn-chrome {
+    padding: 4px 8px 4px;
+  }
+  body.gsn-hockey-live .gsn-header {
+    padding-bottom: 2px;
+  }
+  body.gsn-hockey-live .gsn-brand {
+    font-size: 15px;
+  }
+  body.gsn-hockey-live .gsn-brand__sub {
+    font-size: 9px;
+  }
+  body.gsn-hockey-live .gsn-toolbar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-bottom: 2px;
+  }
+  body.gsn-hockey-live .gsn-toolbar .gsn-btn {
+    padding: 3px 6px;
+    font-size: 9px;
+    line-height: 1.2;
+    min-height: 0;
+  }
+  body.gsn-hockey-live .gsn-scorebug {
+    margin-bottom: 2px;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+  body.gsn-hockey-live .gsn-preview-notice {
+    margin: 0 0 2px;
+    padding: 1px 6px;
+    font-size: 9px;
+    line-height: 1.25;
+    /* One line on a phone-landscape fold: the notice must not eat rink height. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.gsn-hockey-live .gsn-stage {
+    margin: 0 auto 2px;
+  }
+  body.gsn-hockey-live .gsn-canvas-bezel {
+    padding: 2px;
+    border-width: 2px;
+  }
+  body.gsn-hockey-live .gsn-control-bar {
+    display: none;
+  }
+  body.gsn-hockey-live .gsn-touch-pads {
+    grid-auto-rows: 38px;
+    gap: 4px;
+    margin-top: 2px;
+    padding-bottom: max(2px, env(safe-area-inset-bottom));
+  }
+  body.gsn-hockey-live .gsn-touchpad {
+    font-size: 10px;
+    line-height: 1;
+  }
+}
+
+/* Short viewports (landscape phones, small windows): the scorebug row is
+   compressed to one line so the whole rink and its controls fit the fold. */
+@media (max-height: 520px) {
+  body.gsn-hockey-live .gsn-scorebug {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 2px 6px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__team {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+  }
+  body.gsn-hockey-live .gsn-scorebug__name,
+  body.gsn-hockey-live .gsn-scorebug__score,
+  body.gsn-hockey-live .gsn-scorebug__clock {
+    font-size: 12px;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__center {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 0 4px;
+  }
+  body.gsn-hockey-live .gsn-scorebug__score {
+    margin: 0;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__score:nth-child(2) {
+    grid-area: auto;
+  }
+  body.gsn-hockey-live .gsn-scorebug > .gsn-scorebug__team:nth-child(5) {
+    justify-content: flex-end;
+  }
+}
+
+/* Touch pads: every order the keyboard can give is a button here, so a phone
+   or any keyboard-less device can switch skaters, pass, check, turbo and
+   shoot. Laid out in one row under the rink so they fit a 390px landscape
+   fold beside the rink without scrolling. */
+.gsn-touch-pads {
+  display: none;
+}
+body.gsn-hockey-live[data-hockey-pads='on'] .gsn-touch-pads {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: 44px;
+  gap: 5px;
+  margin: 4px auto 0;
+  max-width: 560px;
+  padding: 0 max(4px, env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom));
+}
+.gsn-touchpad {
+  font-family: var(--gsn-font-pixel);
+  font-size: 11px;
+  color: var(--gsn-aged-parchment);
+  background: var(--gsn-iron-bezel);
+  border: 2px solid var(--gsn-void-black);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--gsn-tombstone-gray);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gsn-touchpad--shoot {
+  color: var(--gsn-void-black);
+  background: var(--gsn-spectral-cyan);
+}
+.gsn-touchpad[data-pressed='true'] {
+  transform: translateY(1px);
+  filter: brightness(1.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gsn-touchpad[data-pressed='true'] {
+    transform: none;
+  }
+}
+
 .gsn-control-bar {
   display: flex;
   flex-wrap: wrap;

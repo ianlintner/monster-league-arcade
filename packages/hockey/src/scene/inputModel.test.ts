@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyHumanKey,
+  clearHeld,
+  emptyHumanInput,
+  isInteractiveTarget,
+  moveVector,
+  ownsRinkKey,
+  RINK_KEYS,
+} from './inputModel';
+
+describe('hockey input model', () => {
+  it('a released pointer never steers, and keyboard takes over', () => {
+    const st = emptyHumanInput();
+    st.steer = { x: 900, y: 500 };
+    expect(moveVector(st, { x: 400, y: 200 }).x).toBeGreaterThan(0);
+    // Release (or cancel) clears steering: nothing is held, no movement.
+    st.steer = null;
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: 0 });
+    // ArrowUp held while a pointer is released moves straight up, not down-right.
+    applyHumanKey(st, 'ArrowUp', true);
+    st.steer = null;
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: -1 });
+  });
+
+  it('keyboard wins over a held pointer', () => {
+    const st = emptyHumanInput();
+    st.steer = { x: 900, y: 500 };
+    applyHumanKey(st, 'ArrowUp', true);
+    expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: -1 });
+  });
+
+  it('never owns Tab or the mute key; Q and E cycle skaters only when the rink is focused', () => {
+    const st = emptyHumanInput();
+    expect(applyHumanKey(st, 'KeyM', true)).toBe(false);
+    expect(applyHumanKey(st, 'Tab', true)).toBe(false);
+    expect(RINK_KEYS.has('KeyM')).toBe(false);
+    expect(RINK_KEYS.has('Tab')).toBe(false);
+    // Neither is ever owned, even in a fully focused rink.
+    expect(ownsRinkKey('KeyM', true, null)).toBe(false);
+    // Tab is a page key: focus moves, the rink never latches a cycle from it.
+    expect(ownsRinkKey('Tab', true, null)).toBe(false);
+    // With the rink focused, Q/E cycle skaters.
+    expect(ownsRinkKey('KeyQ', true, null)).toBe(true);
+    expect(ownsRinkKey('KeyE', true, null)).toBe(true);
+    applyHumanKey(st, 'KeyQ', true);
+    expect(st.cycle).toBe(-1);
+    applyHumanKey(st, 'KeyE', true);
+    expect(st.cycle).toBe(-1);
+    expect(st.pass).toBe(true);
+  });
+
+  it('keeps keys scoped: unfocused rink or a focused control never yields gameplay keys', () => {
+    // Not focused: every gameplay key passes through to the page.
+    for (const code of ['ArrowUp', 'Space', 'KeyE', 'ShiftLeft', 'KeyQ']) {
+      expect(ownsRinkKey(code, false, null)).toBe(false);
+    }
+    // A key event from an interactive control is never the rink's, even if focused.
+    const button = document.createElement('button');
+    const link = document.createElement('a');
+    link.href = '/';
+    const plain = document.createElement('div');
+    expect(isInteractiveTarget(button)).toBe(true);
+    expect(isInteractiveTarget(link)).toBe(true);
+    expect(isInteractiveTarget(plain)).toBe(false);
+    expect(ownsRinkKey('Space', true, button)).toBe(false);
+    expect(ownsRinkKey('Tab', true, button)).toBe(false);
+    // Focused rink with no interactive target: gameplay keys are owned.
+    expect(ownsRinkKey('Space', true, plain)).toBe(true);
+  });
+
+  it('held keys clear on blur', () => {
+    const st = emptyHumanInput();
+    applyHumanKey(st, 'ShiftLeft', true);
+    applyHumanKey(st, 'Space', true);
+    applyHumanKey(st, 'ArrowLeft', true);
+    clearHeld(st);
+    expect(st.turbo).toBe(false);
+    expect(st.shoot).toBe(false);
+    expect(st.left).toBe(false);
+    expect(st.keys.size).toBe(0);
+    expect(moveVector(st, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('keyup of one shift key does not drop turbo while the other is held', () => {
+    const st = emptyHumanInput();
+    applyHumanKey(st, 'ShiftLeft', true);
+    applyHumanKey(st, 'ShiftRight', true);
+    applyHumanKey(st, 'ShiftLeft', false);
+    expect(st.turbo).toBe(true);
+    applyHumanKey(st, 'ShiftRight', false);
+    expect(st.turbo).toBe(false);
+  });
+
+  it('latches one-shot orders once per keydown', () => {
+    const st = emptyHumanInput();
+    applyHumanKey(st, 'Space', true);
+    applyHumanKey(st, 'Space', true);
+    expect(st.shoot).toBe(true);
+    st.shoot = false;
+    applyHumanKey(st, 'Space', false);
+    expect(st.shoot).toBe(false);
+  });
+});

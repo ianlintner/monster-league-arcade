@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>GSN 66.6 — Monster League Hockey</title>
   </head>
   <body>
@@ -16,10 +16,20 @@
         <button class="gsn-btn" type="button" data-crt-toggle aria-pressed="false">
           CRT Scanlines
         </button>
+        <button
+          class="gsn-btn"
+          type="button"
+          data-mute-toggle
+          data-testid="mute-toggle"
+          aria-pressed="false"
+        >
+          Sound: On [M]
+        </button>
       </div>
       <div id="scorebug" data-testid="scorebug"></div>
       <p class="gsn-preview-notice" data-testid="hockey-preview-notice">
-        PREVIEW — empty rink, no teams or scoring yet. Full 5v5 hockey is still being built.
+        PREVIEW — playable 3-on-3 crypt rink, three 60-second periods; full 5v5 and league modes are
+        still being built.
       </p>
       <div class="gsn-stage">
         <div class="gsn-canvas-bezel" id="game" data-testid="game"></div>
@@ -27,11 +37,59 @@
       <div class="gsn-banner" id="banner"></div>
       <div class="gsn-control-bar" data-testid="control-bar">
         <span class="gsn-control-bar__prompt"
-          >Move the mouse to drag the puck &nbsp; <b>[A]</b> Shoot &nbsp; <b>[B]</b> Check &nbsp;
-          <b>[C]</b> Turbo</span
+          >Skate <b>[WASD]</b> / arrows / drag · <b>[Space]</b> Shoot · <b>[E]</b> Pass ·
+          <b>[Shift]</b> Check &amp; Turbo · <b>[Q]</b> Switch skater (click the rink to give it
+          keys)</span
         >
       </div>
-      <p class="gsn-visually-hidden">Frozen-crypt rink preview · 640x360</p>
+      <div class="gsn-touch-pads" data-testid="touch-pads" aria-label="Touch controls">
+        <button
+          class="gsn-touchpad"
+          type="button"
+          data-hockey-order="switch"
+          data-testid="pad-switch"
+          aria-label="Switch skater"
+        >
+          SWITCH
+        </button>
+        <button
+          class="gsn-touchpad"
+          type="button"
+          data-hockey-order="pass"
+          data-testid="pad-pass"
+          aria-label="Pass"
+        >
+          PASS
+        </button>
+        <button
+          class="gsn-touchpad"
+          type="button"
+          data-hockey-order="check"
+          data-testid="pad-check"
+          aria-label="Body check"
+        >
+          CHECK
+        </button>
+        <button
+          class="gsn-touchpad"
+          type="button"
+          data-hockey-order="turbo"
+          data-testid="pad-turbo"
+          aria-label="Turbo (hold)"
+        >
+          TURBO
+        </button>
+        <button
+          class="gsn-touchpad gsn-touchpad--shoot"
+          type="button"
+          data-hockey-order="shoot"
+          data-testid="pad-shoot"
+          aria-label="Shoot"
+        >
+          SHOOT
+        </button>
+      </div>
+      <p class="gsn-visually-hidden">Frozen-crypt rink · 3 skaters and a goalie a side</p>
     </div>
     <script type="module" src="/src/hockey.ts"></script>
   </body>
