@@ -39,7 +39,8 @@
   "upperArm": 9.8,
   "forearm": 9.4,
   "jawY": 1.6,
-  "jawZ": 0.8
+  "jawZ": 0.8,
+  "lie": 3.4
  },
  "look": {
   "head": {
@@ -635,10 +636,6 @@
   }
  },
  "moves": {
-  "list": [
-   "stance",
-   "run"
-  ],
   "stance": {
    "stance": "lineman"
   },

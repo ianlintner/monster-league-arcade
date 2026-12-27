@@ -9,7 +9,6 @@ from __future__ import annotations
 import numpy as np
 
 from .body import merge
-from .rig import mix_poses
 
 RUN_FOOT = [  # right foot over one stride: forward, height, toe lift, heel lift
     (0.62, 0.05, 18, 0), (0.30, 0.0, 0, 0), (-0.14, 0.0, 0, 8), (-0.52, 0.0, 0, 48),
@@ -88,20 +87,6 @@ def stance(style):
     return out
 
 
-def play(keys, style):
-    """Turn key poses into frames. Each key: ``(pose, frames to get there, ms, extras)``."""
-    base = stance_pose(style)
-    out, last = [], base
-    for pose, steps, ms, *extra in keys:
-        full = merge(base, {"armR": None, "armL": None}) if False else pose
-        for j in range(1, steps + 1):
-            t = j / steps
-            t = t * t * (3 - 2 * t) if steps > 2 else t
-            out.append({"pose": mix_poses(last, full, t) if j < steps else full, "ms": ms, **(extra[0] if extra and j == steps else {})})
-        last = full
-    return out
-
-
 # The open pose the painter sees: a wide stride with the arms clear of the body, so that from every
 # side both arms and both legs show most of their surface.
 OPEN = {
@@ -116,12 +101,13 @@ def skin_pose(settings):
     return merge(OPEN, settings["moves"].get("open"))
 
 
-BOOK = {"stance": stance, "run": run}
+MOVES = ["stance", "run", "throw", "dive", "fall", "getup", "celebrate"]
 LOOPS = {"stance", "run", "celebrate"}
+BOOK = {"stance": stance, "run": run}  # moves_action adds the rest
 
 
 def names(settings):
-    return list(settings["moves"].get("list", BOOK))
+    return list(settings["moves"].get("list", MOVES))
 
 
 def loops(move):

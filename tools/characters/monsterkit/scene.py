@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from . import preview, view
+from . import moves, preview, view
+from .rig import Rig
 
 SHADOW = (18, 14, 26)
 
@@ -32,6 +33,24 @@ def put(pic, slots, pal, anchor, at):
     pic[py[ok], px[ok]] = pal[slots[ys[ok], xs[ok]], :3]
 
 
+BALL = [(36, 0, 36), (109, 36, 0), (182, 73, 36), (219, 109, 36), (255, 219, 182)]
+
+
+def ball(pic, x, y, angle=35, long=4.4, thick=2.7):
+    """A small football, so review pictures show how a hand holds it. The game draws its own."""
+    h, w = pic.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    u, v = (xx + 0.5 - x) * c - (yy + 0.5 - y) * s, (xx + 0.5 - x) * s + (yy + 0.5 - y) * c
+    d = np.abs(u / long) ** 1.6 + (v / thick) ** 2
+    body = d < 1
+    pic[d < 1.75] = BALL[0]
+    light = -(xx + 0.5 - x) * 0.5 - (yy + 0.5 - y) * 0.8
+    for k, t in ((1, -9), (2, -0.9), (3, 1.2)):
+        pic[body & (light > t)] = BALL[k]
+    pic[body & (np.abs(v + 0.5) < 0.55) & (np.abs(u) < 1.6) & (np.floor(u).astype(int) % 2 == 0)] = BALL[4]
+
+
 class Cast:
     """Loads finished frames once and hands them out by name."""
 
@@ -48,15 +67,31 @@ class Cast:
         return a[f % len(a), meta["dirs"].index(d)], pal, view.cell(st, size)["anchor"]
 
 
+def hand_at(cid, move, f, d, size, at, side="R"):
+    """Picture position of a hand when the sprite's feet stand on ``at``, and whether it is in front."""
+    st = preview.settings(cid)
+    joints = Rig(st["body"]).solve(moves.clip(move, st)[f]["pose"])
+    cell, basis = view.cell(st, size), view.basis(d, st["camera"])
+    m = joints["hand" + side]
+    p = view.to_pixels(m[:3, :3] @ np.array([0, 1.4, -2.4]) + m[:3, 3], basis, cell)[0]
+    chest = view.to_pixels(joints["chest"][:3, 3], basis, cell)[0]
+    return p[0] - cell["anchor"][0] + at[0], p[1] - cell["anchor"][1] + at[1], p[2] > chest[2] - 4 * size
+
+
 def stage(pic, cast, actors):
-    """Actors are ``(character, move, frame, direction, size, x, y)``; the far ones are drawn first."""
+    """Actors are ``(character, move, frame, direction, size, x, y[, "ball"])``; far ones are drawn first."""
     actors = sorted(actors, key=lambda a: a[6])
-    for cid, move, f, d, size, x, y in actors:
-        wide = {"skeleton-qb": 17, "zombie-lineman": 22}.get(cid, 18) * size
-        shadow(pic, x, y - 1, wide, wide * 0.3)
-    for cid, move, f, d, size, x, y in actors:
+    for cid, move, f, d, size, x, y, *_ in actors:
+        wide = {"skeleton-qb": 19, "zombie-lineman": 25}.get(cid, 19) * size
+        shadow(pic, x, y - 1, wide, wide * 0.27)
+    for cid, move, f, d, size, x, y, *held in actors:
         slots, pal, anchor = cast.frame(cid, move, f, d, size)
+        hx, hy, front = hand_at(cid, move, f, d, size, (x, y)) if held else (0, 0, True)
+        if held and not front:
+            ball(pic, hx, hy, long=4.4 * size, thick=2.7 * size)
         put(pic, slots, pal, anchor, (x, y))
+        if held and front:
+            ball(pic, hx, hy, long=4.4 * size, thick=2.7 * size)
     return pic
 
 

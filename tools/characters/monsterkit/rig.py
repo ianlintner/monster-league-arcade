@@ -88,6 +88,7 @@ class Rig:
         stand = b["ankle"] + self.leg
         pos = np.array([p.get("x", 0), p.get("y", 0), stand / self.leg + p.get("z", 0)]) * self.leg
         rot = turn(p)
+        pos[2] += b.get("lie", 0) * (1 - rot[2, 2]) if rot[2, 2] < 1 else 0  # a thick body lies higher
         out["pelvis"] = frame(rot, pos)
 
         waist = pos + rot @ np.array([0, 0, b["waist"]])
@@ -166,33 +167,3 @@ class Rig:
 
 def _scaled(part, k):
     return {a: v * k for a, v in part.items() if isinstance(v, (int, float))}
-
-
-def mix_poses(a, b, t):
-    """Blend two poses number by number. Keys missing on one side keep the other's value."""
-    if isinstance(a, dict) or isinstance(b, dict):
-        a, b = a or {}, b or {}
-        return {k: mix_poses(a.get(k, b.get(k)), b.get(k, a.get(k)), t) for k in {*a, *b}}
-    if isinstance(a, (list, tuple)):
-        return [mix_poses(x, y, t) for x, y in zip(a, b)]
-    if isinstance(a, bool) or isinstance(a, str) or a is None:
-        return a if t < 0.5 else b
-    return a + (b - a) * t
-
-
-def slerp(a, b, t):
-    """Shortest turn between two rotation matrices."""
-    r = a.T @ b
-    ang = np.arccos(np.clip((np.trace(r) - 1) / 2, -1, 1))
-    if ang < 1e-5:
-        return a
-    k = (r - r.T) / (2 * np.sin(ang)) if ang < np.pi - 1e-4 else _flip_axis(r)
-    step = np.eye(3) + np.sin(ang * t) * k + (1 - np.cos(ang * t)) * (k @ k)
-    return a @ step
-
-
-def _flip_axis(r):
-    v = np.sqrt(np.clip((np.diag(r) + 1) / 2, 0, 1))
-    i = int(np.argmax(v))
-    v = np.array([r[i, j] / (2 * v[i]) if j != i else v[i] for j in range(3)])
-    return np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
