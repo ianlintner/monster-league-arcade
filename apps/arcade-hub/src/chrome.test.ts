@@ -17,7 +17,13 @@ describe('initChrome', () => {
     expect(() => initChrome()).not.toThrow();
     const btn = document.querySelector<HTMLButtonElement>('[data-crt-toggle]')!;
     expect(btn.getAttribute('aria-pressed')).toBe('false');
-    expect(() => btn.click()).not.toThrow();
+    // An error in a listener goes to the window, never to whoever clicked.
+    const failed = vi.fn();
+    window.addEventListener('error', failed);
+    btn.click();
+    window.removeEventListener('error', failed);
+    expect(failed).not.toHaveBeenCalled();
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows a visible ON/OFF label and LED that follow clicks', () => {

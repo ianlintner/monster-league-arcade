@@ -8,7 +8,7 @@ Inspired by the 1993 Sega Genesis classic _Mutant League Football_ (and _Mutant 
 
 - **`/` — Monster League Arcade Hub ("GSN 66.6 Broadcast Cabinet")**: Select your sport, inspect the 4 Monster Factions (Skeletons, Zombies, Vampires, Ghouls), configure CRT scanlines & audio, and test controllers.
 - **`/football/` — Halloween Monster League Football**: 7-on-7 satirical monster gridiron featuring Nasty Audibles (Pumpkin Bomb Pass, Dynamite Pitch, Bat-Wing Boost, Ghoul Gas, QB Crypt Blitz), Field Hazards (landmines, open graves, lava pits, ectoplasm sludge), Bribe Ref, Kill Ref, and Forfeit-by-Carnage rules.
-- **`/hockey/` — Monster League Hockey (full match)**: 3 skaters plus a goalie a side, three 60-second periods, face-offs, loose pucks, board rebounds, pass/shoot/check/turbo, Easy/Normal/Nasty CPU, one or two local players, a penalty-for-carnage rule and a short shootout for ties. Start from the match setup screen, pause with `P` or the Pause button, and finish at the results screen with Play Again / Change Setup / Arcade Hub.
+- **`/hockey/` — Monster League Hockey (full match)**: 3 skaters plus a goalie a side, three 60-second periods, face-offs, loose pucks, board rebounds, pass/shoot/check/turbo, Easy/Normal/Nasty CPU, one or two local players, a penalty-for-carnage rule and a short shootout for ties. Start from the match setup screen, pause with `P` or the Pause button, and finish at the results screen with Play Again / Change Setup / Arcade Hub. A match takes four to six minutes: goals and penalties get shorter breaks once they have used up their time, and a period that starts early opens with a rush in which goals count while the clock waits.
 
 ## Controls
 
@@ -29,7 +29,7 @@ All game input routes through the shared `InputManager` (Genesis 3-button arcade
 - **Defense**: `A` big hit, `B` switch defender, `C` strip/burst.
 - **Hockey, one player**: `WASD`/arrows or drag to skate, `Space`/`J` shoot, `E`/`K` pass, `Shift`/`L` check and hold for turbo, `Q` switch skater, `P` pause. Shoot also skips the wait between periods.
 - **Hockey, two players**: P1 `WASD` + `J` shoot, `K` pass, `L` check/turbo, `Q` switch (`Space`/`E`/left `Shift` still work); P2 arrows + `Z` shoot, `X` pass, `C` (or right `Shift`) check/turbo, `V` switch. Controllers 1 and 2 drive P1 and P2. Touch drives P1 only.
-- **Hockey on a gamepad**: stick/d-pad skate, `A` shoot, `B` pass, `C` check/turbo, `Start` pause. The menus take stick/d-pad, `A` choose and `B` back.
+- **Hockey on a gamepad**: stick/d-pad skate, `A` shoot, `B` pass, `C` check/turbo, the top face button switches skater, `Start` pause. The menus take stick/d-pad, `A` choose and `B` back.
 - **Hockey on a phone**: hold a finger on the ice to steer; Switch, Check, Turbo, Pass and Shoot are buttons under the rink, or beside it when the phone is sideways. Pause is in the toolbar.
 - **Hockey menus**: `WASD`/arrows move, `J`/`Space`/`Enter` choose, `Esc` goes back.
 

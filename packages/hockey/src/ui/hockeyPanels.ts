@@ -21,7 +21,7 @@ const HOW_TO: ReadonlyArray<readonly [string, string]> = [
   ['P · PAUSE', 'Freeze the match, restart it or go back to the arcade.'],
   [
     'GAMEPAD',
-    'Stick or D-pad skates. A shoots, B passes, C checks and turbos, the fourth button switches, Start pauses.',
+    'Stick or D-pad skates. A shoots, B passes, C checks and turbos, top button switches, Start pauses.',
   ],
   [
     '2 PLAYERS',
@@ -29,7 +29,7 @@ const HOW_TO: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     'THE RULES',
-    'Three 60-second periods. Skip a break and the next period opens with a rush: goals count while the clock waits. Six penalties and your team forfeits at the final horn. A tie goes to a three-round shootout, then sudden death.',
+    'Three 60-second periods. Skip a break and the next one opens with a rush: goals count, the clock waits. Six penalties and your team forfeits at the horn. Ties go to a three-round shootout, then sudden death.',
   ],
 ];
 

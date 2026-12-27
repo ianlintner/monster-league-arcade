@@ -3518,6 +3518,13 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   .gsn-hockey-actions {
     margin-top: 6px;
   }
+  .gsn-hockey-howto {
+    gap: 3px;
+  }
+  .gsn-hockey-howto__line {
+    font-size: 13px;
+    line-height: 1.3;
+  }
   .gsn-hockey-legend {
     display: none;
   }

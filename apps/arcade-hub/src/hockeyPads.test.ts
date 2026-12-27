@@ -58,8 +58,11 @@ describe('the order pads', () => {
   it('presses the buttons of the match that is on, and none between matches', () => {
     const first = input!;
     input = null;
-    expect(() => touch('shoot', 'pointerdown')).not.toThrow();
+    // An error in a listener never reaches the test, so look at what the pad does.
+    touch('shoot', 'pointerdown');
+    expect(pad('shoot').dataset.pressed).toBe('true');
     touch('shoot', 'pointerup');
+    expect(pad('shoot').dataset.pressed).toBe('false');
     input = new InputManager();
     touch('shoot', 'pointerdown');
     expect(first.poll(0).pressed.A).toBe(false);

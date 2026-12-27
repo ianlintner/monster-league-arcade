@@ -50,7 +50,10 @@ Tests are exempt from the ceiling.
 `packages/hockey/src/sim` is the whole game as plain data and a fixed 60 Hz
 `step()`; it never imports Phaser or the DOM. `scene/RinkScene.ts` draws it and
 feeds it one `InputFrame` per tick built by `scene/humanPlayers.ts`, which maps
-one or two local players to the skaters they drive. `ui/hockeyScreens.ts` owns
+one or two local players to the skaters they drive. Keys, fingers and gamepads
+all arrive through one `InputManager` per match, polled once per tick: never read
+the keyboard or a touch button on the side. `sim/pace.ts` keeps a full match
+between four and six minutes. `ui/hockeyScreens.ts` owns
 the DOM menus. The page entry `apps/arcade-hub/src/hockey.ts` ties the two
 together and owns the match lifecycle (start, pause, rematch, leave). Do not fork
 the football sim or duplicate the GSN chrome.
