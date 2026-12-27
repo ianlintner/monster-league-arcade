@@ -19,9 +19,11 @@ import { SKULL, SKULL_EMPTY } from './icons';
 import { BAR_H } from './scorebar';
 import type { Rect } from './surface';
 import { teamLook } from './teams';
+import { TRICK_PIC } from './trickCard';
 import type { Ui } from './ui';
 
-export type BannerKind = 'touchdown' | 'goal' | 'firstDown' | 'fumble' | 'casualty' | 'penalty';
+export type BannerKind =
+  'kickoff' | 'touchdown' | 'goal' | 'firstDown' | 'fumble' | 'casualty' | 'penalty' | 'trick';
 
 export interface Banner {
   kind: BannerKind;
@@ -33,6 +35,8 @@ export interface Banner {
   line?: string;
   /** Casualties so far and the number that ends the match, shown as skulls. */
   skulls?: { lost: number; limit: number };
+  /** News about a dirty trick: the number of its picture, see `trickIcon`. */
+  trick?: number;
 }
 
 interface Spec {
@@ -47,6 +51,7 @@ interface Spec {
 }
 
 const SPECS: Record<BannerKind, Spec> = {
+  kickoff: { words: 'KICK OFF!', sign: 0, metal: 'iron', style: 'stone', hold: 1.2, big: true },
   touchdown: {
     words: 'TOUCHDOWN!',
     sign: 0,
@@ -72,6 +77,15 @@ const SPECS: Record<BannerKind, Spec> = {
     metal: 'iron',
     style: 'stone',
     hold: 0.9,
+    big: false,
+  },
+  // shows the picture of the trick itself
+  trick: {
+    words: 'DIRTY TRICK!',
+    sign: 0,
+    metal: 'iron',
+    style: 'goldStone',
+    hold: 1.4,
     big: false,
   },
 };
@@ -203,20 +217,26 @@ export function drawBanner(ui: Ui, b: Banner, t: number): boolean {
   drawFrame(ui.s, plate.x + dx, plate.y, plate.w, plate.h, { fill: 'pit', metal: spec.metal });
   drawText(ui.s, word, text.x + dx, text.y, { font: plan.font, style: spec.style });
   if (!ui.calm) glint(ui, word, plan.font, text.x + dx, text.y, text.w, t);
-  emblem(ui, spec.sign, plan.sign.x + dx, plan.sign.y, t);
+  if (b.kind === 'trick') {
+    const part = { x: (b.trick ?? 0) * TRICK_PIC, y: 0, w: TRICK_PIC, h: TRICK_PIC };
+    const margin = (SIGN - TRICK_PIC) / 2;
+    emblem(ui, 'tricks', part, plan.sign.x + dx + margin, plan.sign.y + margin, t);
+  } else {
+    const part = { x: spec.sign * SIGN, y: 0, w: SIGN, h: SIGN };
+    emblem(ui, 'signs', part, plan.sign.x + dx, plan.sign.y, t);
+  }
   return true;
 }
 
 /** The emblem drops onto the plate and flashes once. */
-function emblem(ui: Ui, column: number, x: number, y: number, t: number): void {
-  const sheet = ui.art.get('signs');
+function emblem(ui: Ui, name: string, part: Rect, x: number, y: number, t: number): void {
+  const sheet = ui.art.get(name);
   if (!sheet) return;
   const fall = ui.calm ? 0 : Math.max(0, Math.round((ENTER + 0.06 - t) * 160));
   const flash = !ui.calm && t > ENTER + 0.05 && t < ENTER + 0.1;
-  const part = { x: column * SIGN, y: 0, w: SIGN, h: SIGN };
   ui.s.blit(sheet, x, y - fall, flash ? { part, flat: ink('777') } : { part });
   // the painting has a clear margin of a few pixels
-  ui.s.note('picture', x + 3, y - fall + 3, SIGN - 6, SIGN - 6);
+  ui.s.note('picture', x + 3, y - fall + 3, part.w - 6, part.h - 6);
 }
 
 /** The small plate that hangs below: one line of text and, for casualties, the skull count. */

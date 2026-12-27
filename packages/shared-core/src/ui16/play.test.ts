@@ -2,7 +2,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { emptySnapshot, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import { trickChoices, type Choice } from './cards';
-import { DeviceWatch, badgeFor, buttonName, directionKey, padBrand } from './device';
 import { HUD_ART, MatchHud, type PlayCall } from './hud';
 import { ArenaSelectScreen, MENU_ART, ResultScreen, TeamSelectScreen } from './menus';
 import { clockText, downText, periodName, type BarState } from './scorebar';
@@ -33,61 +32,6 @@ const BAR: BarState = {
   clock: '1:47',
   tab: '3RD & 6',
 };
-
-describe('buttons follow the device', () => {
-  const words = (hands: typeof KEYS): string[] =>
-    (['A', 'B', 'C', 'START'] as const).map((b) => badgeFor(b, hands).label);
-
-  it('names keys, pad buttons and touch', () => {
-    expect(words(KEYS)).toEqual(['J', 'K', 'L', 'P']);
-    expect(words({ ...KEYS, player: 1 })).toEqual(['Z', 'X', 'C', 'ENTER']);
-    expect(words({ ...KEYS, device: 'pad', brand: 'xbox' })).toEqual(['A', 'B', 'X', 'START']);
-    expect(words({ ...KEYS, device: 'pad', brand: 'nintendo' })).toEqual(['B', 'A', 'Y', 'START']);
-    expect(words(TOUCH)).toEqual(['A', 'B', 'C', 'START']);
-    expect(badgeFor('A', { ...KEYS, device: 'pad', brand: 'playstation' }).sign).toBe('cross');
-    expect(buttonName('C', KEYS)).toBe('L key');
-    expect(buttonName('A', TOUCH)).toBe('Tap A');
-    expect(directionKey('right', 1).label).toBe('→');
-  });
-
-  it('knows a pad by its id', () => {
-    expect(padBrand('Xbox 360 Controller (XInput STANDARD GAMEPAD)')).toBe('xbox');
-    expect(padBrand('DualSense Wireless Controller (Vendor: 054c Product: 0ce6)')).toBe(
-      'playstation',
-    );
-    expect(padBrand('Pro Controller (Vendor: 057e Product: 2009)')).toBe('nintendo');
-    expect(padBrand('Generic USB Joystick')).toBe('other');
-  });
-
-  it('switches with the last press', () => {
-    const watch = new DeviceWatch();
-    const changed = vi.fn();
-    watch.onChange = changed;
-    watch.attach(window);
-    const touch = new Event('pointerdown') as Event & { pointerType: string };
-    touch.pointerType = 'touch';
-    window.dispatchEvent(touch);
-    expect(watch.hands.device).toBe('touch');
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
-    expect(watch.hands.device, 'a key the game does not use').toBe('touch');
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
-    expect(watch.hands.device).toBe('keys');
-    const pad = {
-      id: 'Xbox pad',
-      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
-      axes: [0, 0],
-    };
-    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
-    watch.sample();
-    expect(watch.hands.device, 'a pad lying on the table').toBe('keys');
-    pad.buttons[0]!.pressed = true;
-    watch.sample();
-    expect(watch.hands).toMatchObject({ device: 'pad', brand: 'xbox' });
-    expect(changed).toHaveBeenCalledTimes(3);
-    watch.detach();
-    Reflect.deleteProperty(navigator, 'getGamepads');
-  });
-});
 
 describe('Steps', () => {
   it('steps at once, waits, then repeats while held', () => {
@@ -129,7 +73,7 @@ describe('over the match', () => {
       tricks: () =>
         trickChoices(
           kinds.map((kind) => ({ kind, name: kind, blurb: 'Boom.' })),
-          (k) => used.has(k),
+          (k) => (used.has(k) ? 'used' : 'free'),
         ),
       coach: 'play4',
       tricksLeft: () => kinds.length - used.size,

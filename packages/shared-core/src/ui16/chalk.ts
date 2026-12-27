@@ -1,11 +1,11 @@
 /**
- * Chalk diagrams of plays, drawn from the play data itself: where the fourteen players line up and
- * the exact path each one runs in the match. Play data is matched by shape, so this file does not
- * depend on the football package.
+ * Chalk diagrams of plays, made from the play data itself: where each of our own players lines up
+ * and the path he runs in the match. Nobody knows before the snap how the other side stands; where
+ * a game does know, it hands over their formation, else a line stands for them. Play data is matched
+ * by shape, so this file does not depend on the football package. `chalkDraw.ts` puts it on a board.
  */
-import { BOARD, BONE, ink, shift, type Ink } from './colors';
-import { grain } from './carve';
-import { fromRows, type Bitmap, type Rect, type Surface } from './surface';
+import { BOARD, BONE, ink, type Ink } from './colors';
+import type { Rect } from './surface';
 
 export interface Spot {
   /** Yards from the middle of the field, right is positive. */
@@ -31,19 +31,28 @@ export type Route = {
   button?: 'A' | 'B' | 'C';
 };
 export interface Chalk {
+  /** True for a play of the offence: our own players are circles, in defence they are crosses. */
+  attack: boolean;
+  /** Our own players, exactly where they line up. */
   ours: Spot[];
-  theirs: Spot[];
+  /** The other side, where its formation is known; null draws a line for all of them. */
+  theirs: Spot[] | null;
   routes: Route[];
 }
 
 const RUN = ink('461');
 const THROW = { A: ink('461'), B: ink('733'), C: ink('762') } as const;
 const QUIET = BOARD[3]!;
-const THEM = ink('666');
 const KICK = BONE[1]!;
 
-/** Offence: circles, crosses, and a coloured line for everyone who runs a path. */
-export function offenseChalk(play: PlayShape, ours: FormationShape, theirs: FormationShape): Chalk {
+const spots = (f: FormationShape): Spot[] => Object.values(f.positions);
+
+/** Offence: our circles, and a coloured line for everyone who runs a path. */
+export function offenseChalk(
+  play: PlayShape,
+  ours: FormationShape,
+  theirs: FormationShape | null,
+): Chalk {
   const routes: Route[] = [];
   const buttonOf = (slot: string): 'A' | 'B' | 'C' | undefined =>
     (['A', 'B', 'C'] as const).find((b) => play.receivers[b] === slot);
@@ -63,17 +72,17 @@ export function offenseChalk(play: PlayShape, ours: FormationShape, theirs: Form
   }
   // quiet lines first so the coloured ones lie on top
   routes.sort((a, b) => Number(a.head) - Number(b.head));
-  return { ours: Object.values(ours.positions), theirs: Object.values(theirs.positions), routes };
+  return { attack: true, ours: spots(ours), theirs: theirs && spots(theirs), routes };
 }
 
 const RUSH = ink('731');
 const COVER = ink('467');
 
-/** Defence: our crosses with rush lanes and drops, their circles in a plain set. */
+/** Defence: our crosses with rush lanes and drops. */
 export function defenseChalk(
   play: Pick<PlayShape, 'assignments'>,
   ours: FormationShape,
-  theirs: FormationShape,
+  theirs: FormationShape | null,
 ): Chalk {
   const routes: Route[] = [];
   for (const [slot, a] of Object.entries(play.assignments)) {
@@ -87,54 +96,7 @@ export function defenseChalk(
       dashed: a.role === 'MAN',
     });
   }
-  return { ours: Object.values(theirs.positions), theirs: Object.values(ours.positions), routes };
-}
-
-const ring = (c: Ink): Bitmap =>
-  fromRows(
-    [
-      '..#####..',
-      '.##...##.',
-      '##.....##',
-      '#.......#',
-      '#.......#',
-      '#.......#',
-      '##.....##',
-      '.##...##.',
-      '..#####..',
-    ],
-    { '#': c },
-  );
-const ringSmall = (c: Ink): Bitmap =>
-  fromRows(['.####.', '##..##', '#....#', '#....#', '##..##', '.####.'], { '#': c });
-const plus = (c: Ink): Bitmap =>
-  fromRows(['..##..', '..##..', '######', '######', '..##..', '..##..'], { '#': c });
-const plusSmall = (c: Ink): Bitmap =>
-  fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': c });
-
-const HEAD_UP = [
-  '....##....',
-  '...####...',
-  '..######..',
-  '.########.',
-  '##########',
-  '####..####',
-].map((r) => r.slice(1, 9));
-const HEAD_DIAG = ['.#######', '..######', '...#####', '....####', '.....###', '......##'];
-/** Arrow heads for the eight directions; index 0 is up, then clockwise. */
-function arrow(dir: number, c: Ink): { pic: Bitmap; flipX: boolean; flipY: boolean } {
-  const turn = (rows: readonly string[]): string[] =>
-    [...rows[0]!].map((_, x) => rows.map((r) => r[x]!).join(''));
-  const key = { '#': c };
-  if (dir === 0 || dir === 4)
-    return { pic: fromRows(HEAD_UP, key), flipX: false, flipY: dir === 4 };
-  if (dir === 6 || dir === 2)
-    return { pic: fromRows(turn(HEAD_UP), key), flipX: dir === 2, flipY: false };
-  return {
-    pic: fromRows(HEAD_DIAG, key),
-    flipX: dir === 7 || dir === 5,
-    flipY: dir === 3 || dir === 5,
-  };
+  return { attack: false, ours: spots(ours), theirs: theirs && spots(theirs), routes };
 }
 
 type Knot = readonly [number, number];
@@ -159,6 +121,7 @@ export interface BoardMap {
  */
 export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
   const small = box.w < 104;
+  const everyone = [...chalk.ours, ...(chalk.theirs ?? [])];
   const step = small ? 7 : 13;
   const half = Math.floor(box.w / 2) - (small ? 5 : 14);
   const k = half / 56;
@@ -172,18 +135,17 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
     [22, 56 * k],
     [27, 60 * k],
   ];
-  const backs = [
-    ...new Set(
-      [...chalk.ours, ...chalk.theirs].filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)),
-    ),
-  ].sort((a, b) => a - b);
+  const backs = [...new Set(everyone.filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)))].sort(
+    (a, b) => a - b,
+  );
   const deep: Knot[] = [[0, 0]];
   backs.forEach((b, i) =>
     deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]),
   );
-  if (deep.length === 1) deep.push([8, 14]);
+  // nobody in the backfield: a row for the line of the others is enough
+  if (deep.length === 1) deep.push([8, small ? 7 : 10]);
   // whoever stands deeper than 8 yards, like a punter, gets two more rows
-  const low = [...chalk.ours, ...chalk.theirs].some((p) => p.y < -8) ? 2 : 0;
+  const low = everyone.some((p) => p.y < -8) ? 2 : 0;
   const back = deep[deep.length - 1]![1] + low;
   const los = box.y + box.h - (small ? 4 : 6) - Math.round(back);
   const room = los - box.y - (small ? 6 : 8);
@@ -211,7 +173,7 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
 }
 
 /** Every pixel step of a bent line, one entry per step. */
-function trace(points: readonly Mark[]): Mark[] {
+export function trace(points: readonly Mark[]): Mark[] {
   const out: Mark[] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
@@ -226,27 +188,16 @@ function trace(points: readonly Mark[]): Mark[] {
   return out;
 }
 
-/** Yard marks down both sides, two rows thick, long and short in turn. */
-function ticks(s: Surface, box: Rect, small: boolean): void {
-  const long = small ? 4 : 8;
-  const inset = small ? 2 : 6;
-  for (let n = 0, y = box.y + 4; y < box.y + box.h - 3; n++, y += 7) {
-    const w = n % 2 ? Math.ceil(long / 2) : long;
-    for (const x of [box.x + inset, box.x + box.w - inset - w]) {
-      s.rect(x, y, w, 1, BOARD[3]!);
-      s.rect(x, y + 1, w, 1, BOARD[4]!);
-    }
-  }
-}
-
-interface Mark {
+export interface Mark {
   x: number;
   y: number;
 }
-interface Placed {
+export interface Placed {
   small: boolean;
   ours: Mark[];
   theirs: Mark[];
+  /** Row of the line that stands for the others while nobody knows their places. */
+  front: number | null;
   /** Corner points of every route, in the order of `chalk.routes`. */
   paths: Mark[][];
 }
@@ -294,8 +245,8 @@ function near(p: Mark, a: Mark, b: Mark): number {
 }
 
 /**
- * Places for all marks on one board. Crosses that would stand in a coloured path step aside by a
- * few pixels, like on a real chalk board; those who run a path themselves stay where it begins.
+ * Places for all marks on one board. Our own stay exactly in place. Marks of the other side that
+ * would stand in a coloured path step aside by a few pixels, like on a real chalk board.
  */
 export function placeMarks(chalk: Chalk, box: Rect): Placed {
   const key = `${box.x}/${box.y}/${box.w}/${box.h}`;
@@ -317,7 +268,6 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
     const tip = line[line.length - 1]!;
     for (const dx of [-4, 4]) for (const dy of [-3, 3]) busy.push({ x: tip.x + dx, y: tip.y + dy });
   });
-  const starts = new Set(chalk.routes.map((r) => r.points[0]));
   const theirs: Mark[] = [];
   const r = small ? 3 : 5;
   const side = small ? 7 : 16;
@@ -328,14 +278,14 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
     m.y + r < box.y + box.h &&
     busy.every((q) => Math.abs(q.x - m.x) > r || Math.abs(q.y - m.y) > r) &&
     [...ours, ...theirs].every((q) => Math.abs(q.x - m.x) > r * 2 || Math.abs(q.y - m.y) > r * 2);
-  for (const t of chalk.theirs) {
+  for (const t of chalk.theirs ?? []) {
     const home = at(t);
-    const step = starts.has(t)
-      ? undefined
-      : STEPS.find(([dx, dy]) => clear({ x: home.x + dx, y: home.y + dy }));
+    const step = STEPS.find(([dx, dy]) => clear({ x: home.x + dx, y: home.y + dy }));
     theirs.push(step ? { x: home.x + step[0], y: home.y + step[1] } : home);
   }
-  const all = { small, ours, theirs, paths };
+  // half way between our front row and whoever stands behind it
+  const front = chalk.theirs ? null : los + (small ? 6 : 9) * (chalk.attack ? -1 : 1);
+  const all = { small, ours, theirs, front, paths };
   known.set(key, all);
   return all;
 }
@@ -345,49 +295,3 @@ const STEPS: readonly (readonly [number, number])[] = Array.from(
   { length: 41 * 33 },
   (_, i) => [(i % 41) - 20, Math.floor(i / 41) - 16] as const,
 ).sort((a, b) => Math.abs(a[0]) + Math.abs(a[1]) * 1.4 - Math.abs(b[0]) - Math.abs(b[1]) * 1.4);
-
-/** Draw a play. `drawn` from 0 to 1 is how much of the routes the chalk has covered. */
-export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void {
-  const { small, ours, theirs, paths } = placeMarks(chalk, box);
-  s.note('picture', box.x, box.y, box.w, box.h);
-  ticks(s, box, small);
-  s.clip(box, () => {
-    const p = small ? 2 : 3;
-    const them = (small ? plusSmall : plus)(THEM);
-    const us = (small ? ringSmall : ring)(BONE[1]!);
-    for (const at of theirs) s.blit(them, at.x - p, at.y - p);
-    chalk.routes.forEach((r, i) => route(s, r, trace(paths[i]!), small ? 3 : 4, drawn));
-    // our own players lie on top: a path runs behind them, never through a broken circle
-    const o = Math.floor(us.w / 2);
-    for (const at of ours) {
-      s.rect(at.x - o + 1, at.y - o + 1, us.w - 2, us.h - 2, BOARD[2]!);
-      s.blit(us, at.x - o, at.y - o);
-    }
-  });
-}
-
-/** One path; it starts at the `rim` of the player's own mark. */
-function route(s: Surface, r: Route, all: readonly Mark[], rim: number, drawn: number): void {
-  const from = all[0]!;
-  const steps = r.head
-    ? all.filter((q) => Math.max(Math.abs(q.x - from.x), Math.abs(q.y - from.y)) >= rim)
-    : all;
-  const reach = Math.floor(steps.length * Math.max(0, Math.min(1, drawn)));
-  if (reach < 2) return;
-  const line = steps.slice(0, reach);
-  line.forEach((q, i) => {
-    if (r.dashed && i % 6 >= 3) return;
-    s.rect(q.x - 1, q.y - 1, 2, 2, r.color);
-    // a few worn spots, like chalk
-    if (grain(q.x, q.y, 61) > 0.9) s.set(q.x - (i % 2), q.y - 1, shift(r.color, -1));
-  });
-  if (!r.head) return;
-  const tip = line[line.length - 1]!;
-  const tail = line[Math.max(0, line.length - 7)]!;
-  const turn = Math.round((Math.atan2(tip.x - tail.x, tail.y - tip.y) / Math.PI) * 4);
-  const head = arrow((turn + 8) % 8, r.color);
-  s.blit(head.pic, tip.x - Math.floor(head.pic.w / 2), tip.y - Math.floor(head.pic.h / 2), {
-    flipX: head.flipX,
-    flipY: head.flipY,
-  });
-}

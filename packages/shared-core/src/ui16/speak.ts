@@ -3,12 +3,13 @@ import { getArena, getFaction, type ArenaId, type FactionId } from '../factions/
 import { bannerWord, type Banner } from './banner';
 import type { MatchUp } from './matchup';
 import type { PauseState } from './pause';
-import { emptyWords, type PlayCallState } from './playcall';
+import { emptyWords, type PlayCallState, type PlayCard } from './playcall';
 import type { ResultState } from './result';
 import type { BarState } from './scorebar';
 import type { TeamSelectState } from './teamSelect';
 import { buttonName, directionKey, type Hands } from './device';
 import { teamLook, teamRatings } from './teams';
+import type { TrickFace } from './trickCard';
 
 /** Capitals are spelled out letter by letter by some voices: BONEYARD becomes Boneyard. */
 export const spoken = (text: string): string =>
@@ -57,7 +58,7 @@ function push(dir: 'down' | 'right' | 'up', hands: Hands): string {
     '←': 'Left arrow',
     '→': 'Right arrow',
   };
-  const { label } = directionKey(dir, hands.player);
+  const { label } = directionKey(dir, hands);
   return arrows[label] ?? `${label} key`;
 }
 
@@ -65,11 +66,7 @@ function push(dir: 'down' | 'right' | 'up', hands: Hands): string {
 export function playCallWords(st: PlayCallState, hands: Hands): string {
   const tricks = st.showing === 'tricks';
   const cards = st.cards.map((c, i) => {
-    const about = c.trick
-      ? c.trick.used
-        ? ', already used'
-        : `. ${c.trick.blurb.replace(/\.$/, '')}`
-      : `, ${c.tag.toLowerCase()}`;
+    const about = c.trick ? aboutTrick(c.trick) : c.tag && `, ${c.tag.toLowerCase()}`;
     const coach = st.coach === i && !tricks ? ", the coach's pick" : '';
     return `${buttonName((['A', 'B', 'C'] as const)[i]!, hands)}: ${spoken(c.title)}${about}${coach}.`;
   });
@@ -80,10 +77,29 @@ export function playCallWords(st: PlayCallState, hands: Hands): string {
       : 'Call a play.';
   const out = [title, ...cards];
   if (tricks) out.push(`${push('up', hands)}: back to the plays.`);
-  else if (st.tricksLeft !== null)
-    out.push(`${push('down', hands)}: dirty tricks, ${st.tricksLeft} left.`);
+  else if (st.tricksLeft !== null) {
+    const set = st.tricksSet ? `, ${st.tricksSet} set for this play` : '';
+    out.push(`${push('down', hands)}: dirty tricks, ${st.tricksLeft} left${set}.`);
+  }
   if (st.more) out.push(`${push('right', hands)}: more ${tricks ? 'tricks' : 'plays'}.`);
   return out.join(' ');
+}
+
+const aboutTrick = ({ state, blurb }: TrickFace): string =>
+  state === 'used'
+    ? ', already used'
+    : `${state === 'set' ? ', set for this play' : ''}. ${blurb.replace(/\.$/, '')}`;
+
+/** What became of the trick that was just pressed. */
+export function trickWords({ title, trick }: PlayCard): string {
+  const end = trick?.refused
+    ? `refused: ${trick.refused.toLowerCase()}`
+    : trick?.state === 'set'
+      ? 'set for this play'
+      : trick?.state === 'used'
+        ? 'used'
+        : 'taken back';
+  return `${spoken(title)} is ${end}.`;
 }
 
 export function bannerWords(b: Banner): string {

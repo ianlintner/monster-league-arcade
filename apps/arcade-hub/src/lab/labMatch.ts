@@ -3,7 +3,6 @@
  * interface workshop page only.
  */
 import {
-  CARNAGE_LIMIT,
   DEFENSE_FORMATIONS,
   DEFENSE_PLAYS,
   GameSession,
@@ -12,10 +11,10 @@ import {
   OFFENSE_PLAYS,
   type Faction,
   type NastyKind,
-  type PlayResult,
+  type NastyRejection,
   type TeamId,
 } from '@monster-league/football/sim';
-import type { FactionId } from '@monster-league/shared-core';
+import { getArena, type ArenaId, type FactionId } from '@monster-league/shared-core';
 import {
   MatchHud,
   clockText,
@@ -23,68 +22,56 @@ import {
   downText,
   offenseChoices,
   periodName,
-  teamLook,
   trickChoices,
   type Banner,
   type BarState,
-  type Choice,
   type PauseItem,
+  type Prompt,
   type ResultState,
-  type StatRow,
 } from '@monster-league/shared-core/ui16';
 import { decideCoachPlay } from '../../../../packages/football/src/ai/AICoach';
+import { REFUSALS, extraPointNews, penaltyNews, playNews, refusalNews, yardText } from './labNews';
+import { LabStats } from './labStats';
 
-const TRICKS_A_HALF = 9;
 const YOU: TeamId = 'home';
-
-interface Totals {
-  rush: number;
-  pass: number;
-  firstDowns: number;
-  turnovers: number;
-}
 
 export interface LabMatchOptions {
   home: FactionId;
   away: FactionId;
+  arena: ArenaId;
   seed: number;
   quarterSeconds?: number;
+  /** Both coaches call the plays and nobody watches: no cards, no banners. For result screens. */
+  coached?: boolean;
   pauseItems: readonly PauseItem[];
   onHalfTime: (state: ResultState, go: () => void) => void;
   onFinal: (state: ResultState) => void;
 }
 
-const OFFENSE = offenseChoices(
-  Object.values(OFFENSE_PLAYS),
-  OFFENSE_FORMATIONS,
-  DEFENSE_FORMATIONS.BONE_CRUSH_4_3,
-);
-const DEFENSE = defenseChoices(
-  Object.values(DEFENSE_PLAYS),
-  DEFENSE_FORMATIONS,
-  OFFENSE_FORMATIONS.HAUNTED_SINGLEBACK,
-);
+// The other side is chosen when we have called our play, so the cards cannot show how it lines up.
+const OFFENSE = offenseChoices(Object.values(OFFENSE_PLAYS), OFFENSE_FORMATIONS);
+const DEFENSE = defenseChoices(Object.values(DEFENSE_PLAYS), DEFENSE_FORMATIONS);
 
 export class LabMatch {
   readonly hud: MatchHud;
   readonly session: GameSession;
+  readonly arena: ArenaId;
   private readonly o: LabMatchOptions;
-  private readonly totals: Record<TeamId, Totals>;
-  private armed: NastyKind | null = null;
-  private hands: 'player' | 'coach' = 'player';
+  private readonly stats = new LabStats();
+  /** Dirty tricks for the coming play. The rules take or refuse them when the play is called. */
+  private set: NastyKind[] = [];
   private timers: { at: number; run: () => void }[] = [];
   private clock = 0;
 
   constructor(o: LabMatchOptions) {
     this.o = o;
+    this.arena = o.arena;
     this.session = new GameSession({
       seed: o.seed,
       quarterSeconds: o.quarterSeconds ?? 90,
       homeFaction: o.home.toUpperCase() as Faction,
       awayFaction: o.away.toUpperCase() as Faction,
     });
-    const none = (): Totals => ({ rush: 0, pass: 0, firstDowns: 0, turnovers: 0 });
-    this.totals = { home: none(), away: none() };
     this.hud = new MatchHud({
       bar: () => this.bar(),
       pauseItems: o.pauseItems,
@@ -92,56 +79,58 @@ export class LabMatch {
     });
   }
 
-  start(): void {
+  /** `opening` false goes straight to the first play call. */
+  start(opening = true): void {
     this.session.coinToss(YOU);
-    this.next();
+    if (opening) this.tell([this.kickOff()], () => this.next());
+    else this.next();
   }
 
   /** Time passes only while the pause menu is closed. */
   tick(dt: number): void {
     if (this.hud.paused) return;
     this.clock += dt;
-    const due = this.timers.filter((t) => t.at <= this.clock);
-    this.timers = this.timers.filter((t) => t.at > this.clock);
-    for (const t of due) t.run();
+    this.due();
     if (!this.hud.choosing) return;
-    const { quarter, phase } = this.session;
-    const late = this.session.tickPlayClock(dt);
-    if (this.session.quarter !== quarter || this.session.phase !== phase) {
+    const s = this.session;
+    const { quarter, phase, los } = s;
+    const late = s.tickPlayClock(dt);
+    if (s.quarter !== quarter || s.phase !== phase) {
       this.hud.clear();
       this.next();
     } else if (late) {
       this.hud.clear();
-      this.hud.announce(
-        {
-          kind: 'penalty',
-          team: this.session.possession === 'home' ? this.o.home : this.o.away,
-          line: 'DELAY OF GAME: 5 YARDS',
-        },
-        () => this.huddle(),
-      );
+      const news = penaltyNews(late.label, yardText(s.los - los), this.o[late.against]);
+      this.tell([news], () => this.huddle());
     }
   }
 
-  /** Let the coaches play on by themselves, as fast as possible, until `done`. */
+  /** Run a coached match ahead, as fast as possible, until `done`. */
   simulate(done: () => boolean): void {
-    this.hands = 'coach';
-    for (let n = 0; n < 4000 && !done(); n++) {
-      if (this.hud.choosing) this.huddle();
-      const wait = Math.min(...this.timers.map((t) => t.at), this.clock + 1);
-      this.clock = Math.max(this.clock, wait);
-      const due = this.timers.filter((t) => t.at <= this.clock);
-      this.timers = this.timers.filter((t) => t.at > this.clock);
-      for (const t of due) t.run();
+    for (let n = 0; n < 4000 && this.timers.length && !done(); n++) {
+      this.clock = Math.max(this.clock, Math.min(...this.timers.map((t) => t.at)));
+      this.due();
     }
+  }
+
+  private due(): void {
+    const now = this.timers.filter((t) => t.at <= this.clock);
+    this.timers = this.timers.filter((t) => t.at > this.clock);
+    for (const t of now) t.run();
   }
 
   private after(seconds: number, run: () => void): void {
     this.timers.push({ at: this.clock + seconds, run });
   }
 
-  private team(id: TeamId): FactionId {
-    return id === 'home' ? this.o.home : this.o.away;
+  /** Show the banners one after the other, then go on. */
+  private tell(news: readonly Banner[], then: () => void): void {
+    if (this.o.coached || !news.length) this.after(0.6, then);
+    else news.forEach((b, i) => this.hud.announce(b, i === news.length - 1 ? then : undefined));
+  }
+
+  private kickOff(): Banner {
+    return { kind: 'kickoff', team: this.o.home, line: getArena(this.arena).name.toUpperCase() };
   }
 
   bar(): BarState {
@@ -172,10 +161,12 @@ export class LabMatch {
       case 'HUDDLE_PLAYCALL':
         this.huddle();
         return;
-      case 'EXTRA_POINT':
-        s.extraPoint('KICK');
-        this.after(0.4, () => this.next());
+      case 'EXTRA_POINT': {
+        const team = s.possession;
+        const { good } = s.extraPoint('KICK');
+        this.tell([extraPointNews(good, team, s.score, this.o)], () => this.next());
         return;
+      }
       case 'QUARTER_END':
         s.advancePeriod();
         this.next();
@@ -183,7 +174,7 @@ export class LabMatch {
       case 'HALFTIME':
         this.o.onHalfTime(this.result('HALF TIME', 'IN FRONT'), () => {
           s.advancePeriod();
-          this.next();
+          this.tell([this.kickOff()], () => this.next());
         });
         return;
       case 'GAME_OVER':
@@ -206,8 +197,8 @@ export class LabMatch {
       team,
       aiIsOffense: team === s.possession,
       ownCasualties: s.roster[team].casualties,
-      refBribedAgainst: false,
-      demonRefActive: false,
+      refBribedAgainst: s.ref.isBribed && s.ref.bribedBy !== team,
+      demonRefActive: s.ref.kind === 'DEMON_REF',
       availableNasties: [],
     });
     return { offense: call.offensePlayId, defense: call.defensePlayId };
@@ -217,49 +208,66 @@ export class LabMatch {
     const s = this.session;
     const attack = s.possession === YOU;
     const tip = this.coach(YOU);
-    this.armed = null;
-    if (this.hands === 'coach') {
-      this.hud.clear();
-      this.run(attack ? tip.offense : tip.defense, attack);
+    const coach = attack ? tip.offense : tip.defense;
+    if (this.o.coached) {
+      this.run(coach, attack);
       return;
     }
+    const side = attack ? 'OFFENSE' : 'DEFENSE';
+    const offer = Object.values(NASTY_INFO).filter((n) => n.side === side || n.side === 'ANY');
+    const free = (kind: NastyKind): boolean => this.barred(kind) === null;
+    // what was set stays set after a delay, as long as it is still on offer
+    this.set = this.set.filter((kind) => free(kind) && offer.some((n) => n.kind === kind));
     this.hud.callPlay({
       plays: attack ? OFFENSE : DEFENSE,
-      tricks: () => this.tricks(attack),
-      coach: attack ? tip.offense : tip.defense,
-      tricksLeft: () => this.tricks(attack).filter((t) => !t.card.trick?.used).length,
+      tricks: () => trickChoices(offer, (kind) => this.trickState(kind as NastyKind)),
+      coach,
+      tricksLeft: () => offer.filter((n) => free(n.kind)).length,
       playClock: () => s.playClock,
       onPlay: (id) => this.run(id, attack),
-      onTrick: (id) => {
-        this.armed = id as NastyKind;
-        return true;
-      },
+      onTrick: (id) => this.press(id as NastyKind),
     });
   }
 
-  private tricks(attack: boolean): Choice[] {
-    const side = attack ? 'OFFENSE' : 'DEFENSE';
-    const list = Object.values(NASTY_INFO).filter((n) => n.side === side || n.side === 'ANY');
-    const half = this.session.half;
-    const spent = (kind: string): boolean =>
-      kind === this.armed || !this.session.charges.available(YOU, kind as NastyKind, half);
-    return trickChoices(list, spent).slice(0, TRICKS_A_HALF);
+  private trickState(kind: NastyKind): 'free' | 'set' | 'used' {
+    if (this.barred(kind) === 'ALREADY_USED_THIS_HALF') return 'used';
+    return this.set.includes(kind) ? 'set' : 'free';
+  }
+
+  /** What the rules let us know before a play is called. They have the last word in `run`. */
+  private barred(kind: NastyKind): NastyRejection | null {
+    const s = this.session;
+    if (!s.charges.available(YOU, kind, s.half)) return 'ALREADY_USED_THIS_HALF';
+    const onRef = kind === 'BRIBE_REF' || kind === 'KILL_REF';
+    return onRef && s.ref.kind === 'DEMON_REF' ? 'DEMON_REF_PRESENT' : null;
+  }
+
+  private press(kind: NastyKind): true | string {
+    const why = this.barred(kind);
+    if (why) return REFUSALS[why];
+    const others = this.set.filter((k) => k !== kind);
+    this.set = others.length < this.set.length ? others : [...this.set, kind];
+    return true;
   }
 
   private run(id: string, attack: boolean): void {
     const s = this.session;
     const cpu = this.coach('away');
     s.selectPlays(attack ? id : cpu.offense, attack ? cpu.defense : id);
-    if (this.armed) s.callNasty(YOU, this.armed);
-    this.after(1.6, () => {
-      const r = s.snap();
-      this.count(r);
-      const news = this.hands === 'coach' ? [] : this.news(r);
-      if (!news.length) this.after(0.6, () => this.whistle());
-      news.forEach((b, i) =>
-        this.hud.announce(b, i === news.length - 1 ? () => this.whistle() : undefined),
-      );
+    const before = s.nastyLog.length;
+    const refused = this.set.flatMap((kind) => {
+      const answer = s.callNasty(YOU, kind);
+      return answer.ok ? [] : [refusalNews(kind, answer.reason, this.o[YOU])];
     });
+    this.set = [];
+    const snap = (): void => {
+      const r = s.snap();
+      this.stats.count(r);
+      this.tell(playNews(r, s, this.o, s.nastyLog.slice(before)), () => this.whistle());
+    };
+    // a refusal is told once the cards have left, before the ball moves
+    if (refused.length) this.after(0.5, () => this.tell(refused, () => this.after(0.6, snap)));
+    else this.after(1.6, snap);
   }
 
   private whistle(): void {
@@ -267,116 +275,42 @@ export class LabMatch {
     this.next();
   }
 
-  private count(r: PlayResult): void {
-    const t = this.totals[r.offense];
-    if (r.kind === 'RUN') t.rush += Math.round(r.yards);
-    if (r.kind === 'PASS_COMPLETE') t.pass += Math.round(r.yards);
-    if (r.firstDown) t.firstDowns += 1;
-    if (r.turnover) t.turnovers += 1;
-  }
-
-  /** The banners a finished play deserves, most important last to leave the score in mind. */
-  private news(r: PlayResult): Banner[] {
-    const out: Banner[] = [];
-    const { score } = this.session;
-    const line = (id: TeamId): string =>
-      `${teamLook(this.team(id)).name} ${score[id]} - ${score[id === 'home' ? 'away' : 'home']}`;
-    const lost = r.casualties[r.casualties.length - 1];
-    if (lost)
-      out.push({
-        kind: 'casualty',
-        team: this.team(lost.team),
-        line: lost.name.toUpperCase(),
-        skulls: { lost: this.session.roster[lost.team].casualties, limit: CARNAGE_LIMIT },
-      });
-    for (const p of r.penalties.slice(0, 1))
-      out.push({
-        kind: 'penalty',
-        team: this.team(p.against),
-        line: `${p.label.replace(/!$/, '').toUpperCase()}: ${p.appliedYards} YARDS`,
-      });
-    if (r.touchdown)
-      out.push({
-        kind: 'touchdown',
-        team: this.team(r.scoringTeam ?? r.offense),
-        line: line(r.scoringTeam ?? r.offense),
-      });
-    else if (r.fieldGoalGood)
-      out.push({
-        kind: 'goal',
-        team: this.team(r.offense),
-        words: 'FIELD GOAL!',
-        line: line(r.offense),
-      });
-    else if (r.fumble && r.turnover)
-      out.push({
-        kind: 'fumble',
-        team: this.team(r.defense),
-        line: `${teamLook(this.team(r.defense)).nick} BALL`,
-      });
-    else if (r.kind === 'INTERCEPTION')
-      out.push({
-        kind: 'fumble',
-        team: this.team(r.defense),
-        words: 'PICKED OFF!',
-        line: `${teamLook(this.team(r.defense)).nick} BALL`,
-      });
-    else if (r.firstDown)
-      out.push({
-        kind: 'firstDown',
-        team: this.team(r.offense),
-        line: `${Math.round(r.yards)} YARDS`,
-      });
-    return out;
-  }
-
   result(title: string, ahead: string): ResultState {
     const s = this.session;
     const { home, away } = s.score;
     const winner = s.winner ?? (home === away ? null : home > away ? 'home' : 'away');
-    const row = (label: string, of: (t: TeamId) => number, best: 'high' | 'low'): StatRow => ({
-      label,
-      home: of('home'),
-      away: of('away'),
-      best,
-    });
-    const { totals } = this;
+    const lead = s.endReason === 'FORFEIT_BY_CARNAGE' ? 'LAST ONES STANDING' : ahead;
     return {
       title,
       home: { team: this.o.home, score: home },
       away: { team: this.o.away, score: away },
       winner,
-      tag: winner
-        ? s.endReason === 'FORFEIT_BY_CARNAGE'
-          ? 'LAST ONES STANDING'
-          : ahead
-        : 'TIE GAME',
+      tag: winner ? lead : 'TIE GAME',
       rows: [
-        row('TOTAL YARDS', (t) => totals[t].rush + totals[t].pass, 'high'),
-        row('RUSHING', (t) => totals[t].rush, 'high'),
-        row('PASSING', (t) => totals[t].pass, 'high'),
-        row('FIRST DOWNS', (t) => totals[t].firstDowns, 'high'),
-        row('TURNOVERS', (t) => totals[t].turnovers, 'low'),
-        { ...row('CASUALTIES', (t) => s.roster[t].casualties, 'low'), skull: true },
+        ...this.stats.rows(),
+        {
+          label: 'CASUALTIES',
+          home: s.roster.home.casualties,
+          away: s.roster.away.casualties,
+          best: 'low',
+          skull: true,
+        },
       ],
     };
   }
 
-  private hints(): {
-    button?: 'A' | 'B' | 'C';
-    dirs?: ('up' | 'left' | 'down' | 'right')[];
-    label: string;
-  }[] {
-    const attack = this.session.possession === YOU;
-    return attack
+  /** What the buttons do in the football match. */
+  private hints(): Prompt[] {
+    const dirs = ['up', 'left', 'down', 'right'] as const;
+    return this.session.possession === YOU
       ? [
-          { dirs: ['up', 'left', 'down', 'right'], label: 'RUN' },
+          { dirs, label: 'RUN' },
           { button: 'A', label: 'DIVE' },
-          { button: 'B', label: 'SHOW OFF' },
+          { button: 'B', label: 'USE TRICK' },
           { button: 'C', label: 'TURBO' },
         ]
       : [
-          { dirs: ['up', 'left', 'down', 'right'], label: 'STEER' },
+          { dirs, label: 'STEER' },
           { button: 'A', label: 'DIVE TACKLE' },
           { button: 'B', label: 'SWITCH' },
         ];

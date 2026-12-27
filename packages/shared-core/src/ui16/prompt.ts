@@ -19,7 +19,7 @@ export function drawDirection(ui: Ui, dir: Direction, x: number, y: number): num
     ui.s.blit(padIcon(dir), x, y + ((badgeSize(ui) - 14) >> 1));
     return 13;
   }
-  return drawBadge(ui, directionKey(dir, ui.hands.player), x, y);
+  return drawBadge(ui, directionKey(dir, ui.hands), x, y);
 }
 
 export interface Prompt {

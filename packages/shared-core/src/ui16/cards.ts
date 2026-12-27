@@ -1,6 +1,7 @@
 /** Cards for the play call, made from the playbook's own data. */
 import { defenseChalk, offenseChalk, type FormationShape, type PlayShape } from './chalk';
 import type { PlayCard } from './playcall';
+import type { TrickState } from './trickCard';
 
 export interface OffenseShape extends PlayShape {
   id: string;
@@ -42,11 +43,12 @@ export function playTag(p: Pick<OffenseShape, 'kind' | 'avgYards'>): string {
  * Offence for pages of three. With runs, short and deep passes at hand every page has a run on A, a
  * short pass on B and a deep one on C, so a thumb learns where to go; the shorter lists start again,
  * and kicks come last. A list without all three is shown as it comes. Any length will do, none too.
+ * `against` is how the other side lines up, for games that know it before the snap.
  */
 export function offenseChoices(
   plays: readonly OffenseShape[],
   formations: Readonly<Record<string, FormationShape>>,
-  against: FormationShape,
+  against: FormationShape | null = null,
 ): Choice[] {
   const make = (p: OffenseShape): Choice => ({
     id: p.id,
@@ -70,7 +72,7 @@ export function offenseChoices(
 export function defenseChoices(
   plays: readonly DefenseShape[],
   formations: Readonly<Record<string, FormationShape>>,
-  against: FormationShape,
+  against: FormationShape | null = null,
 ): Choice[] {
   return plays.map((p) => {
     const best = Math.max(p.runStop, p.passCover, p.pressure);
@@ -86,25 +88,22 @@ export function defenseChoices(
   });
 }
 
-/** Dirty tricks with their pictures, in the order of the picture sheet. */
+/** Dirty tricks with their pictures; `state` tells which are free, set for this play or used. */
 export function trickChoices(
   tricks: readonly TrickShape[],
-  used: (kind: string) => boolean,
+  state: (kind: string) => TrickState,
 ): Choice[] {
-  return tricks.map((t, icon) => ({
-    id: t.kind,
+  return tricks.map(({ kind, name, blurb }) => ({
+    id: kind,
     card: {
-      title: title(t.name),
+      title: title(name),
       tag: '',
-      trick: {
-        icon: TRICK_ORDER.indexOf(t.kind) >= 0 ? TRICK_ORDER.indexOf(t.kind) : icon,
-        blurb: t.blurb,
-        used: used(t.kind),
-      },
+      trick: { icon: trickIcon(kind), blurb, state: state(kind) },
     },
   }));
 }
 
+/** In the order of the picture sheet. */
 const TRICK_ORDER: readonly string[] = [
   'PUMPKIN_BOMB_PASS',
   'DYNAMITE_PITCH',
@@ -116,3 +115,6 @@ const TRICK_ORDER: readonly string[] = [
   'BRIBE_REF',
   'KILL_REF',
 ];
+
+/** Number of a trick's picture in the sheet; the bomb stands for one that has none of its own. */
+export const trickIcon = (kind: string): number => Math.max(0, TRICK_ORDER.indexOf(kind));

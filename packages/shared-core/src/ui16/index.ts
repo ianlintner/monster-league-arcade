@@ -7,7 +7,14 @@
  */
 export { Art, type ReadFile } from './art';
 export { bannerTime, drawBanner, type Banner, type BannerKind } from './banner';
-export { defenseChoices, offenseChoices, playTag, trickChoices, type Choice } from './cards';
+export {
+  defenseChoices,
+  offenseChoices,
+  playTag,
+  trickChoices,
+  trickIcon,
+  type Choice,
+} from './cards';
 export { ink, onGrid, type Ink } from './colors';
 export { drawCrest, type CrestSize } from './crest';
 export {
@@ -38,4 +45,5 @@ export { BAR_H, clockText, downText, drawScoreBar, periodName, type BarState } f
 export { Surface, bitmap, type Bitmap, type Rect } from './surface';
 export { TEAM_IDS, teamLook, teamRatings, type TeamLook } from './teams';
 export { TITLE_ART, TitleScreen } from './titleScreen';
+export type { TrickFace, TrickState } from './trickCard';
 export { makeUi, pick, type Hot, type Insets, type Ui } from './ui';

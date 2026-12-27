@@ -46,7 +46,7 @@ export interface HostOptions {
 export class UiHost {
   readonly canvas: HTMLCanvasElement;
   readonly live: LiveText;
-  readonly devices = new DeviceWatch();
+  readonly devices: DeviceWatch;
   grid: Grid = { w: 1, h: 1, zoom: 1, css: 1 };
   /** The latest targets, for touch and for tests. */
   hots: readonly Hot[] = [];
@@ -70,7 +70,7 @@ export class UiHost {
   private readonly win: Window;
   private readonly input: InputManager;
   private readonly art: Art;
-  private readonly player: PlayerIndex;
+  private player: PlayerIndex;
   private readonly polls: boolean;
   private readonly calm: MediaQueryList | null;
 
@@ -95,7 +95,8 @@ export class UiHost {
       typeof this.win.matchMedia === 'function'
         ? this.win.matchMedia('(prefers-reduced-motion: reduce)')
         : null;
-    this.devices.hands = { ...this.devices.hands, player: this.player };
+    this.devices = new DeviceWatch({ 0: o.input.keysOf(0), 1: o.input.keysOf(1) });
+    this.devices.follow(this.player);
     this.devices.attach(this.win);
     this.canvas.addEventListener('pointerdown', this.onDown);
     this.canvas.addEventListener('pointerup', this.onUp);
@@ -114,6 +115,16 @@ export class UiHost {
     this.live.clear();
     this.screen = screen;
     this.opened = this.last = this.win.performance.now();
+  }
+
+  /** Two players take turns on one screen: from now on it reads and names this player's buttons. */
+  handTo(player: PlayerIndex): void {
+    if (player === this.player) return;
+    this.releaseAll();
+    this.player = player;
+    // what he holds already was not meant for this screen
+    this.pushed = this.stale = this.polls ? heading(this.input.poll(player)) : null;
+    this.devices.follow(player);
   }
 
   start(): void {

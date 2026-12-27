@@ -10,7 +10,7 @@ import { drawPause, type PauseState } from './pause';
 import { drawPlayCall, type PlayCallState } from './playcall';
 import type { Prompt } from './prompt';
 import { drawScoreBar, type BarState } from './scorebar';
-import { bannerWords, barWords, pauseWords, playCallWords } from './speak';
+import { bannerWords, barWords, pauseWords, playCallWords, trickWords } from './speak';
 import { Steps, turn } from './steps';
 import { hot, type Hot, type Ui } from './ui';
 
@@ -20,7 +20,7 @@ export const HUD_ART: readonly string[] = ['crests-32', 'signs', 'tricks'];
 export interface PlayCall {
   /** Shown three to a page; any number, none too. */
   plays: readonly Choice[];
-  /** Asked again after every trick, so used ones show at once. An empty list hides the way there. */
+  /** Asked again every frame, so a trick shows as set or used at once. Empty hides the way there. */
   tricks: () => readonly Choice[];
   /** Id of the play the coach would call. */
   coach?: string | null;
@@ -28,8 +28,11 @@ export interface PlayCall {
   /** Seconds left to choose. */
   playClock?: () => number;
   onPlay: (id: string) => void;
-  /** Returns false when the trick is refused. */
-  onTrick: (id: string) => boolean;
+  /**
+   * A free or set trick was pressed: set it, take it back or use it, and return true. When the game
+   * will not have it, return why, in a few capitals for the card (THE DEMON REF CANNOT BE BOUGHT).
+   */
+  onTrick: (id: string) => true | string;
 }
 
 export interface PauseItem {
@@ -55,6 +58,8 @@ const SLOTS = ['A', 'B', 'C'] as const;
 const GONE = 0.42;
 /** A trick stays in gold this long before the plays come back. */
 const TRICK_SHOWN = 0.45;
+/** Time to read why a trick was refused. */
+const REFUSED_SHOWN = 2;
 /** New cards are on their way in the very frame after the push. */
 const SOON = 0.08;
 
@@ -69,6 +74,7 @@ interface Open {
   away: number | null;
   called: { slot: 0 | 1 | 2; at: number } | null;
   trick: { slot: 0 | 1 | 2; at: number } | null;
+  refused: { id: string; why: string; at: number } | null;
 }
 
 export class MatchHud implements Screen {
@@ -105,7 +111,8 @@ export class MatchHud implements Screen {
   callPlay(call: PlayCall): void {
     const page = Math.max(0, Math.floor(call.plays.findIndex((p) => p.id === call.coach) / 3));
     const [at, away] = [this.clock, this.busy ? -Infinity : null];
-    this.open = { call, showing: 'plays', page, at, since: at, away, called: null, trick: null };
+    const fresh = { called: null, trick: null, refused: null };
+    this.open = { call, showing: 'plays', page, at, since: at, away, ...fresh };
     this.steps.rest();
   }
 
@@ -149,6 +156,7 @@ export class MatchHud implements Screen {
       open.trick = null;
       this.flip(open, 'plays');
     }
+    if (open?.refused && this.clock - open.refused.at > REFUSED_SHOWN) open.refused = null;
     if (news && this.clock - news.at >= bannerTime(news.banner.kind)) {
       this.news = null;
       news.done?.();
@@ -200,8 +208,10 @@ export class MatchHud implements Screen {
   words(ui: Ui): string {
     if (this.menu) return pauseWords(this.pauseState());
     if (this.news) return bannerWords(this.news.banner);
-    if (this.open && this.choosing) return playCallWords(this.cards(this.open), ui.hands);
-    return '';
+    if (!this.open || !this.choosing) return '';
+    const state = this.cards(this.open);
+    const news = state.cards.find((c, i) => c.trick?.refused ?? this.open?.trick?.slot === i);
+    return news ? trickWords(news) : playCallWords(state, ui.hands);
   }
 
   facts(): string {
@@ -224,19 +234,25 @@ export class MatchHud implements Screen {
 
   private cards(open: Open): PlayCallState {
     const page = this.page(open);
-    const { call, showing } = open;
+    const { call, showing, refused } = open;
+    const tricks = call.tricks();
     const coach =
       showing === 'plays' && call.coach ? page.findIndex((c) => c.id === call.coach) : -1;
     const slot =
       open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
     const left = open.called?.at ?? open.away;
     return {
-      cards: page.map((c) => c.card),
+      cards: page.map(({ id, card }) =>
+        card.trick && refused?.id === id
+          ? { ...card, trick: { ...card.trick, refused: refused.why } }
+          : card,
+      ),
       gold: slot,
       coach: coach >= 0 ? (coach as 0 | 1 | 2) : null,
       showing,
       more: this.pages(open) > 1,
-      tricksLeft: call.tricks().length ? call.tricksLeft() : null,
+      tricksLeft: tricks.length ? call.tricksLeft() : null,
+      tricksSet: tricks.filter((t) => t.card.trick?.state === 'set').length,
       playClock: call.playClock?.(),
       since: this.clock - open.since,
       open: this.clock - open.at,
@@ -249,12 +265,14 @@ export class MatchHud implements Screen {
     if (pages.length < 2) return;
     open.page = turn(pages, Math.min(open.page, pages.length - 1), by);
     open.since = this.clock - SOON;
+    open.refused = null;
   }
 
   private flip(open: Open, showing: Open['showing']): void {
     open.showing = showing;
     open.page = 0;
     open.since = this.clock - SOON;
+    open.refused = null;
   }
 
   private choose(open: Open, slot: 0 | 1 | 2): void {
@@ -263,8 +281,12 @@ export class MatchHud implements Screen {
     if (open.showing === 'plays') {
       open.called = { slot, at: this.clock };
       open.call.onPlay(choice.id);
-    } else if (!choice.card.trick?.used && open.call.onTrick(choice.id))
-      open.trick = { slot, at: this.clock };
+    } else if (choice.card.trick?.state !== 'used') {
+      const answer = open.call.onTrick(choice.id);
+      const at = this.clock;
+      open.refused = answer === true ? null : { id: choice.id, why: answer, at };
+      if (answer === true) open.trick = { slot, at };
+    }
   }
 
   private get items(): PauseItem[] {

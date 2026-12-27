@@ -1,6 +1,7 @@
 /** One card of the play call: its button, its name, and the chalk drawing or the dirty trick. */
 import { badgeSize, badgeWidth, drawBadge } from './badge';
-import { drawChalk, type Chalk } from './chalk';
+import type { Chalk } from './chalk';
+import { drawChalk } from './chalkDraw';
 import { BLACK } from './colors';
 import { badgeFor } from './device';
 import { capHeight, drawText, textWidth } from './font';
@@ -19,7 +20,7 @@ import {
 import type { PlayCallState } from './playcall';
 import { boardOf, tagHeight, type PlayCallLayout } from './playcallLayout';
 import { Surface, type Rect } from './surface';
-import { drawTrick, type TrickFace } from './trickCard';
+import { drawTrick, stampOf, tellOf, type TrickFace } from './trickCard';
 import type { Ui } from './ui';
 
 export interface PlayCard {
@@ -83,7 +84,8 @@ export function drawCard(
   const look = badgeFor(SLOTS[i]!, ui.hands);
   const ready = drawn >= 1 && (!it.trick || ui.art.get('tricks') !== null);
   const size = `${box.w}/${box.h}/${plan.form}/${plan.header}/${plan.name.w}/${plan.pictured}/${ui.fine}/${ui.plain}`;
-  const key = `card/${size}/${i}/${look.shape}${look.label}${look.ring}/${it.title}/${it.tag}/${chalkId(it.chalk)}/${it.trick?.icon}/${it.trick?.used}/${gold}/${down}`;
+  const trick = it.trick && `${it.trick.icon}${stampOf(it.trick)}${tellOf(it.trick)}`;
+  const key = `card/${size}/${i}/${look.shape}${look.label}${look.ring}/${it.title}/${it.tag}/${chalkId(it.chalk)}/${trick}/${gold}/${down}`;
   ui.s.blit(ready && !ui.s.notes ? cached(key, paint) : paint(), box.x - KNOB, box.y - KNOB);
 }
 
@@ -118,9 +120,9 @@ function face(
 
   const title = plan.titles[i]!;
   const step = capHeight(title.font) + 2;
-  const style = it.trick?.used ? 'dim' : 'bone';
-  // the word about a used trick is stamped on its picture; without one it takes the tag's place
-  const tag = it.tag || (it.trick?.used && !plan.pictured ? 'USED' : '');
+  const style = it.trick?.state === 'used' ? 'dim' : 'bone';
+  // the word about a trick is stamped on its picture; without one it takes the tag's place
+  const tag = it.tag || (it.trick && !plan.pictured ? stampOf(it.trick) : '');
   const below = plan.form === 'row' && tag ? capHeight(ui.fine) + 3 : 0;
   const high = title.lines.length * step - 2;
   const y = name.y + Math.floor((name.h - high - below) / 2);

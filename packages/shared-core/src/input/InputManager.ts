@@ -264,6 +264,11 @@ export class InputManager {
     }
   }
 
+  /** The keys of one player, for prompts that name them. */
+  keysOf(player: PlayerIndex): KeyMap {
+    return this.keyMaps[player];
+  }
+
   private codesFor(player: PlayerIndex, control: keyof KeyMap): readonly string[] {
     return this.keyMaps[player][control] ?? [];
   }

@@ -13,6 +13,7 @@ import { LIFT, clockHeight, layoutPlayCall, type PlayCallLayout } from './playca
 import { directionWidth, drawDirection, drawStrip } from './prompt';
 import { BAR_H } from './scorebar';
 import type { Rect } from './surface';
+import { tellOf } from './trickCard';
 import { hot, type Hot, type Ui } from './ui';
 
 export { drawGlow, type PlayCard } from './playcard';
@@ -28,6 +29,8 @@ export interface PlayCallState {
   more: boolean;
   /** Dirty tricks that can still be called, or null when there are none to look at. */
   tricksLeft: number | null;
+  /** Those of them that wait for the snap. */
+  tricksSet?: number;
   /** Seconds left to call the play. */
   playClock?: number;
   /** The card the coach would call, for the spoken words; on the picture gold says it. */
@@ -87,7 +90,11 @@ function stripWords(ui: Ui, st: PlayCallState, room: number): StripWords {
   const make = (long: boolean, font: FontName, bomb: boolean): StripWords => {
     const list = long ? 'DIRTY TRICKS' : 'TRICKS';
     const back = long ? 'BACK TO PLAYS' : 'PLAYS';
-    const left = !other ? '' : tricks ? back : `${list} ${st.tricksLeft}`;
+    const set = st.tricksSet ?? 0;
+    const count = !set
+      ? `${list} ${st.tricksLeft}`
+      : `${set} ${long ? (set > 1 ? 'TRICKS ' : 'TRICK ') : ''}SET`;
+    const left = !other ? '' : tricks ? back : count;
     const right = !st.more ? '' : long ? (tricks ? 'MORE TRICKS' : 'MORE PLAYS') : 'MORE';
     const w =
       (left ? (bomb ? BOMB.w + 4 : 0) + textWidth(font, left) + dir : 0) +
@@ -191,7 +198,7 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
     st.cards.map((c) => ({
       title: c.title.toUpperCase(),
       tag: c.tag || (c.trick ? 'USED' : ''),
-      blurb: c.trick?.blurb,
+      blurb: c.trick && tellOf(c.trick),
     })),
   );
   const hots: Hot[] = [];

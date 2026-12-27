@@ -1,20 +1,31 @@
 /** The inside of a dirty trick's card: a picture and the whole sentence about it. */
-import { capHeight, drawText, textWidth, wrapEven } from './font';
+import { capHeight, drawText, textWidth, wrapEven, type StyleName } from './font';
 import { drawPlaque } from './frame';
 import type { Rect } from './surface';
 import type { Ui } from './ui';
 
 /** Size of one picture in the sheet of tricks. */
-const TRICK_PIC = 40;
+export const TRICK_PIC = 40;
+const STAMPS: Readonly<Record<string, StyleName>> = { SET: 'gold', 'NO!': 'blood' };
+
+/** Free to call; set for the coming play, where a second press takes it back; or used up. */
+export type TrickState = 'free' | 'set' | 'used';
 
 export interface TrickFace {
   /** Number of the picture in the sheet. */
   icon: number;
   /** What it does, in one sentence. */
   blurb: string;
-  /** Already used in this half. */
-  used: boolean;
+  state: TrickState;
+  /** Why the game has just refused it; stands in for the sentence as long as it is there. */
+  refused?: string;
 }
+
+/** The word stamped on a trick; none while it is free. */
+export const stampOf = ({ state, refused }: TrickFace): string =>
+  refused ? 'NO!' : state === 'free' ? '' : state.toUpperCase();
+/** The sentence on its card. */
+export const tellOf = ({ blurb, refused }: TrickFace): string => refused ?? blurb;
 
 export interface TrickLayout {
   /** Null where the sentence needs all the room. */
@@ -54,8 +65,8 @@ export function layoutTrick(ui: Ui, box: Rect, blurb: string, pictured = true): 
 /** The picture and the whole sentence, side by side on wide cards; `pictured` false for text only. */
 export function drawTrick(ui: Ui, face: TrickFace, box: Rect, pictured = true): void {
   const sheet = ui.art.get('tricks');
-  const { icon, blurb, used } = face;
-  const { picture, text, lines, lineH, wide } = layoutTrick(ui, box, blurb, pictured);
+  const { icon } = face;
+  const { picture, text, lines, lineH, wide } = layoutTrick(ui, box, tellOf(face), pictured);
   if (sheet && picture) {
     ui.s.blit(sheet, picture.x, picture.y, {
       part: { x: icon * TRICK_PIC, y: 0, w: TRICK_PIC, h: TRICK_PIC },
@@ -66,14 +77,14 @@ export function drawTrick(ui: Ui, face: TrickFace, box: Rect, pictured = true): 
   lines.forEach((l, n) =>
     drawText(ui.s, l, tx, text.y + n * lineH, { font: ui.fine, align: wide ? 'left' : 'center' }),
   );
-  if (!used) return;
-  ui.s.shade(box.x, box.y, box.w, box.h, 3);
-  if (!picture) return;
+  const stamp = stampOf(face);
+  if (stamp === 'USED') ui.s.shade(box.x, box.y, box.w, box.h, 3);
+  if (!picture || !stamp) return;
   const font = ui.plain;
-  const w = textWidth(font, 'USED') + 14;
+  const w = textWidth(font, stamp) + 14;
   const h = capHeight(font) + 9;
   const mid = picture.x + TRICK_PIC / 2;
   const top = picture.y + 11;
-  drawPlaque(ui.s, mid - Math.floor(w / 2), top, w, h);
-  drawText(ui.s, 'USED', mid, top + 5, { font, align: 'center' });
+  drawPlaque(ui.s, mid - Math.floor(w / 2), top, w, h, stamp === 'SET' ? 'gold' : 'iron');
+  drawText(ui.s, stamp, mid, top + 5, { font, align: 'center', style: STAMPS[stamp] });
 }

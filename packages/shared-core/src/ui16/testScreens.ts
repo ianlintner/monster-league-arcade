@@ -23,12 +23,15 @@ export const BLURBS = [
   "RB gets 3 jack-o'-lantern grenades (Button B).",
   'Hunt the Necro-Ref; slay him and the Demon Ref flags you.',
 ];
+/** The longest thing the rules say to a trick. */
+const REFUSAL = 'THE DEMON REF CANNOT BE BOUGHT';
 const chalk: Chalk = {
+  attack: true,
   ours: [
     { x: 0, y: -2 },
     { x: 20, y: 0 },
   ],
-  theirs: [{ x: 0, y: 2 }],
+  theirs: null,
   routes: [],
 };
 /** At rest, but its drawings are not finished: nothing comes from the store of finished cards. */
@@ -48,7 +51,7 @@ export const TRICK_PAGE: PlayCallState = {
   cards: TRICKS.map((title, icon) => ({
     title,
     tag: '',
-    trick: { icon, blurb: BLURBS[icon]!, used: icon === 1 },
+    trick: { icon, blurb: BLURBS[icon]!, state: (['free', 'used', 'set'] as const)[icon]! },
   })),
 };
 export const BAR: BarState = {
@@ -86,6 +89,7 @@ export const PAUSE: PauseState = {
   ],
 };
 export const BANNERS: readonly Banner[] = [
+  { kind: 'kickoff', team: 'deadskins', line: 'BRIMSTONE HELLFIRE PIT' },
   { kind: 'touchdown', team: 'nightstalkers', line: 'TRANSYLVANIA NIGHTSTALKERS 21 - 20' },
   { kind: 'goal', team: 'reapers', words: 'FIELD GOAL!', line: 'FESTER VALLEY STIFFS 21 - 20' },
   { kind: 'fumble', team: 'ghouls', words: 'INTERCEPTED!', line: 'NIGHTSTALKERS BALL' },
@@ -97,6 +101,8 @@ export const BANNERS: readonly Banner[] = [
     skulls: { lost: 3, limit: 4 },
   },
   { kind: 'penalty', team: 'reapers', line: 'BREATHING ON THE ZOMBIE: 5 YARDS' },
+  { kind: 'trick', team: 'ghouls', line: 'BAT-WING JET BOOST', trick: 2 },
+  { kind: 'trick', team: 'reapers', words: 'REFUSED!', line: `KILL REF: ${REFUSAL}`, trick: 8 },
 ];
 
 export interface Sample {
@@ -151,14 +157,33 @@ export const SAMPLES: readonly Sample[] = [
     draw: call({ ...CALL, cards: STOPS.map((title) => ({ title, tag: 'STOP RUN', chalk })) }),
     must: [...STOPS, 'STOP RUN'],
   },
-  { name: 'dirty tricks', draw: call(TRICK_PAGE), must: [...TRICKS, 'USED', 'PLAYS', 'MORE'] },
+  {
+    name: 'dirty tricks',
+    draw: call(TRICK_PAGE),
+    must: [...TRICKS, 'USED', 'SET', 'PLAYS', 'MORE'],
+  },
+  {
+    name: 'a dirty trick refused',
+    draw: call({
+      ...TRICK_PAGE,
+      cards: TRICK_PAGE.cards.map((c, i) =>
+        i === 0 ? { ...c, trick: { ...c.trick!, refused: REFUSAL } } : c,
+      ),
+    }),
+    must: [...TRICKS, 'NO!', 'USED', 'SET'],
+  },
+  {
+    name: 'two tricks set',
+    draw: call({ ...CALL, tricksSet: 2 }),
+    must: [...PLAYS, '2 SET', 'MORE'],
+  },
   {
     name: 'no plays',
     draw: call({ ...CALL, cards: [], gold: null, more: false }),
     must: ['NO PLAY TO CALL', 'TRICKS 6'],
   },
   ...BANNERS.map((b): Sample => ({
-    name: `banner ${b.kind}`,
+    name: `banner ${b.kind} ${b.words ?? ''}`.trim(),
     draw: plain((ui) => drawBanner(ui, b, bannerTime(b.kind) - 0.3)),
     must: [b.line!, ...(b.words ? [b.words] : [])],
   })),

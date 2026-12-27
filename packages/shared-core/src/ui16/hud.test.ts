@@ -32,7 +32,10 @@ const BAR: BarState = {
   tab: '3RD & 6',
 };
 const plays = (n: number): Choice[] =>
-  Array.from({ length: n }, (_, i) => ({ id: `play${i}`, card: { title: `PLAY ${i}`, tag: 'RUN' } }));
+  Array.from({ length: n }, (_, i) => ({
+    id: `play${i}`,
+    card: { title: `PLAY ${i}`, tag: 'RUN' },
+  }));
 
 let hud: MatchHud;
 let ui: Ui;
@@ -100,7 +103,7 @@ describe('every list a game can hand over', () => {
   const tricks = (n: number): Choice[] =>
     Array.from({ length: n }, (_, i) => ({
       id: `trick${i}`,
-      card: { title: `TRICK ${i}`, tag: '', trick: { icon: i, blurb: 'Boom.', used: false } },
+      card: { title: `TRICK ${i}`, tag: '', trick: { icon: i, blurb: 'Boom.', state: 'free' } },
     }));
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])('offers exactly what is there: %i plays', (n) => {

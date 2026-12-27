@@ -18,6 +18,7 @@ from reduce import LEVELS, clean, outline, paint, pick_palette, reduce
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public/assets/ui16"
+LAB = ROOT / "apps/arcade-hub/lab"
 PLUM = (36, 0, 36)
 MOON = ((146, 109, 219), (182, 146, 219), (219, 182, 255))
 
@@ -85,7 +86,7 @@ def fit(im, w, h):
     return max(1, round(im.width * k)), max(1, round(im.height * k))
 
 
-def save(im, name):
+def save(im, name, folder=OUT):
     """Indexed PNG; index 0 is clear when the picture has clear pixels."""
     a = np.asarray(im.convert("RGBA"))
     solid = a[..., 3] > 0
@@ -96,9 +97,9 @@ def save(im, name):
     out = Image.fromarray(idx, "P")
     pal = ([[255, 0, 255]] if clear else []) + colours.tolist()
     out.putpalette([v for c in pal for v in c])
-    OUT.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     args = {"transparency": 0} if clear else {}
-    out.save(OUT / f"{name}.png", optimize=True, bits=8 if len(pal) > 16 else 4, **args)
+    out.save(folder / f"{name}.png", optimize=True, bits=8 if len(pal) > 16 else 4, **args)
     return {"file": f"{name}.png", "w": out.width, "h": out.height, "colours": len(colours)}
 
 
@@ -131,16 +132,36 @@ def crests(src, size):
     return save(sheet, f"crests-{size}")
 
 
+ARENAS = ["cursed-graveyard", "brimstone-hellfire-pit", "ectoplasm-swamp"]
+
+
+def arena(src, i):
+    """The painting of one arena; all three hang side by side in one picture."""
+    return load(src, "arenas-0", (i / 3 + 0.008, 0.012, (i + 1) / 3 - 0.008, 0.988))
+
+
 def arenas(src):
-    names = ["cursed-graveyard", "brimstone-hellfire-pit", "ectoplasm-swamp"]
     made = {}
-    for i, n in enumerate(names):
-        im = load(src, "arenas-0", (i / 3 + 0.008, 0.012, (i + 1) / 3 - 0.008, 0.988))
+    for i, n in enumerate(ARENAS):
+        im = arena(src, i)
         w, h = 144, 88
         k = im.width / w
         top = round((im.height - h * k) * 0.42)
         made[f"arena-{n}"] = save(picture(im.crop((0, top, im.width, top + round(h * k))), (w, h), 24), f"arena-{n}")
     return made
+
+
+def fields(src):
+    """The other two arenas behind the interface in the workshop, at the sizes of its first field."""
+    shapes = {"near": (512, 288, 0.123), "wide": (704, 320, 0.152), "tall": (320, 704, 0.0)}
+    for i, n in enumerate(ARENAS[1:], 1):  # the first is painted by itself, with two teams on it
+        im = arena(src, i)
+        for shape, (w, h, top) in shapes.items():
+            k = max(w / im.width, h / im.height)
+            x, y = round((im.width - w / k) / 2), round(im.height * top)
+            part = im.crop((x, y, x + round(w / k), y + round(h / k)))
+            save(picture(part, (w, h), 24), f"field-{n}-{shape}", LAB)
+    return {}
 
 
 def tricks(src):
@@ -241,6 +262,7 @@ def main():
     jobs["floodlight"] = lambda: save(cutout(trim(load(src, "floodlight-0")), fit(trim(load(src, "floodlight-0")), 200, 92), 12), "floodlight")
     jobs["crowd"] = lambda: save(cutout(trim(load(src, "crowd-0")), fit(trim(load(src, "crowd-0")), 999, 64), 15), "crowd")
     jobs["arenas"] = lambda: arenas(src)
+    jobs["fields"] = lambda: fields(src)
     jobs["tricks"] = lambda: tricks(src)
     jobs["signs"] = lambda: signs(src)
     jobs["fog"] = lambda: fog(src)
@@ -255,7 +277,7 @@ def main():
         if want and name not in want:
             continue
         made = job()
-        data.update(made if name == "arenas" else {name: made})
+        data.update(made if name in ("arenas", "fields") else {name: made})
         print(name, made, flush=True)
     # two spaces, as the repository's formatter writes it
     index.write_text(json.dumps(dict(sorted(data.items())), indent=2) + "\n")

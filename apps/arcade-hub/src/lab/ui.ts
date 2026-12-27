@@ -2,18 +2,12 @@
  * Interface workshop: every screen of the interface kit with real teams, real plays and the real
  * input. Opens at the title and plays through to the result.
  *
- *   ?screen=title|teams|rival|arena|matchup|play|tricks|live|pause|half|final|tie|banner
- *   &kind=touchdown  &home=reapers&away=ghouls&arena=ectoplasm-swamp  &seed=7
- *   &hands=pad:xbox (or keys, touch)  &at=2.5 (stand still at that second)
- * Keys 1 to 9 jump from screen to screen.
+ *   ?screen=title|teams|rival|arena|matchup|play|tricks|live|pause|banner|half|final|tie
+ *   &kind=touchdown (which banner)  &home=reapers&away=ghouls&arena=ectoplasm-swamp  &seed=7
+ *   &hands=pad:xbox (or keys, touch)  &at=2.5 (stand still at that second, 20 at the most)
+ * Anything unknown means the usual. Keys 1 to 9 jump from screen to screen.
  */
-import {
-  ARENAS,
-  FACTIONS,
-  InputManager,
-  type ArenaId,
-  type FactionId,
-} from '@monster-league/shared-core';
+import { InputManager, getArena, type ArenaId, type FactionId } from '@monster-league/shared-core';
 import {
   Art,
   ArenaSelectScreen,
@@ -26,28 +20,21 @@ import {
   TitleScreen,
   UiHost,
   teamLook,
+  trickIcon,
   type Banner,
   type BannerKind,
-  type Hands,
   type ResultState,
   type Screen,
 } from '@monster-league/shared-core/ui16';
 import { FieldPicture } from './fieldPicture';
 import { LabMatch } from './labMatch';
+import { SCREEN_NAMES, labOptions, type ScreenName } from './labOptions';
 
-const query = new URLSearchParams(window.location.search);
-const known = <T extends string>(list: readonly T[], value: string | null, other: T): T =>
-  list.find((x) => x === value) ?? other;
-
-const teams = FACTIONS.map((f) => f.id);
-let home: FactionId = known(teams, query.get('home'), 'reapers');
-let away: FactionId = known(teams, query.get('away'), 'deadskins');
-let arena: ArenaId = known(
-  ARENAS.map((a) => a.id),
-  query.get('arena'),
-  'cursed-graveyard',
-);
-const seed = Number(query.get('seed') ?? 1993);
+const options = labOptions(window.location.search);
+const { seed } = options;
+let home: FactionId = options.home;
+let away: FactionId = options.away;
+let arena: ArenaId = options.arena;
 
 const root = document.getElementById('stage')!;
 const input = new InputManager();
@@ -55,21 +42,16 @@ input.attach(window);
 const art = new Art();
 const field = new FieldPicture(root);
 const host = new UiHost({ parent: root, input, art });
-const hands = query.get('hands')?.split(':');
-if (hands)
-  host.devices.hands = {
-    ...host.devices.hands,
-    device: known(['keys', 'pad', 'touch'] as const, hands[0]!, 'keys'),
-    brand: known(['xbox', 'playstation', 'nintendo', 'other'] as const, hands[1] ?? null, 'other'),
-  } satisfies Hands;
+if (options.hands) host.devices.hands = { ...host.devices.hands, ...options.hands };
 
-let name = '';
+let name: ScreenName = 'title';
 let match: LabMatch | null = null;
 
-function show(label: string, screen: Screen, overField = false): void {
+/** Open a screen; one that lies over a match shows that match's arena behind it. */
+function show(label: ScreenName, screen: Screen, over: LabMatch | null = null): void {
   name = label;
-  if (!overField) match = null;
-  field.show(overField);
+  match = over;
+  field.show(over?.arena ?? null);
   host.show(screen);
 }
 
@@ -106,34 +88,37 @@ function pickArena(): void {
 }
 
 function matchUp(): void {
+  field.prepare(arena, host.grid);
   show('matchup', new MatchUpScreen({ home, away, onDone: () => play(), onBack: pickArena }));
 }
 
-function play(): LabMatch {
+/** A new match; `opening` false goes straight to the first play call. */
+function play(opening = true): LabMatch {
   const m = new LabMatch({
     home,
     away,
+    arena,
     seed,
     pauseItems: [
       { label: 'RESTART', run: () => play() },
       { label: 'NEW TEAMS', run: pickTeams },
     ],
     onHalfTime: (state, go) =>
-      result('half', state, [{ button: 'A', label: 'SECOND HALF' }], () => {
-        match = m;
-        show('play', m.hud, true);
+      result('half', state, SECOND_HALF, () => {
+        show('play', m.hud, m);
         go();
       }),
     onFinal: (state) => result('final', state),
   });
-  match = m;
-  show('play', m.hud, true);
-  m.start();
+  show('play', m.hud, m);
+  m.start(opening);
   return m;
 }
 
+const SECOND_HALF: ResultState['prompts'] = [{ button: 'A', label: 'SECOND HALF' }];
+
 function result(
-  label: string,
+  label: ScreenName,
   state: ResultState,
   prompts?: ResultState['prompts'],
   onDone: () => void = () => play(),
@@ -154,7 +139,9 @@ function rushed(until: 'half' | 'final'): ResultState {
   const m = new LabMatch({
     home,
     away,
+    arena,
     seed,
+    coached: true,
     pauseItems: [],
     onHalfTime: (state, go) => (until === 'half' ? (out = state) : go()),
     onFinal: (state) => (out = state),
@@ -166,6 +153,7 @@ function rushed(until: 'half' | 'final'): ResultState {
 
 /** The score each banner speaks of; the bar above shows the same. */
 const SCORES: Partial<Record<BannerKind, readonly [number, number]>> = {
+  kickoff: [0, 0],
   touchdown: [20, 10],
   goal: [3, 2],
 };
@@ -173,15 +161,17 @@ const scored = (kind: BannerKind): string =>
   `${teamLook(home).name} ${SCORES[kind]?.join(' - ') ?? ''}`;
 
 const NEWS: Record<BannerKind, Banner> = {
+  kickoff: { kind: 'kickoff', team: home, line: getArena(arena).name.toUpperCase() },
   touchdown: { kind: 'touchdown', team: home, line: scored('touchdown') },
   goal: { kind: 'goal', team: home, line: scored('goal') },
   firstDown: { kind: 'firstDown', team: home, line: '12 YARDS' },
   fumble: { kind: 'fumble', team: away, line: `${teamLook(away).nick} BALL` },
   casualty: { kind: 'casualty', team: away, line: 'LURCH LOMBARDI', skulls: { lost: 3, limit: 4 } },
   penalty: { kind: 'penalty', team: away, line: 'DELAY OF GAME: 5 YARDS' },
+  trick: { kind: 'trick', team: home, line: 'GHOUL GAS', trick: trickIcon('GHOUL_GAS') },
 };
 
-const SCREENS: Record<string, () => void> = {
+const SCREENS: Record<ScreenName, () => void> = {
   title,
   teams: pickTeams,
   rival: () => {
@@ -191,29 +181,28 @@ const SCREENS: Record<string, () => void> = {
   },
   arena: pickArena,
   matchup: matchUp,
-  play: () => void play(),
+  play: () => void play(false),
   tricks: () => {
-    const m = play();
-    m.hud.input({ x: 0, y: 1, buttons: none(), pressed: none() });
+    const { hud } = play(false);
+    hud.input({ x: 0, y: 1, buttons: none(), pressed: none() });
     name = 'tricks';
   },
   live: () => {
-    play().hud.clear();
+    play(false).hud.clear();
     name = 'live';
   },
   pause: () => {
-    play().hud.pause(true);
+    play(false).hud.pause(true);
     name = 'pause';
   },
   banner: () => {
-    const kind = known(Object.keys(NEWS) as BannerKind[], query.get('kind'), 'touchdown');
-    const { hud, session } = play();
-    [session.score.home, session.score.away] = SCORES[kind] ?? [14, 10];
+    const { hud, session } = play(false);
+    [session.score.home, session.score.away] = SCORES[options.kind] ?? [14, 10];
     hud.clear();
-    hud.announce(NEWS[kind]);
+    hud.announce(NEWS[options.kind]);
     name = 'banner';
   },
-  half: () => result('half', rushed('half'), [{ button: 'A', label: 'SECOND HALF' }], pickTeams),
+  half: () => result('half', rushed('half'), SECOND_HALF, pickTeams),
   final: () => result('final', rushed('final')),
   tie: () => {
     const state = rushed('final');
@@ -235,6 +224,7 @@ declare global {
 window.__ui16 = () => ({
   screen: name,
   ready,
+  arena: match?.arena ?? null,
   grid: host.grid,
   hots: host.hots,
   cost: host.cost,
@@ -257,17 +247,17 @@ function frame(now: number): void {
 
 async function begin(): Promise<void> {
   await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
-  (SCREENS[query.get('screen') ?? 'title'] ?? title)();
+  SCREENS[options.screen]();
+  await field.ready(host.grid);
   window.addEventListener('keydown', (e) => {
-    const n = Number(e.key);
-    if (n >= 1 && n <= 9) Object.values(SCREENS)[n - 1]?.();
+    const jump = SCREEN_NAMES[Number(e.key) - 1];
+    if (/^[1-9]$/.test(e.key) && jump) SCREENS[jump]();
   });
   last = performance.now();
-  const still = query.get('at');
-  if (still !== null) {
+  if (options.at !== null) {
     // run up to that moment in even steps, then stand still
     const start = last;
-    for (let f = 0; f <= Number(still) * 60; f++) frame(start + (f * 1000) / 60);
+    for (let f = 0; f <= options.at * 60; f++) frame(start + (f * 1000) / 60);
     ready = true;
     return;
   }

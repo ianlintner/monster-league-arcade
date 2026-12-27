@@ -349,7 +349,7 @@ export interface Fitted {
   width: number;
 }
 
-/** The first font (largest first) that sets the text inside `width` in at most `lines` lines. */
+/** The first font (largest first) that sets the text inside `width` in at most `lines` even lines. */
 export function fitText(
   text: string,
   width: number,
@@ -359,7 +359,7 @@ export function fitText(
   let last: Fitted | null = null;
   for (const name of fonts) {
     for (let n = 1; n <= lines; n++) {
-      const parts = n === 1 ? [text] : wrap(name, text, width);
+      const parts = n === 1 ? [text] : wrapEven(name, text, width);
       const w = Math.max(...parts.map((p) => textWidth(name, p)));
       last = { font: name, lines: parts, width: w };
       if (parts.length <= lines && w <= width) return last;
