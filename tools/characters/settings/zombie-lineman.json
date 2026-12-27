@@ -1,0 +1,1128 @@
+{
+ "id": "zombie-lineman",
+ "name": "Lurch Lombardi",
+ "team": "Fester Valley Stiffs",
+ "role": "lineman",
+ "height": 52,
+ "fit": 1.0,
+ "number": "66",
+ "camera": {
+  "tilt": 25,
+  "light": [
+   -0.56,
+   0.68,
+   0.48
+  ],
+  "cell": [
+   136,
+   120,
+   68,
+   88
+  ]
+ },
+ "body": {
+  "hipX": 5.2,
+  "hipZ": -0.5,
+  "thigh": 8.5,
+  "shin": 7.6,
+  "ankle": 4.0,
+  "ball": 4.4,
+  "waist": 3.4,
+  "neckY": 3.6,
+  "neckZ": 19.0,
+  "shoulderX": 12.6,
+  "shoulderY": 0.6,
+  "shoulderZ": 15.6,
+  "padX": 11.0,
+  "padY": 0.2,
+  "padZ": 16.4,
+  "upperArm": 9.8,
+  "forearm": 9.4,
+  "jawY": 1.6,
+  "jawZ": 0.8
+ },
+ "look": {
+  "head": {
+   "face": "zombie",
+   "neck": [
+    3.6,
+    3.6
+   ],
+   "neckLabel": "skin",
+   "helmet": {
+    "centre": [
+     0,
+     0.4,
+     5.8
+    ],
+    "size": [
+     6.7,
+     7.0,
+     5.7
+    ],
+    "brow": 1.9,
+    "openX": 5.3,
+    "openY": 1.4,
+    "chin": 3.6,
+    "lip": 0.8,
+    "stripe": 0.95,
+    "stripeLabel": "metal",
+    "dent": {
+     "at": [
+      3.7,
+      1.8,
+      10.2
+     ],
+     "radius": 4.0,
+     "depth": 2.4,
+     "mid": 5.8,
+     "star": 2.3
+    },
+    "bars": [],
+    "spikes": [],
+    "hem": [
+     1.0,
+     "metal"
+    ]
+   },
+   "zombie": {
+    "centre": [
+     0,
+     2.4,
+     4.6
+    ],
+    "size": [
+     5.4,
+     6.0,
+     4.8
+    ],
+    "eyeX": 2.2,
+    "eyeZ": 5.2,
+    "eyeR": [
+     0.01,
+     0.01
+    ],
+    "glow": [
+     0.01,
+     0.01
+    ],
+    "noseZ": -50,
+    "jaw": [
+     9.2,
+     7.6,
+     4.8
+    ],
+    "stitch": 50,
+    "teeth": [],
+    "ears": false
+   }
+  },
+  "torso": {
+   "type": "barrel",
+   "body": [
+    [
+     -2.5,
+     7.0,
+     5.8,
+     0,
+     0.8
+    ],
+    [
+     2.0,
+     9.2,
+     8.0,
+     0,
+     1.6
+    ],
+    [
+     7.0,
+     10.6,
+     8.8,
+     0,
+     1.2
+    ],
+    [
+     12.0,
+     11.4,
+     8.4,
+     0,
+     0.2
+    ],
+    [
+     16.5,
+     9.4,
+     7.0,
+     0,
+     0.4
+    ],
+    [
+     19.5,
+     4.6,
+     4.6,
+     0,
+     2.0
+    ]
+   ],
+   "jersey": {
+    "rings": [
+     [
+      1.0,
+      9.6,
+      8.4,
+      0,
+      1.6
+     ],
+     [
+      7.0,
+      11.2,
+      9.4,
+      0,
+      1.2
+     ],
+     [
+      12.0,
+      12.0,
+      9.0,
+      0,
+      0.2
+     ],
+     [
+      16.5,
+      10.0,
+      7.6,
+      0,
+      0.4
+     ],
+     [
+      19.0,
+      5.4,
+      5.2,
+      0,
+      1.8
+     ]
+    ],
+    "hem": 3.6,
+    "ragged": 2.6,
+    "teeth": 8,
+    "folds": [
+     [
+      [
+       -9,
+       12
+      ],
+      [
+       -3,
+       8
+      ],
+      0.5,
+      1
+     ],
+     [
+      [
+       9,
+       12
+      ],
+      [
+       4,
+       7
+      ],
+      0.5,
+      1
+     ],
+     [
+      [
+       -9,
+       11
+      ],
+      [
+       -4,
+       6
+      ],
+      0.5,
+      -1
+     ],
+     [
+      [
+       9,
+       11
+      ],
+      [
+       4,
+       6
+      ],
+      0.5,
+      -1
+     ]
+    ],
+    "back": null,
+    "front": null
+   }
+  },
+  "pads": {
+   "size": [
+    8.2,
+    7.4,
+    5.8
+   ],
+   "cut": 0.42,
+   "slope": 18,
+   "offset": [
+    2.2,
+    0,
+    0.8
+   ],
+   "edge": 1.2,
+   "edgeLabel": "metal",
+   "rivets": [],
+   "L": {
+    "size": [
+     7.6,
+     7.0,
+     5.2
+    ],
+    "ragged": 2.0,
+    "teeth": 6,
+    "edge": 0,
+    "cracks": [
+     [
+      1.0,
+      1.6,
+      6.0,
+      -0.3
+     ]
+    ],
+    "holes": [
+     [
+      4.6,
+      1.5,
+      0.6,
+      2.0,
+      "skin"
+     ]
+    ]
+   },
+   "yoke": {
+    "size": [
+     10.5,
+     7.0,
+     3.6
+    ],
+    "at": [
+     0,
+     0.4,
+     16.4
+    ]
+   }
+  },
+  "hips": {
+   "size": [
+    8.2,
+    6.4,
+    4.6
+   ],
+   "label": "pants",
+   "at": [
+    0,
+    0.4,
+    -0.4
+   ],
+   "seat": [
+    3.6,
+    -2.4,
+    -1.2,
+    [
+     4.6,
+     4.4,
+     4.2
+    ]
+   ],
+   "belt": {
+    "z": 3.2,
+    "h": 1.5,
+    "rx": 8.0,
+    "ry": 6.8,
+    "label": "dark",
+    "buckle": 2.6
+   }
+  },
+  "arms": {
+   "type": "flesh",
+   "upperRings": [
+    [
+     1.5,
+     3.4,
+     3.4
+    ],
+    [
+     -1.5,
+     4.4,
+     4.3
+    ],
+    [
+     -5.2,
+     4.6,
+     4.5
+    ],
+    [
+     -9.8,
+     3.5,
+     3.5
+    ]
+   ],
+   "foreRings": [
+    [
+     0.5,
+     3.6,
+     3.6
+    ],
+    [
+     -3.0,
+     4.7,
+     4.5
+    ],
+    [
+     -6.6,
+     4.3,
+     4.1
+    ],
+    [
+     -9.4,
+     3.3,
+     3.3
+    ]
+   ],
+   "elbow": 3.7,
+   "R": {
+    "sleeve": {
+     "rings": [
+      [
+       2.0,
+       4.8,
+       4.8
+      ],
+      [
+       -2.0,
+       5.6,
+       5.4
+      ],
+      [
+       -10.4,
+       4.9,
+       4.8
+      ]
+     ],
+     "hem": -20,
+     "ragged": 0,
+     "teeth": 6
+    },
+    "cuffed": {
+     "rings": [
+      [
+       1.6,
+       4.6,
+       4.6
+      ],
+      [
+       -1.5,
+       5.0,
+       4.9
+      ],
+      [
+       -4.5,
+       5.0,
+       4.8
+      ],
+      [
+       -7.0,
+       4.7,
+       4.5
+      ]
+     ],
+     "stripe": [
+      -6.2,
+      -4.7
+     ],
+     "folds": [
+      [
+       -0.6,
+       0.3,
+       0.4
+      ]
+     ]
+    }
+   },
+   "L": {
+    "sleeve": {
+     "rings": [
+      [
+       2.0,
+       4.8,
+       4.8
+      ],
+      [
+       -2.0,
+       5.5,
+       5.3
+      ],
+      [
+       -5.0,
+       5.4,
+       5.2
+      ]
+     ],
+     "hem": -4.6,
+     "ragged": 4.0,
+     "teeth": 5
+    },
+    "marks": [
+     [
+      "arm",
+      3.4,
+      2.0,
+      -5.5,
+      1.3,
+      "sore"
+     ]
+    ],
+    "wrap": {
+     "rings": [
+      [
+       -3.2,
+       4.9,
+       4.7
+      ],
+      [
+       -6.0,
+       4.7,
+       4.5
+      ],
+      [
+       -8.6,
+       3.9,
+       3.8
+      ]
+     ],
+     "pitch": 2.9,
+     "line": 0.38
+    },
+    "creases": [
+     [
+      "arm",
+      -3.2,
+      0.25,
+      0.4
+     ],
+     [
+      "arm",
+      -7.6,
+      0.1,
+      0.45
+     ],
+     [
+      "fore",
+      -1.0,
+      0.15,
+      0.45
+     ]
+    ]
+   },
+   "creases": [
+    [
+     "fore",
+     -1.0,
+     0.15,
+     0.45
+    ],
+    [
+     "fore",
+     -7.6,
+     -0.1,
+     0.4
+    ]
+   ]
+  },
+  "hands": {
+   "label": "skin",
+   "palm": [
+    6.6,
+    6.0,
+    6.8
+   ],
+   "finger": [
+    5.4,
+    1.3
+   ],
+   "spread": 0.8,
+   "gap": "dark"
+  },
+  "legs": {
+   "type": "flesh",
+   "label": "pants",
+   "thighRings": [
+    [
+     2.0,
+     5.0,
+     5.0
+    ],
+    [
+     -2.0,
+     5.6,
+     5.6
+    ],
+    [
+     -6.0,
+     4.9,
+     4.9
+    ],
+    [
+     -8.4,
+     4.6,
+     4.6
+    ]
+   ],
+   "cuff": [
+    -8.0,
+    5.0,
+    1.6
+   ],
+   "shinRings": [
+    [
+     1.0,
+     3.9,
+     3.9
+    ],
+    [
+     -2.0,
+     4.3,
+     4.3
+    ],
+    [
+     -5.0,
+     3.8,
+     3.8
+    ],
+    [
+     -7.6,
+     3.2,
+     3.2
+    ]
+   ],
+   "R": {
+    "hole": [
+     1.0,
+     5,
+     -6.0,
+     2.4
+    ]
+   }
+  },
+  "boots": {
+   "size": [
+    7.6,
+    12.8,
+    5.2
+   ],
+   "ankle": 4.0,
+   "forward": 2.2,
+   "sole": 1.2,
+   "cap": 2.2,
+   "collar": [
+    0.2,
+    4.1,
+    2.8
+   ],
+   "collarLabel": "boot"
+  }
+ },
+ "moves": {
+  "list": [
+   "stance",
+   "run"
+  ],
+  "stance": {
+   "stance": "lineman"
+  },
+  "run": {
+   "stride": 0.86,
+   "lift": 0.7,
+   "lean": 24,
+   "sway": 1.8,
+   "width": 0.46,
+   "arm": 44,
+   "armOut": 34,
+   "elbow": 62,
+   "ms": 71,
+   "twist": 1.3,
+   "pads": 1.4,
+   "turnout": 14
+  }
+ },
+ "palette": {
+  "slots": [
+   "ink",
+   "kit0",
+   "kit1",
+   "kit2",
+   "kit3",
+   "kit4",
+   "trim0",
+   "trim1",
+   "skin0",
+   "skin1",
+   "skin2",
+   "skin3",
+   "cream",
+   "metal",
+   "eye"
+  ],
+  "home": [
+   "240024",
+   "490000",
+   "6D2424",
+   "922424",
+   "B64924",
+   "DB6D49",
+   "92926D",
+   "DBDB92",
+   "244924",
+   "496D24",
+   "6D9249",
+   "92B66D",
+   "DBB692",
+   "6D6D6D",
+   "FFDB00"
+  ]
+ },
+ "materials": {
+  "dark": {
+   "ramp": [
+    1
+   ]
+  },
+  "kit": {
+   "ramp": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "steps": [
+    0.37,
+    0.59,
+    0.77,
+    0.875
+   ],
+   "edge": 2
+  },
+  "fold": {
+   "ramp": [
+    2,
+    2,
+    3,
+    4
+   ],
+   "steps": [
+    0.4,
+    0.62,
+    0.82
+   ]
+  },
+  "trim": {
+   "ramp": [
+    7,
+    8
+   ],
+   "steps": [
+    0.46
+   ],
+   "line": 3
+  },
+  "number": {
+   "ramp": [
+    8
+   ]
+  },
+  "skin": {
+   "ramp": [
+    9,
+    10,
+    11,
+    12
+   ],
+   "steps": [
+    0.4,
+    0.51,
+    0.775
+   ],
+   "edge": 9
+  },
+  "sore": {
+   "ramp": [
+    2,
+    3
+   ]
+  },
+  "tooth": {
+   "ramp": [
+    13
+   ]
+  },
+  "cream": {
+   "ramp": [
+    14,
+    13
+   ],
+   "steps": [
+    0.4
+   ],
+   "line": 14
+  },
+  "creamShade": {
+   "ramp": [
+    14
+   ]
+  },
+  "eye": {
+   "ramp": [
+    15
+   ]
+  },
+  "metal": {
+   "ramp": [
+    1,
+    14,
+    13
+   ],
+   "steps": [
+    0.42,
+    0.86
+   ]
+  },
+  "pants": {
+   "ramp": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "steps": [
+    0.38,
+    0.62,
+    0.84
+   ]
+  },
+  "boot": {
+   "ramp": [
+    1,
+    2,
+    14
+   ],
+   "steps": [
+    0.55,
+    0.8
+   ]
+  },
+  "bootCap": {
+   "ramp": [
+    1,
+    2,
+    14
+   ],
+   "steps": [
+    0.45,
+    0.66
+   ]
+  },
+  "sole": {
+   "ramp": [
+    1
+   ]
+  },
+  "lite": {
+   "ramp": [
+    5,
+    6
+   ],
+   "steps": [
+    0.55
+   ]
+  },
+  "crease": {
+   "ramp": [
+    9
+   ]
+  }
+ },
+ "paint": {
+  "portrait": [
+   0.5,
+   0,
+   1,
+   1
+  ],
+  "who": "a huge zombie lineman. Rust red football helmet, battered: a big dent in the front right of the crown with cracks, chipped paint, tarnished grey band from front to back, no face cage. Broad olive green face under a heavy brow, glowing yellow eyes in black sockets, two black nostrils, a giant square underbite jaw held on by a horizontal seam with thick pale cross stitches, a few crooked cream teeth sticking up. Enormous rounded rust red shoulder pads: his right one whole with a worn grey metal hem, his left one cracked with a torn hole that shows green flesh. Rust red jersey with folds, ragged hem, green belly showing below it. His right arm has a red sleeve to the elbow with one cream band, his left sleeve is torn off at the shoulder and the whole green arm is bare with a dirty cream bandage round the forearm. Arms as thick as legs, lumpy muscles, huge green fists. Black belt with a grey buckle. Dark maroon pants, one knee torn open. Huge near-black boots with grey toe caps",
+  "rules": "Skin is mossy olive green with dark forest green shadows and pale yellow green highlights. Pads, helmet and jersey are rust red, never pink or orange. A few small dark red sores, no gore."
+ },
+ "marks": [
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    2.9,
+    7.4,
+    5.3
+   ],
+   "out": [
+    0.6,
+    1,
+    0.1
+   ],
+   "size": [
+    3,
+    2
+   ],
+   "slot": "ink",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "pair": true
+  },
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    2.6,
+    7.5,
+    5.0
+   ],
+   "out": [
+    0.6,
+    1,
+    0.1
+   ],
+   "size": [
+    2,
+    1
+   ],
+   "slot": "eye",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "pair": true
+  },
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    1.0,
+    8.0,
+    3.2
+   ],
+   "out": [
+    0.2,
+    1,
+    0.1
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "slot": "ink",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "pair": true,
+   "least": 0.5
+  },
+  {
+   "kind": "row",
+   "joint": "jaw",
+   "from": [
+    -4.2,
+    6.2,
+    1.5
+   ],
+   "to": [
+    4.2,
+    6.2,
+    1.5
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "pattern": [
+    "ink"
+   ],
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.45
+  },
+  {
+   "kind": "spot",
+   "joint": "jaw",
+   "at": [
+    -2.6,
+    6.6,
+    2.0
+   ],
+   "out": [
+    -0.2,
+    1,
+    0
+   ],
+   "size": [
+    1,
+    2
+   ],
+   "slot": "cream",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.45
+  },
+  {
+   "kind": "spot",
+   "joint": "jaw",
+   "at": [
+    1.4,
+    6.6,
+    2.0
+   ],
+   "out": [
+    0.1,
+    1,
+    0
+   ],
+   "size": [
+    1,
+    2
+   ],
+   "slot": "cream",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.45
+  },
+  {
+   "kind": "spot",
+   "joint": "jaw",
+   "at": [
+    3.2,
+    6.6,
+    1.8
+   ],
+   "out": [
+    0.3,
+    1,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "slot": "cream",
+   "on": [
+    "face",
+    "brow",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.45
+  },
+  {
+   "kind": "row",
+   "joint": "jaw",
+   "from": [
+    -4.6,
+    6.6,
+    -1.5
+   ],
+   "to": [
+    4.6,
+    6.6,
+    -1.5
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "pattern": [
+    "cream",
+    "ink",
+    "ink"
+   ],
+   "tick": 1,
+   "tickSlot": "cream",
+   "on": [
+    "jaw"
+   ],
+   "least": 0.45
+  },
+  {
+   "kind": "number",
+   "joint": "chest",
+   "at": [
+    0,
+    -9.0,
+    11.4
+   ],
+   "out": [
+    0,
+    -1,
+    0.3
+   ],
+   "slot": "trim1",
+   "on": [
+    "jersey",
+    "yoke"
+   ],
+   "big": true
+  },
+  {
+   "kind": "number",
+   "joint": "chest",
+   "at": [
+    0,
+    9.6,
+    9.4
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "slot": "trim1",
+   "on": [
+    "jersey",
+    "yoke"
+   ],
+   "big": true
+  }
+ ],
+ "style": {
+  "calm": 0.35
+ }
+}

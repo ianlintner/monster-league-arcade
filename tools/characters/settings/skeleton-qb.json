@@ -1,0 +1,779 @@
+{
+ "id": "skeleton-qb",
+ "name": "Rib Rodriguez",
+ "team": "Boneyard Reapers",
+ "role": "quarterback",
+ "height": 48,
+ "fit": 1.0,
+ "number": "13",
+ "camera": {
+  "tilt": 25,
+  "light": [
+   -0.56,
+   0.68,
+   0.48
+  ],
+  "cell": [
+   120,
+   112,
+   60,
+   84
+  ]
+ },
+ "body": {
+  "hipX": 3.8,
+  "hipZ": -0.6,
+  "thigh": 7.6,
+  "shin": 7.0,
+  "ankle": 3.2,
+  "ball": 3.4,
+  "waist": 2.6,
+  "neckY": 1.4,
+  "neckZ": 14.4,
+  "shoulderX": 8.6,
+  "shoulderY": 0.0,
+  "shoulderZ": 11.6,
+  "padX": 7.8,
+  "padY": 0.0,
+  "padZ": 12.2,
+  "upperArm": 7.8,
+  "forearm": 7.4,
+  "jawY": 1.2,
+  "jawZ": 1.5
+ },
+ "look": {
+  "head": {
+   "face": "skull",
+   "neck": [
+    1.6,
+    1.6
+   ],
+   "neckLabel": "bone",
+   "helmet": {
+    "centre": [
+     0,
+     0.4,
+     5.5
+    ],
+    "size": [
+     5.4,
+     6.0,
+     5.3
+    ],
+    "brow": 2.1,
+    "openX": 4.5,
+    "openY": 1.5,
+    "chin": 4.0,
+    "lip": 0.6,
+    "stripe": 1.4,
+    "stripeLabel": "fold",
+    "spikes": [
+     48,
+     72,
+     96,
+     120,
+     144,
+     168
+    ],
+    "spikeSize": [
+     1.35,
+     3.3
+    ],
+    "spikeSplay": 0,
+    "bars": [],
+    "barSize": 0.62,
+    "spikeSides": 6,
+    "spikeTaper": 0.06,
+    "spikeBend": 0.15,
+    "marks": [
+     [
+      3.8,
+      3.0,
+      9.0,
+      1.0,
+      0.5,
+      "lite"
+     ],
+     [
+      -4.6,
+      -2.0,
+      7.6,
+      1.2,
+      0.4,
+      "fold"
+     ]
+    ]
+   },
+   "skull": {
+    "centre": [
+     0,
+     1.9,
+     4.7
+    ],
+    "size": [
+     4.6,
+     5.1,
+     4.6
+    ],
+    "eyeX": 2.25,
+    "eyeZ": 5.5,
+    "eyeR": [
+     0.01,
+     0.01
+    ],
+    "spark": 0.01,
+    "noseZ": -50,
+    "mouthZ": -50,
+    "jaw": [
+     6.6,
+     6.2,
+     2.4
+    ]
+   }
+  },
+  "torso": {
+   "type": "ribs",
+   "ribs": {
+    "hollow": [
+     [
+      -1.2,
+      2.6,
+      2.2
+     ],
+     [
+      1.5,
+      4.2,
+      3.4
+     ],
+     [
+      6.0,
+      4.9,
+      3.9
+     ],
+     [
+      12.5,
+      4.4,
+      3.5
+     ]
+    ],
+    "spineY": -2.9,
+    "spineW": 2.2,
+    "vertebrae": 7,
+    "step": 2.4,
+    "rows": [
+     [
+      8.4,
+      5.2,
+      4.3
+     ],
+     [
+      6.0,
+      5.2,
+      4.3
+     ],
+     [
+      3.6,
+      4.6,
+      3.9
+     ]
+    ],
+    "droop": 0.9,
+    "thick": 0.62,
+    "breast": [
+     5.0,
+     1.2
+    ],
+    "fall": [
+     3.6,
+     4.6
+    ],
+    "breastThick": 0.8
+   },
+   "jersey": {
+    "rings": [
+     [
+      2.6,
+      5.9,
+      4.7
+     ],
+     [
+      6.5,
+      6.6,
+      5.0
+     ],
+     [
+      10.0,
+      7.4,
+      5.2
+     ],
+     [
+      13.0,
+      6.6,
+      4.4
+     ],
+     [
+      14.6,
+      3.4,
+      3.0
+     ]
+    ],
+    "hem": 3.4,
+    "ragged": 1.5,
+    "teeth": 9,
+    "back": null,
+    "front": null,
+    "collar": [
+     14.0,
+     3.5,
+     3.1,
+     0.6
+    ],
+    "archBack": [
+     3.4,
+     4.8
+    ],
+    "archFront": [
+     2.6,
+     4.6
+    ]
+   }
+  },
+  "pads": {
+   "size": [
+    6.2,
+    5.8,
+    4.6
+   ],
+   "cut": 0.2,
+   "slope": 15,
+   "offset": [
+    1.4,
+    0,
+    1.0
+   ],
+   "edge": 0.0,
+   "yoke": {
+    "size": [
+     7.6,
+     4.8,
+     2.4
+    ],
+    "at": [
+     0,
+     -0.1,
+     12.6
+    ]
+   },
+   "skirt": {
+    "wide": 0.96,
+    "top": 0.2,
+    "low": -3.4,
+    "hem": 1.05,
+    "hemLabel": "trim"
+   },
+   "ridge": 0.0,
+   "scuffs": [
+    [
+     60,
+     2.2,
+     26,
+     -0.02,
+     0.45
+    ],
+    [
+     -70,
+     1.4,
+     20,
+     0.03,
+     0.4
+    ],
+    [
+     -20,
+     0.6,
+     18,
+     0.05,
+     0.4,
+     "fold"
+    ],
+    [
+     110,
+     1.0,
+     16,
+     0.04,
+     0.4,
+     "fold"
+    ]
+   ]
+  },
+  "hips": {
+   "size": [
+    5.4,
+    4.2,
+    3.6
+   ],
+   "label": "kit",
+   "at": [
+    0,
+    0,
+    -0.4
+   ],
+   "seat": [
+    2.4,
+    -1.6,
+    -1.2,
+    [
+     3.3,
+     3.3,
+     3.2
+    ]
+   ],
+   "belt": {
+    "z": 3.0,
+    "h": 1.25,
+    "rx": 5.1,
+    "ry": 4.3,
+    "label": "trim",
+    "buckle": 0
+   },
+   "crease": 0.45
+  },
+  "arms": {
+   "type": "bone",
+   "upper": [
+    8.2,
+    1.15,
+    1.8
+   ],
+   "fore": [
+    8.0,
+    0.85,
+    1.4,
+    0.8,
+    0.6
+   ],
+   "bands": [],
+   "elbow": 1.75
+  },
+  "hands": {
+   "label": "bone",
+   "palm": [
+    4.3,
+    4.0,
+    4.6
+   ],
+   "finger": [
+    3.8,
+    0.78
+   ],
+   "spread": 0.8,
+   "gap": "dark"
+  },
+  "legs": {
+   "type": "bone",
+   "label": "kit",
+   "thighRings": [
+    [
+     1.6,
+     3.4,
+     3.4
+    ],
+    [
+     -1.5,
+     4.1,
+     4.1
+    ],
+    [
+     -4.6,
+     3.7,
+     3.8
+    ],
+    [
+     -6.6,
+     3.5,
+     3.5
+    ]
+   ],
+   "stripe": 0.7,
+   "cuff": [
+    -6.6,
+    4.1,
+    1.9
+   ],
+   "shin": [
+    7.8,
+    0.95,
+    1.6,
+    0.85,
+    0.65
+   ]
+  },
+  "boots": {
+   "size": [
+    5.2,
+    9.6,
+    4.0
+   ],
+   "ankle": 3.2,
+   "forward": 1.7,
+   "sole": 0.95,
+   "cap": 2.6,
+   "collar": [
+    -0.2,
+    2.8,
+    2.2
+   ],
+   "collarLabel": "boot"
+  }
+ },
+ "moves": {
+  "list": [
+   "stance",
+   "run"
+  ],
+  "stance": {
+   "stance": "passer"
+  },
+  "run": {}
+ },
+ "palette": {
+  "slots": [
+   "ink",
+   "kit0",
+   "kit1",
+   "kit2",
+   "kit3",
+   "kit4",
+   "trim0",
+   "trim1",
+   "bone0",
+   "bone1",
+   "bone2",
+   "bone3",
+   "bone4",
+   "metal",
+   "eye"
+  ],
+  "home": [
+   "240024",
+   "490049",
+   "49246D",
+   "6D2492",
+   "9249B6",
+   "B66DDB",
+   "926D92",
+   "DBB6DB",
+   "6D4949",
+   "926D49",
+   "B6926D",
+   "DBB692",
+   "FFFFDB",
+   "9292B6",
+   "00DBFF"
+  ]
+ },
+ "materials": {
+  "dark": {
+   "ramp": [
+    1
+   ]
+  },
+  "kit": {
+   "ramp": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "steps": [
+    0.44,
+    0.6,
+    0.82,
+    0.88
+   ],
+   "edge": 2
+  },
+  "fold": {
+   "ramp": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "steps": [
+    0.44,
+    0.62,
+    0.85
+   ]
+  },
+  "trim": {
+   "ramp": [
+    7,
+    8
+   ],
+   "steps": [
+    0.55
+   ],
+   "line": 3
+  },
+  "number": {
+   "ramp": [
+    8
+   ]
+  },
+  "bone": {
+   "ramp": [
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "steps": [
+    0.27,
+    0.34,
+    0.42,
+    0.56
+   ],
+   "edge": 9
+  },
+  "spike": {
+   "ramp": [
+    10,
+    11,
+    12,
+    13
+   ],
+   "steps": [
+    0.44,
+    0.55,
+    0.68
+   ],
+   "edge": 9
+  },
+  "tooth": {
+   "ramp": [
+    13
+   ]
+  },
+  "eye": {
+   "ramp": [
+    15
+   ]
+  },
+  "metal": {
+   "ramp": [
+    14
+   ]
+  },
+  "boot": {
+   "ramp": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "steps": [
+    0.5,
+    0.72,
+    0.84
+   ]
+  },
+  "bootCap": {
+   "ramp": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "steps": [
+    0.45,
+    0.66,
+    0.8
+   ]
+  },
+  "sole": {
+   "ramp": [
+    1
+   ]
+  },
+  "lite": {
+   "ramp": [
+    4,
+    5,
+    6
+   ],
+   "steps": [
+    0.5,
+    0.75
+   ]
+  },
+  "cream": {
+   "ramp": [
+    12
+   ]
+  }
+ },
+ "paint": {
+  "portrait": [
+   0,
+   0,
+   0.5,
+   1
+  ],
+  "who": "a skeleton quarterback. Royal purple football helmet, round and glossy, with a ridge of six short pointed bone spikes from forehead to nape (never side horns), no face cage. Ivory skull face: deep black eye sockets with one tiny cyan spark each, black nose hole, row of square teeth, separate jaw. Two huge rounded purple shoulder pads, scuffed, each with a pale lavender-white hem. Short torn purple jersey, torn open in the middle of the back and of the belly so that the ivory rib cage and spine show against black. Waist that is nothing but spine. Thin pale belt. Tight purple pants with one thin pale side stripe and rolled cuffs above the knee. Bare arms and shins: each upper arm one bone, each forearm and each shin a pair of bones with a black gap, round knobby elbows and knees. Big bony fists. Big dark purple cleats with black soles",
+  "rules": "Bones are bright warm ivory with brown shadows, never brown skin. The jersey, pads, helmet, pants and boots use only purples. The pale trim is lavender white, clearly different from the bone."
+ },
+ "marks": [
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    2.0,
+    6.4,
+    5.6
+   ],
+   "out": [
+    0.55,
+    1,
+    0.1
+   ],
+   "size": [
+    3,
+    3
+   ],
+   "slot": "ink",
+   "on": [
+    "skull",
+    "jaw",
+    "eyes"
+   ],
+   "pair": true
+  },
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    1.6,
+    6.4,
+    5.3
+   ],
+   "out": [
+    0.55,
+    1,
+    0.1
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "slot": "eye",
+   "on": [
+    "skull",
+    "jaw",
+    "eyes"
+   ],
+   "pair": true
+  },
+  {
+   "kind": "spot",
+   "joint": "head",
+   "at": [
+    0,
+    7.0,
+    3.2
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "slot": "ink",
+   "on": [
+    "skull",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.5
+  },
+  {
+   "kind": "row",
+   "joint": "head",
+   "from": [
+    -3.6,
+    6.0,
+    1.7
+   ],
+   "to": [
+    3.6,
+    6.0,
+    1.7
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "pattern": [
+    "bone4",
+    "ink"
+   ],
+   "on": [
+    "skull",
+    "jaw",
+    "eyes"
+   ],
+   "least": 0.5
+  },
+  {
+   "kind": "number",
+   "joint": "chest",
+   "at": [
+    0,
+    -5.0,
+    11.4
+   ],
+   "out": [
+    0,
+    -1,
+    0.3
+   ],
+   "slot": "trim1",
+   "on": [
+    "jersey",
+    "yoke"
+   ]
+  },
+  {
+   "kind": "number",
+   "joint": "chest",
+   "at": [
+    0,
+    5.2,
+    10.6
+   ],
+   "out": [
+    0,
+    1,
+    0
+   ],
+   "slot": "trim1",
+   "on": [
+    "jersey",
+    "yoke"
+   ]
+  }
+ ],
+ "style": {
+  "calm": 0.45,
+  "partBias": {
+   "rib": 0.12,
+   "spine": 0.06,
+   "breast": 0.12
+  }
+ }
+}

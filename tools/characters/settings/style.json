@@ -1,0 +1,57 @@
+{
+ "lamp": {
+  "base": 0.0,
+  "key": 0.38,
+  "sky": 0.2,
+  "side": 0.04,
+  "up": 0.12,
+  "face": 0.36
+ },
+ "steps": {
+  "2": [
+   0.5
+  ],
+  "3": [
+   0.34,
+   0.66
+  ],
+  "4": [
+   0.26,
+   0.5,
+   0.78
+  ],
+  "5": [
+   0.2,
+   0.38,
+   0.6,
+   0.9
+  ],
+  "6": [
+   0.16,
+   0.3,
+   0.46,
+   0.66,
+   0.9
+  ]
+ },
+ "cover": 0.44,
+ "lineDeep": 1.6,
+ "lineSoft": 0.8,
+ "neverLine": [
+  "eye",
+  "tooth",
+  "spike",
+  "metal"
+ ],
+ "neverTidy": [
+  "eye",
+  "tooth",
+  "number",
+  "metal",
+  "dark",
+  "trim",
+  "cream",
+  "creamShade",
+  "lace"
+ ]
+}
