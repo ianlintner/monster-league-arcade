@@ -43,7 +43,7 @@ for (let tries = 0; !(await fetch(home).catch(() => null))?.ok; tries++) {
   await new Promise((r) => setTimeout(r, 250));
 }
 
-async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
+async function open({ viewport, deviceScaleFactor = 1, touch = false }, url = driver.url) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor,
@@ -58,7 +58,7 @@ async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
   const page = await context.newPage();
   page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && console.error(`console: ${m.text()}`));
-  await page.goto(`${home}${driver.url}`);
+  await page.goto(`${home}${url}`);
   await page.waitForFunction(() => window.__stage?.players.length > 0, null, { timeout: 30_000 });
   return page;
 }
@@ -249,13 +249,14 @@ async function clip(seconds = 10) {
 /** The moments in which play stands still: breaks, penalties and results. */
 async function stops() {
   for (const size of WINDOWS) {
-    const page = await open(size);
+    const page = await open(size, driver.stopsUrl);
     for (const [name, go] of Object.entries(driver.stops)) {
-      await page.evaluate(go);
+      const there = await page.evaluate(go);
       await page.waitForTimeout(1200);
       const path = join(out, `${sport}-${size.name}-${name}.png`);
       await page.screenshot({ path, scale: 'device' });
-      console.log(path, JSON.stringify(await page.evaluate(() => window.__stage.words)));
+      const words = JSON.stringify(await page.evaluate(() => window.__stage.words));
+      console.log(path, there ? words : '(moment not reached)');
     }
     await page.context().close();
   }

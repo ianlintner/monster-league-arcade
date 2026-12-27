@@ -207,16 +207,19 @@ const runOut = (quarter) => `new Promise((done) => {
     const { mode, session } = window.__mlf;
     if (mode !== 'PICK') return requestAnimationFrame(look);
     Object.assign(session, { quarter: ${quarter}, clock: 0.1, clockRunning: true });
-    done();
+    done(true);
   };
   look();
 })`;
 
-/** Run in the page: play hockey on until the match is in a phase, and a little longer. */
+/** Run in the page: play hockey on until the match is in a phase, and a little longer. Tells
+ *  whether it got there. */
 const playTo = (phase, more = 150) => `(() => {
   const { __stage: stage } = window;
   for (let i = 0; i < 90000 && stage.match.phase !== '${phase}'; i++) stage.advance(1);
+  const there = stage.match.phase === '${phase}';
   stage.advance(${more});
+  return there;
 })()`;
 
 export const DRIVERS = {
@@ -235,6 +238,8 @@ export const DRIVERS = {
   },
   hockey: {
     url: '/hockey/?look=new',
+    /** A match in which somebody is sent off early, with the puck in the lower corner. */
+    stopsUrl: '/hockey/?look=new&cpu=nasty&seed=2',
     create: () => new HockeyPlayer(),
     moments: {
       faceoff: (s) => s.phase === 'FACEOFF' && s.for > 1500,
