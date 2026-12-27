@@ -64,6 +64,10 @@ let activeScreen: { close(): void } | null = null;
 let stopWatchingHud: (() => void) | null = null;
 const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
+/** `?look=new` shows the match on the new stage. Nothing links to it yet. */
+const newLook = new URLSearchParams(window.location.search).get('look') === 'new';
+/** Full-window home of the new stage while a match is on. */
+let stageHost: HTMLElement | null = null;
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
@@ -73,6 +77,9 @@ function stopMatch(): void {
   stopWatchingHud = null;
   game?.destroy(true);
   game = null;
+  document.body.classList.remove('stage-live');
+  stageHost?.remove();
+  stageHost = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
   document.getElementById('banner')?.replaceChildren();
   if (host) {
@@ -96,14 +103,13 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   // One manager per page: the scene polls it, the on-screen pad presses it, and
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
-  mountTouchControls({ input });
-  game = bootFootball(host, {
-    production: import.meta.env.PROD,
-    audio,
-    input,
-    setup,
-    bowl: bowl ?? null,
-  });
+  const pad = mountTouchControls({ input });
+  const options = { production: import.meta.env.PROD, audio, input, setup, bowl: bowl ?? null };
+  if (newLook) {
+    void startOnStage(options, pad);
+    return;
+  }
+  game = bootFootball(host, options);
   // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
   requestAnimationFrame(() => {
     refitForWindow();
@@ -111,6 +117,26 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
     stopWatchingHud?.();
     stopWatchingHud = watchLiveHud();
   });
+}
+
+/** Show the match on the new stage, which fills the window. Its code loads only here. */
+async function startOnStage(
+  options: NonNullable<Parameters<typeof bootFootball>[1]>,
+  pad: HTMLElement,
+): Promise<void> {
+  const place = document.createElement('div');
+  place.className = 'stage-host';
+  stageHost = place;
+  const { bootFootballStage } = await import('@monster-league/football/stage');
+  if (stageHost !== place) return;
+  document.body.append(place);
+  document.body.classList.add('stage-live');
+  // Held upright, the touch pad covers the bottom; held sideways only the two corners.
+  const covered = (): number =>
+    pad.offsetHeight > 0 && window.innerHeight > window.innerWidth
+      ? window.innerHeight - pad.getBoundingClientRect().top
+      : 0;
+  game = await bootFootballStage({ host: place, covered }, options);
 }
 
 /** Display the setup screen, including the L6 Monster Bowl mode switch. */

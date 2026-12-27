@@ -1,0 +1,148 @@
+/**
+ * Players for the recorder: they look at the running match and press real keys, like a person.
+ *
+ * `look` reads the match, `act` presses keys, about twenty times a second.
+ */
+/* global window */
+
+const KEYS = {
+  up: 'KeyW',
+  down: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  A: 'KeyJ',
+  B: 'KeyK',
+  C: 'KeyL',
+};
+
+/** Two thumbs: the stick stays where it is put, buttons are tapped. */
+class Thumbs {
+  constructor() {
+    this.held = new Set();
+  }
+
+  async stick(page, wanted) {
+    for (const way of this.held) {
+      if (!wanted.includes(way)) await page.keyboard.up(KEYS[way]);
+    }
+    for (const way of wanted) {
+      if (!this.held.has(way)) await page.keyboard.down(KEYS[way]);
+    }
+    this.held = new Set(wanted);
+  }
+
+  async tap(page, button) {
+    await page.keyboard.down(KEYS[button]);
+    await page.waitForTimeout(40);
+    await page.keyboard.up(KEYS[button]);
+  }
+}
+
+/** Which ways to hold for a direction on the ground, right and up the screen. */
+function ways(du, dw) {
+  const size = Math.hypot(du, dw) || 1;
+  const held = [];
+  if (dw / size > 0.38) held.push('up');
+  if (dw / size < -0.38) held.push('down');
+  if (du / size > 0.38) held.push('right');
+  if (du / size < -0.38) held.push('left');
+  return held;
+}
+
+class FootballPlayer {
+  constructor() {
+    this.thumbs = new Thumbs();
+    this.calls = 0;
+    this.since = 0;
+    this.mode = '';
+    this.plays = 0;
+  }
+
+  async look(page) {
+    const state = await page.evaluate(() => {
+      const { mode, isPassPlay, windowsOpen, possession, carrierId, controlledDefenderId } =
+        window.__mlf;
+      const players = window.__stage.players.map((p) => ({ ...p }));
+      const filmed = window.__film?.done === true;
+      const steered = carrierId && players.find((p) => p.id === carrierId);
+      const mine = controlledDefenderId && players.find((p) => p.id === controlledDefenderId);
+      return { mode, isPassPlay, windowsOpen, possession, players, filmed, steered, mine };
+    });
+    if (state.mode !== this.mode) {
+      this.mode = state.mode;
+      this.since = Date.now();
+      if (state.mode === 'LIVE') this.plays++;
+    }
+    state.for = Date.now() - this.since;
+    state.plays = this.plays;
+    return state;
+  }
+
+  async act(page, state) {
+    const { thumbs } = this;
+    const ours = state.possession === 'home';
+    if (state.mode === 'PICK' && ours && state.for > 900) {
+      // Pass, run, pass, run: both are worth seeing.
+      await thumbs.tap(page, ['C', 'A', 'C', 'B'][this.calls++ % 4]);
+    } else if (state.mode === 'PRE_SNAP' && ours && state.for > 1100) {
+      await thumbs.tap(page, 'C');
+    } else if (state.mode === 'LIVE' && ours && state.isPassPlay) {
+      if (state.for < 500) await thumbs.stick(page, ['down']);
+      else if (!state.windowsOpen) {
+        await thumbs.stick(page, []);
+        await thumbs.tap(page, 'C');
+      } else if (state.for > 1500) await thumbs.tap(page, this.mostOpen(state));
+    } else if (state.mode === 'LIVE' && ours && state.steered) {
+      await thumbs.stick(page, this.runLane(state));
+    } else if (state.mode === 'LIVE' && state.mine && state.steered) {
+      const { mine, steered } = state;
+      await thumbs.stick(page, ways(steered.u - mine.u, steered.w + 1 - mine.w));
+    } else await thumbs.stick(page, []);
+  }
+
+  /** Upfield, away from whoever stands in the way. */
+  runLane({ steered, players }) {
+    let side = 0;
+    for (const p of players) {
+      if (p.id.startsWith('home')) continue;
+      const [du, dw] = [p.u - steered.u, p.w - steered.w];
+      if (dw < -1 || dw > 9 || Math.abs(du) > 6) continue;
+      side -= Math.sign(du || 1) / (Math.abs(du) + 1);
+    }
+    if (Math.abs(steered.u) > 22) side = -Math.sign(steered.u);
+    return ways(Math.max(-0.9, Math.min(0.9, side)), 1);
+  }
+
+  /** The receiver with the most room around him. */
+  mostOpen({ players }) {
+    const slots = { A: 'WR/TE', B: 'RB2/WR', C: 'RB1' };
+    let best = 'A';
+    let room = -1;
+    for (const [button, slot] of Object.entries(slots)) {
+      const receiver = players.find((p) => p.id === `home-${slot}`);
+      if (!receiver) continue;
+      const nearest = Math.min(
+        ...players
+          .filter((p) => p.id.startsWith('away'))
+          .map((p) => Math.hypot(p.u - receiver.u, p.w - receiver.w)),
+      );
+      if (nearest > room) [best, room] = [button, nearest];
+    }
+    return best;
+  }
+}
+
+export const DRIVERS = {
+  football: {
+    url: '/football/?look=new',
+    create: () => new FootballPlayer(),
+    /** Moments worth a picture, in the order they come up. */
+    moments: {
+      huddle: (s) => s.mode === 'PICK' && s.for > 700,
+      pass: (s) => s.mode === 'LIVE' && s.windowsOpen && s.for > 1200,
+      run: (s) => s.mode === 'LIVE' && !s.isPassPlay && s.for > 1100,
+      tackle: (s) => s.mode === 'BANNER' && s.for > 350,
+    },
+    clipFrom: (s) => s.mode === 'PRE_SNAP' && s.for > 500,
+  },
+};

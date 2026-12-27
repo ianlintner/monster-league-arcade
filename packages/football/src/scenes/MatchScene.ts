@@ -138,7 +138,7 @@ export class MatchScene extends Phaser.Scene {
   private indicatorGfx!: Phaser.GameObjects.Graphics;
   private groundGfx!: Phaser.GameObjects.Graphics;
   private actorsLayer!: Phaser.GameObjects.Container;
-  private readyText!: Phaser.GameObjects.Text;
+  private readyText?: Phaser.GameObjects.Text;
   /** In-viewport prompt strip + first-run controls card (DOM). */
   private onboarding: Onboarding | null = null;
 
@@ -388,6 +388,13 @@ export class MatchScene extends Phaser.Scene {
     // Hazard terrain and turf come from the chosen arena (setup seam today).
     this.hazardManager = new HazardManager(MatchScene.setup.arena, 1993);
 
+    this.buildView();
+    this.onboarding = this.mountPrompts();
+    this.refreshUi();
+  }
+
+  /** Create everything that draws the match. The stage look replaces this and `drawMatch`. */
+  protected buildView(): void {
     this.fieldGfx = this.add.graphics();
     drawFieldSprites(this, MatchScene.setup.arena);
     drawField(this.fieldGfx as unknown as DrawSurface);
@@ -418,15 +425,16 @@ export class MatchScene extends Phaser.Scene {
     // builds game state lives in the HUD scorebug (see `updateDom`), so the
     // overlay is hidden entirely.
     if (MatchScene.isProduction) this.readyText.setVisible(false);
+  }
 
-    // The prompt strip + first-run card; `release` above disposes of it. The options are
-    // read each time the card opens, so a hybrid that switches to the on-screen pad after
-    // kickoff sees the touch rows, not keyboard keys.
-    this.onboarding = mountOnboarding(document, window, () => ({
+  /** The prompt strip + first-run card; `create` disposes of it. The options are read each
+   *  time the card opens, so a hybrid that switches to the on-screen pad after kickoff sees
+   *  the touch rows, not keyboard keys. */
+  protected mountPrompts(): Onboarding {
+    return mountOnboarding(document, window, () => ({
       touch: isTouchMode(),
       opponent: MatchScene.setup.away,
     }));
-    this.refreshUi();
   }
 
   /** Bootstrap a session to the first huddle: home receives the opening kick.
@@ -532,6 +540,12 @@ export class MatchScene extends Phaser.Scene {
 
     this.match.updateMode(dt);
     this.audio.tick(this.mode);
+    this.drawMatch(dt);
+    this.refreshUi();
+  }
+
+  /** Draw one frame of the match after `dt` seconds have passed in it. */
+  protected drawMatch(dt: number): void {
     // LivePlay owns the only hit-stop clock; freeze animation frames while it runs.
     this.renderDt = animationDelta(dt, this.live?.isHitStopActive() ?? false);
     const actors = this.actorPresenter.renderActors(this.renderContext());
@@ -544,7 +558,6 @@ export class MatchScene extends Phaser.Scene {
     this.looseBall = overlays.looseBall;
     this.redrawHazardsIfDirty();
     this.updateCamera(dt);
-    this.refreshUi();
   }
 
   /** Smoothly follow the ball and frame ~35–40 yards around it, zooming out for
@@ -699,7 +712,7 @@ export class MatchScene extends Phaser.Scene {
     };
     const { readyText, controlLine, promptLine } = composeReadyLine(hudState);
     this.huddleFingerprint = hudState.huddleFingerprint;
-    this.readyText.setText(readyText);
+    this.readyText?.setText(readyText);
     this.onboarding?.setPrompt(promptLine);
     this.updateDom(controlLine);
   }

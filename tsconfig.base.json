@@ -28,7 +28,9 @@
     "paths": {
       "@monster-league/shared-core": ["packages/shared-core/src/index.ts"],
       "@monster-league/shared-core/ui": ["packages/shared-core/src/ui/index.ts"],
+      "@monster-league/shared-core/stage": ["packages/shared-core/src/stage/index.ts"],
       "@monster-league/football": ["packages/football/src/index.ts"],
+      "@monster-league/football/stage": ["packages/football/src/stage/index.ts"],
       "@monster-league/hockey": ["packages/hockey/src/index.ts"]
     }
   }
