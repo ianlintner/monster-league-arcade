@@ -79,9 +79,14 @@ async function pictures() {
     const page = await open(size);
     const player = driver.create();
     for (const [name, done] of Object.entries(driver.moments)) {
-      const found = await playUntil(page, player, done);
       const path = join(out, `${sport}-${size.name}-${name}.png`);
-      await page.screenshot({ path, scale: 'device' });
+      let found = false;
+      // The match goes on while the picture is taken: it counts only if the moment lasted.
+      for (let shot = 0; shot < 8; shot++) {
+        found = await playUntil(page, player, done);
+        await page.screenshot({ path, scale: 'device' });
+        if (!found || done(await player.look(page))) break;
+      }
       console.log(`${path}${found ? '' : '  (moment not reached)'}`);
     }
     await page.context().close();
