@@ -479,7 +479,7 @@ test('the score bar shows the teams of the match, the results the match that was
   });
   expect({ phase, clock }).toEqual({ phase: 'FACEOFF', clock: 60 });
   expect(shown).toMatch(/reapers/i);
-  expect(shown).toMatch(/stiffs/i);
+  expect(shown).toContain('FESTER VALLEY STIFFS');
   expect(shown).not.toMatch(/nightstalkers|ghouls/i);
 
   await playOut(page);
