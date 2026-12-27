@@ -31,6 +31,39 @@ async function noOverflow(page: Page, width = 390): Promise<void> {
   expect(metrics.clientWidth).toBeLessThanOrEqual(width);
 }
 
+/**
+ * The forfeit warning is the only notice before an automatic loss. Measure the
+ * live row the same way the other phone tests measure on-screen copy: a nonzero
+ * box is not enough when it can be clipped or buried under the thumb pad.
+ */
+async function warningGeometry(page: Page) {
+  return page.evaluate(() => {
+    const row = document.querySelector('[data-testid="skulls-home"]');
+    const label = row?.querySelector('.gsn-skulls__warning') as HTMLElement | null;
+    if (!row || !label) return null;
+    const b = row.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('.gsn-touch-btn')].some((button) => {
+      const t = button.getBoundingClientRect();
+      return b.left < t.right && t.left < b.right && b.top < t.bottom && t.top < b.bottom;
+    });
+    return {
+      font: parseFloat(getComputedStyle(label).fontSize),
+      visible: getComputedStyle(row).display !== 'none' && b.height > 0,
+      inside: b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth,
+      clipped: row.scrollWidth > row.clientWidth + 1,
+      covered,
+    };
+  });
+}
+
+function expectReadableWarning(geometry: NonNullable<Awaited<ReturnType<typeof warningGeometry>>>) {
+  expect(geometry.visible, 'forfeit row has a rendered box').toBe(true);
+  expect(geometry.font, 'forfeit warning text').toBeGreaterThanOrEqual(12);
+  expect(geometry.inside, 'forfeit row inside viewport').toBe(true);
+  expect(geometry.clipped, 'forfeit row clipped').toBe(false);
+  expect(geometry.covered, 'forfeit row covered by thumb pad').toBe(false);
+}
+
 async function tapControl(page: Page, control: string): Promise<void> {
   const button = page.getByTestId(`touch-${control}`);
   await expect(button).toBeVisible();
@@ -81,10 +114,7 @@ test('front-door CTA buttons are thumb-sized and readable', async ({ page }) => 
   const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
   await expect(warning).toHaveText('1 MORE = FORFEIT');
   await expect(warning).toBeVisible();
-  expect(
-    await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-  ).toBeGreaterThanOrEqual(12);
-  expect((await warning.boundingBox())!.height).toBeGreaterThan(0);
+  expectReadableWarning((await warningGeometry(page))!);
 });
 
 test('forfeit warning stays visible on compact portrait phones', async ({ page }) => {
@@ -98,14 +128,7 @@ test('forfeit warning stays visible on compact portrait phones', async ({ page }
     await expect(page.getByTestId('touch-controls')).toBeVisible();
     const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
     await expect(warning).toBeVisible();
-    expect(
-      await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-      `warning font at ${viewport.width}x${viewport.height}`,
-    ).toBeGreaterThanOrEqual(12);
-    expect(
-      (await warning.boundingBox())!.height,
-      `warning box at ${viewport.width}x${viewport.height}`,
-    ).toBeGreaterThan(0);
+    expectReadableWarning((await warningGeometry(page))!);
     await noOverflow(page, viewport.width);
   }
 });
@@ -116,10 +139,7 @@ test('forfeit warning stays visible on compact landscapes', async ({ page }) => 
   await expect(page.getByTestId('touch-controls')).toBeVisible();
   const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
   await expect(warning).toBeVisible();
-  expect(
-    await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-  ).toBeGreaterThanOrEqual(12);
-  expect((await warning.boundingBox())!.height).toBeGreaterThan(0);
+  expectReadableWarning((await warningGeometry(page))!);
   await noOverflow(page, 844);
 });
 
@@ -143,10 +163,13 @@ test('tap-only drive: pick a play, snap and reach the whistle', async ({ page })
   await tapControl(page, 'C');
   await expect.poll(async () => (await state(page)).mode).toBe('LIVE');
 
-  // Steer with the d-pad, then let the down conclude on its own.
+  // Steer with the d-pad, then let the down conclude on its own. BANNER is an
+  // expected transient (2.2 s) that can stretch under parallel CI load, so wait
+  // it out explicitly instead of treating it as a stuck mode.
   await tapControl(page, 'right');
+  await expect.poll(async () => (await state(page)).mode, { timeout: 20_000 }).not.toBe('BANNER');
   await expect
-    .poll(async () => (await state(page)).mode, { timeout: 12_000 })
+    .poll(async () => (await state(page)).mode, { timeout: 20_000 })
     .toMatch(/^(PICK|PRE_SNAP)$/);
   expect((await state(page)).down).toBeGreaterThanOrEqual(1);
   await noOverflow(page);
@@ -343,6 +366,18 @@ test.describe('small landscape phone (750x342)', () => {
     const result = await placed(page, banner);
     expect(result).toMatchObject(readable);
     expect(result!.font).toBeGreaterThanOrEqual(12);
+    // The real showBanner -> bannerKindForText -> buildBroadcastBanner path
+    // must put context in the body, not echo the headline.
+    const bannerText = await page.locator(banner).innerText();
+    const [head, ...bodyLines] = bannerText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(
+      bodyLines.join(' ').length,
+      'banner body adds detail beyond the headline',
+    ).toBeGreaterThan(0);
+    expect(bodyLines.join(' ').toLowerCase()).not.toBe((head ?? '').toLowerCase());
     await page.screenshot({ path: 'test-results/landscape-result-750x342.png' });
   });
 });

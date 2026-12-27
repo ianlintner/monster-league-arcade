@@ -14,7 +14,7 @@ import { buildLivePlayInput } from '../field/fieldMapper';
 import { LivePlay, type LivePlayResult } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
-import type { BannerKind } from '../ui/hud';
+import { bannerKindForText, type BannerKind } from '../ui/hud';
 import type { BowlHandoff } from '../modes/bowlHandoff';
 import type { ActorAnimation, ActorPresentationState } from './spriteRenderer';
 import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
@@ -72,15 +72,6 @@ function flagsFor(ctx: BannerContext | undefined): string {
   return flags ? ` · ${flags}` : '';
 }
 
-/** The team that actually made the play — distinct from post-snap possession. */
-function playTeam(ctx: BannerContext | undefined): TeamId | undefined {
-  const r = ctx?.lastResult;
-  if (!r) return undefined;
-  // A score belongs to the scoring team; everything else belongs to the side
-  // that ran the play (not the team that happened to end up with the ball).
-  return r.scoringTeam ?? (r.turnoverOnDowns ? r.defense : undefined) ?? r.offense;
-}
-
 /**
  * Banner body line for a classified broadcast banner. It must add information
  * the headline does not already say — repeating `TOUCHDOWN! TOUCHDOWN!` (or
@@ -129,15 +120,36 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
       return ctx ? `${teamName(ctx.possession, ctx)} TAKES OVER${flags}` : 'TURNOVER';
     }
     case 'FUMBLE': {
-      // A lost fumble flips possession, so post-snap possession is the team that
-      // recovered it. A fumble the offense keeps has no turnover flag.
-      const recoveredBy = r?.turnover ? ctx?.possession : r?.offense;
+      // A lost fumble flips possession, so post-snap possession is the team
+      // that recovered it. A fumble the offense keeps has turnover === false
+      // and stays with the offense that fumbled. Ignore a stale `possession`
+      // fallback for a committed turnover: use the committed defense instead.
+      const recoveredBy = r?.turnover ? (ctx?.possession ?? r?.defense) : r?.offense;
       return ctx
         ? `${teamName(recoveredBy ?? ctx.possession, ctx)} RECOVERS THE FUMBLE${flags}`
         : 'BALL ON THE GROUND';
     }
+    case 'REF_LIQUIDATED': {
+      // `bannerFor` prefixes the real play after the ref-kill banner, e.g.
+      // "REF LIQUIDATED! INTERCEPTED! · OFFENSIVE HOLDING". Classify that
+      // embedded line so the body still names the play and its teams; the
+      // headline already says the ref went down.
+      const embedded = raw.replace(/^(REF LIQUIDATED|REF BASHING)!?\s*/i, '');
+      // `bannerFor` also appends " · <flags>" to the embedded line; `flagsFor`
+      // puts those flags back once at the end of the composed detail.
+      const flagSuffix = flagsFor(ctx);
+      const embeddedPlay = flagSuffix ? embedded.replace(flagSuffix, '') : embedded;
+      const innerKind = bannerKindForText(embeddedPlay);
+      const detail =
+        innerKind === 'REF_LIQUIDATED' || innerKind === 'PENALTY'
+          ? embeddedPlay.replace(
+              /^(TOUCHDOWN!?|INTERCEPTED!|TURNOVER ON DOWNS|FUMBLE LOST!)\s*/i,
+              '',
+            )
+          : detailForKind(innerKind, embeddedPlay, ctx);
+      return `REF DOWN · ${detail}${flags}`;
+    }
     case 'PENALTY':
-    case 'REF_LIQUIDATED':
       return raw;
     case 'HALFTIME':
     case 'QUARTER_END':
@@ -163,7 +175,7 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
         // committed result decides whether the kick happened at all.
         if (!r.fieldGoalGood && r.fumble) {
           return ctx
-            ? `${teamName(playTeam(ctx) ?? ctx.possession, ctx)} RECOVERS · NO KICK${flags}`
+            ? `${teamName(ctx.possession, ctx)} RECOVERS · NO KICK${flags}`
             : 'KICK ABORTED';
         }
         if (r.fieldGoalGood) {
@@ -178,7 +190,7 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
       if (r?.kind === 'PUNT') {
         if (r.fumble) {
           return ctx
-            ? `PUNT ABORTED · ${teamName(playTeam(ctx) ?? ctx.possession, ctx)} RECOVERS${flags}`
+            ? `PUNT ABORTED · ${teamName(ctx.possession, ctx)} RECOVERS${flags}`
             : 'PUNT ABORTED';
         }
         return ctx

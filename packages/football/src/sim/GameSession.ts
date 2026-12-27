@@ -918,7 +918,10 @@ export class GameSession {
     const base = this.playHeadline(res);
     if (res.touchdown || res.safety || res.fieldGoalGood) return base;
     const flags = res.penalties.map((p) => p.text).join(' · ');
-    if (res.refKilled) return `REF LIQUIDATED! ${flags || base}`;
+    // Keep the actual play after the ref-kill prefix: dropping it makes a
+    // pick or a downs stop read as just "REF LIQUIDATED! <flags>", and leaves
+    // the banner body with no event to add.
+    if (res.refKilled) return `REF LIQUIDATED! ${base}${flags ? ` · ${flags}` : ''}`;
     return flags ? `${base} · ${flags}` : base;
   }
 
