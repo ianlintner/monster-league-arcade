@@ -7,6 +7,7 @@ import { FIELD } from './fieldGround';
 import {
   FIRST_DOWN_PAINT,
   SCRIMMAGE_PAINT,
+  NUMBER_PAINT,
   WHITE_PAINT,
   letterTable,
   type ZonePaint,
@@ -58,7 +59,7 @@ export function paintField(
     if (w < from - 4 || w > to) continue;
     const yards = String(w <= 60 ? w - 10 : 110 - w);
     for (const u of [-numbers, numbers]) {
-      painter.text(yards, u, w + 0.75, NUMBER_SIZE, WHITE_PAINT);
+      painter.text(yards, u, w + 0.75, NUMBER_SIZE, NUMBER_PAINT);
     }
   }
   for (const w of [endZone, length - endZone]) {

@@ -201,15 +201,22 @@ export class FollowCamera {
   private limited(goal: GroundPoint): GroundPoint {
     const { softness } = this.settings;
     const line = this.anchorLine();
-    const { left, right } = this.insets;
+    const { left, right, bottom } = this.insets;
     const scale = this.view.scale[line]!;
     const toLeft = (this.view.width / 2 - left) / scale;
     const toRight = (this.view.width / 2 - right) / scale;
     const behind = this.view.ahead[line]!;
     const beyond = this.view.ahead[Math.max(0, this.insets.top)]! - behind;
+    // Under the touch controls more may show: only the free part has to end at the near limit.
+    const covered = this.view.ahead[clamp(this.view.height - 1 - bottom, 0, this.view.height - 1)]!;
     return {
       u: softClamp(goal.u, this.bounds.minU + toLeft, this.bounds.maxU - toRight, softness),
-      w: softClamp(goal.w, this.bounds.minW + behind, this.bounds.maxW - beyond, softness),
+      w: softClamp(
+        goal.w,
+        this.bounds.minW + behind - covered,
+        this.bounds.maxW - beyond,
+        softness,
+      ),
     };
   }
 

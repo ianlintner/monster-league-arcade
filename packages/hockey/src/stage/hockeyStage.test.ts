@@ -8,7 +8,7 @@ import {
   type PropBox,
   type SpriteFrame,
 } from '@monster-league/shared-core/stage';
-import { createMatch } from '../sim/sim';
+import { createMatch, step } from '../sim/sim';
 import type { MatchState, TeamId } from '../sim/types';
 import { HockeyStage } from './hockeyStage';
 
@@ -81,5 +81,35 @@ describe('HockeyStage', () => {
     for (let i = 0; i < 60; i++) update(1 / 60);
     expect(show.puckSpot.w).toBeGreaterThan(189);
     expect(show.puckSpot.w).toBeLessThan(191.5);
+  });
+});
+
+describe('the camera', () => {
+  it.each([
+    ['wide', 480, 270, { top: 13, right: 0, bottom: 16, left: 0 }],
+    ['upright', 293, 633, { top: 13, right: 0, bottom: 190, left: 0 }],
+  ] as const)('keeps the puck in the free part of a %s picture', (_, width, height, insets) => {
+    const match = createMatch({ seed: 3, humans: [] });
+    const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
+    show.resize(new Picture(width, height), insets);
+    let [seen, played, lost, jumped] = [0, 0, 0, -Infinity];
+    while (match.period === 1 && match.phase !== 'MATCH_END' && played < 60 * 120) {
+      const { x: beforeX, y: beforeY } = match.puck;
+      step(match);
+      // The engine puts a puck that hits the boards on the other side of the rink, in one tick.
+      // Nobody can follow that; the camera has to be there again within half a second.
+      if (Math.hypot(match.puck.x - beforeX, match.puck.y - beforeY) > 20) jumped = match.ticks;
+      while (seen < match.events.length) show.event(match.events[seen++]!);
+      show.update(1 / 60, match, (skater) => skater, match.puck);
+      if (match.phase !== 'PLAY') continue;
+      played++;
+      const { floor, follow } = show.stage;
+      const { x, y } = floor.stand(show.puckSpot.u, show.puckSpot.w, follow.camera);
+      const inside = x >= 0 && x < width && y >= insets.top && y < height - insets.bottom;
+      if (!inside && match.ticks - jumped > 32) lost++;
+    }
+    // A period is a minute long.
+    expect(played).toBeGreaterThanOrEqual(60 * 60);
+    expect(lost).toBe(0);
   });
 });

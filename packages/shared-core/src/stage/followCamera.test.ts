@@ -97,6 +97,25 @@ describe('FollowCamera', () => {
     expect(near).toBeGreaterThan(0);
   });
 
+  it('keeps the ball above the touch controls, also at the near end of the field', () => {
+    const portrait = new GroundView({
+      width: 293,
+      height: 633,
+      nearScale: 8.6,
+      tilt: 1,
+      farRatio: 0.72,
+    });
+    const insets = { top: 13, bottom: 190, left: 0, right: 0 };
+    const camera = new FollowCamera(portrait, bounds, settings, insets);
+    for (const w of [0, 5, 12, 30]) {
+      const { y } = portrait.project(0, w, settle(camera, still(0, w)));
+      expect(y, `ball at ${w}`).toBeLessThan(633 - 190 - 10);
+    }
+    // What lies in the free part still ends at the limit.
+    const lowest = portrait.unproject(146, 633 - 191, settle(camera, still(0, -8)));
+    expect(lowest.w).toBeGreaterThanOrEqual(bounds.minW - 0.2);
+  });
+
   it('centres when the picture is wider than the ground', () => {
     const wide = new GroundView({
       width: 900,

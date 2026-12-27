@@ -7,6 +7,7 @@
 import {
   Crowd,
   LightMap,
+  sinkIntoDark,
   toPicture,
   type Arena,
   type Backdrop,
@@ -140,6 +141,9 @@ export class CastleHall implements Arena {
   foreground(scene: Backdrop): void {
     drawCutBoards(scene, this.near);
     this.nearCrowd(scene);
+    // Behind the heads the light ends. It only shows under the touch controls of a phone.
+    const { picture, view, camera } = scene;
+    sinkIntoDark(picture, view.rowOf(-13 - camera.w), view.rowOf(-19 - camera.w));
   }
 
   /** Dark heads along the lower edge when the camera is at the near end, like from a seat. */

@@ -90,6 +90,35 @@ describe('the ball', () => {
   });
 });
 
+describe('the camera', () => {
+  it.each([
+    ['wide', 480, 270, { top: 13, right: 0, bottom: 16, left: 0 }],
+    ['upright', 293, 633, { top: 13, right: 0, bottom: 190, left: 0 }],
+  ] as const)('keeps the ball in the free part of a %s picture', (_, width, height, insets) => {
+    // From goal line to goal line, and to both sides.
+    for (const [los, side] of [
+      [3, -1],
+      [40, 1],
+      [75, -1],
+      [97, 1],
+    ] as const) {
+      const match = runningMatch(los);
+      const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
+      show.resize(new Picture(width, height), insets);
+      for (let frame = 0; frame < 300; frame++) {
+        match.live!.command({ steerX: frame > 40 ? 1 : 0, steerY: side });
+        match.live!.advance();
+        show.update(1 / 60, match);
+        const { floor, follow } = show.stage;
+        const { x, y } = floor.stand(show.ball.u, show.ball.w, follow.camera);
+        const name = `${los} yards, frame ${frame}: ${x},${y}`;
+        expect(x >= 0 && x < width, name).toBe(true);
+        expect(y >= insets.top && y < height - insets.bottom, name).toBe(true);
+      }
+    }
+  });
+});
+
 describe('a casualty', () => {
   /** The match hands over the spot in the pixels of the old look. */
   const fallenAt = (x: number, y: number, ttl = 2) => {

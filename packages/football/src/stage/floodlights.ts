@@ -3,6 +3,7 @@
  * and their light falls toward the field in the era's see-through dots.
  */
 import {
+  DITHER,
   SIZE_STEPS,
   colourTable,
   tableIndex,
@@ -24,8 +25,6 @@ const SHOWN = 0.5;
 const LAMPS = { height: 30, inward: 0 };
 /** A beam: how far it falls and leans inward, half its width at the lamps and at its end. */
 const BEAM = { fall: 124, lean: 104, from: 27, to: 50 };
-/** Thresholds of an ordered dither, so a beam fades in dots instead of in colours. */
-const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + 1) / 17);
 
 function footOf({ view, camera, sizeAt }: Backdrop, { u, w }: Mast) {
   const foot = view.project(u, w, camera);

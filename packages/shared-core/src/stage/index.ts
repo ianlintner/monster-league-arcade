@@ -21,6 +21,7 @@ export * from './standIns';
 export * from './characterSheet';
 export * from './mover';
 export * from './picture';
+export * from './darkness';
 export * from './smallText';
 export * from './badges';
 export * from './particles';

@@ -2,9 +2,10 @@
  * The football field as a ground picture: grass, worn earth and the dark strip around the field,
  * 120 by 53.3 yards plus surroundings. Drawn once, by code, in four levels of detail.
  *
- * Built like hand-made pixel art: one quiet base colour, larger shapes in a second green, bare earth
- * with a shaded and a lit rim, then small drawn tufts with room between them. Every shape has its
- * place in yards, so all levels agree; far levels draw fewer and smaller tufts and lie still.
+ * Built like hand-made pixel art: one quiet base colour, small flecks of a lighter and a darker
+ * green that gather in some places, bare earth with a ragged edge, then drawn tufts with room
+ * between them. Players must stand out on it, so nothing here is large and strong at once. Every
+ * shape has its place in yards, so all levels agree; far levels draw fewer and smaller tufts.
  *
  * Lines and numbers are not in here. They are painted on every frame (see `fieldMarks.ts`).
  */
@@ -42,9 +43,9 @@ const DETAIL = [
   { perU: 6.2, perW: 4.3, tufts: 0.45 },
 ] as const;
 
-/** Above this the grass is gone, and above the second the earth is trodden dark and damp. */
-const BARE = 0.655;
-const TRODDEN = 0.74;
+/** Above this the grass is gone; the flecks move the border by up to half of `RAGGED`. */
+const BARE = 0.72;
+const RAGGED = 0.24;
 
 const smooth = (from: number, to: number, v: number): number => {
   const t = Math.max(0, Math.min(1, (v - from) / (to - from)));
@@ -58,6 +59,7 @@ class FieldShapes {
   private readonly crumbs: SoftNoise;
   private readonly greens: SoftNoise;
   private readonly blades: SoftNoise;
+  private readonly grain: SoftNoise;
 
   constructor(seed: number) {
     this.patches = new SoftNoise(seed, 8.5, 5.6);
@@ -65,6 +67,7 @@ class FieldShapes {
     this.crumbs = new SoftNoise(seed + 2, 0.75, 0.62);
     this.greens = new SoftNoise(seed + 3, 2.6, 1.5);
     this.blades = new SoftNoise(seed + 4, 0.8, 0.55);
+    this.grain = new SoftNoise(seed + 5, 0.3, 0.36);
   }
 
   /** How worn the ground is; players wear out the middle, the goal lines and the benches. */
@@ -87,12 +90,29 @@ class FieldShapes {
     this.greens.addRow(row, w, u0, step, 0.62);
     this.blades.addRow(row, w, u0, step, 0.38);
   }
+
+  /** Flecks two or three ground pixels wide. */
+  flecks(row: Float32Array, w: number, u0: number, step: number): void {
+    row.fill(0);
+    this.grain.addRow(row, w, u0, step, 1);
+  }
+}
+
+/** Grass or earth at a spot, from how worn and green the area is and the fleck `n` right there. */
+function toneAt(wear: number, growth: number, n: number, mown: boolean): number {
+  if (wear + (n - 0.5) * RAGGED > BARE) {
+    return n < 0.17 ? TONE.EARTH_DARK : n > 0.9 ? TONE.EARTH_LIGHT : TONE.EARTH;
+  }
+  const lush = (growth - 0.5) * 1.3 + (mown ? 0.05 : -0.04);
+  if (n > 0.89 - lush) return TONE.LIGHT;
+  return n < 0.09 - lush * 0.7 ? TONE.DARK : TONE.GRASS;
 }
 
 function drawLevel(level: GroundLevel, shapes: FieldShapes, light: LightMap): void {
   const { texels, width, height, perU, perW } = level;
   const wear = new Float32Array(width);
   const growth = new Float32Array(width);
+  const flecks = new Float32Array(width);
   const lights = new LightRow(width);
   const step = 1 / perU;
   const u0 = GROUND.u0 + step / 2;
@@ -100,6 +120,7 @@ function drawLevel(level: GroundLevel, shapes: FieldShapes, light: LightMap): vo
     const w = GROUND.w0 + (row + 0.5) / perW;
     shapes.wear(wear, w, u0, step);
     shapes.growth(growth, w, u0, step);
+    shapes.flecks(flecks, w, u0, step);
     lights.read(light, w, u0, step);
     const onField = w > 0 && w < FIELD.length;
     // Mown in strips of five yards: every other strip leans to the light.
@@ -107,36 +128,9 @@ function drawLevel(level: GroundLevel, shapes: FieldShapes, light: LightMap): vo
     const zone = !onField || (w > 10 && w < 110) ? ZONE.NONE : w < 60 ? ZONE.NEAR : ZONE.FAR;
     for (let column = 0; column < width; column++, at++) {
       const inside = onField && Math.abs(u0 + column * step) < FIELD.halfWidth;
-      const g = growth[column]!;
-      let tone: number = TONE.GRASS;
-      if (wear[column]! > BARE) tone = wear[column]! > TRODDEN ? TONE.EARTH_DARK : TONE.EARTH;
-      else if (g > (inside && mown ? 0.66 : 0.73)) tone = TONE.LIGHT;
-      else if (g < (inside && !mown ? 0.25 : 0.2)) tone = TONE.DARK;
-      texels[at] = tone | lights.bits(column, g - 0.5) | (inside ? zone : 0);
-    }
-  }
-}
-
-/**
- * Give bare earth depth. Light falls from the top left, so the turf's far and left edge throws a
- * shadow into the hole and the near edge catches the light.
- */
-function carveEarth(level: GroundLevel): void {
-  const { texels, width, height } = level;
-  const bare = (at: number): boolean => (texels[at]! & 15) >= TONE.EARTH_DARK;
-  const set = (at: number, tone: number): void => {
-    texels[at] = (texels[at]! & 0xf0) | tone;
-  };
-  for (let row = 1; row < height - 1; row++) {
-    for (let column = 1; column < width - 1; column++) {
-      const at = row * width + column;
-      if (!bare(at)) continue;
-      if (!bare(at + width) || (!bare(at - 1) && !bare(at + width - 1))) {
-        set(at, TONE.EARTH_DARK);
-      } else if (!bare(at - width)) {
-        set(at, TONE.EARTH_LIGHT);
-        set(at - width, bare(at + 1) ? TONE.LIGHT : TONE.BRIGHT);
-      }
+      const n = flecks[column]!;
+      const tone = toneAt(wear[column]!, growth[column]!, n, inside && mown);
+      texels[at] = tone | lights.bits(column, n - 0.5) | (inside ? zone : 0);
     }
   }
 }
@@ -169,7 +163,6 @@ export function createFieldGround(light: LightMap, seed = 1993): GroundPicture {
   const levels = DETAIL.map((detail, index) => {
     const level = groundLevel(GROUND, detail.perU, detail.perW);
     drawLevel(level, shapes, light);
-    carveEarth(level);
     dress(level, index, seed);
     return level;
   });

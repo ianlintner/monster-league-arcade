@@ -40,6 +40,11 @@ const WHITE = [
   0x000000, 0x6d6d49, 0xb6b692, 0xdbdbb6, 0xdbdbb6, 0xffffdb, 0xb6b66d, 0x926d49, 0xdbb692,
   0xdbdbb6, 0x929292, 0xb6b6b6, 0xffffdb, 0xdb9249,
 ];
+/** The numbers are a shade quieter than the lines. */
+const NUMBERS = [
+  0x000000, 0x6d6d49, 0x92926d, 0xb6b692, 0xdbdbb6, 0xdbdbb6, 0xb6b66d, 0x926d49, 0xb6926d,
+  0xdbb692, 0x929292, 0xb6b6b6, 0xffffdb, 0xdb9249,
+];
 /** Television lines: where the play starts and where a first down is. */
 const SCRIMMAGE = [
   0x000000, 0x246d92, 0x246db6, 0x2492db, 0x2492db, 0x49b6db, 0x929249, 0x246db6, 0x2492db,
@@ -53,7 +58,11 @@ const FIRST_DOWN = [
 /** What night, edge light and fire do to a colour. */
 const LIGHTS = [
   colourTable((r, g, b) => [r * 0.45, g * 0.4, b * 0.6 + 0.5]),
-  colourTable((r, g, b) => [r - 0.7, g - 0.55, b]),
+  // Shade keeps grass green and earth brown; only bright paint gets greyer.
+  colourTable((r, g, b) => {
+    if (Math.max(r, g, b) > 4) return [r - 1, g - 1, b - 0.5];
+    return [r - 1, r > g ? g - 0.6 : g - 0.2, b];
+  }),
   colourTable((r, g, b) => [r, g, b]),
   colourTable((r, g, b) => [r * 1.15 + 1.1, g * 1.05 + 0.3, b * 0.7]),
 ];
@@ -128,6 +137,7 @@ export function poolTable(dark: number, middle: number, light: number, glows = f
 }
 
 export const WHITE_PAINT = table(WHITE);
+export const NUMBER_PAINT = table(NUMBERS);
 /** Television lines glow by themselves: the light does not touch them. */
 export const SCRIMMAGE_PAINT = table(SCRIMMAGE, [LIT, LIT, LIT, LIT]);
 export const FIRST_DOWN_PAINT = table(FIRST_DOWN, [LIT, LIT, LIT, LIT]);

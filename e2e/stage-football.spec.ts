@@ -75,10 +75,14 @@ test('a run: huddle, snap, up runs up the screen, tackle, next down', async ({ p
 
   const before = await see(page);
   await page.keyboard.down(P1.up);
-  await page.waitForTimeout(900);
-  const running = await see(page);
+  // Wait for the distance, not for a time: a busy machine draws fewer frames.
+  let running = before;
+  const gained = async (): Promise<number> => {
+    running = await see(page);
+    return (running.carrier?.w ?? 0) - before.carrier!.w;
+  };
+  await expect.poll(gained, { timeout: 8_000 }).toBeGreaterThan(2);
   await page.keyboard.up(P1.up);
-  expect(running.carrier!.w - before.carrier!.w).toBeGreaterThan(2);
   expect(running.carrier!.facing % 7).toBeLessThanOrEqual(1);
   expect(running.camera.w).toBeGreaterThan(before.camera.w);
 
@@ -94,10 +98,10 @@ test('right on the stick runs to the right of the picture', async ({ page }) => 
   await snap(page, P1.A);
   const before = await see(page);
   await page.keyboard.down(P1.right);
-  await page.waitForTimeout(600);
-  const after = await see(page);
+  const gained = async (): Promise<number> =>
+    ((await see(page)).carrier?.u ?? before.carrier!.u) - before.carrier!.u;
+  await expect.poll(gained, { timeout: 8_000 }).toBeGreaterThan(1);
   await page.keyboard.up(P1.right);
-  expect(after.carrier!.u - before.carrier!.u).toBeGreaterThan(1);
 });
 
 test('a pass: open the windows, throw to a receiver, the play ends', async ({ page }) => {

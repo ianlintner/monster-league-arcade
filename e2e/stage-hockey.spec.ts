@@ -54,18 +54,20 @@ for (const { name, dpr, ...viewport } of WINDOWS) {
 }
 
 for (const team of ['home', 'away'] as const) {
-  test(`up skates up the screen for the ${team} team, and the camera follows`, async ({ page }) => {
+  test(`up skates up the screen for the ${team} team`, async ({ page }) => {
     const errors = trackErrors(page);
     await open(page, `&humans=${team}`);
     await playing(page);
     const before = await see(page);
     expect(before.steered).toMatch(new RegExp(`^${team}-`));
+    // Wait for the distance, not for a time: a busy machine draws fewer frames.
+    const gained = async (): Promise<number> => {
+      const same = (await see(page)).players.find((p) => p.id === before.steered);
+      return same ? same.w - steered(before).w : 0;
+    };
     await page.keyboard.down(P1.up);
-    await page.waitForTimeout(900);
-    const after = await see(page);
+    await expect.poll(gained, { timeout: 8_000 }).toBeGreaterThan(8);
     await page.keyboard.up(P1.up);
-    const same = after.players.find((p) => p.id === before.steered)!;
-    expect(same.w - steered(before).w).toBeGreaterThan(8);
     expect(errors).toEqual([]);
   });
 

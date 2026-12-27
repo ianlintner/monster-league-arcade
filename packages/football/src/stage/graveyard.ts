@@ -1,7 +1,7 @@
 /**
  * The Cursed Graveyard: everything around and on the football field, ready for the stage.
  *
- * Floodlights light the grass from four masts on each side, jack-o'-lanterns and fire bowls warm
+ * Floodlights light the grass evenly up to the side lines, jack-o'-lanterns and fire bowls warm
  * its edges, monsters stand behind the iron fence, and beyond the far end zone the crypt glows
  * under the moon.
  */
@@ -9,6 +9,7 @@ import {
   Crowd,
   LightMap,
   randomSource,
+  sinkIntoDark,
   stand,
   type Arena,
   type Backdrop,
@@ -75,7 +76,7 @@ function lamps(): Lamp[] {
   const found: Lamp[] = [];
   for (const side of SIDES) {
     for (const w of [6, 42, 78, 114]) {
-      found.push({ u: side * 11, w, reachU: 25, reachW: 27, strength: 0.42 });
+      found.push({ u: side * 13, w, reachU: 24, reachW: 38, strength: 0.62 });
     }
   }
   for (const { u, w, bowl } of FIRES) {
@@ -135,7 +136,7 @@ function seats(): Seat[] {
 }
 
 export class Graveyard implements Arena {
-  readonly light = new LightMap(0.24, lamps());
+  readonly light = new LightMap(0.16, lamps());
   readonly ground = createFieldGround(this.light);
   readonly bounds = { minU: -39, maxU: 39, minW: -8, maxW: 143 };
   readonly props: readonly Upright[];
@@ -185,6 +186,12 @@ export class Graveyard implements Arena {
     backFence(scene, BACK_FENCE, FENCE, GATE);
     for (const side of SIDES) sideFence(scene, side * FENCE, GROUND.w0, BACK_FENCE);
     drawBeams(scene, MASTS);
+  }
+
+  /** Behind the near end zone the light ends. It only shows under the touch controls of a phone. */
+  foreground({ picture, view, camera }: Backdrop): void {
+    const [from, to] = [GROUND.w0 + 4.5, GROUND.w0 + 0.3];
+    sinkIntoDark(picture, view.rowOf(from - camera.w), view.rowOf(to - camera.w));
   }
 
   private drawBeyond({ picture, view, camera, sizeAt }: Backdrop, item: Upright): void {
