@@ -66,35 +66,76 @@ function teamName(team: TeamId, ctx: BannerContext | undefined): string {
   );
 }
 
+/** The assessed flags GameSession appended to the headline, if any. */
+function flagsFor(ctx: BannerContext | undefined): string {
+  const flags = ctx?.lastResult?.penalties?.map((p) => p.text).join(' · ') ?? '';
+  return flags ? ` · ${flags}` : '';
+}
+
+/** The team that actually made the play — distinct from post-snap possession. */
+function playTeam(ctx: BannerContext | undefined): TeamId | undefined {
+  const r = ctx?.lastResult;
+  if (!r) return undefined;
+  // A score belongs to the scoring team; everything else belongs to the side
+  // that ran the play (not the team that happened to end up with the ball).
+  return r.scoringTeam ?? (r.turnoverOnDowns ? r.defense : undefined) ?? r.offense;
+}
+
 /**
  * Banner body line for a classified broadcast banner. It must add information
  * the headline does not already say — repeating `TOUCHDOWN! TOUCHDOWN!` (or
- * `INTERCEPTED! INTERCEPTED!`) reads like a broken ticker.
+ * `INTERCEPTED! INTERCEPTED!`) reads like a broken ticker — while never dropping
+ * the event itself: the control bar is hidden while a banner is up, so the body
+ * is the only place a player can read `FIELD GOAL`, the penalty, or the pick.
  *
- * Post-snap contract: `GameSession.snap()` has already moved the ball and
- * updated the score, so `ctx.possession` is the team that owns the ball NOW
- * (the intercepting/recovering team on a turnover), never the offense that
- * just lost it. `lastResult.scoringTeam` is authoritative for scores.
+ * Classification uses the committed `lastResult`, not the raw headline (a ref
+ * kill or a penalty prefixes it) and not `session.possession` alone (post-snap
+ * possession is the recovering/intercepting side, not the throwing offense).
+ * `lastResult.scoringTeam` is authoritative for scores.
  */
 export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext): string {
+  const r = ctx?.lastResult;
+  const score = ctx ? ` · ${ctx.score.home}-${ctx.score.away}` : '';
+  const flags = flagsFor(ctx);
   switch (kind) {
     case 'TOUCHDOWN': {
-      const scorer = ctx?.lastResult?.scoringTeam;
+      const scorer = r?.scoringTeam;
       if (!scorer) return `${raw.replace(/^TOUCHDOWN!?\s*/i, '').trim() || 'SIX POINTS!'}`;
       return ctx
-        ? `${teamName(scorer, ctx)} SCORES · ${ctx.score.home}-${ctx.score.away}`
+        ? `${teamName(scorer, ctx)} SCORES${score}${flags}`
         : `${scorer.toUpperCase()} SCORES`;
     }
     case 'TURNOVER': {
-      // ctx.possession is post-flip: the team that came down with the ball.
-      if (/^INTERCEPTED/i.test(raw)) {
-        return ctx ? `PICK BY ${teamName(ctx.possession, ctx)}` : 'PICKED OFF!';
+      // The intercepting defender made the pick even when a Pumpkin Bomb blast
+      // kills them and the offense recovers the loose ball (`turnover === false`).
+      // Credit the defense for the play, then say who kept the ball.
+      if (r?.kind === 'INTERCEPTION') {
+        const pickedBy = r.defense;
+        const recovery = r.turnover
+          ? ''
+          : ` · ${ctx ? teamName(r.offense, ctx) : 'OFFENSE'} RECOVERS`;
+        return ctx
+          ? `PICK BY ${teamName(pickedBy, ctx)}${recovery}${flags}`
+          : r.turnover
+            ? 'PICKED OFF!'
+            : 'PICKED OFF, FUMBLED BACK!';
       }
-      return ctx ? `${teamName(ctx.possession, ctx)} TAKES OVER ON DOWNS` : 'TURNOVER ON DOWNS';
+      // Fourth-down stops are a turnover on downs; the defense takes over.
+      if (r?.turnoverOnDowns) {
+        return ctx
+          ? `${teamName(r.defense, ctx)} TAKES OVER ON DOWNS${flags}`
+          : 'TURNOVER ON DOWNS';
+      }
+      return ctx ? `${teamName(ctx.possession, ctx)} TAKES OVER${flags}` : 'TURNOVER';
     }
-    case 'FUMBLE':
-      // Post-snap possession is the recovering team (a lost fumble flips it).
-      return ctx ? `${teamName(ctx.possession, ctx)} RECOVERS THE FUMBLE` : 'BALL ON THE GROUND';
+    case 'FUMBLE': {
+      // A lost fumble flips possession, so post-snap possession is the team that
+      // recovered it. A fumble the offense keeps has no turnover flag.
+      const recoveredBy = r?.turnover ? ctx?.possession : r?.offense;
+      return ctx
+        ? `${teamName(recoveredBy ?? ctx.possession, ctx)} RECOVERS THE FUMBLE${flags}`
+        : 'BALL ON THE GROUND';
+    }
     case 'PENALTY':
     case 'REF_LIQUIDATED':
       return raw;
@@ -111,17 +152,38 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
     case 'NEUTRAL': {
       // Scoring and routine plays land here; name the side involved and the
       // score when a score changed, instead of echoing the control-bar line.
-      if (/^SAFETY/i.test(raw) && ctx) {
-        const scorer = ctx.lastResult?.scoringTeam;
-        return scorer
-          ? `${teamName(scorer, ctx)} SCORES A SAFETY · ${ctx.score.home}-${ctx.score.away}`
-          : `SAFETY · ${ctx.score.home}-${ctx.score.away}`;
+      if (r?.safety) {
+        const scorer = r.scoringTeam ?? r.defense;
+        return ctx
+          ? `${teamName(scorer, ctx)} SCORES A SAFETY${score}${flags}`
+          : `SAFETY · NO POINTS`;
       }
-      if (/^FIELD GOAL IS GOOD/i.test(raw) && ctx) {
-        return `${teamName(ctx.lastResult?.scoringTeam ?? ctx.possession, ctx)} · ${ctx.score.home}-${ctx.score.away}`;
+      if (r?.fieldGoalGood || r?.kind === 'FIELD_GOAL') {
+        // A kick aborted by a lethal hit is a fumble/turnover, not a miss: the
+        // committed result decides whether the kick happened at all.
+        if (!r.fieldGoalGood && r.fumble) {
+          return ctx
+            ? `${teamName(playTeam(ctx) ?? ctx.possession, ctx)} RECOVERS · NO KICK${flags}`
+            : 'KICK ABORTED';
+        }
+        if (r.fieldGoalGood) {
+          return ctx
+            ? `FIELD GOAL BY ${teamName(r.scoringTeam ?? r.offense, ctx)}${score}${flags}`
+            : 'FIELD GOAL IS GOOD!';
+        }
+        return ctx
+          ? `FIELD GOAL NO GOOD · ${teamName(r.offense, ctx)} MISSES${flags}`
+          : 'FIELD GOAL NO GOOD';
       }
-      if (/^FIELD GOAL NO GOOD/i.test(raw) && ctx) {
-        return `${teamName(opponentOf(ctx.possession), ctx)} MISSES · NO POINTS`;
+      if (r?.kind === 'PUNT') {
+        if (r.fumble) {
+          return ctx
+            ? `PUNT ABORTED · ${teamName(playTeam(ctx) ?? ctx.possession, ctx)} RECOVERS${flags}`
+            : 'PUNT ABORTED';
+        }
+        return ctx
+          ? `PUNT BY ${teamName(r.offense, ctx)}${r.touchback ? ' · TOUCHBACK' : ''}${flags}`
+          : raw;
       }
       return raw;
     }

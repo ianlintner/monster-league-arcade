@@ -2197,9 +2197,20 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     grid-area: away;
     justify-content: flex-end;
   }
-  body.gsn-match-live #scorebug .gsn-skulls,
+  /* The warning is the only notice before an automatic forfeit. Keep the row
+     only while it is active; an empty three-skull strip has no information and
+     would steal pixel height from the field on short phones. */
   body.gsn-match-live #scorebug .gsn-scorebug__crest {
     display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls {
+    display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls[data-warning='forfeit'] {
+    display: inline-flex;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls__warning {
+    font-size: 12px;
   }
   body.gsn-match-live #scorebug .gsn-scorebug__center {
     display: inline-flex;
@@ -3168,10 +3179,19 @@ body.gsn-touch-ready .gsn-nasty-presnap {
    the shared touch rules above. */
 @media (max-width: 559px) and (max-height: 540px) and (pointer: coarse),
   (max-width: 374px) and (max-height: 600px) and (pointer: coarse) {
-  body.gsn-match-live .gsn-header,
-  body.gsn-match-live #scorebug .gsn-skulls,
+  /* The warning is the only notice before an automatic forfeit: show the row
+     while it is active, without stealing field height from quiet downs. */
   body.gsn-match-live #scorebug .gsn-scorebug__crest {
     display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls {
+    display: none;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls[data-warning='forfeit'] {
+    display: inline-flex;
+  }
+  body.gsn-match-live #scorebug .gsn-skulls__warning {
+    font-size: 12px;
   }
   body.gsn-match-live .gsn-touch-controls {
     padding: 4px max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-bottom));

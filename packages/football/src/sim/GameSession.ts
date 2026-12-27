@@ -925,6 +925,8 @@ export class GameSession {
   private playHeadline(res: PlayResult): string {
     if (res.touchdown) return 'TOUCHDOWN!';
     if (res.safety) return 'SAFETY!';
+    if (res.fumble && (res.kind === 'FIELD_GOAL' || res.kind === 'PUNT'))
+      return `${res.kind === 'PUNT' ? 'PUNT' : 'FIELD GOAL'} ABORTED!`;
     if (res.fieldGoalGood) return 'FIELD GOAL IS GOOD!';
     if (res.kind === 'FIELD_GOAL') return 'FIELD GOAL NO GOOD';
     if (res.kind === 'PUNT') return res.touchback ? 'PUNT — TOUCHBACK' : 'PUNT';

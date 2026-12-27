@@ -862,4 +862,85 @@ describe('banner detail adds to its headline', () => {
     expect(detail).toContain(`${session.score.home}-${session.score.away}`);
     expect(detail.toLowerCase()).not.toBe(result.banner.toLowerCase());
   });
+
+  it('credits the defense on turnover on downs, not the team that ran the play', () => {
+    const session = committed('away');
+    session.down = 4;
+    session.yardsToGo = 30;
+    const result = session.snap({ force: { yards: 1, fumble: false, tackleDamage: 1 } });
+    expect(result.turnoverOnDowns).toBe(true);
+    expect(result.offense).toBe('away');
+    const detail = detailForKind('TURNOVER', result.banner, session);
+    expect(detail).toContain(HOME);
+    expect(detail).toContain('DOWNS');
+    expect(detail).not.toContain(AWAY);
+  });
+
+  it('names the actual pick maker even when the ref kill prefixes the headline', () => {
+    const session = committed('away', 'QUICK_SLANTS');
+    const result = session.snap({
+      force: {
+        complete: false,
+        sacked: false,
+        intercepted: true,
+        yards: 6,
+        refKilled: true,
+      },
+    });
+    expect(result.kind).toBe('INTERCEPTION');
+    const detail = detailForKind('TURNOVER', result.banner, session);
+    expect(detail).toContain('PICK BY');
+    expect(detail).toContain(HOME);
+    // Any assessed flag is preserved, not dropped in favour of the score.
+    for (const penalty of result.penalties) expect(detail).toContain(penalty.text);
+  });
+
+  it('credits the offense when a dead interceptor fumbles the Pumpkin Bomb back', () => {
+    const session = committed('away', 'QUICK_SLANTS');
+    session.callNasty('away', 'PUMPKIN_BOMB_PASS');
+    session.roster.home.player('DEFENSE', 'DB1').currentHp = 1;
+    session.roster.home.player('DEFENSE', 'DB2').currentHp = 1;
+    const result = session.snap({
+      force: { complete: false, sacked: false, intercepted: true, yards: 10 },
+    });
+    expect(result.kind).toBe('INTERCEPTION');
+    expect(result.fumble).toBe(true);
+    expect(result.turnover).toBe(false);
+    expect(session.possession).toBe('away');
+    const detail = detailForKind('TURNOVER', result.banner, session);
+    expect(detail).toContain(`PICK BY ${HOME}`); // the defense made the pick
+    expect(detail).toContain(`${AWAY} RECOVERS`); // but the offense kept the loose ball
+  });
+
+  it('keeps FIELD GOAL in the detail for a make and a miss', () => {
+    for (const good of [true, false]) {
+      const session = committed('home', 'FIELD_GOAL');
+      const result = session.snap({ force: { fieldGoalGood: good } });
+      expect(result.kind).toBe('FIELD_GOAL');
+      const detail = detailForKind('NEUTRAL', result.banner, session);
+      expect(detail).toContain('FIELD GOAL');
+      if (good) {
+        expect(detail).toContain(HOME);
+        expect(detail).toContain(`${session.score.home}-${session.score.away}`);
+      } else {
+        expect(detail).toContain('NO GOOD');
+      }
+      expect(detail.toLowerCase()).not.toBe(result.banner.toLowerCase());
+    }
+  });
+
+  it('does not call an aborted kick a miss', () => {
+    const session = committed('home', 'FIELD_GOAL');
+    // A lethal hit on the kicker aborts the kick before it is committed.
+    const result = session.snap({
+      hazards: [{ team: 'home', side: 'OFFENSE', slot: 'QB', amount: 999, source: 'HAZARD' }],
+    });
+    expect(result.kind).toBe('FIELD_GOAL');
+    expect(result.fumble).toBe(true);
+    expect(result.fieldGoalGood).toBe(false);
+    expect(result.banner).toContain('ABORTED');
+    const detail = detailForKind('NEUTRAL', result.banner, session);
+    expect(detail).toContain('NO KICK');
+    expect(detail).not.toContain('NO GOOD');
+  });
 });

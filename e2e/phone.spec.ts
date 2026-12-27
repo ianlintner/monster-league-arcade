@@ -73,18 +73,41 @@ test('front-door CTA buttons are thumb-sized and readable', async ({ page }) => 
     await crt.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThanOrEqual(12);
 
-  // The one-casualty-left warning must stay legible in portrait in-match: read
-  // the real scorebug label (it is always present, hidden until the warning fires).
-  await page.goto('/football/');
+  // The one-casualty-left warning must stay legible in portrait in-match: drive
+  // the real three-casualty setup and measure the live label (not an inactive
+  // one, which can pass while the whole skull row is display:none).
+  await page.goto('/football/?quarter=120&casualties=3');
   await expect(page.getByTestId('touch-controls')).toBeVisible();
-  const warningFont = await page.evaluate(() => {
-    const label = document.querySelector(
-      '[data-testid="skulls-home"] .gsn-skulls__warning',
-    ) as HTMLElement | null;
-    if (!label) throw new Error('scorebug has no forfeit warning label');
-    return parseFloat(getComputedStyle(label).fontSize);
-  });
-  expect(warningFont).toBeGreaterThanOrEqual(12);
+  const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
+  await expect(warning).toHaveText('1 MORE = FORFEIT');
+  await expect(warning).toBeVisible();
+  expect(
+    await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(12);
+  expect((await warning.boundingBox())!.height).toBeGreaterThan(0);
+});
+
+test('forfeit warning stays visible on compact portrait phones', async ({ page }) => {
+  for (const viewport of [
+    { width: 390, height: 540 },
+    { width: 320, height: 568 },
+    { width: 320, height: 480 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/football/?quarter=120&casualties=3');
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+    const warning = page.locator('[data-testid="skulls-home"] .gsn-skulls__warning');
+    await expect(warning).toBeVisible();
+    expect(
+      await warning.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      `warning font at ${viewport.width}x${viewport.height}`,
+    ).toBeGreaterThanOrEqual(12);
+    expect(
+      (await warning.boundingBox())!.height,
+      `warning box at ${viewport.width}x${viewport.height}`,
+    ).toBeGreaterThan(0);
+    await noOverflow(page, viewport.width);
+  }
 });
 
 test('tap-only drive: pick a play, snap and reach the whistle', async ({ page }) => {
