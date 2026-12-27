@@ -10,11 +10,13 @@ vi.mock('phaser', () => import('./testPhaser'));
 
 type Options = Omit<MatchOptions, 'input'>;
 
-const bowl = { slot: 'semi', tally: {}, onComplete: vi.fn() } as unknown as Options['bowl'];
+const onComplete = vi.fn();
+/** A match of the Monster Bowl reports its result once, so each one gets its own handover. */
+const bowlMatch = (): Options => ({ bowl: { slot: 'semi-1', tally: {}, onComplete } });
 /** Every way to play a match. */
-const MODES: Record<string, Options> = {
-  exhibition: {},
-  'Monster Bowl': { bowl },
+const MODES: Record<string, () => Options> = {
+  exhibition: () => ({}),
+  'Monster Bowl': bowlMatch,
 };
 
 /** The way to each state in which the buttons mean something of their own. */
@@ -152,7 +154,7 @@ function traces({ scene }: Play): string {
     [mode, windowsOpen, highlightDefender, nastyNotice, Boolean(patChoice), gameOver],
     [scene.audible?.state, scene.ballFlight, scene.kickLocked, scene.gasCloud, scene.damagePopups],
     [session.phase, session.score, session.down, scene.live !== null, actors],
-    [localStorage.getItem('mla.football.skipSetup'), vi.mocked(bowl!.onComplete).mock.calls.length],
+    [localStorage.getItem('mla.football.skipSetup'), onComplete.mock.calls.length],
   ]);
 }
 
@@ -160,10 +162,10 @@ let match: Play;
 afterEach(() => match.end());
 
 /** Play to a state, press a button there or none, and look a tenth of a second later. */
-function outcome(options: Options, way: (match: Play) => void, button?: ArcadeButton) {
+function outcome(options: () => Options, way: (match: Play) => void, button?: ArcadeButton) {
   localStorage.setItem('mla.football.skipSetup', '1');
-  vi.mocked(bowl!.onComplete).mockClear();
-  match = startRules(options);
+  onComplete.mockClear();
+  match = startRules(options());
   way(match);
   if (button) match.tap(button);
   else for (let i = 0; i < 4; i++) match.frame();
@@ -176,7 +178,7 @@ function outcome(options: Options, way: (match: Play) => void, button?: ArcadeBu
 describe('the prompts of a football match', () => {
   for (const [mode, options] of Object.entries(MODES)) {
     it.each(Object.entries(STATES))(`name only buttons that work: ${mode}, %s`, (_, way) => {
-      match = startRules(options);
+      match = startRules(options());
       way(match);
       const buttons = prompts(match.scene, true).flatMap(({ button }) => button || []);
       match.end();
@@ -195,6 +197,11 @@ describe('the prompts of a football match', () => {
     match = startRules();
     way(match);
     expect(prompts(match.scene, false).filter(({ button }) => button)).toEqual([]);
+    match.end();
+    const without = outcome(MODES.exhibition!, way);
+    for (const button of ['A', 'B', 'C'] as const) {
+      expect(outcome(MODES.exhibition!, way, button), button).toBe(without);
+    }
   });
 
   it('call the way out of a result by its name in each mode', () => {
@@ -206,7 +213,7 @@ describe('the prompts of a football match', () => {
       return lines.map(({ button, text }) => `${button} ${text}`);
     };
     expect(words({})).toEqual(['L PLAY AGAIN', 'K CHANGE TEAMS']);
-    expect(words({ bowl })).toEqual(['J BACK TO THE BRACKET']);
+    expect(words(bowlMatch())).toEqual(['J BACK TO THE BRACKET']);
   });
 
   it('name the keys of the player whose turn it is', () => {

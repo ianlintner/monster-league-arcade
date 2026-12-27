@@ -27,10 +27,20 @@ const MOMENTS = {
   },
 } as const;
 
-describe('a match on the stage', () => {
-  for (const [moment, getThere] of Object.entries(MOMENTS)) {
-    it.each([1, 2, 3])(`goes on when quarter %i ends ${moment}`, (quarter) => {
-      match = startMatch();
+type Options = NonNullable<Parameters<typeof startMatch>[0]>;
+const onComplete = vi.fn();
+/** A match of the Monster Bowl reports its result once, so each one gets its own handover. */
+const bowlMatch = (): Options => ({ bowl: { slot: 'semi-1', tally: {}, onComplete } });
+/** Both ways to play a match, and the button that answers its result. */
+const MODES: Record<string, { options: () => Options; answer: 'A' | 'C' }> = {
+  exhibition: { options: () => ({}), answer: 'C' },
+  'Monster Bowl': { options: bowlMatch, answer: 'A' },
+};
+
+describe.each(Object.entries(MODES))('a match on the stage: %s', (mode, { options, answer }) => {
+  describe.each(Object.entries(MOMENTS))('when time runs out %s', (_, getThere) => {
+    it.each([1, 2, 3])('goes on after quarter %i', (quarter) => {
+      match = startMatch(options());
       getThere();
       runOut(quarter);
       let breaks = 0;
@@ -45,21 +55,29 @@ describe('a match on the stage', () => {
       expect(breaks).toBeGreaterThan(150);
     });
 
-    it(`shows the result when the match ends ${moment}`, () => {
-      match = startMatch();
+    it('shows the result, and does what the player answers', () => {
+      match = startMatch(options());
       getThere();
       runOut(4);
       match.until(() => match.scene.gameOver);
-      for (let i = 0; i < 120; i++) {
-        match.frame();
-        expect(match.stage.players).toHaveLength(14);
-      }
-      match.tap('C');
-      expect(match.scene.mode).toBe('PICK');
-      expect(match.scene.session.score).toEqual({ home: 0, away: 0 });
-      expect(match.stage.players).toHaveLength(14);
+      const watch = (frames: number): void => {
+        for (let i = 0; i < frames; i++) {
+          match.frame();
+          expect(match.stage.players).toHaveLength(14);
+        }
+      };
+      watch(120);
+      expect(match.words().headline).toBe('FINAL');
+      onComplete.mockClear();
+      match.tap(answer);
+      if (mode === 'exhibition') {
+        expect(match.scene.mode).toBe('PICK');
+        expect(match.scene.session.score).toEqual({ home: 0, away: 0 });
+      } else expect(onComplete).toHaveBeenCalledTimes(1);
+      // The next match has begun, or the bracket is about to take the window.
+      watch(30);
     });
-  }
+  });
 });
 
 describe('a pass on the stage', () => {
