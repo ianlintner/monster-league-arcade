@@ -127,14 +127,23 @@ class Commands(unittest.TestCase):
 
     def test_new_samples_replace_the_old_ones(self):
         for where in HERE_AND_THERE:
-            self.facts.mkdir(parents=True, exist_ok=True)
-            for move in ("run", "dive"):
-                (self.facts / f"{move}@1.npz").write_text("old")
-            job = self.make("sample", "skeleton-qb", "--moves", "run,stance", **where)
-            self.assertEqual(job.returncode, 0, job.stderr)
-            found = {f.name: f.read_text().strip() for f in self.facts.iterdir()}
-            self.assertEqual(found, {"run@1.npz": "new", "stance@1.npz": "new", "dive@1.npz": "old"})
-            self.assertEqual([f.name for f in self.facts.parent.iterdir()], ["facts"])
+            self.new_samples("--moves", "run,stance", **where)
+
+    def test_a_move_or_size_given_twice_is_taken_once(self):
+        for where in HERE_AND_THERE:
+            self.new_samples("--moves", "run,run,stance", **where)
+            self.new_samples("--moves", "run,stance", "--sizes", "1,1", **where)
+
+    def new_samples(self, *words, **where):
+        self.facts.mkdir(parents=True, exist_ok=True)
+        for move in ("run", "dive"):
+            (self.facts / f"{move}@1.npz").write_text("old")
+        job = self.make("sample", "skeleton-qb", *words, **where)
+        self.assertEqual(job.returncode, 0, job.stderr)
+        found = {f.name: f.read_text().strip() for f in self.facts.iterdir()}
+        self.assertEqual(found, {"run@1.npz": "new", "stance@1.npz": "new", "dive@1.npz": "old"})
+        self.assertEqual([f.name for f in self.facts.parent.iterdir()], ["facts"])
+        (self.facts / "stance@1.npz").unlink()
 
     def test_a_broken_or_empty_render_fails_and_keeps_the_old_samples(self):
         self.facts.mkdir(parents=True)
@@ -188,6 +197,10 @@ class Words(unittest.TestCase):
         for command, more in self.COMMANDS.items():
             a = make.parse([command, "skeleton-qb", *more, "--moves", "run,dive", "--dirs", "N"])
             self.assertEqual((a.moves, a.dirs), (["run", "dive"], ["N"]))
+
+    def test_a_name_given_twice_counts_once(self):
+        a = make.parse(["sample", "skeleton-qb", "--moves", "run,dive,run", "--dirs", "N,N,S", "--sizes", "1,0.88,1"])
+        self.assertEqual((a.moves, a.dirs, a.sizes), (["run", "dive"], ["N", "S"], [1, 0.88]))
 
     def test_unknown_words_are_refused(self):
         for command, more in self.COMMANDS.items():

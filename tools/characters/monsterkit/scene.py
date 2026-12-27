@@ -45,29 +45,35 @@ BALL = 5  # half a ball in pixels at full size, between its long and its short s
 def held_ball(st, pose, d, one, meta):
     """Where a ball in the right hand goes: ``[x, y, in front]``, its middle counted from the foot point.
 
+    Both points are corners where four pixels meet, and the ball is judged where the game will draw it: on that
+    corner, not on the spot between the pixels where the hand would have it.
+
     The game draws it whole, after the body or before it. The samples of the same picture say what is nearer at each
-    pixel of the ball. It goes in front when nothing but the hand that holds it covers its middle, and when that gets
-    more of its pixels right than hiding it. With nothing at all behind it, the fingers may lie over it.
+    pixel of the ball. It goes in front when nothing but the hand that holds it covers the four pixels at its middle,
+    and when that gets more of its pixels right than hiding it. With nothing at all behind it, the fingers may lie
+    over it.
     """
     cell, b = meta["cell"], view.basis(d, st["camera"])
     joints = view.placed(Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[d])), b, cell, st)
     hand = joints["handR"]
     x, y, close = view.to_pixels(hand[:3, :3] @ np.array(GRIP) + hand[:3, 3], b, cell)[0]
+    ax, ay = cell["anchor"]
+    right, down = round(float(x - ax)), round(float(y - ay))
+    col, row = ax + right, ay + down
     h, w = one["part"].shape
     yy, xx = np.mgrid[0:h, 0:w] + 0.5
-    dome = np.sqrt(np.maximum((BALL * meta["size"]) ** 2 - (xx - x) ** 2 - (yy - y) ** 2, 0))
+    dome = np.sqrt(np.maximum((BALL * meta["size"]) ** 2 - (xx - col) ** 2 - (yy - row) ** 2, 0))
     body, ahead = one["cover"] > 127, view.closeness(one["depth"], cell) - close
     holds = np.isin(one["part"], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
     under = body & (dome > 0)
     over = under & (ahead > dome)
-    if (body & ~holds & (ahead > 0))[int(y), int(x)]:
+    if (body & ~holds & (ahead > 0))[row - 1 : row + 1, col - 1 : col + 1].any():
         front = False
     elif (under & ~over).any():
         front = (over & ~holds).sum() <= (under & ~over).sum()
     else:
         front = not over.any()
-    ax, ay = cell["anchor"]
-    return [round(float(x - ax)), round(float(y - ay)), int(front)]
+    return [right, down, int(front)]
 
 
 def enlarge(pic, k):

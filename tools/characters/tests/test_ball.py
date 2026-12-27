@@ -60,11 +60,12 @@ class Exported(unittest.TestCase):
                     loaded = {(size, move): facts.load(cid, move, size, st)}
                 samples, meta = loaded[size, move]
                 one = facts.one(samples, meta, f, facing)
-                (x, y, close), cell = drawn_grip(st, pose, facing, size)
-                spot = int(y), int(x)
-                hand = meta["parts"][one["part"][spot]] in ("fistR", "openR")
-                nearer = (view.AWAY - float(one["depth"][spot])) * cell["px"] > close
-                if ball[2] == 1 and one["cover"][spot] > 127 and nearer and not hand:
+                (_, _, close), cell = drawn_grip(st, pose, facing, size)
+                col, row = cell["anchor"] + ball[:2]  # the numbers in the file, as the game gets them
+                middle = slice(row - 1, row + 1), slice(col - 1, col + 1)
+                hand = np.isin(one["part"][middle], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
+                nearer = (view.AWAY - one["depth"][middle].astype(float)) * cell["px"] > close
+                if ball[2] == 1 and (nearer & ~hand & (one["cover"][middle] > 127)).any():
                     wrong.append((size, move, facing, f))
             self.assertEqual(wrong, [], f"{cid}: the ball lies on something that is in front of it")
 
@@ -73,14 +74,19 @@ class Side(unittest.TestCase):
     """Bodies made of flat boards, at a known distance in front of the ball or behind it."""
 
     def ball(self, *boards, size=1):
-        """``boards``: part, first and last column from the ball's middle, pixels nearer than the ball."""
+        """``boards``: part, first and last column, pixels nearer than the ball, and the only row if it is one pixel.
+
+        Columns and rows count from the ball's middle, a corner: -1 is the pixel before it and 0 the one after it.
+        """
         st = preview.settings("skeleton-qb")
         pose = moves.clip("stance", st)[0]["pose"]
         (x, y, close), cell = drawn_grip(st, pose, "S", size)
+        col, row = (a + round(float(v - a)) for v, a in zip((x, y), cell["anchor"]))
         w, h = cell["size"]
         one = {"part": np.zeros((h, w), np.uint8), "cover": np.zeros((h, w), np.uint8), "depth": np.zeros((h, w))}
-        for part, left, right, nearer in boards:
-            here = slice(int(y) - 12, int(y) + 13), slice(int(x) + left, int(x) + right + 1)
+        for part, left, right, nearer, *only in boards:
+            rows = slice(row + only[0], row + only[0] + 1) if only else slice(row - 12, row + 13)
+            here = rows, slice(col + left, col + right + 1)
             one["part"][here], one["cover"][here] = part, 255
             one["depth"][here] = view.AWAY - (close + nearer) / cell["px"]
         return scene.held_ball(st, pose, "S", one, {"cell": cell, "size": size, "parts": PARTS})
@@ -97,6 +103,15 @@ class Side(unittest.TestCase):
     def test_nothing_nearer_is_covered_at_its_middle(self):
         self.assertEqual(self.ball((JERSEY, -12, 12, -9), (HELMET, 0, 0, 2))[2], 0)
         self.assertEqual(self.ball((JERSEY, -12, 12, -9), (HELMET, 2, 2, 9))[2], 1)
+
+    def test_its_middle_is_the_four_pixels_around_the_exported_corner(self):
+        chest = JERSEY, -12, 12, -9
+        for size in view.SIZES:
+            for down in range(-3, 3):
+                for right in range(-3, 3):
+                    middle = down in (-1, 0) and right in (-1, 0)
+                    front = self.ball(chest, (HELMET, right, right, 9, down), size=size)[2]
+                    self.assertEqual(front, int(not middle), (size, right, down))
 
     def test_the_hand_that_holds_it_does_not_push_it_behind_the_chest(self):
         self.assertEqual(self.ball((JERSEY, -12, 12, -9), (FIST, -12, 1, 9))[2], 1)

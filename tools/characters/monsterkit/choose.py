@@ -18,10 +18,10 @@ def monsters(text):
 
 
 def some(text, everything, what):
-    """Some of a list, with commas between, or ``all`` of it."""
+    """Some of a list, with commas between, or ``all`` of it. A name given twice counts once."""
     known = [str(one) for one in everything]
     names = known if text == "all" else text.split(",")
     for name in names:
         if name not in known:
             raise ValueError(f"{name!r} is not one of the {what}: all, {', '.join(known)}")
-    return names
+    return list(dict.fromkeys(names))
