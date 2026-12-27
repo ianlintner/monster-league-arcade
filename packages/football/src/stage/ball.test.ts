@@ -19,6 +19,7 @@ describe('ballAt', () => {
       const { width, height, pixels } = frame;
       const at = (x: number, y: number): number =>
         x < 0 || y < 0 || x >= width || y >= height ? 0 : pixels[y * width + x]!;
+      let rim = 0;
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           if (at(x, y) === 0) continue;
@@ -26,8 +27,10 @@ describe('ballAt', () => {
           if (!edge) continue;
           const [r, g, b] = [0, 8, 16].map((shift) => (colours[at(x, y)]! >> shift) & 255);
           expect(((r! << 16) | (g! << 8) | b!) >>> 0, `${x},${y}`).toBe(LIGHT);
+          rim++;
         }
       }
+      expect(rim).toBeGreaterThan(16);
     }
   });
 

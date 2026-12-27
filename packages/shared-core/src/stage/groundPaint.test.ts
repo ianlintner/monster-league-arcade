@@ -150,6 +150,7 @@ describe('GroundPainter', () => {
     };
     // Straight ahead, so no lean: the same drawing shifted by whole pixels.
     const base = shape(1.5);
+    expect(base.split('\n').length).toBeGreaterThanOrEqual(9);
     for (const u of [1.6, 1.7, 1.85, 2, 2.1, 2.3]) expect(shape(u)).toBe(base);
   });
 
@@ -193,6 +194,7 @@ describe('GroundPainter', () => {
       // The circle is drawn from its own middle, so at most its place moves by a pixel.
       const sizes = shapes.map((shape) => shape.split(' ').length);
       expect(new Set(sizes).size).toBe(1);
+      expect(sizes[0]).toBeGreaterThan(100);
     });
 
     it('closes the ring on every line, even where it is one pixel thin', () => {

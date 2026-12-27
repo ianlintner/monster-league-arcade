@@ -12,8 +12,9 @@ function columns(u: number, camera = { u: 6, w: 40 }): WallColumn[] {
 
 describe('wallColumns', () => {
   it('meets the ground where a body on that side line stands', () => {
-    for (const { x, y, w } of columns(25)) {
-      if (y < 0 || y > 269) continue;
+    const inView = columns(25).filter(({ y }) => y >= 0 && y <= 269);
+    expect(inView.length).toBeGreaterThan(20);
+    for (const { x, y, w } of inView) {
       const foot = view.project(25, w, { u: 6, w: 40 });
       expect(Math.abs(foot.x - x), `column ${x}`).toBeLessThanOrEqual(1);
       expect(foot.y).toBe(y);
@@ -75,12 +76,17 @@ describe('wallAlong', () => {
   });
 
   it('stands where the ground point of the path is', () => {
-    for (const point of path) {
-      const foot = view.project(point.u, point.w, camera);
-      if (foot.y < 0 || foot.y > 269 || foot.x < 2 || foot.x > 477) continue;
+    // The column of the very last point belongs to whatever comes next.
+    const inView = path
+      .slice(0, -1)
+      .map((point) => ({ point, foot: view.project(point.u, point.w, camera) }))
+      .filter(({ foot: { x, y } }) => y >= 0 && y <= 269 && x >= 2 && x <= 477);
+    expect(inView.length).toBeGreaterThan(40);
+    for (const { point, foot } of inView) {
       const column = seen.find((c) => c.x === foot.x);
-      if (!column) continue;
-      expect(Math.abs(column.w - point.along), `${point.u}, ${point.w}`).toBeLessThan(1.6);
+      const name = `${point.u}, ${point.w}`;
+      expect(column, name).toBeDefined();
+      expect(Math.abs(column!.w - point.along), name).toBeLessThan(1.6);
     }
   });
 });
