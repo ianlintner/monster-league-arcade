@@ -31,9 +31,8 @@ export interface Chalk {
 }
 
 const RUN = ink('461');
-const THROW = { A: ink('461'), B: ink('740'), C: ink('762') } as const;
+const THROW = { A: ink('461'), B: ink('733'), C: ink('762') } as const;
 const QUIET = BOARD[3]!;
-/** The other side stands back a little so the coloured paths stay in front. */
 const THEM = ink('666');
 const KICK = BONE[1]!;
 
@@ -119,7 +118,7 @@ export interface BoardMap {
  */
 export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
   const small = box.w < 104;
-  const step = small ? 7 : 10;
+  const step = small ? 7 : 13;
   const half = Math.floor(box.w / 2) - (small ? 5 : 14);
   const k = half / 56;
   const across: Knot[] = [
@@ -134,7 +133,7 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
   ];
   const backs = [...new Set([...chalk.ours, ...chalk.theirs].filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)))].sort((a, b) => a - b);
   const deep: Knot[] = [[0, 0]];
-  backs.forEach((b, i) => deep.push([b, Math.max((i + 1) * (small ? 7 : 9), Math.min(b * 2.6, small ? 16 : 20))]));
+  backs.forEach((b, i) => deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]));
   if (deep.length === 1) deep.push([8, 14]);
   const back = deep[deep.length - 1]![1];
   const los = box.y + box.h - (small ? 4 : 6) - Math.round(back);
@@ -158,8 +157,8 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
 }
 
 /** Every pixel step of a bent line, one entry per step. */
-function trace(points: readonly { x: number; y: number }[]): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [];
+function trace(points: readonly Mark[]): Mark[] {
+  const out: Mark[] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
     const b = points[i]!;
@@ -170,77 +169,152 @@ function trace(points: readonly { x: number; y: number }[]): { x: number; y: num
   return out;
 }
 
-/** Yard marks down both sides, long and short in turn. */
+/** Yard marks down both sides, two rows thick, long and short in turn. */
 function ticks(s: Surface, box: Rect, small: boolean): void {
   const long = small ? 4 : 8;
-  const x0 = box.x + (small ? 2 : 6);
-  const x1 = box.x + box.w - (small ? 2 : 6);
+  const inset = small ? 2 : 6;
   for (let n = 0, y = box.y + 4; y < box.y + box.h - 3; n++, y += 7) {
     const w = n % 2 ? Math.ceil(long / 2) : long;
-    for (let i = 0; i < w; i++) {
-      const c = grain(i, n, 51) > 0.3 ? BOARD[3]! : BOARD[4]!;
-      s.set(x0 + i, y, c);
-      s.set(x1 - 1 - i, y, c);
+    for (const x of [box.x + inset, box.x + box.w - inset - w]) {
+      s.rect(x, y, w, 1, BOARD[3]!);
+      s.rect(x, y + 1, w, 1, BOARD[4]!);
     }
   }
 }
 
+interface Mark {
+  x: number;
+  y: number;
+}
+interface Placed {
+  small: boolean;
+  ours: Mark[];
+  theirs: Mark[];
+  /** Corner points of every route, in the order of `chalk.routes`. */
+  paths: Mark[][];
+}
+const placed = new WeakMap<Chalk, Map<string, Placed>>();
+/** Half a circle, the chalk line and a pixel of air. */
+const ROOM = 6;
+
+/** Lead a path from the backfield past the quarterback and through a gap in the line. */
+function throughLine(path: Mark[], ours: readonly Mark[], los: number): Mark[] {
+  const from = path[0]!;
+  const n = path.findIndex((q) => q.y <= los - ROOM);
+  if (from.y < los + ROOM || n < 1) return path;
+  const a = path[n - 1]!;
+  const b = path[n]!;
+  const wish = a.x + ((b.x - a.x) * (los - a.y)) / (b.y - a.y);
+  const line = ours.filter((c) => Math.abs(c.y - los) <= 4);
+  const free = (x: number): boolean => line.every((c) => Math.abs(c.x - x) >= ROOM);
+  const gap = Array.from({ length: 60 }, (_, i) => Math.round(wish) + (i % 2 ? -1 : 1) * Math.ceil(i / 2)).find(free);
+  if (gap === undefined) return path;
+  const own = [...path.slice(0, n).filter((q) => q.y > los + ROOM), { x: gap, y: los + ROOM }];
+  // everyone else in the backfield is passed on the side of the gap
+  const others = ours.filter((c) => c.y > los + ROOM && near(c, from, from) > ROOM);
+  const out: Mark[] = [from];
+  for (let i = 1; i < own.length; i++) {
+    for (const c of others)
+      if (near(c, out[out.length - 1]!, own[i]!) < ROOM + 1) out.push({ x: c.x + (gap < c.x ? -1 : 1) * (ROOM + 3), y: c.y });
+    if (i === own.length - 1 || others.every((c) => near(c, own[i]!, own[i]!) > ROOM)) out.push(own[i]!);
+  }
+  return [...out, { x: gap, y: los - ROOM }, ...path.slice(n)];
+}
+
+/** Distance from a mark to a straight line from a to b. */
+function near(p: Mark, a: Mark, b: Mark): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+}
+
+/**
+ * Places for all marks on one board. Crosses that would stand in a coloured path step aside by a
+ * few pixels, like on a real chalk board; those who run a path themselves stay where it begins.
+ */
+export function placeMarks(chalk: Chalk, box: Rect): Placed {
+  const key = `${box.x}/${box.y}/${box.w}/${box.h}`;
+  let known = placed.get(chalk);
+  if (!known) placed.set(chalk, (known = new Map()));
+  const done = known.get(key);
+  if (done) return done;
+  const { at, small } = mapBoard(chalk, box);
+  const ours = chalk.ours.map(at);
+  const los = at({ x: 0, y: 0 }).y;
+  const paths = chalk.routes.map((r) => (r.head && !small ? throughLine(r.points.map(at), ours, los) : r.points.map(at)));
+  const busy: Mark[] = [];
+  chalk.routes.forEach((r, i) => {
+    if (!r.head) return;
+    const line = trace(paths[i]!);
+    line.forEach((q, n) => n % 2 === 0 && busy.push(q));
+    const tip = line[line.length - 1]!;
+    for (const dx of [-4, 4]) for (const dy of [-3, 3]) busy.push({ x: tip.x + dx, y: tip.y + dy });
+  });
+  const starts = new Set(chalk.routes.map((r) => r.points[0]));
+  const theirs: Mark[] = [];
+  const r = small ? 3 : 5;
+  const side = small ? 7 : 16;
+  const clear = (m: Mark): boolean =>
+    m.x - side >= box.x &&
+    m.x + side < box.x + box.w &&
+    m.y - r >= box.y + 1 &&
+    m.y + r < box.y + box.h &&
+    busy.every((q) => Math.abs(q.x - m.x) > r || Math.abs(q.y - m.y) > r) &&
+    [...ours, ...theirs].every((q) => Math.abs(q.x - m.x) > r * 2 || Math.abs(q.y - m.y) > r * 2);
+  for (const t of chalk.theirs) {
+    const home = at(t);
+    const step = starts.has(t) ? undefined : STEPS.find(([dx, dy]) => clear({ x: home.x + dx, y: home.y + dy }));
+    theirs.push(step ? { x: home.x + step[0], y: home.y + step[1] } : home);
+  }
+  const all = { small, ours, theirs, paths };
+  known.set(key, all);
+  return all;
+}
+
+/** Steps aside, nearest first; sideways before back. */
+const STEPS: readonly (readonly [number, number])[] = Array.from({ length: 41 * 33 }, (_, i) => [(i % 41) - 20, Math.floor(i / 41) - 16] as const).sort(
+  (a, b) => Math.abs(a[0]) + Math.abs(a[1]) * 1.4 - Math.abs(b[0]) - Math.abs(b[1]) * 1.4,
+);
+
 /** Draw a play. `drawn` from 0 to 1 is how much of the routes the chalk has covered. */
 export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void {
-  const map = mapBoard(chalk, box);
-  ticks(s, box, map.small);
+  const { small, ours, theirs, paths } = placeMarks(chalk, box);
+  ticks(s, box, small);
   s.clip(box, () => {
-    const shadow = ink('000');
-    const o = map.small ? 3 : 4;
-    const p = map.small ? 2 : 3;
-    const them = map.small ? plusSmall : plus;
-    const us = map.small ? ringSmall : ring;
-    for (const t of chalk.theirs) {
-      const at = map.at(t);
-      s.blit(them(shadow), at.x - p + 1, at.y - p + 1);
-      s.blit(them(THEM), at.x - p, at.y - p);
+    const p = small ? 2 : 3;
+    const them = (small ? plusSmall : plus)(THEM);
+    const us = (small ? ringSmall : ring)(BONE[1]!);
+    for (const at of theirs) s.blit(them, at.x - p, at.y - p);
+    chalk.routes.forEach((r, i) => route(s, r, trace(paths[i]!), small ? 3 : 4, drawn));
+    // our own players lie on top: a path runs behind them, never through a broken circle
+    const o = Math.floor(us.w / 2);
+    for (const at of ours) {
+      s.rect(at.x - o + 1, at.y - o + 1, us.w - 2, us.h - 2, BOARD[2]!);
+      s.blit(us, at.x - o, at.y - o);
     }
-    for (const r of chalk.routes) if (!r.head) route(s, r, map, drawn);
-    for (const u of chalk.ours) {
-      const at = map.at(u);
-      s.blit(us(shadow), at.x - o + 1, at.y - o + 1);
-      s.rect(at.x - o + 2, at.y - o + 2, o * 2 - 3, o * 2 - 3, BOARD[2]!);
-      s.blit(us(BONE[1]!), at.x - o, at.y - o);
-    }
-    // the coloured paths run in front of everyone, cut out with a dark edge
-    for (const r of chalk.routes) if (r.head) route(s, r, map, drawn);
   });
 }
 
-function route(s: Surface, r: Route, map: BoardMap, drawn: number): void {
-  const all = trace(r.points.map(map.at));
-  // start at the rim of the player's own circle
+/** One path; it starts at the `rim` of the player's own mark. */
+function route(s: Surface, r: Route, all: readonly Mark[], rim: number, drawn: number): void {
   const from = all[0]!;
-  const rim = map.small ? 3 : 4;
   const steps = r.head ? all.filter((q) => Math.max(Math.abs(q.x - from.x), Math.abs(q.y - from.y)) >= rim) : all;
   const reach = Math.floor(steps.length * Math.max(0, Math.min(1, drawn)));
   if (reach < 2) return;
-  const lines = steps.slice(0, reach);
-  const on = (i: number): boolean => !r.dashed || i % 6 < 3;
-  const dark = ink('000');
-  lines.forEach((q, i) => {
-    if (on(i)) s.rect(q.x - 2, q.y - 2, 4, 4, r.head ? dark : BOARD[2]!);
-  });
-  lines.forEach((q, i) => {
-    if (!on(i)) return;
+  const line = steps.slice(0, reach);
+  line.forEach((q, i) => {
+    if (r.dashed && i % 6 >= 3) return;
     s.rect(q.x - 1, q.y - 1, 2, 2, r.color);
     // a few worn spots, like chalk
-    if (grain(q.x, q.y, 61) > 0.86) s.set(q.x - (i % 2), q.y - 1, shift(r.color, -1));
+    if (grain(q.x, q.y, 61) > 0.9) s.set(q.x - (i % 2), q.y - 1, shift(r.color, -1));
   });
   if (!r.head) return;
-  const tip = lines[lines.length - 1]!;
-  const tail = lines[Math.max(0, lines.length - 7)]!;
+  const tip = line[line.length - 1]!;
+  const tail = line[Math.max(0, line.length - 7)]!;
   const turn = Math.round((Math.atan2(tip.x - tail.x, tail.y - tip.y) / Math.PI) * 4);
   const head = arrow((turn + 8) % 8, r.color);
-  const x = tip.x - Math.floor(head.pic.w / 2);
-  const y = tip.y - Math.floor(head.pic.h / 2);
-  const flips = { flipX: head.flipX, flipY: head.flipY };
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]] as const)
-    s.blit(head.pic, x + dx, y + dy, { ...flips, flat: dark });
-  s.blit(head.pic, x, y, flips);
+  s.blit(head.pic, tip.x - Math.floor(head.pic.w / 2), tip.y - Math.floor(head.pic.h / 2), {
+    flipX: head.flipX,
+    flipY: head.flipY,
+  });
 }

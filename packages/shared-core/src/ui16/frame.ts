@@ -114,12 +114,12 @@ function tee(metal: Metal, right: boolean): Bitmap {
 
 export type Fill = 'pit' | 'board' | 'none';
 
-/** One spot of dark painted metal: nearly black, worn to violet in soft patches. */
+/** One spot of dark painted metal: nearly black, worn to violet in a few soft patches. */
 function worn(x: number, y: number): Ink {
   const patch = (grain(x >> 3, y >> 2, 11) + grain((x + 4) >> 3, (y + 2) >> 2, 12)) / 2;
   const g = grain(x >> 1, y >> 1, 13);
   const v = patch * 0.75 + g * 0.25;
-  return v > 0.66 ? ink('212') : v > 0.56 ? ink('112') : v < 0.3 ? PLUM : PIT;
+  return v > 0.68 ? ink('212') : v > 0.62 ? ink('112') : v < 0.28 ? PLUM : PIT;
 }
 
 /** Dark painted metal behind text, with a shadow under the top and left rails. */
