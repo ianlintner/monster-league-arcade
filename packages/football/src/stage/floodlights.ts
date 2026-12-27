@@ -25,6 +25,8 @@ const SHOWN = 0.5;
 const LAMPS = { height: 30, inward: 0 };
 /** A beam: how far it falls and leans inward, half its width at the lamps and at its end. */
 const BEAM = { fall: 124, lean: 104, from: 27, to: 50 };
+/** A lamp this many rows below the top edge shines in full. Above the edge it has no beam. */
+const FULL_LIGHT = 26;
 
 function footOf({ view, camera, sizeAt }: Backdrop, { u, w }: Mast) {
   const foot = view.project(u, w, camera);
@@ -48,12 +50,14 @@ export function drawBeams(scene: Backdrop, masts: readonly Mast[]): void {
   const { picture, view } = scene;
   for (const mast of masts) {
     const foot = footOf(scene, mast);
-    if (foot.y < 0) continue;
     const size = SIZE_STEPS[foot.step]!;
     const x0 = foot.x + foot.inward * LAMPS.inward * size;
     const y0 = Math.round(foot.y - LAMPS.height * size);
+    // A beam that comes from nowhere looks like dirt, so it lights up together with its lamp.
+    const power = 1.5 * Math.min(1, y0 / FULL_LIGHT);
+    if (power <= 0) continue;
     const fall = Math.round(BEAM.fall * size);
-    for (let row = Math.max(0, -y0); row < Math.min(fall, view.height - y0); row++) {
+    for (let row = 0; row < Math.min(fall, view.height - y0); row++) {
       const t = row / fall;
       const middle = x0 + foot.inward * BEAM.lean * size * t;
       const half = (BEAM.from + (BEAM.to - BEAM.from) * t) * size;
@@ -61,7 +65,7 @@ export function drawBeams(scene: Backdrop, masts: readonly Mast[]): void {
       const from = Math.max(0, Math.ceil(middle - half));
       const to = Math.min(view.width - 1, Math.floor(middle + half));
       for (let x = from; x <= to; x++) {
-        const light = 1.5 * (1 - t) ** 1.5 * (1 - Math.abs((x - middle) / half) ** 1.5);
+        const light = power * (1 - t) ** 1.5 * (1 - Math.abs((x - middle) / half) ** 1.5);
         // A few lone dots at the thin end would look like dirt.
         if (light < 0.24) continue;
         // The dots hang on the mast, so they do not swim when the camera moves.
