@@ -154,6 +154,22 @@ describe('the prompts of a hockey match', () => {
   });
 });
 
+describe('the opening rush after a skipped break', () => {
+  it('is named as long as the clock waits, before and after the face-off', () => {
+    match = startGame();
+    const { game, until, tap } = match;
+    MOMENTS['the break after the first period']!(match);
+    tap('A');
+    expect(game.match.phase).toBe('FACEOFF');
+    expect(game.words).toMatchObject({ headline: 'FACE-OFF' });
+    expect(game.words.detail).toMatch(/OPENING RUSH/);
+    until(() => game.match.phase === 'PLAY');
+    expect(game.words.score).toContain('P2 OPENING RUSH');
+    until(() => game.match.playTicks > 0, 120);
+    expect(game.words.score).toContain('PERIOD 2 1:00');
+  });
+});
+
 describe('the end of a hockey match', () => {
   it('says who won and by how much', () => {
     match = startGame();

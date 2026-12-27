@@ -120,7 +120,7 @@ test('the setup screen comes first, and its choices reach the ice', async ({ pag
   await page.getByTestId('hockey-faceoff').click();
   await expect(page.getByTestId('stage')).toBeVisible();
   const words = await page.evaluate(
-    () => (window as unknown as { __stage: { words: { score: string } } }).__stage.words.score,
+    () => (window as unknown as { __stage: { words: { score: string[] } } }).__stage.words.score,
   );
   expect(words).toContain('REAPERS 0');
 

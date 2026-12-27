@@ -33,27 +33,31 @@ export function hudLines(moment: HockeyMoment): HudLines {
     OLD_CAST[team === 'home' ? match.cfg.homeFaction : match.cfg.awayFaction].zone.name;
   const { goals } = match.stats;
   return {
-    score: [
-      `${name('home')} ${goals.home}`,
-      `${name('away')} ${goals.away}`,
-      match.phase === 'MATCH_END' ? 'FINAL' : `PERIOD ${match.period} ${formatClock(match.clock)}`,
-    ].join('   '),
+    score: [`${name('home')} ${goals.home}`, `${name('away')} ${goals.away}`, time(match)],
     ...(moment.paused ? { headline: 'PAUSE' } : headline(match, name)),
     prompts: prompts(moment),
     meter: null,
   };
 }
 
+/** After a skipped break the puck is live before the clock is. */
+function time(match: MatchState): string {
+  if (match.phase === 'MATCH_END') return 'FINAL';
+  if (match.phase === 'PLAY' && isOpeningRush(match)) return `P${match.period} OPENING RUSH`;
+  return `PERIOD ${match.period} ${formatClock(match.clock)}`;
+}
+
 function headline(
   match: MatchState,
   name: (team: TeamId) => string,
 ): Pick<HudLines, 'headline' | 'detail'> {
-  // After a skipped break the puck is live before the clock is.
-  const rush = isOpeningRush(match) ? { detail: 'OPENING RUSH - THE CLOCK WAITS' } : {};
   const { period, winner } = match;
   switch (match.phase) {
     case 'FACEOFF':
-      return { headline: 'FACE-OFF', ...rush };
+      return {
+        headline: 'FACE-OFF',
+        ...(isOpeningRush(match) ? { detail: 'OPENING RUSH - THE CLOCK WAITS' } : {}),
+      };
     case 'GOAL':
       return { headline: 'GOAL!' };
     case 'PENALTY':
@@ -66,7 +70,7 @@ function headline(
         detail: verdict(match, name),
       };
     default:
-      return { headline: '', ...rush };
+      return { headline: '' };
   }
 }
 

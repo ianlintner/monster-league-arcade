@@ -16,7 +16,8 @@ export interface Prompt {
 }
 
 export interface HudLines {
-  readonly score: string;
+  /** Side by side at the top: both teams with their score, the clock, and what else counts. */
+  readonly score: readonly string[];
   /** What just happened, for example "TOUCHDOWN!". */
   readonly headline: string;
   /** A line below it that says more. */
@@ -53,7 +54,7 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
   const { width, height } = picture;
   picture.tint(0, 0, width, SCORE_HEIGHT, SHADE);
   picture.box(0, SCORE_HEIGHT, width, 1, DARK);
-  centred(picture, plain(lines.score), 3, BONE);
+  drawScore(picture, lines.score.map(plain));
 
   if (lines.headline) drawHeadline(picture, plain(lines.headline), plain(lines.detail ?? ''));
 
@@ -77,6 +78,21 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
       x += textWidth(text) + GAP;
     }
     y += ROW;
+  }
+}
+
+/** Pixels between two parts of the score line where there is room, and at least. */
+const SCORE_GAP = { wide: 19, least: 4 } as const;
+
+function drawScore(picture: Picture, parts: readonly string[]): void {
+  const gaps = Math.max(1, parts.length - 1);
+  const letters = parts.reduce((sum, part) => sum + textWidth(part), 0);
+  const room = Math.floor((picture.width - 2 - letters) / gaps);
+  const gap = Math.max(SCORE_GAP.least, Math.min(SCORE_GAP.wide, room));
+  let x = (picture.width - letters - gap * gaps) >> 1;
+  for (const part of parts) {
+    drawText(picture, part, x, 3, BONE, DARK);
+    x += textWidth(part) + gap;
   }
 }
 

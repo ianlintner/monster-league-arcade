@@ -23,9 +23,9 @@ export function hudLines(match: MatchRuntime, setup: MatchSetup, touch: boolean)
     score: [
       `${name('home')} ${session.score.home}`,
       `${name('away')} ${session.score.away}`,
-      `${ORDINALS[session.quarter]} QTR ${clock(session.clock)}`,
+      `Q${session.quarter} ${clock(session.clock)}`,
       ...(match.gameOver ? [] : [`${ORDINALS[session.down]} & ${distance}`]),
-    ].join('   '),
+    ],
     ...headline(match, name),
     prompts: prompts(match, touch),
     meter: kicking
