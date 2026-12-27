@@ -30,7 +30,9 @@ export default defineConfig({
     {
       name: 'chromium',
       // Sub-path smoke has its own config (playwright.subpath.config.ts): different build base.
-      testIgnore: ['subpath-smoke.spec.ts', 'lab/**'],
+      // `lab/**` alone would match every folder of that name on the way to the checkout, too, and
+      // skip all tests of the games without a word.
+      testIgnore: ['subpath-smoke.spec.ts', 'e2e/lab/**'],
       use: { ...devices['Desktop Chrome'] },
     },
     { ...labProject, timeout: 60_000 },
