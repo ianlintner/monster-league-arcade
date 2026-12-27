@@ -141,7 +141,12 @@ const markOf = ({ ring, badge }: Upright): number | undefined =>
   ring ?? (badge && BADGE_COLOURS[badge]);
 
 /** Rings on the ground: under you, and under whoever has the ball or the puck when it is not you. */
-export const RINGS = { you: toPicture(0x24ffff), carrier: toPicture(0xffdb00) } as const;
+export const RINGS = {
+  you: toPicture(0x24ffff),
+  /** The second player on the same screen. */
+  other: toPicture(0xff6ddb),
+  carrier: toPicture(0xffdb00),
+} as const;
 export const RING_EDGE = toPicture(0x002449);
 /** Bodies this far below the picture can still show their heads. */
 const BELOW = 90;

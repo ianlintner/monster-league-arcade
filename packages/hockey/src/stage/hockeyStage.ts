@@ -71,11 +71,11 @@ const IN_NET = 1.8;
 /** How fast the puck gets from the engine's place to the blade that carries it. */
 const TO_BLADE = 18;
 /**
- * The most feet a second the puck is seen to move, during play and between two plays. The engine
- * may put it somewhere else at once: on the face-off spot, or across the rink when it hits the
- * boards. Nobody could follow that, so here it slides there, and the camera with it.
+ * The most feet a second the puck is seen to move, twice as fast as the hardest shot. The rules put
+ * it on the face-off spot at once; nobody could follow that, so here it slides there, and the
+ * camera with it.
  */
-const QUICKEST = { play: 260, stop: 120 } as const;
+const QUICKEST = 120;
 
 /** Where a skater is between two ticks of the engine. */
 export type Between = (skater: Skater) => { x: number; y: number };
@@ -216,8 +216,9 @@ export class HockeyStage {
     return particles.count;
   }
 
-  draw(controlled: string | null): void {
-    this.stage.draw([...this.bodies(controlled)], (picture) => {
+  /** Draw the picture. `steered` are the skaters of the first and of the second player. */
+  draw(...steered: readonly (string | null)[]): void {
+    this.stage.draw([...this.bodies(steered)], (picture) => {
       this.drawGoalLight(picture);
       this.drawStreak(picture);
       if (this.loose) this.drawLooseLight(picture);
@@ -234,7 +235,7 @@ export class HockeyStage {
           : seen;
     const { u, w } = this.puck;
     const [du, dw] = [goal.u - u, goal.w - w];
-    const most = QUICKEST[match.phase === 'PLAY' ? 'play' : 'stop'] * dt;
+    const most = QUICKEST * dt;
     const glide = 1 - Math.exp(-dt * (carrier ? TO_BLADE : 40));
     const share = Math.min(glide, most / (Math.hypot(du, dw) || 1));
     this.puck.u = u + du * share;
@@ -276,10 +277,17 @@ export class HockeyStage {
     });
   }
 
-  private *bodies(controlled: string | null): Generator<Upright> {
+  private *bodies(steered: readonly (string | null)[]): Generator<Upright> {
+    const [you, other] = steered;
     for (const skater of this.skaters.values()) {
       const { book, kit } = this.teams[skater.team];
       const pose = skater.pose;
+      const ring =
+        skater.id === you
+          ? RINGS.you
+          : skater.id === other
+            ? RINGS.other
+            : skater.id === this.carrier && RINGS.carrier;
       yield {
         id: skater.id,
         u: skater.u,
@@ -288,8 +296,7 @@ export class HockeyStage {
         shadow: 'body',
         drawing: (size) => book.drawing(pose, size),
         ...skater.gear,
-        ...(skater.id === this.carrier ? { ring: RINGS.carrier } : {}),
-        ...(skater.id === controlled ? { ring: RINGS.you } : {}),
+        ...(ring ? { ring } : {}),
       };
     }
     yield {

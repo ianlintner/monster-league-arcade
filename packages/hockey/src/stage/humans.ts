@@ -1,7 +1,8 @@
 /**
  * The people at the controls: who they steer, and what their three buttons mean right now.
  * With the puck: A shoots, B passes, C is turbo. Without it: B switches to the free skater nearest
- * to the puck, C checks. The stick always follows the screen.
+ * to the puck, C checks. SWITCH and TURBO, where a key has them, always mean just that. The stick
+ * follows the screen.
  */
 import type { InputSnapshot, PlayerIndex } from '@monster-league/shared-core';
 import type { InputFrame, MatchState, Skater, TeamId } from '../sim/types';
@@ -39,7 +40,8 @@ export class Human {
     return next;
   }
 
-  private free(match: MatchState): Skater[] {
+  /** The skaters this person could steer: on the ice, and no goalie. */
+  free(match: MatchState): Skater[] {
     return match.players.filter(
       (p) => p.team === this.team && p.role !== GOALIE && p.penaltyBox <= 0,
     );
@@ -67,10 +69,10 @@ export function humanFrame(
       if (pressed.A) frame.shoot.push(mine.id);
       if (pressed.B) frame.pass.push(mine.id);
     } else {
-      if (pressed.B) mine = human.switchSkater(match) ?? mine;
+      if (pressed.B || pressed.SWITCH) mine = human.switchSkater(match) ?? mine;
       if (pressed.C) frame.check.push(mine.id);
     }
-    if (buttons.C) frame.turbo.push(mine.id);
+    if (buttons.C || buttons.TURBO) frame.turbo.push(mine.id);
     frame.move[mine.id] = toRink(x, -y, up);
   }
   return frame;

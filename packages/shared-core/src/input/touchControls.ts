@@ -18,6 +18,8 @@ export interface TouchControlsOptions {
   win?: Window;
   player?: PlayerIndex;
   host?: HTMLElement;
+  /** What the buttons do, for screen readers. The default is football. */
+  labels?: Partial<Record<TouchControl, string>>;
 }
 
 /** Order matters: it is also the visual order in each cluster. */
@@ -59,13 +61,14 @@ function makeButton(
   player: PlayerIndex,
   control: TouchControl,
   slide: SlideState,
+  label: string,
 ): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
   button.className = `gsn-touch-btn gsn-touch-btn--${control}`;
   button.dataset.control = control;
   button.setAttribute('data-testid', `touch-${control}`);
-  button.setAttribute('aria-label', LABELS[control]);
+  button.setAttribute('aria-label', label);
   if (HINTS[control]) {
     button.setAttribute('data-hint', HINTS[control]);
     const caption = doc.createElement('span');
@@ -123,6 +126,7 @@ function makeButton(
  */
 export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const { input, doc = document, win = window, player = 0 } = opts;
+  const labels = { ...LABELS, ...opts.labels };
   const host = opts.host ?? doc.body;
 
   const root = doc.createElement('div');
@@ -136,7 +140,7 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const buttons = new Map<TouchControl, HTMLButtonElement>();
   const slide: SlideState = { active: false, held: [] };
   for (const control of DPAD) {
-    const button = makeButton(doc, input, player, control, slide);
+    const button = makeButton(doc, input, player, control, slide, labels[control]);
     buttons.set(control, button);
     dpad.append(button);
   }
@@ -219,7 +223,7 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const face = doc.createElement('div');
   face.className = 'gsn-touch-controls__face';
   for (const control of FACE) {
-    const button = makeButton(doc, input, player, control, slide);
+    const button = makeButton(doc, input, player, control, slide, labels[control]);
     buttons.set(control, button);
     face.append(button);
   }

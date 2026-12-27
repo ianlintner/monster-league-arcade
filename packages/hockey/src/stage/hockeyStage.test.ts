@@ -1,35 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
-  Picture,
-  RINGS,
-  SIZE_STEPS,
-  makeKit,
-  type PictureInsets,
-  type PropArt,
-  type PropBox,
-  type SpriteFrame,
-} from '@monster-league/shared-core/stage';
+import { Picture, RINGS, type PictureInsets } from '@monster-league/shared-core/stage';
 import { createMatch, step } from '../sim/sim';
 import type { MatchState, TeamId } from '../sim/types';
 import { HockeyStage } from './hockeyStage';
-
-/** Plain blocks instead of pictures. */
-const block = (width: number, height: number): SpriteFrame => ({
-  width,
-  height,
-  footX: width >> 1,
-  footY: height - 1,
-  pixels: new Uint8Array(width * height).fill(1),
-});
-const art: PropArt = { kit: makeKit([0xdb6db6]), sizes: SIZE_STEPS.map(() => block(20, 16)) };
-const props: PropBox = new Proxy(new Map<string, PropArt>(), {
-  get: (map, key) => (key === 'get' ? () => art : Reflect.get(map, key, map)),
-});
-const team = () => ({
-  book: { drawing: () => ({ frame: block(24, 48), flip: false }) },
-  kit: makeKit([0x4992ff]),
-  gloves: 0x922424,
-});
+import { blockTeam as team, props } from './testGame';
 
 function play(change: (match: MatchState) => void, up: TeamId = 'home') {
   const match = createMatch({ seed: 1, humans: ['home'] });
@@ -165,7 +139,7 @@ describe('the puck', () => {
       update(1 / 60);
       quickest = Math.max(quickest, Math.hypot(show.puckSpot.u - u, show.puckSpot.w - w));
     }
-    expect(quickest).toBeLessThan(4.5);
+    expect(quickest).toBeLessThan(2.1);
     expect(show.puckSpot.u).toBeCloseTo(-43, 1);
   });
 
