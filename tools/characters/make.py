@@ -12,54 +12,69 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+from monsterkit import choose
+
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 
 
 def run(cmd):
-    print("+", " ".join(cmd)[:200], flush=True)
+    print("+", shlex.join(cmd)[:200], flush=True)
     subprocess.run(cmd, check=True)
 
 
+def plain(name, usual=None):
+    """A host or a folder on it, from the environment. It has to be a plain name, and stay below where it starts."""
+    value = os.environ.get(name) or usual
+    if value and (not re.fullmatch(r"[\w@/][\w@/.-]*", value) or ".." in Path(value).parts):
+        sys.exit(f"{name}={value!r}: use letters, digits, dots, hyphens and slashes")
+    return value
+
+
 def sample(a):
-    """Copy the tools to the Blender host, sample the poses there, bring the results back."""
-    host, blender = os.environ.get("BLENDER_HOST"), os.environ.get("BLENDER_BIN", "blender")
+    """Take the samples, on this machine or on the one in BLENDER_HOST."""
+    host, blender = plain("BLENDER_HOST"), os.environ.get("BLENDER_BIN", "blender")
     out = BUILD / a.id / "facts"
     out.mkdir(parents=True, exist_ok=True)
     args = ["--moves", a.moves, "--dirs", a.dirs, "--sizes", a.sizes, "--zoom", str(a.zoom)]
     t = time.time()
-    if not host:
+    if host:
+        sample_there(host, blender, a.id, out, args)
+    else:
         script, settings = HERE / "render_blender.py", HERE / "settings" / f"{a.id}.json"
         start = [blender, "-b", "--factory-startup", "-P", str(script), "--", "--settings", str(settings)]
         run([*start, "--out", str(out), *args])
-        return
-    there = os.environ.get("BLENDER_DIR", "mla-characters") + "/tools"
-    run(["ssh", host, f"mkdir -p {there} {there}-out/{a.id}"])
-    run(["rsync", "-a", "--delete", "--exclude", "build", "--exclude", "__pycache__", f"{HERE}/", f"{host}:{there}/"])
-    inner = " ".join(shlex.quote(x) for x in args)
-    cmd = (
-        f"cd {there} && rm -rf ../tools-out/{a.id} && mkdir -p ../tools-out/{a.id} && "
-        f"{blender} -b --factory-startup --python-exit-code 9 -P render_blender.py -- "
-        f"--settings settings/{a.id}.json --out ../tools-out/{a.id} {inner}"
-    )
+    print(f"sampled in {time.time() - t:.1f}s")
+
+
+def sample_there(host, blender, cid, out, args):
+    """Copy the tools to the Blender host, sample there, bring the results back."""
+    there = plain("BLENDER_DIR", "mla-characters")
+    tools, made = f"{there}/tools", f"{there}/tools-out/{cid}"  # nothing but ``made`` is ever deleted there
+    run(["ssh", host, shlex.join(["mkdir", "-p", tools])])
+    run(["rsync", "-a", "--exclude", "build", "--exclude", "__pycache__", f"{HERE}/", f"{host}:{tools}/"])
+    start = [blender, "-b", "--factory-startup", "--python-exit-code", "9", "-P", f"{tools}/render_blender.py", "--"]
+    steps = [
+        ["rm", "-rf", "--", made],
+        ["mkdir", "-p", "--", made],
+        [*start, "--settings", f"{tools}/settings/{cid}.json", "--out", made, *args],
+    ]
+    cmd = " && ".join(shlex.join(step) for step in steps)
     print("+ ssh", host, cmd[:120], "...", flush=True)
     job = subprocess.run(["ssh", host, cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     lines = job.stdout.splitlines()
-    print(
-        "\n".join(x for x in lines if x.startswith(("DONE", "TOTAL")))
-        if job.returncode == 0
-        else "\n".join(lines[-25:])
-    )
+    good = [x for x in lines if x.startswith(("DONE", "TOTAL"))]
+    print("\n".join(lines[-25:] if job.returncode else good))
     if job.returncode:
         sys.exit(f"Blender stopped with code {job.returncode}")
-    run(["rsync", "-a", f"{host}:{there}-out/{a.id}/", f"{out}/"])
-    print(f"sampled in {time.time() - t:.1f}s")
+    run(["rsync", "-a", f"{host}:{made}/", f"{out}/"])
 
 
 def look(a):
@@ -79,7 +94,7 @@ def look(a):
 def film(a):
     from monsterkit import film as camera
 
-    camera.review(a.id.split(","), Path(a.out) if a.out else BUILD / "film")
+    camera.review(a.id, Path(a.out) if a.out else BUILD / "film")
 
 
 def pack(a):
@@ -124,6 +139,10 @@ def main():
     p.add_argument("--style", help="repaint: a picture in the wanted style")
     p.add_argument("--model", help="repaint: a painted model sheet of the character")
     a = p.parse_args()
+    try:
+        a.id = choose.monsters(a.id) if a.cmd == "film" else choose.monster(a.id)
+    except ValueError as wrong:
+        p.error(str(wrong))
     {"sample": sample, "look": look, "film": film, "pack": pack, "repaint": repaint}[a.cmd](a)
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import decals, moves, tones, view
+from . import choose, decals, moves, tones, view
 from .body import merge
 from .rig import Rig
 
@@ -18,7 +18,7 @@ GRASS = (62, 76, 32)
 
 def settings(cid):
     """A monster's settings. The colour table ``[name, home, away]`` comes back as three lists."""
-    st = json.loads((ROOT / "settings" / f"{cid}.json").read_text())
+    st = json.loads((ROOT / "settings" / f"{choose.monster(cid)}.json").read_text())
     rows = st["palette"]
     st["palette"] = {"slots": [r[0] for r in rows], "home": [r[1] for r in rows], "away": [r[-1] for r in rows]}
     return st
@@ -38,7 +38,7 @@ def colours(st, kit="home"):
 
 
 def facts_file(cid, move, size):
-    return ROOT / "build" / cid / "facts" / f"{move}@{size:g}.npz"
+    return ROOT / "build" / choose.monster(cid) / "facts" / f"{move}@{size:g}.npz"
 
 
 def load(cid, move, size):

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import moves, preview, scene, view
+from . import choose, moves, preview, scene, view
 
 ROUND = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
 
@@ -70,7 +70,7 @@ def silhouettes(cids, path, scale=5, facings=("N", "NE", "E", "SE", "S"), move="
 
 def review(cids, out):
     """Everything worth looking at: a turntable and each move per monster, and all of them in black."""
-    for cid in cids:
+    for cid in [choose.monster(c) for c in cids]:  # look at every name before the first picture is written
         turntable(cid, Path(out) / f"{cid}-turntable.gif")
         for move in moves.names(preview.settings(cid)):
             if preview.facts_file(cid, move, 1).exists():

@@ -81,6 +81,8 @@ def grip(st, cid, move, f, facing, size):
 
 def pack(cid, out=PUBLIC, names=None, sizes=None):
     st = preview.settings(cid)
+    if st["id"] != cid:
+        raise ValueError(f"settings/{cid}.json says that it is {st['id']!r}")
     palette = st["palette"]
     slots = palette["slots"]
     sizes = sizes or view.SIZES
