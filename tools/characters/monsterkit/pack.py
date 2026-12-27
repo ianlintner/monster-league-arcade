@@ -114,34 +114,14 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
         note["sizes"][f"{size:g}"] = {"sheet": name, "frames": frames}
         print(f"{name}: {len(flat)} frames, {(Path(out) / name).stat().st_size // 1024} KB, {Image.open(Path(out) / name).size}")
     path = Path(out) / f"{cid}.json"
-    path.write_text(to_json(note))
+    path.write_text(to_json(note) + "\n")
     print(path.name, path.stat().st_size // 1024, "KB")
     return note
 
 
-def to_json(value, wide=100):
-    """JSON laid out the way the project's formatter does it, so the file needs no exception."""
-
-    def write(v, pad, used):
-        if isinstance(v, dict) and v:
-            rows = []
-            for k, x in v.items():
-                key = json.dumps(k) + ": "
-                rows.append(" " * (pad + 2) + key + write(x, pad + 2, pad + 2 + len(key)))
-            return "{\n" + ",\n".join(rows) + "\n" + " " * pad + "}"
-        if not isinstance(v, list) or not v:
-            return json.dumps(v)
-        words = [write(x, pad + 2, pad + 2) for x in v]
-        flat = "[" + ", ".join(words) + "]"
-        if used + len(flat) < wide and "\n" not in flat:
-            return flat
-        words = [w + "," for w in words[:-1]] + words[-1:]
-        lines = [words[0]]
-        for w in words[1:]:
-            if isinstance(v[0], (int, float)) and pad + 3 + len(lines[-1]) + len(w) <= wide:
-                lines[-1] += " " + w
-            else:
-                lines.append(w)
-        return "[\n" + "\n".join(" " * (pad + 2) + x for x in lines) + "\n" + " " * pad + "]"
-
-    return write(value, 0, 0) + "\n"
+def to_json(value, pad=0):
+    """A line for each name and each list, so that thousands of numbers stay a short file."""
+    if not isinstance(value, dict) or not value:
+        return json.dumps(value, separators=(",", ":"))
+    rows = [" " * (pad + 2) + json.dumps(k) + ": " + to_json(v, pad + 2) for k, v in value.items()]
+    return "{\n" + ",\n".join(rows) + "\n" + " " * pad + "}"

@@ -17,14 +17,16 @@ GRASS = (62, 76, 32)
 
 
 def settings(cid):
-    return json.loads((ROOT / "settings" / f"{cid}.json").read_text())
+    """A monster's settings. The colour table ``[name, home, away]`` comes back as three lists."""
+    st = json.loads((ROOT / "settings" / f"{cid}.json").read_text())
+    rows = st["palette"]
+    st["palette"] = {"slots": [r[0] for r in rows], "home": [r[1] for r in rows], "away": [r[-1] for r in rows]}
+    return st
 
 
 def style_of(st):
     base = json.loads((ROOT / "settings" / "style.json").read_text())
-    base = merge(base, st.get("style"))
-    base["materials"] = st["materials"]
-    return base
+    return merge(merge(base, st.get("style")), {"materials": st["materials"]})
 
 
 def colours(st, kit="home"):

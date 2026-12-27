@@ -24,6 +24,11 @@ BIG = {
 }
 
 
+FACE = ["skull", "face", "brow", "jaw", "eyes"]
+ON = {"head": FACE, "jaw": FACE, "chest": ["jersey", "yoke"]}  # what a mark may be drawn on, unless it says so
+USUAL = {"spot": {"size": [1, 1]}, "number": {"joint": "chest", "slot": "trim1"}}
+
+
 class Marker:
     """Draws one monster's marks on one picture."""
 
@@ -103,6 +108,11 @@ class Marker:
                         self.dot(x + c, y0 + r, self.slot[d["slot"]], d["on"])
             x += len(g[0]) + 1
 
+    def rivets(self, d):
+        """Single studs, each a point and the way it faces. ``twin`` is the other pad, with the same ones mirrored."""
+        for joint, side in ((d["joint"], 1), (d.get("twin"), -1)):
+            for x, y, z, *out in d["places"] if joint else ():
+                self.spot({**d, "joint": joint, "at": [side * x, y, z], "out": [side * out[0], *out[1:]], "size": [1, 1], "on": [joint]}, False)
 
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
@@ -149,6 +159,9 @@ def draw(slots, facts, meta, settings, joints, direction, size):
     names = {n: i + 1 for i, n in enumerate(settings["palette"]["slots"])}
     m = Marker(slots.copy(), facts, meta, joints, basis, nudge, names, size)
     for d in settings.get("marks", []):
+        kind = d.get("kind", "spot")
+        d = {"kind": kind, **USUAL.get(kind, {}), **d}
+        d.setdefault("on", ON.get(d["joint"], [d["joint"]]))
         if d.get("sizes") and size not in d["sizes"]:
             continue
         if d["kind"] == "number":
@@ -156,6 +169,8 @@ def draw(slots, facts, meta, settings, joints, direction, size):
                 m.number(d, settings["number"])
         elif d["kind"] == "ribs":
             m.ribs(d, direction)
+        elif d["kind"] == "rivets":
+            m.rivets(d)
         elif d["kind"] == "row":
             m.row(d)
         else:

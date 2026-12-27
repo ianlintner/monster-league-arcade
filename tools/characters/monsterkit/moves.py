@@ -24,14 +24,15 @@ def _wave(i, n, lag=0.0):
 def run(style):
     """Eight frames: contact, sink, rise, push off, then the same on the other foot."""
     s = {"stride": 1.0, "lift": 1.0, "lean": 15, "sway": 1.0, "width": 0.34, "arm": 52, "armOut": 20,
-         "elbow": 92, "drop": 0.0, "bob": 1.0, "look": -6, "ms": 71, "turnout": 10, "pads": 1.0, "twist": 1.0, **style}
+         "elbow": 92, "sideLean": 0, "apart": 0.48, "drop": 0.0, "bob": 1.0, "look": -6, "ms": 71, "turnout": 10, "pads": 1.0, "twist": 1.0, **style}
     out = []
     for i in range(8):
-        pose = {}
+        pose = {"apart": s["apart"], "front": {}}
         for name, k in (("R", i), ("L", (i + 4) % 8)):
             y, z, toe, heel = RUN_FOOT[k]
             pose["foot" + name] = {"x": s["width"], "y": y * s["stride"], "z": z * s["lift"], "toe": toe, "heel": heel,
                                    "turn": s["turnout"], "knee": 16}
+            pose["front"]["foot" + name] = {"z": -0.5 * z * s["lift"], "y": -0.35 * min(y, 0) * s["stride"], "toe": -0.5 * min(toe, 0)}
             swing = -np.cos(2 * np.pi * (k - 0.3) / 8)  # arm back when its own leg is forward
             pose["arm" + name] = {"swing": 6 + s["arm"] * swing, "out": s["armOut"] - 5 * swing,
                                   "elbow": s["elbow"] + 20 * swing, "twist": 14 + 16 * max(swing, 0), "wrist": 8}
@@ -48,7 +49,8 @@ def run(style):
         pose["head"] = {"lean": s["look"], "yaw": 0, "jaw": 6 + 10 * max(hang, 0), "up": -0.5 * max(hang, 0)}
         pose["pads"] = {"rock": 7 * _wave(i, 8, 1.3) * s["pads"], "flap": 7 * hang * s["pads"], "lift": 0.7 * hang * s["pads"]}
         pose["side"] = {"footR": {"x": -0.45 * s["width"], "turn": -6}, "footL": {"x": -0.45 * s["width"], "turn": -6},
-                        "armR": {"out": -0.4 * s["armOut"]}, "armL": {"out": -0.4 * s["armOut"]}}
+                        "armR": {"out": -0.4 * s["armOut"]}, "armL": {"out": -0.4 * s["armOut"]},
+                        "pelvis": {"lean": 0.55 * s["sideLean"]}, "chest": {"lean": 0.75 * s["sideLean"]}}
         out.append({"pose": pose, "ms": s["ms"], "event": {1: "step", 5: "step"}.get(i)})
     return out
 
@@ -137,18 +139,25 @@ def clip(move, settings):
 def seen_from(pose, heading):
     """The pose as an artist would cheat it for one view.
 
-    Seen from the side, a wide stance puts one boot far above the other and hides an arm behind the
-    head. ``pose["side"]`` holds small changes that fade in as the body turns sideways.
+    ``pose["side"]`` holds small changes that fade in as the body turns sideways: there a wide stance
+    puts one boot far above the other and hides an arm behind the head. ``pose["front"]`` does the
+    same for a body that comes at us, where a leg kicked up behind is lost. At an angle the boots
+    stay ``pose["apart"]`` leg lengths apart on the screen, so that no leg hides the other.
     """
-    change, share = pose.get("side"), float(np.sin(np.radians(heading)) ** 2)
-    if not change or share < 0.05:
-        return pose
-    out = {k: v for k, v in pose.items() if k != "side"}
-    for part, more in change.items():
-        now = dict(out.get(part, {}))
-        for k, v in more.items():
-            now[k] = [a + share * b for a, b in zip(now[k], v)] if isinstance(v, list) else now.get(k, 0) + share * v
-        out[part] = now
+    across, toward = np.sin(np.radians(heading)), -np.cos(np.radians(heading))
+    out = {k: v for k, v in pose.items() if k not in ("side", "front", "apart")}
+    for name, share in (("side", across**2), ("front", max(toward, 0) ** 2)):
+        for part, more in pose.get(name, {}).items() if share > 0.05 else ():
+            now = dict(out.get(part, {}))
+            for k, v in more.items():
+                now[k] = [a + share * b for a, b in zip(now[k], v)] if isinstance(v, list) else now.get(k, 0) + share * v
+            out[part] = now
+    slant = 2 * toward * abs(across)
+    if "apart" in pose and slant > 0.05:
+        far, near = ("footR", "footL") if across < 0 else ("footL", "footR")
+        gap = (out[far]["x"] + out[near]["x"]) * toward + (out[far]["y"] - out[near]["y"]) * abs(across)
+        more = max(pose["apart"] - gap, 0) / (toward + abs(across)) * slant
+        out[far] = {**out[far], "x": out[far]["x"] + more, "y": out[far]["y"] + more}
     return out
 
 

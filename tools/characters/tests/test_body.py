@@ -66,8 +66,20 @@ class Clips(unittest.TestCase):
 
     def test_side_view_changes_fade_out_from_behind(self):
         pose = moves.stance_pose({"stance": "passer"})
-        self.assertIs(moves.seen_from(pose, 0), pose)
+        self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k != "side"})
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
+
+
+    def test_boots_stay_apart_when_running_at_us_at_an_angle(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            rig, boot = Rig(st["body"]), st["look"]["boots"]["size"][0]
+            for facing in ("SW", "SE"):
+                right = view.basis(facing, st["camera"])[0]
+                for i, shot in enumerate(moves.clip("run", st)):
+                    j = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[facing]))
+                    gap = abs(right @ (j["footR"][:3, 3] - j["footL"][:3, 3]))
+                    self.assertGreater(gap, 0.9 * boot, f"{cid} {facing} frame {i + 1}: one boot hides the other")
 
 
 class Pixels(unittest.TestCase):

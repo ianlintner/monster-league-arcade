@@ -95,13 +95,11 @@ class Colours(unittest.TestCase):
 
 
 class Description(unittest.TestCase):
-    def test_file_is_plain_json_no_line_over_100(self):
-        note = {"a": ["N", "NE"], "b": list(range(1000, 1090)), "c": {"d": ["x" * 40, "y" * 40, "z" * 40]}, "e": [], "f": None}
+    def test_a_line_for_each_name_and_lists_on_one(self):
+        note = {"a": ["N", "NE"], "b": {"c": list(range(500)), "d": {}}, "e": None}
         text = pack.to_json(note)
         self.assertEqual(json.loads(text), note)
-        self.assertLessEqual(max(map(len, text.split("\n"))), 100)
-        self.assertIn('"a": ["N", "NE"],', text)
-        self.assertLess(text.count("\n"), 22)
+        self.assertEqual(text.count("\n"), 7)
 
 
 if __name__ == "__main__":
