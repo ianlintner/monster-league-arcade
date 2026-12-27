@@ -100,10 +100,30 @@ export function scrambleWindowOpen(s: CarrierSteering): boolean {
   );
 }
 
-/** Turbo parity rule: keep the idle pace in the tackle/red-zone corridor. */
+/**
+ * Turbo parity rule: keep the idle pace while any defender is in closing
+ * range and inside the red-zone corridor. A faster carrier can arrive at the
+ * design's final waypoint while the pursuit is still inside its last-second
+ * close (past the 8-yard `defenderNear` lane corridor), so a sprint that ends
+ * there can finish behind the idle route; withhold it for the whole approach.
+ */
 export function canSprint(s: CarrierSteering): boolean {
   if (!steeringDownfield(s)) return true;
-  return !defenderNear(s) && s.carrier.x < FIELD_LENGTH_YARDS - s.los - GOAL_LINE_TURBO_BUFFER;
+  return !defenderClosing(s) && s.carrier.x < FIELD_LENGTH_YARDS - s.los - GOAL_LINE_TURBO_BUFFER;
+}
+
+/** True when a defender is within sprint-closing range (or in the lane corridor). */
+function defenderClosing(s: CarrierSteering): boolean {
+  if (defenderNear(s)) return true;
+  const c = s.carrier;
+  return s.actors.some(
+    (a) =>
+      a.side === 'DEFENSE' &&
+      !a.downed &&
+      a.x - c.x >= -GOAL_LINE_TURBO_BUFFER &&
+      a.x - c.x <= GOAL_LINE_TURBO_BUFFER &&
+      Math.abs(a.y - c.y) <= GOAL_LINE_TURBO_BUFFER,
+  );
 }
 
 /**

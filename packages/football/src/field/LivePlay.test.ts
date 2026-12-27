@@ -8,6 +8,7 @@ import {
 } from './LivePlay';
 import { buildLivePlayInput } from './fieldMapper';
 import { GameSession } from '../sim/GameSession';
+import type { Faction } from '../sim/Roster';
 
 /** Build a minimalist 14-actor input: 7 offense + 7 defense, carrier = home-RB1. */
 function makeInput(overrides: Partial<LivePlayInput> = {}): LivePlayInput {
@@ -308,18 +309,60 @@ describe('LivePlay downfield steering', () => {
     'SPECTER_SNEAK',
     'TOMBSTONE_PLUNGE',
   ] as const;
-  const DEFENSES = ['BONE_CRUSH_BASE', 'CRYPT_ZONE_2', 'COFFIN_COVER_3', 'LB_BLITZ_HEX'] as const;
+  const PASS_PLAYS = [
+    'QUICK_SLANTS',
+    'POST_CORNER',
+    'HAIL_MARY_HOWL',
+    'SCREEN_TRAP',
+    'CURL_FLAT',
+    'DEEP_CROSS',
+    'BOOTLEG_BANSHEE',
+    'FADE_TO_BLACK',
+    'FLEA_FLICKER_FRIGHT',
+  ] as const;
+  const DEFENSES = [
+    'BONE_CRUSH_BASE',
+    'CRYPT_ZONE_2',
+    'COFFIN_COVER_3',
+    'LB_BLITZ_HEX',
+    'PREVENT_SHROUD',
+  ] as const;
   const SEEDS = [1, 7, 12345, 0x9e3779b9, 0xdeadbeef];
+  /** Every faction pairing the setup screen offers (4 x 4, self excluded). */
+  const PAIRINGS: ReadonlyArray<[Faction, Faction]> = [
+    ['REAPERS', 'DEADSKINS'],
+    ['REAPERS', 'NIGHTSTALKERS'],
+    ['REAPERS', 'GHOULS'],
+    ['DEADSKINS', 'REAPERS'],
+    ['DEADSKINS', 'NIGHTSTALKERS'],
+    ['DEADSKINS', 'GHOULS'],
+    ['NIGHTSTALKERS', 'REAPERS'],
+    ['NIGHTSTALKERS', 'DEADSKINS'],
+    ['NIGHTSTALKERS', 'GHOULS'],
+    ['GHOULS', 'REAPERS'],
+    ['GHOULS', 'DEADSKINS'],
+    ['GHOULS', 'NIGHTSTALKERS'],
+  ];
 
-  /** Run a down to the whistle with a held command (advance keeps turbo armed). */
+  /**
+   * Run a down to the whistle with a held command (advance keeps turbo armed).
+   * `homeFaction`/`awayFaction` default to the session's own roster so existing
+   * cases keep the shipped teams; passing them exercises every setup pairing.
+   */
   const playWith = (
     seed: number,
-    cmd?: { steerX: number; steerY: number; turbo: boolean },
+    cmd?: { steerX: number; steerY: number; turbo: boolean; dive?: boolean },
     offensePlayId = 'INSIDE_GORE_RUN',
     defensePlayId = 'BONE_CRUSH_BASE',
     los = 25,
+    homeFaction?: Faction,
+    awayFaction?: Faction,
   ) => {
-    const session = new GameSession({ seed });
+    const session = new GameSession({
+      seed,
+      ...(homeFaction ? { homeFaction } : {}),
+      ...(awayFaction ? { awayFaction } : {}),
+    });
     session.los = los;
     const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
     const lp = new LivePlay(input);
@@ -329,21 +372,34 @@ describe('LivePlay downfield steering', () => {
     return lp.result();
   };
 
-  it('straight + turbo never loses committed yardage across plays, seeds and defenses', () => {
+  it('straight + turbo never loses committed yardage across runs, defenses, seeds and factions', () => {
     for (const offensePlayId of RUN_PLAYS) {
       for (const defensePlayId of DEFENSES) {
         for (const seed of SEEDS) {
-          const steered = playWith(
-            seed,
-            { steerX: 1, steerY: 0, turbo: true },
-            offensePlayId,
-            defensePlayId,
-          );
-          const idle = playWith(seed, undefined, offensePlayId, defensePlayId);
-          expect(
-            steered.finalX,
-            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: straight+turbo ${steered.finalX} vs idle ${idle.finalX}`,
-          ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+          for (const [homeFaction, awayFaction] of PAIRINGS) {
+            const steered = playWith(
+              seed,
+              { steerX: 1, steerY: 0, turbo: true },
+              offensePlayId,
+              defensePlayId,
+              25,
+              homeFaction,
+              awayFaction,
+            );
+            const idle = playWith(
+              seed,
+              undefined,
+              offensePlayId,
+              defensePlayId,
+              25,
+              homeFaction,
+              awayFaction,
+            );
+            expect(
+              steered.finalX,
+              `${offensePlayId} vs ${defensePlayId}, seed ${seed}, ${homeFaction} vs ${awayFaction}: straight+turbo ${steered.finalX} vs idle ${idle.finalX}`,
+            ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+          }
         }
       }
     }
@@ -396,7 +452,7 @@ describe('LivePlay downfield steering', () => {
     lp.advance();
     expect(lp.carrier.x).toBeGreaterThan(startX);
 
-    for (const offensePlayId of ['QUICK_SLANTS', 'POST_CORNER', 'HAIL_MARY_HOWL', 'SCREEN_TRAP']) {
+    for (const offensePlayId of PASS_PLAYS) {
       for (const defensePlayId of DEFENSES) {
         for (const seed of [1, 7, 12345]) {
           const steered = playWith(
