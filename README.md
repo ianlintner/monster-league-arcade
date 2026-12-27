@@ -8,7 +8,7 @@ Inspired by the 1993 Sega Genesis classic _Mutant League Football_ (and _Mutant 
 
 - **`/` — Monster League Arcade Hub ("GSN 66.6 Broadcast Cabinet")**: Select your sport, inspect the 4 Monster Factions (Skeletons, Zombies, Vampires, Ghouls), configure CRT scanlines & audio, and test controllers.
 - **`/football/` — Halloween Monster League Football**: 7-on-7 satirical monster gridiron featuring Nasty Audibles (Pumpkin Bomb Pass, Dynamite Pitch, Bat-Wing Boost, Ghoul Gas, QB Crypt Blitz), Field Hazards (landmines, open graves, lava pits, ectoplasm sludge), Bribe Ref, Kill Ref, and Forfeit-by-Carnage rules.
-- **`/hockey/` — Monster League Hockey (Preview)**: Shared-engine rink preview for the upcoming 5-on-5 monster hockey clash.
+- **`/hockey/` — Monster League Hockey (full match)**: 3 skaters plus a goalie a side, three 60-second periods, face-offs, loose pucks, board rebounds, pass/shoot/check/turbo, Easy/Normal/Nasty CPU, one or two local players, a penalty-for-carnage rule and a short shootout for ties. Start from the match setup screen, pause with `P`, and finish at the results screen with Play Again / Change Setup / Arcade Hub.
 
 ## Controls
 
@@ -27,6 +27,11 @@ All game input routes through the shared `InputManager` (Genesis 3-button arcade
 - **Passing**: `C` opens receiver windows, then `A`/`B`/`C` throw (tap lob, hold bullet).
 - **Ball carrier**: `A` dive, `B` spin/stiff-arm, `C` turbo.
 - **Defense**: `A` big hit, `B` switch defender, `C` strip/burst.
+- **Hockey**: `WASD`/arrows or drag to skate, `Space` shoot, `E` pass, `Shift` check and turbo hold, `Q` switch skater, `P` pause. Gamepad uses the same shared `InputManager` maps; touch pads expose every order. The setup screen supports W/S row, A/D option and `J`/`Space` choose.
+
+## Art & sound provenance
+
+No paid, generated or third-party assets were added for the full hockey match. The rink, scoreboard, setup/pause/results overlays and the shootout card are drawn in code with the repo's existing pixel-art CSS system (see `packages/shared-core/src/theme/styles.css` and `packages/hockey/src/scene/rinkArt.ts`). Team crests and monsters reuse the four sprites already committed under `public/assets/sprites/` (produced by earlier art-pipeline cards; nothing fetched or generated here). All new cues reuse the repo's existing synthesised SFX ids in `packages/hockey/src/scene/hockeyAudio.ts` (`puck-shot`, `crowd-roar`); no new audio files, stock libraries or network fetches are used.
 
 ## Status
 

@@ -52,7 +52,10 @@ export function normalizeHockeySetup(raw: unknown): HockeySetup {
 }
 
 /** True when a stranger arriving at /hockey/ should see the setup screen. */
-export function shouldShowHockeySetup(search: string, storage: Pick<Storage, 'getItem'> | null): boolean {
+export function shouldShowHockeySetup(
+  search: string,
+  storage: Pick<Storage, 'getItem'> | null,
+): boolean {
   const params = new URLSearchParams(search);
   if (SETUP_PARAMS.some((key) => params.has(key))) return false;
   try {
@@ -78,7 +81,10 @@ export function loadHockeySetup(storage: Pick<Storage, 'getItem'> | null): Hocke
 }
 
 /** Save failures (private mode) never stop the match. */
-export function saveHockeySetup(setup: HockeySetup, storage: Pick<Storage, 'setItem'> | null): void {
+export function saveHockeySetup(
+  setup: HockeySetup,
+  storage: Pick<Storage, 'setItem'> | null,
+): void {
   try {
     storage?.setItem(HOCKEY_SETUP_STORAGE_KEY, JSON.stringify({ v: 1, ...setup }));
   } catch {

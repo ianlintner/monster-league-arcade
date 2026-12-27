@@ -322,9 +322,15 @@ function breakSeconds(state: MatchState): number {
 function resolveShootout(state: MatchState): boolean {
   const rounds: Array<{ team: TeamId; scored: boolean }> = [];
   const scores = { home: 0, away: 0 };
-  let shooter: TeamId = state.faceoffTeam === 'away' ? 'home' : 'away';
+  const shooter: TeamId = state.faceoffTeam === 'away' ? 'home' : 'away';
   const chances = (team: TeamId): number =>
-    team === 'home' ? (state.cfg.homeCpu === 'easy' ? 0.72 : 0.58) : state.cfg.awayCpu === 'easy' ? 0.72 : 0.58;
+    team === 'home'
+      ? state.cfg.homeCpu === 'easy'
+        ? 0.72
+        : 0.58
+      : state.cfg.awayCpu === 'easy'
+        ? 0.72
+        : 0.58;
   for (let round = 0; round < SHOOTOUT_ROUNDS; round++) {
     for (const team of [shooter, otherTeam(shooter)] as const) {
       const scored = roll(state) < chances(team);

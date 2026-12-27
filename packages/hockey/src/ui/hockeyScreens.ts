@@ -8,12 +8,7 @@
  */
 import { FACTIONS, InputManager, KEY_MAPS, type FactionId } from '@monster-league/shared-core';
 import { el } from '@monster-league/shared-core/ui';
-import {
-  CPU_IDS,
-  FACTION_IDS,
-  normalizeHockeySetup,
-  type HockeySetup,
-} from './hockeySetup';
+import { CPU_IDS, FACTION_IDS, normalizeHockeySetup, type HockeySetup } from './hockeySetup';
 
 export type HockeyOverlayKind = 'setup' | 'howto' | 'pause' | 'results';
 
@@ -259,9 +254,15 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
       );
     }
     render(false);
+    if (!padLoopRunning) {
+      padLoopRunning = true;
+      win.requestAnimationFrame(tick);
+    }
     // Focus the first actionable button so keyboard and gamepad Enter work.
     win.requestAnimationFrame(() => {
-      const first = actions.querySelector<HTMLButtonElement>('button') ?? rows.querySelector<HTMLButtonElement>('button');
+      const first =
+        actions.querySelector<HTMLButtonElement>('button') ??
+        rows.querySelector<HTMLButtonElement>('button');
       first?.focus({ preventScroll: true });
     });
   }
@@ -307,7 +308,9 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
           ? faceoffRow.querySelector('button')
           : ROWS[row] === 'howto'
             ? howtoRow.querySelector('button')
-            : rows.querySelector<HTMLButtonElement>(`[data-row="${ROWS[row]}"] button[aria-pressed="true"]`);
+            : rows.querySelector<HTMLButtonElement>(
+                `[data-row="${ROWS[row]}"] button[aria-pressed="true"]`,
+              );
       target?.focus({ preventScroll: true });
     }
   }
@@ -333,7 +336,10 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     [map.down, () => moveRow(1)],
     [map.left, () => cycle(-1)],
     [map.right, () => cycle(1)],
-    [map.A, () => (kind === 'setup' ? (ROWS[row] === 'faceoff' ? start() : moveRow(1)) : undefined)],
+    [
+      map.A,
+      () => (kind === 'setup' ? (ROWS[row] === 'faceoff' ? start() : moveRow(1)) : undefined),
+    ],
   ];
   function onKey(event: KeyboardEvent): void {
     if (event.code === 'Escape') {
@@ -357,11 +363,12 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
   // listener above. Poll edges so a quick pad tap is never missed.
   const pad = new InputManager();
   pad.attach(win);
+  let padLoopRunning = false;
   let prevX = 0;
   let prevY = 0;
   const tick = (): void => {
     if (screen.hidden) {
-      win.requestAnimationFrame(tick);
+      padLoopRunning = false;
       return;
     }
     const snap = pad.poll(0);

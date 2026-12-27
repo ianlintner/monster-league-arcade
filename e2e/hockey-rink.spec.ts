@@ -77,6 +77,16 @@ const read = {
 };
 
 const boot = async (page: Page, url = '/hockey/') => {
+  // Existing rink tests boot straight into play; the front door now shows the
+  // setup screen for strangers, so flag this browser context as a returning
+  // player before the page's entry runs.
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('mla.hockey.skipSetup', '1');
+    } catch {
+      /* private mode */
+    }
+  });
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(
     () => Boolean((window as unknown as { __mlh?: MlhHandle }).__mlh),
@@ -222,9 +232,10 @@ test.describe('hockey rink', () => {
     page,
   }) => {
     await boot(page);
-    // Tab from page load reaches the chrome, not a trapped BODY.
+    // Tab from page load reaches the chrome, not a trapped BODY. The new
+    // Pause button is one more stop in the normal page tab order.
     const order: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await page.keyboard.press('Tab');
       order.push(await activeDescriptor(page));
     }

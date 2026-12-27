@@ -22,7 +22,8 @@ initChrome();
 document.body.classList.add('gsn-hockey-live');
 
 const params = new URLSearchParams(location.search);
-const directConfig = params.has('home') || params.has('away') || params.has('cpu') || params.has('seed');
+const directConfig =
+  params.has('home') || params.has('away') || params.has('cpu') || params.has('seed');
 const urlSetup: HockeySetup = normalizeHockeySetup({
   home: asFaction(params.get('home'), DEFAULT_HOCKEY_SETUP.home),
   away: asFaction(params.get('away'), DEFAULT_HOCKEY_SETUP.away),
@@ -134,7 +135,7 @@ function relayout(): void {
 const renderScorebug = mountScorebug(scorebug);
 
 /** Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. */
-function startMatch(setup: HockeySetup): void {
+function startMatch(setup: HockeySetup, focusRink = true): void {
   saveHockeySetup(setup, window.localStorage);
   try {
     window.localStorage.setItem(SKIP_HOCKEY_SETUP_KEY, '1');
@@ -168,7 +169,7 @@ function startMatch(setup: HockeySetup): void {
   game.events.once('ready', relayout);
   game.scale?.on?.('resize', relayout);
   setTimeout(relayout, 0);
-  window.requestAnimationFrame(() => host.focus({ preventScroll: true }));
+  if (focusRink) window.requestAnimationFrame(() => host.focus({ preventScroll: true }));
 }
 
 function factionName(id: HockeySetup['home']): string {
@@ -238,7 +239,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 if (!shouldShowHockeySetup(location.search, window.localStorage)) {
-  startMatch(initialSetup);
+  startMatch(initialSetup, false);
 } else {
   overlay.showSetup();
   renderScorebug({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });

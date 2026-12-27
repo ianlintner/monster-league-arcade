@@ -3247,7 +3247,9 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   border: 2px solid var(--gsn-ink-edge, #6f8f9c);
   border-radius: 10px;
   background: linear-gradient(160deg, #0d1c24, #081218 65%);
-  box-shadow: 0 0 0 4px rgb(0 0 0 / 45%), 0 16px 50px rgb(0 0 0 / 65%);
+  box-shadow:
+    0 0 0 4px rgb(0 0 0 / 45%),
+    0 16px 50px rgb(0 0 0 / 65%);
   color: #f2f7f7;
   text-align: center;
 }

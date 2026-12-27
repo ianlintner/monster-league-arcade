@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one Phaser scene owns sim, render, input and the scripted debug seam by design. */
 /**
  * RinkScene — the playable hockey scene. Draws the code-only rink, drives the
  * merged pure sim at a fixed 60 Hz, and renders the four existing faction

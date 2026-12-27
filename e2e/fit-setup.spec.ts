@@ -607,8 +607,8 @@ test('PAT overlay stays tappable at a phone frame', async ({ page }) => {
   );
 });
 
-test('hockey page labels itself a preview on the rink page', async ({ page }) => {
+test('hockey page labels itself a full match on the rink page', async ({ page }) => {
   await page.goto('/hockey/');
-  await expect(page.getByTestId('hockey-preview-notice')).toBeVisible();
-  await expect(page.getByTestId('hockey-preview-notice')).toContainText('PREVIEW');
+  await expect(page.getByTestId('hockey-match-notice')).toBeVisible();
+  await expect(page.getByTestId('hockey-match-notice')).toContainText('FULL MATCH');
 });

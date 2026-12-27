@@ -121,6 +121,7 @@ test('fonts render offline under the hub CSP at the subpath', async ({ page, bas
 });
 
 test('hockey loads and gallery resolves art relative to the base', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mla.hockey.skipSetup', '1'));
   const errors = trackErrors(page);
   const { outside } = trackRequests(page);
   await page.goto('hockey/');
