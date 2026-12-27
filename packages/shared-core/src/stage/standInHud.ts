@@ -86,7 +86,7 @@ function drawHeadline(picture: Picture, text: string): void {
 }
 
 /** Block letters, every cell one pixel wide and two tall, with a dark edge to the lower right. */
-export function drawBlockText(
+function drawBlockText(
   picture: Picture,
   text: string,
   x: number,

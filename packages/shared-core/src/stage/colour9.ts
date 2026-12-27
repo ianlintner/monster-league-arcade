@@ -12,7 +12,7 @@ export const LEVELS = [0, 36, 73, 109, 146, 182, 219, 255] as const;
 /** A colour as `0xRRGGBB`. */
 export type Rgb = number;
 
-export function nearestLevel(channel: number): number {
+function nearestLevel(channel: number): number {
   let best = 0;
   for (let i = 1; i < LEVELS.length; i++) {
     if (Math.abs(LEVELS[i]! - channel) < Math.abs(LEVELS[best]! - channel)) best = i;
@@ -21,7 +21,7 @@ export function nearestLevel(channel: number): number {
 }
 
 /** Pack three channel levels (0..7) into a picture colour. */
-export function fromLevels(r: number, g: number, b: number): number {
+function fromLevels(r: number, g: number, b: number): number {
   const clamp = (v: number): number => Math.max(0, Math.min(7, Math.round(v)));
   const [cr, cg, cb] = [LEVELS[clamp(r)]!, LEVELS[clamp(g)]!, LEVELS[clamp(b)]!];
   return (0xff000000 | (cb << 16) | (cg << 8) | cr) >>> 0;
@@ -34,11 +34,6 @@ export function toPicture(rgb: Rgb): number {
     nearestLevel((rgb >> 8) & 0xff),
     nearestLevel(rgb & 0xff),
   );
-}
-
-/** Channel levels (0..7) of a picture colour. */
-export function levelsOf(colour: number): [r: number, g: number, b: number] {
-  return [(colour >> 5) & 7, (colour >> 13) & 7, (colour >> 21) & 7];
 }
 
 /** Position of a picture colour in a 512-entry colour table. */

@@ -40,7 +40,7 @@ const EYES = stencil(BAT, 'e');
 const BAT_SIZE = { width: 26, height: 21 };
 
 /** How far across a line at `w` reaches: less in the round corners. */
-export function halfWidthAt(w: number): number {
+function halfWidthAt(w: number): number {
   const into = CORNER - Math.min(w, LENGTH - w);
   if (into <= 0) return HALF_WIDTH;
   return HALF_WIDTH - CORNER + Math.sqrt(Math.max(0, CORNER * CORNER - into * into));

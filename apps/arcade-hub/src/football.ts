@@ -131,8 +131,14 @@ async function startOnStage(
   ]);
   if (left) return;
   const page = openStagePage(pad);
-  closeStage = page.close;
-  game = await bootFootballStage(page, options);
+  closeStage = () => {
+    left = true;
+    page.close();
+  };
+  const started = await bootFootballStage(page, options);
+  // Left while the pictures were loading: do not play on unseen.
+  if (left) started.destroy(true);
+  else game = started;
 }
 
 /** Display the setup screen, including the L6 Monster Bowl mode switch. */

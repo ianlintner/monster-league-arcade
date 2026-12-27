@@ -52,7 +52,7 @@ export interface FollowTarget {
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 /** Follow `value` up to `soft` before each limit, then ever more slowly, never past it. */
-export function softClamp(value: number, lo: number, hi: number, soft: number): number {
+function softClamp(value: number, lo: number, hi: number, soft: number): number {
   if (lo >= hi) return (lo + hi) / 2;
   const room = Math.min(soft, (hi - lo) / 2);
   if (room <= 0) return clamp(value, lo, hi);
