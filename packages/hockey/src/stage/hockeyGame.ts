@@ -9,6 +9,7 @@ import {
   drawStandInHud,
   exposeStage,
   onReducedMotion,
+  seldom,
   standInInsets,
   type PictureInsets,
   type StagePlace,
@@ -41,6 +42,7 @@ export class HockeyGame {
   private readonly audio: HockeyAudio;
   private readonly clock = new FrameClock();
   private readonly forget: () => void;
+  private readonly touch: () => boolean;
   private insets: PictureInsets = standInInsets(0);
   /** Where everybody was one tick ago. */
   private readonly before = new Map<string, Vec>();
@@ -55,16 +57,15 @@ export class HockeyGame {
 
   constructor(place: StagePlace, art: HockeyArt, options: HockeyGameOptions) {
     this.options = options;
+    this.touch = seldom(options.touch);
     this.match = createMatch(options.config);
     const { humans } = this.match.cfg;
     this.humans = humans.map((team, i) => new Human(team, i === 0 ? 0 : 1));
     this.audio = new HockeyAudio(options.audio);
     this.show = new HockeyStage(art.props, art.teams, humans[0] ?? 'home');
-    this.screen = new StageScreen(place.host, {
-      onFit: (grid, picture) => {
-        this.insets = standInInsets(Math.round((place.covered() * grid.dpr) / grid.scale));
-        this.show.fit(picture, this.insets);
-      },
+    this.screen = new StageScreen(place, (picture, covered) => {
+      this.insets = standInInsets(covered);
+      this.show.resize(picture, this.insets);
     });
     this.forget = onReducedMotion((reduced) => {
       this.show.stage.impact.reducedMotion = reduced;
@@ -112,7 +113,7 @@ export class HockeyGame {
     const puck = between(match.puck, this.puckBefore);
     show.update(dt, match, (skater) => between(skater, this.before.get(skater.id)), puck);
     show.draw(match.phase === 'MATCH_END' ? null : this.steered);
-    const lines = hudLines(match, show.up, this.paused, this.options.touch());
+    const lines = hudLines(match, show.up, this.paused, this.touch());
     drawStandInHud(screen.picture, lines, this.insets);
     screen.present();
   }

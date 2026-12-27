@@ -104,9 +104,13 @@ export class FieldWeather {
     }
   }
 
-  /** Grass and earth fly up where a play ends; bones if somebody came apart. */
-  tackle(at: { u: number; w: number }, hurt: boolean): void {
+  /** Grass and earth fly up where a play ends. */
+  tackle(at: { u: number; w: number }): void {
     this.particles.add(TURF, 16, { ...at, vz: 6, spread: 4 });
-    if (hurt) this.particles.add(BONES, 14, { ...at, z: 1.5, vz: 9, spread: 5 });
+  }
+
+  /** Somebody comes apart: bones in every direction, and they stay lying for a while. */
+  scatter(at: { u: number; w: number }): void {
+    this.particles.add(BONES, 22, { ...at, z: 1.5, vz: 10, spread: 6 });
   }
 }

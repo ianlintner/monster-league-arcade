@@ -55,7 +55,7 @@ const body = (id: string, u: number, w: number, extra: Partial<Upright> = {}): U
 function show(bodies: readonly Upright[]): { stage: Stage; picture: Picture } {
   const picture = new Picture(480, 270);
   const stage = new Stage(arena, LENS);
-  stage.fit(picture);
+  stage.resize(picture);
   stage.follow.jumpTo({ u: 0, w: 50, vu: 0, vw: 0 });
   stage.draw(bodies);
   return { stage, picture };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHORT_SIDE, fitPixelGrid, windowToPicture } from './pixelGrid';
+import { SHORT_SIDE, deviceLength, fitPixelGrid, windowToPicture } from './pixelGrid';
 
 /** Device pixel ratios seen on real screens, browser zoom included. */
 const RATIOS = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.25, 2.625, 3, 3.5, 4];
@@ -65,6 +65,26 @@ describe('fitPixelGrid', () => {
     expect(fitPixelGrid(0, 0, 1)).toMatchObject({ scale: 1, width: 1, height: 1 });
     expect(fitPixelGrid(1920, 1080, Number.NaN).scale).toBe(4);
     expect(fitPixelGrid(1920, 1080, 0).scale).toBe(4);
+  });
+});
+
+describe('deviceLength', () => {
+  it('believes the browser when it reports about what the ratio says', () => {
+    // A 1080 pixel phone screen at 2.625 is 411.43 CSS pixels wide.
+    expect(deviceLength(411.43, 2.625, 1080)).toBe(1080);
+    expect(deviceLength(1241.8, 1.1, 1365)).toBe(1365);
+    expect(deviceLength(1366, 1, 1366)).toBe(1366);
+  });
+
+  it('works it out itself when the report leaves the ratio out, as in a simulated phone', () => {
+    expect(deviceLength(390, 3, 390)).toBe(1170);
+    expect(deviceLength(412, 2.625, 412)).toBe(1082);
+    expect(deviceLength(1536, 1.25, 1536)).toBe(1920);
+  });
+
+  it('works it out itself when nothing is reported', () => {
+    expect(deviceLength(844, 3)).toBe(2532);
+    expect(deviceLength(0, 3)).toBe(1);
   });
 });
 

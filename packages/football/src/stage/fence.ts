@@ -54,18 +54,26 @@ export function sideFence(
   });
 }
 
-/** A fence across the field, seen from the front. */
-export function backFence({ picture, view, camera }: Backdrop, w: number, halfWidth: number): void {
+/** A fence across the field, seen from the front, with an open gate in its middle. */
+export function backFence(
+  { picture, view, camera }: Backdrop,
+  w: number,
+  halfWidth: number,
+  gate: number,
+): void {
   const { y, scale } = view.project(0, w, camera);
   if (y < 0 || y - HEIGHT * scale > view.height) return;
   for (const height of [0.82, 0.16]) {
     const rail = y - Math.round(HEIGHT * height * scale);
-    const left = Math.floor(view.width / 2 + (-halfWidth - camera.u) * scale);
-    picture.box(left, rail, Math.round(halfWidth * 2 * scale), 1, SHINE);
-    picture.box(left, rail + 1, Math.round(halfWidth * 2 * scale), 1, DARK);
+    for (const from of [-halfWidth, gate]) {
+      const left = Math.floor(view.width / 2 + (from - camera.u) * scale);
+      picture.box(left, rail, Math.round((halfWidth - gate) * scale), 1, SHINE);
+      picture.box(left, rail + 1, Math.round((halfWidth - gate) * scale), 1, DARK);
+    }
   }
   const step = 0.62;
   for (let u = -halfWidth; u <= halfWidth; u += step) {
+    if (Math.abs(u) < gate) continue;
     const x = Math.floor(view.width / 2 + (u - camera.u) * scale);
     if (x > -2 && x < view.width + 2) bar(picture, x, y, scale);
   }

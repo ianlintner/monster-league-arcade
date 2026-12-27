@@ -22,8 +22,15 @@ export class Picture {
     this.shadeTop = height;
   }
 
-  /** Draw a sprite with its foot point on a pixel. */
-  sprite(frame: SpriteFrame, x: number, y: number, colours: Uint32Array, flip = false): void {
+  /** Draw a sprite with its foot point on a pixel. A `veiled` one shows every other pixel only. */
+  sprite(
+    frame: SpriteFrame,
+    x: number,
+    y: number,
+    colours: Uint32Array,
+    flip = false,
+    veiled = false,
+  ): void {
     const { width: w, pixels } = frame;
     const left = x - (flip ? w - 1 - frame.footX : frame.footX);
     const top = y - frame.footY;
@@ -36,7 +43,8 @@ export class Picture {
       let at = row * w + (flip ? w - 1 - from : from);
       for (let column = from; column < to; column++, out++, at += step) {
         const n = pixels[at]!;
-        if (n !== 0) this.pixels[out] = colours[n]!;
+        if (n === 0 || (veiled && ((row + column) & 1) === 0)) continue;
+        this.pixels[out] = colours[n]!;
       }
     }
   }
@@ -106,28 +114,24 @@ export class Picture {
     this.shadeBottom = -1;
   }
 
-  /** An oval ring lying on the ground, `thick` pixels wide with a dark outer edge. */
-  ring(x: number, y: number, reachX: number, colour: number, edge: number, thick = 2): void {
+  /**
+   * An oval ring lying on the ground, two pixels wide with a dark outer edge. Only `share` of it
+   * is lit, clockwise from its far side; the rest is as dark as the edge.
+   */
+  ring(x: number, y: number, reachX: number, colour: number, edge: number, share = 1): void {
     const reachY = Math.max(2, Math.round(reachX * 0.3));
-    this.oval(x, y, reachX + 1, reachY + 1, reachX - thick - 1, reachY - thick - 1, edge);
-    this.oval(x, y, reachX, reachY, reachX - thick, reachY - thick + 1, colour);
-  }
-
-  private oval(
-    x: number,
-    y: number,
-    outX: number,
-    outY: number,
-    inX: number,
-    inY: number,
-    colour: number,
-  ): void {
-    for (let dy = -outY; dy <= outY; dy++) {
-      const outer = Math.round(outX * Math.sqrt(1 - (dy / (outY + 0.5)) ** 2));
-      const hole =
-        Math.abs(dy) > inY ? -1 : Math.round(inX * Math.sqrt(1 - (dy / (inY + 0.5)) ** 2));
+    const out = { x: reachX + 1, y: reachY + 1 };
+    for (let dy = -out.y; dy <= out.y; dy++) {
+      const outer = halfOval(out.x, out.y, dy);
+      const lit = halfOval(reachX, reachY, dy);
+      const hole = halfOval(reachX - 2, reachY - 1, dy);
+      const inner = halfOval(reachX - 3, reachY - 3, dy);
       for (let dx = -outer; dx <= outer; dx++) {
-        if (Math.abs(dx) > hole) this.dot(x + dx, y + dy, colour);
+        const far = Math.abs(dx);
+        if (far <= inner) continue;
+        const turn = (Math.atan2(dx, (-dy * reachX) / reachY) / (Math.PI * 2) + 1) % 1;
+        const bright = far <= lit && far > hole && (share >= 1 || turn <= share);
+        this.dot(x + dx, y + dy, bright ? colour : edge);
       }
     }
   }
@@ -172,8 +176,11 @@ export class Picture {
     }
   }
 
-  /** Warm the ground around a fire: every pixel inside, every other one at the rim. */
-  glow(x: number, y: number, reachX: number, reachY: number): void {
+  /**
+   * Warm the ground around a fire: every pixel inside, every other one at the rim. Another colour
+   * table makes another light.
+   */
+  glow(x: number, y: number, reachX: number, reachY: number, table = GLOW_TABLE): void {
     for (let dy = -reachY; dy <= reachY; dy++) {
       for (let dx = -reachX; dx <= reachX; dx++) {
         const d = (dx / reachX) ** 2 + (dy / reachY) ** 2;
@@ -181,7 +188,7 @@ export class Picture {
         const [px, py] = [x + dx, y + dy];
         if (px < 0 || py < 0 || px >= this.width || py >= this.height) continue;
         const at = py * this.width + px;
-        this.pixels[at] = GLOW_TABLE[tableIndex(this.pixels[at]!)]!;
+        this.pixels[at] = table[tableIndex(this.pixels[at]!)]!;
       }
     }
   }
@@ -192,4 +199,10 @@ export class Picture {
     if (y < this.shadeTop) this.shadeTop = y;
     if (y > this.shadeBottom) this.shadeBottom = y;
   }
+}
+
+/** Half the width of an oval on the line `dy` from its middle, or -1 outside. */
+function halfOval(reachX: number, reachY: number, dy: number): number {
+  if (Math.abs(dy) > reachY) return -1;
+  return Math.round(reachX * Math.sqrt(1 - (dy / (reachY + 0.5)) ** 2));
 }

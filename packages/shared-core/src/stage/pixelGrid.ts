@@ -31,6 +31,18 @@ function devicePixels(css: number, dpr: number): number {
   return Math.max(1, Math.round(Math.max(0, css) * dpr));
 }
 
+/**
+ * How many device pixels long a box is. The browser may report the exact number; it only counts
+ * when it agrees with the CSS length times the ratio, because a simulated phone reports the CSS
+ * length itself.
+ */
+export function deviceLength(css: number, ratio: number, reported?: number): number {
+  if (reported !== undefined && reported >= 1 && Math.abs(reported - css * ratio) <= 1.5) {
+    return reported;
+  }
+  return devicePixels(css, ratio);
+}
+
 /** The whole number of device pixels per game pixel for a short side of `short` device pixels. */
 function wholeScale(short: number): number {
   let best = 1;
@@ -50,8 +62,15 @@ function wholeScale(short: number): number {
 /** Fit the picture to a window of `cssWidth` x `cssHeight` CSS pixels. */
 export function fitPixelGrid(cssWidth: number, cssHeight: number, dpr = 1): PixelGrid {
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-  const deviceWidth = devicePixels(cssWidth, ratio);
-  const deviceHeight = devicePixels(cssHeight, ratio);
+  return fitDevicePixels(devicePixels(cssWidth, ratio), devicePixels(cssHeight, ratio), ratio);
+}
+
+/** Fit the picture to a window that is exactly so many device pixels big. */
+export function fitDevicePixels(
+  deviceWidth: number,
+  deviceHeight: number,
+  ratio: number,
+): PixelGrid {
   const scale = wholeScale(Math.min(deviceWidth, deviceHeight));
   const width = Math.ceil(deviceWidth / scale);
   const height = Math.ceil(deviceHeight / scale);

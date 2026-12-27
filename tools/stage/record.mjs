@@ -9,7 +9,7 @@
  * The clip is a raw file, gzipped: one byte of red, green and blue per game pixel, frame after
  * frame. `clip.json` next to it has its size and frame rate, ready for ffmpeg.
  */
-/* global window, document, requestAnimationFrame */
+/* global window, requestAnimationFrame */
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -144,19 +144,17 @@ async function clip(seconds = 10) {
   const player = driver.create();
   await playUntil(page, player, driver.clipFrom, 60_000);
   await page.evaluate((length) => {
-    const canvas = document.querySelector('[data-testid="stage"]');
-    const { width, height } = canvas;
-    const context = canvas.getContext('2d');
+    const { picture } = window.__stage;
+    const { width, height, pixels } = picture;
     const film = (window.__film = { width, height, frames: [], times: [], done: false });
     const from = performance.now();
     const shoot = () => {
       const now = performance.now() - from;
-      const { data } = context.getImageData(0, 0, width, height);
       const frame = new Uint8Array(width * height * 3);
-      for (let i = 0, o = 0; i < data.length; i += 4) {
-        frame[o++] = data[i];
-        frame[o++] = data[i + 1];
-        frame[o++] = data[i + 2];
+      for (let i = 0, o = 0; i < pixels.length; i++) {
+        frame[o++] = pixels[i] & 255;
+        frame[o++] = (pixels[i] >> 8) & 255;
+        frame[o++] = (pixels[i] >> 16) & 255;
       }
       film.frames.push(frame);
       film.times.push(now);

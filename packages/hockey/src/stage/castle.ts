@@ -62,11 +62,12 @@ function lamps(): Lamp[] {
       found.push({ u: side * 17, w, reachU: 31, reachW: 30, strength: 0.36 });
     }
     for (const w of [12, 47, 82, 117, 152]) {
-      const [u, reachU, reachW] = [side * (HALF_WIDTH - 5), 5, 9];
-      found.push({ u, w, reachU, reachW, strength: 0.95, warm: true });
+      // A fire lies in the ice as a narrow streak that runs from the boards toward the camera.
+      const [u, reachU, reachW] = [side * (HALF_WIDTH - 3.4), 3.6, 13];
+      found.push({ u, w: w - 5, reachU, reachW, strength: 0.9, warm: true });
     }
-    found.push({ u: side * 34, w: 184, reachU: 6, reachW: 8, strength: 0.95, warm: true });
-    found.push({ u: side * 16, w: 194, reachU: 4, reachW: 6, strength: 0.85, warm: true });
+    found.push({ u: side * 34, w: 180, reachU: 3.6, reachW: 12, strength: 0.9, warm: true });
+    found.push({ u: side * 16, w: 189, reachU: 3, reachW: 11, strength: 0.8, warm: true });
   }
   return found;
 }
@@ -148,10 +149,11 @@ export class CastleHall implements Arena {
     const scale = view.scaleAt(Math.min(row, view.height));
     for (let i = -8; i <= 8; i++) {
       const kind = (i * 7 + 84) % 12;
-      const up = (time * 0.7 + i * 0.37) % 3 < 0.35;
+      const wild = this.crowd.excitement;
+      const up = (time * (0.7 + wild) + i * 0.37) % 3 < 0.35 + wild * 2;
       const art = this.art.get(`fan${kind}-${up ? 'cheer' : 'calm'}`)!;
       const x = Math.floor(view.width / 2 + (i * 7.4 + ((i * 3) & 1) - camera.u) * scale);
-      const y = row + 13 + ((i * 5) & 7) - (up ? 2 : 0);
+      const y = row + 13 + ((i * 5) & 7) - (up ? 2 + Math.round(wild * 5) : 0);
       picture.sprite(art.sizes[0]!, x - 1, y - 1, RIM, i % 2 === 0);
       picture.sprite(art.sizes[0]!, x, y, SILHOUETTE, i % 2 === 0);
     }

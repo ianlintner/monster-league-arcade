@@ -5,6 +5,7 @@
  * that stand around; the match brings its players on every frame.
  */
 import { ARROW, BADGES, type BadgeLetter } from './badges';
+import { Bursts, type BurstPlace } from './burst';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
 import {
@@ -18,7 +19,7 @@ import {
 import { GroundPainter } from './groundPaint';
 import type { GroundPicture } from './groundPicture';
 import { GroundView, type GroundCamera } from './groundView';
-import { Impact } from './impact';
+import { Impact, type HitSize } from './impact';
 import type { LightMap } from './lightMap';
 import { Particles } from './particles';
 import type { Picture } from './picture';
@@ -40,8 +41,16 @@ export interface Upright {
   drawing(size: number): Drawing;
   /** `body` lays the outline on the ground, `spot` is an oval, `none` for things without one. */
   readonly shadow: 'body' | 'spot' | 'none';
+  /** Half the width of a `spot` as a share of the drawing's width, for things with a thin foot. */
+  readonly spotReach?: number;
+  /** Lies in the ground: drawn below all shadows and bodies. */
+  readonly flat?: boolean;
+  /** See-through, the way the era did it: every other pixel. */
+  readonly ghost?: boolean;
   /** Ring on the ground under the player you control, as a picture colour. */
   readonly ring?: number;
+  /** How much of the ring is lit, 0 to 1, for a player's stamina. */
+  readonly ringShare?: number;
   readonly badge?: BadgeLetter;
   /** Lit by itself: the arena's light does not touch it. */
   readonly bright?: boolean;
@@ -124,6 +133,7 @@ export class Stage {
   readonly arena: Arena;
   readonly particles = new Particles();
   readonly impact = new Impact();
+  readonly bursts = new Bursts();
   picture!: Picture;
   view!: GroundView;
   floor!: Floor;
@@ -142,7 +152,7 @@ export class Stage {
   }
 
   /** Use a new picture. `insets` are the parts the interface and touch controls cover. */
-  fit(picture: Picture, insets: PictureInsets = NO_INSETS): void {
+  resize(picture: Picture, insets: PictureInsets = NO_INSETS): void {
     const shape = picture.height > picture.width ? 'portrait' : 'landscape';
     this.picture = picture;
     this.insets = insets;
@@ -173,10 +183,17 @@ export class Stage {
     return field;
   }
 
+  /** Two bodies hit: a flash where they meet, and the picture holds and shakes. */
+  hit(size: HitSize, at: BurstPlace): void {
+    this.impact.hit(size);
+    if (!this.impact.reducedMotion) this.bursts.add(at);
+  }
+
   /** Move camera and weather. Call after the match has moved. */
   move(dt: number, target: FollowTarget): void {
     this.follow.update(target, dt);
     this.particles.update(dt);
+    this.bursts.update(dt);
   }
 
   /** Draw the frame. `under` runs between the painted ground and the shadows. */
@@ -193,6 +210,9 @@ export class Stage {
     arena.backdrop?.(scene);
 
     const placed = this.place(bodies, camera, action);
+    for (const { item, drawing, x, y, band } of placed) {
+      if (item.flat) picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip);
+    }
     if (arena.mirror) {
       for (const { item, drawing, x, groundY } of placed) {
         if (item.shadow !== 'body') continue;
@@ -202,23 +222,26 @@ export class Stage {
     for (const { item, drawing, x, groundY } of placed) {
       if (item.shadow === 'body') picture.castShadow(drawing.frame, x, groundY, drawing.flip);
       else if (item.shadow === 'spot') {
-        const reach = Math.max(1, Math.round(drawing.frame.width * 0.45));
+        const reach = Math.max(1, Math.round(drawing.frame.width * (item.spotReach ?? 0.45)));
         picture.ovalShadow(x, groundY, reach, Math.max(1, Math.round(reach * 0.35)));
       }
     }
     picture.settleShadows();
     for (const { item, drawing, x, groundY } of placed) {
       if (item.ring === undefined) continue;
-      picture.ring(x, groundY, Math.round(drawing.frame.height * 0.52), item.ring, RING_EDGE);
+      const reach = Math.round(drawing.frame.height * 0.52);
+      picture.ring(x, groundY, reach, item.ring, RING_EDGE, item.ringShare);
     }
     const body = ({ item, drawing, x, y, size, band }: Placed): void => {
+      if (item.flat) return;
       item.behind?.(picture, x, y, size);
-      picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip);
+      picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip, item.ghost);
       item.infront?.(picture, x, y, size);
     };
     for (const one of placed) if (!one.item.onTop) body(one);
     for (const one of placed) if (one.item.onTop) body(one);
     this.particles.draw(picture, view, camera);
+    this.bursts.draw(picture, view, camera);
     arena.foreground?.(scene);
     const bob = Math.sin(this.time * 6) > 0 ? 1 : 0;
     placed.forEach(({ item, drawing, x, y }, i) => {

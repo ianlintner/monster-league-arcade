@@ -8,9 +8,9 @@ import {
   drawStandInHud,
   exposeStage,
   onReducedMotion,
+  seldom,
   standInInsets,
   type PictureInsets,
-  type PixelGrid,
   type StagePlace,
 } from '@monster-league/shared-core/stage';
 import type { InputSnapshot } from '@monster-league/shared-core';
@@ -37,18 +37,16 @@ export class StageScene extends MatchScene {
   private show!: FootballStage;
   private insets: PictureInsets = standInInsets(0);
   private readonly clock = new FrameClock();
+  private readonly touch = seldom(() => isTouchMode());
 
   /** The stage brings its own pictures, loaded before the match starts. */
   override preload(): void {}
 
   protected override buildView(): void {
-    const { host, covered } = StageScene.place;
     this.show = new FootballStage(StageScene.art.props, StageScene.art.teams);
-    this.screen = new StageScreen(host, {
-      onFit: (grid: PixelGrid, picture) => {
-        this.insets = standInInsets(Math.round((covered() * grid.dpr) / grid.scale));
-        this.show.fit(picture, this.insets);
-      },
+    this.screen = new StageScreen(StageScene.place, (picture, covered) => {
+      this.insets = standInInsets(covered);
+      this.show.resize(picture, this.insets);
     });
     const forget = onReducedMotion((reduced) => {
       this.show.stage.impact.reducedMotion = reduced;
@@ -86,9 +84,9 @@ export class StageScene extends MatchScene {
     show.update(dt, this);
     show.draw(this);
     this.damagePopups = show.popups(this.damagePopups, dt);
-    this.casualties = this.casualties.filter((c) => (c.ttl -= dt) > 0);
+    this.casualties = show.casualties(this.casualties, dt);
     if (this.looseBall && (this.looseBall.ttl -= dt) <= 0) this.looseBall = null;
-    drawStandInHud(screen.picture, hudLines(this, MatchScene.setup, isTouchMode()), this.insets);
+    drawStandInHud(screen.picture, hudLines(this, MatchScene.setup, this.touch()), this.insets);
     screen.present();
   }
 }

@@ -112,6 +112,21 @@ export function letterTable(paint: ZonePaint): Uint32Array {
   return table(stained(GRAVEYARD, paint.letters, 0.92));
 }
 
+/**
+ * A pool or a burnt spot: the drawing of the grass in three colours, so its edge stays ragged.
+ * `glows` ones are as bright in the dark.
+ */
+export function poolTable(dark: number, middle: number, light: number, glows = false): Uint32Array {
+  const three = GRAVEYARD.map((colour, tone) =>
+    tone <= TONE.DARK || tone === TONE.EARTH_DARK || tone === TONE.STONE_DARK
+      ? dark
+      : tone >= TONE.BRIGHT && luminance(colour) > 0.45
+        ? light
+        : middle,
+  );
+  return table(three, glows ? [LIT, LIT, LIT, LIT] : LIGHTS);
+}
+
 export const WHITE_PAINT = table(WHITE);
 /** Television lines glow by themselves: the light does not touch them. */
 export const SCRIMMAGE_PAINT = table(SCRIMMAGE, [LIT, LIT, LIT, LIT]);

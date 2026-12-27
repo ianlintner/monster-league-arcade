@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { projectToScreen } from '@monster-league/shared-core';
+import { Picture, toPicture } from '@monster-league/shared-core/stage';
+import { FootballStage, type MatchView } from './footballStage';
+import { anyProp, blockTeam, quietMatch } from './testMatch';
+
+const RED = toPicture(0xff2449);
+
+function open(match: MatchView): FootballStage {
+  const teams = {
+    home: blockTeam(),
+    away: { ...blockTeam(), zone: { name: 'GUESTS', field: 0x492424, letters: 0xffffff } },
+  };
+  const show = new FootballStage(anyProp(), teams);
+  show.resize(new Picture(480, 270));
+  show.update(0, match);
+  return show;
+}
+
+describe('FootballStage', () => {
+  it.each([
+    ['home', 'away', 'GUESTS'],
+    ['away', 'home', 'TEST'],
+  ] as const)('has %s with the ball at the bottom, attacking up', (offense, defense, target) => {
+    const show = open(quietMatch({ los: 40, possession: offense }));
+    const of = (team: string) => show.cast.filter(({ id }) => id.startsWith(team));
+    expect(of(offense)).toHaveLength(7);
+    expect(of(defense)).toHaveLength(7);
+    for (const { id, w } of of(offense)) expect(w, id).toBeLessThan(50);
+    for (const { id, w } of of(defense)) expect(w, id).toBeGreaterThan(50);
+    // The end zone at the top belongs to the team that defends it.
+    expect(show.arena.marks.far.name).toBe(target);
+  });
+
+  it('cuts to the new spot when the ball changes hands instead of flying over the field', () => {
+    const show = open(quietMatch({ los: 80, possession: 'home' }));
+    const before = show.stage.camera.w;
+    const turned = quietMatch({ los: 20, possession: 'away' });
+    show.update(1 / 60, turned);
+    const after = show.stage.camera.w;
+    expect(before - after).toBeGreaterThan(50);
+    show.update(1 / 60, turned);
+    expect(show.stage.camera.w).toBeCloseTo(after, 6);
+  });
+});
+
+describe('a casualty', () => {
+  /** The match hands over the spot in the pixels of the old look. */
+  const fallenAt = (x: number, y: number, ttl = 2) => {
+    const spot = projectToScreen(10 + x, 26.5 + y);
+    return [{ x: spot.x, y: spot.y, ttl, label: 'LURCH LIQUIDATED!' }];
+  };
+  const reds = ({ stage: { picture } }: FootballStage): number[] =>
+    [...picture.pixels.keys()].filter((at) => picture.pixels[at] === RED);
+
+  it('is named where it fell', () => {
+    const match = quietMatch({ los: 30 });
+    const show = open(match);
+    show.draw(match);
+    expect(reds(show)).toHaveLength(0);
+    show.casualties(fallenAt(34, 5), 1 / 60);
+    const foot = show.stage.floor.stand(5, 44, show.stage.camera);
+    const letters = reds(show);
+    expect(letters.length).toBeGreaterThan(30);
+    const middle = letters.reduce((sum, at) => sum + (at % 480), 0) / letters.length;
+    expect(Math.abs(middle - foot.x)).toBeLessThan(12);
+    for (const at of letters) expect(Math.floor(at / 480)).toBeLessThan(foot.y - 20);
+  });
+
+  it('keeps the whole name in the picture, at every edge', () => {
+    for (const side of [-24, 24]) {
+      const match = quietMatch({ los: 30 });
+      const show = open(match);
+      show.draw(match);
+      show.casualties(fallenAt(34, 0), 1 / 60);
+      const whole = reds(show).length;
+      show.draw(match);
+      show.casualties(fallenAt(34, side), 1 / 60);
+      expect(reds(show)).toHaveLength(whole);
+    }
+  });
+
+  it('comes apart once, and its name goes away', () => {
+    const show = open(quietMatch({ los: 30 }));
+    const calm = show.stage.particles.count;
+    const left = show.casualties(fallenAt(34, 5), 0.5);
+    expect(left).toHaveLength(1);
+    const flying = show.stage.particles.count;
+    expect(flying).toBeGreaterThan(calm + 8);
+    expect(show.casualties(left, 0.5)).toHaveLength(1);
+    expect(show.stage.particles.count).toBe(flying);
+    expect(show.casualties(left, 1.1)).toHaveLength(0);
+  });
+});

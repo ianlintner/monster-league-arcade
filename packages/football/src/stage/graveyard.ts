@@ -14,13 +14,17 @@ import {
   type Backdrop,
   type Lamp,
   type Lens,
+  type PropArt,
   type PropBox,
   type Seat,
   type Upright,
 } from '@monster-league/shared-core/stage';
 import { backFence, sideFence } from './fence';
+import { drawBeams, drawMasts } from './floodlights';
 import { GROUND, createFieldGround } from './fieldGround';
 import { paintField, type EndZone, type FieldMarks } from './fieldMarks';
+import { goalPost } from './goalPost';
+import { Hazards } from './hazards';
 import { NightSky } from './nightSky';
 import { turfTable } from './turf';
 
@@ -28,7 +32,11 @@ import { turfTable } from './turf';
 const FENCE = 29.6;
 const LANTERNS = 28.4;
 const BACK_FENCE = 124.6;
+const GOAL_POST = 120.9;
+/** Half the width of the gate in the back fence, in front of the crypt. */
+const GATE = 5.2;
 const HORIZON = 130;
+const MASTS = [-1, 1].map((side) => ({ u: side * 19.2, w: HORIZON }));
 
 export const FOOTBALL_LENS: Lens = {
   nearScale: { landscape: 10, portrait: 8.6 },
@@ -78,25 +86,26 @@ function lamps(): Lamp[] {
   return found;
 }
 
+/** Everything that stands around the field; what is beyond the back fence comes first. */
 function furniture(art: PropBox): Upright[] {
   const props: Upright[] = [];
   const put = (name: string, u: number, w: number, extra?: Parameters<typeof stand>[3]): number =>
     props.push(stand(art.get(name)!, u, w, extra));
+  put('crypt', 0, 128.6, { bright: true, shadow: 'none' });
   for (const side of SIDES) {
     const flip = side > 0;
     for (const [name, u, w] of [
       ['cross', 8.5, 127.4],
       ['tombstone', 12.2, 126.6],
-      ['tree', 15.5, 128.8],
+      ['tree', 29.5, 128.8],
       ['stump', 17.5, 126.2],
       ['tombstone', 21, 127.2],
-      ['crooked-tree', 25.2, 128],
-      ['cross', 28.6, 126.8],
-      ['tree', 33.5, 128.6],
+      ['crooked-tree', 34, 128],
+      ['cross', 29.6, 126.8],
+      ['tree', 42, 128.6],
     ] as const) {
       put(name, side * u, w, { flip });
     }
-    put('floodlight', side * 36.5, 126, { bright: true, shadow: 'none', flip });
     put('stump', side * 19, -4.6, { flip });
     put('tombstone', side * 9, -6.4, { flip });
   }
@@ -105,7 +114,8 @@ function furniture(art: PropBox): Upright[] {
     put(bowl ? 'firebowl' : index % 3 === 0 ? 'lantern' : 'pumpkin', u, w, { bright: true, flip });
     if (index % 4 === 0) put('gargoyle', Math.sign(u) * FENCE, w, { flip });
   }
-  put('crypt', 0, 128.6, { bright: true, shadow: 'none' });
+  for (const side of SIDES) put('gargoyle', side * (GATE + 1.6), BACK_FENCE - 0.3);
+  props.push(goalPost(GOAL_POST));
   return props;
 }
 
@@ -129,15 +139,25 @@ export class Graveyard implements Arena {
   readonly ground = createFieldGround(this.light);
   readonly bounds = { minU: -39, maxU: 39, minW: -8, maxW: 143 };
   readonly props: readonly Upright[];
+  /** What stands beyond the back fence, far to near: drawn before it. */
+  private readonly beyond: readonly Upright[];
+  private readonly mast: PropArt;
   readonly crowd: Crowd;
+  readonly hazards: Hazards;
   /** Set by the match on every frame. */
   marks: FieldMarks;
+  /** Seconds that have passed on the field, for water and warnings. */
+  time = 0;
   private readonly sky = new NightSky(HORIZON);
   private readonly tables = new Map<string, Uint32Array>();
 
   constructor(art: PropBox, near: EndZone, far: EndZone) {
-    this.props = furniture(art);
+    const all = furniture(art);
+    this.props = all.filter(({ w }) => w <= BACK_FENCE);
+    this.beyond = all.filter(({ w }) => w > BACK_FENCE).sort((a, b) => b.w - a.w);
+    this.mast = art.get('floodlight')!;
     this.crowd = new Crowd(art, seats());
+    this.hazards = new Hazards(art);
     this.marks = { scrimmage: null, firstDown: null, near, far };
   }
 
@@ -154,12 +174,24 @@ export class Graveyard implements Arena {
 
   paint(...[painter, floor, camera]: Parameters<Arena['paint']>): void {
     paintField(painter, floor, camera, this.marks);
+    this.hazards.paint(painter, this.time);
   }
 
   backdrop(scene: Backdrop): void {
     this.sky.draw(scene);
+    drawMasts(scene, this.mast, MASTS);
+    for (const item of this.beyond) this.drawBeyond(scene, item);
     this.crowd.draw(scene);
-    backFence(scene, BACK_FENCE, FENCE);
+    backFence(scene, BACK_FENCE, FENCE, GATE);
     for (const side of SIDES) sideFence(scene, side * FENCE, GROUND.w0, BACK_FENCE);
+    drawBeams(scene, MASTS);
+  }
+
+  private drawBeyond({ picture, view, camera, sizeAt }: Backdrop, item: Upright): void {
+    const foot = view.project(item.u, item.w, camera);
+    if (foot.y < 0 || foot.y > view.height + 100) return;
+    const { frame, flip } = item.drawing(sizeAt(foot.y));
+    const band = item.bright ? 2 : this.light.bandAt(item.u, item.w);
+    picture.sprite(frame, foot.x, foot.y, item.kit.bands[band]!, flip);
   }
 }

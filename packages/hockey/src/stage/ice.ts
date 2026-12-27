@@ -34,7 +34,7 @@ const LIGHTS = [
   colourTable((r, g, b) => [r * 0.5, g * 0.5, b * 0.68]),
   colourTable((r, g, b) => [r - 1, g - 0.8, b - 0.2]),
   colourTable((r, g, b) => [r, g, b]),
-  colourTable((r, g, b) => [r + 1.6, g + 0.9, b - 0.7]),
+  colourTable((r, g, b) => [r + 1.7, g + 0.3, b - 2.3]),
 ];
 
 function table(tones: readonly number[]): Uint32Array {

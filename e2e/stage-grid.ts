@@ -8,7 +8,9 @@ export const WINDOWS = [
   { name: 'a desktop', width: 1920, height: 1080, dpr: 1 },
   { name: 'an upright phone', width: 390, height: 844, dpr: 3 },
   { name: 'a sideways phone', width: 844, height: 390, dpr: 3 },
+  { name: 'a phone with an odd pixel ratio', width: 412, height: 915, dpr: 2.625 },
   { name: 'a laptop at 125 percent', width: 1536, height: 864, dpr: 1.25 },
+  { name: 'a laptop zoomed to 110 percent', width: 1242, height: 698, dpr: 1.1 },
 ] as const;
 
 export interface Grid {

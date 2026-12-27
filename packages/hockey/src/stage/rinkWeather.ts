@@ -121,7 +121,7 @@ export class RinkWeather {
     this.blaze = 2.2;
     for (const side of [-1, 1]) {
       const post = { u: at.u + side * 4.5, w: at.w, z: 4 };
-      this.particles.add(STARS, 55, { ...post, vu: side * 5, vz: 26, spread: 13 });
+      this.particles.add(STARS, 95, { ...post, vu: side * 7, vz: 27, spread: 17 });
     }
     this.particles.add(CHIPS, 30, { ...at, z: 1, vz: 14, spread: 16 });
   }

@@ -2,11 +2,13 @@
  * The ice as a ground picture: 200 by 90 feet inside round boards, flagstones around it. Drawn
  * once, by code, in five levels of detail.
  *
- * Ice reads by its streaks: broad pools of light with ragged sideways edges, short scrapes, long
- * skate cuts with a bright lip, and the most wear where the play is. Lines, circles and the emblem
+ * Ice reads by its streaks: lamps and fires lie in it as upright reflections, shade runs sideways,
+ * short scrapes and long skate cuts with a bright lip cross both, with the most wear where the
+ * play is. Lines, circles and the emblem
  * are painted on every frame (see `iceMarks.ts`).
  */
 import {
+  LIGHT,
   LightRow,
   SoftNoise,
   groundLevel,
@@ -35,7 +37,9 @@ function drawLevel(level: GroundLevel, light: LightMap, seed: number): void {
   const { texels, width, height, perU, perW } = level;
   const streaks = new SoftNoise(seed, 9, 0.8);
   const sheets = new SoftNoise(seed + 1, 21, 7);
+  const mirrors = new SoftNoise(seed + 2, 1.3, 13);
   const row = new Float32Array(width);
+  const upright = new Float32Array(width);
   const lights = new LightRow(width);
   const step = 1 / perU;
   const u0 = GROUND.u0 + step / 2;
@@ -44,24 +48,32 @@ function drawLevel(level: GroundLevel, light: LightMap, seed: number): void {
     row.fill(0);
     streaks.addRow(row, w, u0, step, 0.55);
     sheets.addRow(row, w, u0, step, 0.45);
+    upright.fill(0);
+    mirrors.addRow(upright, w, u0, step, 1);
     lights.read(light, w, u0, step);
     for (let x = 0; x < width; x++, at++) {
       const u = u0 + x * step;
       const n = row[x]! - 0.5;
-      const inside = insideBoards(u, w);
-      const bits = lights.bits(x, n * (inside ? 1.5 : 0.6));
+      if (!insideBoards(u, w)) {
+        texels[at] = stoneTone(u, w, n) | lights.bits(x, n * 0.6);
+        continue;
+      }
       // Two lights meet in a checkered seam, so the steps between them stay soft.
       const seam = ((x + y) & 1) * 0.036;
-      texels[at] = (inside ? iceTone(lights.bright[x]!, n + seam) : stoneTone(u, w, n)) | bits;
+      const mirrored = upright[x]! - 0.5;
+      const tone = iceTone(lights.bright[x]!, n + seam, mirrored);
+      // The boards throw a narrow shadow on the ice.
+      const shaded = !insideBoards(u, w, -1.1 - n * 0.5);
+      texels[at] = shaded ? TONE.SHADE | LIGHT.DIM : tone | lights.bits(x, mirrored * 1.9);
     }
   }
 }
 
-function iceTone(bright: number, n: number): number {
-  const v = bright + n * 0.8;
-  if (v > 1.1) return TONE.SHINE;
-  if (v > 0.86) return TONE.LIGHT;
-  return v < 0.53 ? TONE.SHADE : TONE.ICE;
+function iceTone(bright: number, n: number, mirrored: number): number {
+  const shine = bright + mirrored * 0.75 + n * 0.3;
+  if (shine > 1.12) return TONE.SHINE;
+  if (shine > 0.88) return TONE.LIGHT;
+  return bright + n * 0.8 < 0.53 ? TONE.SHADE : TONE.ICE;
 }
 
 /** Flagstones, four by three feet, every other row half a stone along. */
@@ -107,12 +119,12 @@ function skateCuts(seed: number): Cut[] {
     }
     cuts.push({ points, rank: random(), deep });
   };
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 38; i++) {
     const [u, w] = [(random() * 2 - 1) * HALF_WIDTH, random() * LENGTH];
     carve(u, w, 8 + random() * 20, random() < 0.3);
   }
   for (const { u, w, reach } of BUSY) {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 7; i++) {
       const [turn, far] = [random() * Math.PI * 2, Math.sqrt(random()) * reach];
       carve(u + Math.cos(turn) * far, w + Math.sin(turn) * far, 3 + random() * 9, false);
     }
@@ -141,7 +153,7 @@ function carveCuts(level: GroundLevel, cuts: readonly Cut[], share: number): voi
 /** Short scrapes and here and there a glint. */
 function scrape(level: GroundLevel, seed: number): void {
   const { texels, width, height, perU, perW } = level;
-  for (const { u, w, kind, rank } of scatter(seed, GROUND, 6.2)) {
+  for (const { u, w, kind, rank } of scatter(seed, GROUND, 7.6)) {
     if (!insideBoards(u, w, -1) || rank > 0.8) continue;
     const x = Math.floor((u - GROUND.u0) * perU);
     const y = Math.floor((w - GROUND.w0) * perW);

@@ -4,6 +4,7 @@
  */
 import {
   Stage,
+  colourTable,
   drawnFrame,
   makeKit,
   toPicture,
@@ -30,8 +31,18 @@ export interface HockeyTeam {
 
 const RING = toPicture(0x24ffff);
 /** w pale rim: melts into the ice but stands out on bodies; o edge, t top, h glint, s side. */
-const PUCK_KIT = makeKit([0xdbffff, 0x000000, 0x242449, 0xffdb6d, 0x240024]);
+const PUCK_KIT = makeKit([0xdbffff, 0x000000, 0x242449, 0xffdb6d, 0x240049]);
 const PUCK = [
+  [
+    '....wwwww....',
+    '..wwoooooww..',
+    '.woottthhtow.',
+    'wotttttttttow',
+    'wsootttttoosw',
+    'wssooooooossw',
+    '.wsssssssssw.',
+    '..wwwwwwwww..',
+  ],
   [
     '...wwwww...',
     '.wwoooooww.',
@@ -41,9 +52,8 @@ const PUCK = [
     '.wsssssssw.',
     '..wwwwwww..',
   ],
-  ['..wwwww..', '.wooooow.', 'wotthhtow', 'wottttttow', 'wssooossw', '.wwsssww.', '...www...'],
+  ['..wwwww..', '.wooooow.', 'wotthhtow', 'wotttttow', 'wssooossw', '.wwsssww.', '...www...'],
   ['..wwww..', '.woooow.', 'wotthtow', 'wottttow', 'wssoossw', '.wwwwww.'],
-  ['..www..', '.wooow.', 'wothtow', 'wsooosw', '.wwwww.'],
 ].map((art) => ({
   frame: drawnFrame(art, { w: 1, o: 2, t: 3, h: 4, s: 5 }),
   flip: false,
@@ -51,6 +61,12 @@ const PUCK = [
 /** A shot leaves a streak on the ice, newest piece first. */
 const STREAK = [0x242449, 0x2449b6, 0x496ddb, 0x6d92ff, 0x92b6ff].map(toPicture);
 const STREAK_STEPS = 12;
+
+/** The goal light: red on the ice around the net, on and off. */
+const GOAL_LIGHT = colourTable((r, g, b) => [r + 2, g * 0.45, b * 0.5 + 0.6]);
+const GOAL_LIGHT_SECONDS = 2.6;
+/** Feet behind the goal line at which the puck comes to rest in the net. */
+const IN_NET = 1.8;
 
 /** How fast the puck gets from the engine's place to the blade that carries it. */
 const TO_BLADE = 18;
@@ -70,6 +86,8 @@ export class HockeyStage {
   /** Where a shot was in the last frames, newest first. */
   private streak: { u: number; w: number }[] = [];
   private scorer: TeamId | null = null;
+  /** Where the last goal fell, and how long its light still flashes. */
+  private light = { w: 0, left: 0 };
   private phase: MatchState['phase'] | null = null;
 
   constructor(art: PropBox, teams: Readonly<Record<TeamId, HockeyTeam>>, up: TeamId) {
@@ -80,8 +98,8 @@ export class HockeyStage {
     this.weather = new RinkWeather(this.stage.particles);
   }
 
-  fit(picture: Picture, insets?: PictureInsets): void {
-    this.stage.fit(picture, insets);
+  resize(picture: Picture, insets?: PictureInsets): void {
+    this.stage.resize(picture, insets);
   }
 
   /** Everybody on the ice, as shown. */
@@ -123,6 +141,7 @@ export class HockeyStage {
     const target = this.lookAt(match);
     if (start) this.stage.follow.jumpTo(target);
     this.weather.blow(dt, this.cast, this.stage.view, this.stage.camera);
+    this.light.left -= dt;
     this.arena.crowd.calmDown(dt);
     this.stage.move(dt, target);
   }
@@ -142,7 +161,8 @@ export class HockeyStage {
       case 'check': {
         const victim = event.detail ? this.skaters.get(event.detail) : undefined;
         victim?.knockDown();
-        impact.hit('crunch');
+        const at = victim && by ? { u: (victim.u + by.u) / 2, w: (victim.w + by.w) / 2 } : victim;
+        if (at) this.stage.hit('crunch', { u: at.u, w: at.w - 0.5, lift: 4.6 });
         crowd.roar(0.6);
         if (victim) {
           const away = by ? { u: victim.u - by.u, w: victim.w - by.w } : { u: 0, w: 1 };
@@ -154,11 +174,15 @@ export class HockeyStage {
         this.scorer = event.team ?? null;
         impact.hit('casualty');
         crowd.roar(1);
-        this.weather.goal({ u: 0, w: event.team === this.up ? FAR_GOAL : NEAR_GOAL });
+        this.light = {
+          w: event.team === this.up ? FAR_GOAL : NEAR_GOAL,
+          left: GOAL_LIGHT_SECONDS,
+        };
+        this.weather.goal({ u: 0, w: this.light.w });
         break;
       case 'save':
       case 'post':
-        impact.hit('tackle');
+        this.stage.hit('tackle', { u: this.puck.u, w: this.puck.w - 0.5, lift: 2 });
         crowd.roar(0.5);
         this.weather.spray(this.puck, 10, { u: 0, w: 0 });
         break;
@@ -177,12 +201,20 @@ export class HockeyStage {
   }
 
   draw(controlled: string | null): void {
-    this.stage.draw([...this.bodies(controlled)], (picture) => this.drawStreak(picture));
+    this.stage.draw([...this.bodies(controlled)], (picture) => {
+      this.drawGoalLight(picture);
+      this.drawStreak(picture);
+    });
   }
 
   private movePuck(dt: number, match: MatchState, seen: { u: number; w: number }): void {
     const carrier = match.puck.carrier ? this.skaters.get(match.puck.carrier) : undefined;
-    const goal = carrier && match.phase === 'PLAY' ? carrier.blade : seen;
+    const goal =
+      match.phase === 'GOAL'
+        ? { u: seen.u, w: Math.max(NEAR_GOAL - IN_NET, Math.min(FAR_GOAL + IN_NET, seen.w)) }
+        : carrier && match.phase === 'PLAY'
+          ? carrier.blade
+          : seen;
     const keep = Math.exp(-dt * (carrier ? TO_BLADE : 40));
     const [u, w] = [this.puck.u, this.puck.w];
     this.puck.u = goal.u + (u - goal.u) * keep;
@@ -193,6 +225,15 @@ export class HockeyStage {
     if (match.puck.shotActive) this.streak.unshift({ u, w });
     else this.streak.pop();
     this.streak.length = Math.min(this.streak.length, STREAK_STEPS);
+  }
+
+  private drawGoalLight(picture: Picture): void {
+    const { w, left } = this.light;
+    // Players who ask for less motion get a steady light.
+    const calm = this.stage.impact.reducedMotion;
+    if (left <= 0 || (!calm && Math.floor(left * 7) % 2 === 1)) return;
+    const { x, y } = this.stage.floor.stand(0, w, this.stage.camera);
+    picture.glow(x, y, 96, 40, GOAL_LIGHT);
   }
 
   /** The streak behind a shot, as strokes on the ice. */

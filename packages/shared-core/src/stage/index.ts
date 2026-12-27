@@ -25,6 +25,7 @@ export * from './smallText';
 export * from './badges';
 export * from './particles';
 export * from './impact';
+export * from './burst';
 export * from './standInHud';
 export * from './stage';
 export * from './stageScreen';

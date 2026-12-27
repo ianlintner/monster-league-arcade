@@ -1,11 +1,14 @@
 /** What tests and measurements read from a running stage, as `window.__stage`. */
 import type { Mover } from './mover';
+import type { Picture } from './picture';
 import type { PixelGrid } from './pixelGrid';
 import type { Stage } from './stage';
 import type { StageScreen } from './stageScreen';
 
 export interface StageHandle {
   readonly grid: PixelGrid;
+  /** The picture itself, one number per game pixel. */
+  readonly picture: Picture;
   readonly camera: { u: number; w: number };
   readonly time: number;
   /** Script time of the last frames, in milliseconds. */
@@ -48,6 +51,9 @@ export function exposeStage(
   const handle: StageHandle = {
     get grid() {
       return screen.grid;
+    },
+    get picture() {
+      return screen.picture;
     },
     get camera() {
       return show.stage.camera;
