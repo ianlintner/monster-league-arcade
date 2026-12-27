@@ -155,10 +155,20 @@ async function playUntil(page: Page, hands: Hands, done: (view: View) => boolean
 }
 
 /**
- * Give one order at a good moment and look at what it did. The other side has a say too (a
- * hit can come first), so a moment that went wrong is tried again; an order that never works
- * runs out of time.
+ * The other side has a say too: a hit can come first, or the puck is gone again. So a moment
+ * that went wrong is tried again. It counts tries and not seconds, which a busy machine eats up.
  */
+export async function withinTries(run: () => Promise<void>, tries = 20): Promise<void> {
+  for (let left = tries - 1; ; left--) {
+    try {
+      return await run();
+    } catch (error) {
+      if (left <= 0) throw error;
+    }
+  }
+}
+
+/** Give one order at a good moment and look at what it did. One that never works fails. */
 async function expectOrder(
   page: Page,
   hands: Hands,
@@ -166,12 +176,12 @@ async function expectOrder(
   moment: (view: View) => boolean,
   effect: (before: View, after: View, did: string[]) => void,
 ): Promise<void> {
-  await expect(async () => {
+  await withinTries(async () => {
     const before = await playUntil(page, hands, moment);
     await hands.order(order);
     await advance(page, 2);
     effect(before, await look(page), await deeds(page, before.happened, before.me));
-  }).toPass({ timeout: 25_000 });
+  });
 }
 
 /** Give every order in live play and see that it does what it says. */

@@ -7,6 +7,7 @@ import {
   onKeyboard,
   onTouchScreen,
   playTheFirstPeriod,
+  withinTries,
 } from './hockey-hands';
 import {
   advance,
@@ -334,12 +335,13 @@ test('one press is one order, and turbo lasts while anything holds it', async ({
     }
     throw new Error('the other team never had the puck');
   };
-  await expect(async () => {
+  await withinTries(async () => {
     const before = await others();
     await page.keyboard.down('KeyQ');
     await advance(page, 1);
     const after = await hockeyState(page);
-    for (let i = 0; i < 4; i++) {
+    // Five more switches would never come full circle, neither with three skaters nor with two.
+    for (let i = 0; i < 5; i++) {
       await page.keyboard.down('KeyQ');
       await advance(page, 1);
     }
@@ -349,7 +351,7 @@ test('one press is one order, and turbo lasts while anything holds it', async ({
     expect(`${after.puck.carrier} ${later.puck.carrier}`).not.toContain('home');
     expect(after.controlled.id).not.toBe(before);
     expect(later.controlled.id).toBe(after.controlled.id);
-  }).toPass({ timeout: 15_000 });
+  });
 
   const speed = async (): Promise<number> => {
     const { x, y } = await drift(page, 6);
