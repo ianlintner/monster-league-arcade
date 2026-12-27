@@ -184,7 +184,7 @@ test('without ?look=new nothing of the stage is loaded or linked', async ({ page
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   expect(await stageCodeOf(page, '/football/', '#game canvas')).toEqual([]);
-  expect(asked.filter((path) => path.includes('/assets/stage/'))).toEqual([]);
+  expect(asked.filter((path) => /stage/i.test(path))).toEqual([]);
   await expect(page.getByTestId('stage')).toHaveCount(0);
   for (const path of ['/', '/football/', '/hockey/']) {
     await page.goto(path);

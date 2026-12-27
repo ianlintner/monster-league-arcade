@@ -172,7 +172,7 @@ test('without ?look=new the page is as before and loads nothing of the stage', a
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   expect(await stageCodeOf(page, '/hockey/', '#game canvas')).toEqual([]);
-  expect(asked.filter((path) => path.includes('/assets/stage/'))).toEqual([]);
+  expect(asked.filter((path) => /stage/i.test(path))).toEqual([]);
   await expect(page.getByTestId('stage')).toHaveCount(0);
   await expect(page.getByTestId('gsn-chrome')).toBeVisible();
   // The same question finds the code where it is.

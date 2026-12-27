@@ -25,7 +25,24 @@ const MOMENTS = {
     match.tap('C');
     expect(match.scene.mode).toBe('LIVE');
   },
+  'while you choose the extra point': () => {
+    match.tap('A');
+    match.tap('C');
+    score();
+    match.until(() => Boolean(match.scene.patChoice));
+  },
+  'after their touchdown': () => {
+    match.scene.session.possession = 'away';
+    match.until(() => match.scene.mode === 'LIVE');
+    score();
+    match.until(() => match.scene.mode === 'BANNER');
+  },
 } as const;
+
+/** Whoever has the ball is in the end zone. */
+function score(): void {
+  Object.assign(match.scene.live!.carrier, { x: 200, y: 0 });
+}
 
 type Options = NonNullable<Parameters<typeof startMatch>[0]>;
 const onComplete = vi.fn();
