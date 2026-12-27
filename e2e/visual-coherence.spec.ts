@@ -55,7 +55,7 @@ test('hub: cabinet, roster inspector and shared art/audio board load cleanly', a
   const { errors, loaded } = trackAssets(page);
   await page.goto('/');
   await expect(page.getByTestId('gsn-chrome')).toBeVisible();
-  await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
+  await page.getByRole('button', { name: /Fester Valley Stiffs/ }).click();
   await expect(page.getByTestId('faction-coach-portrait')).toBeVisible();
   await expect(page.getByTestId('faction-crest')).toBeVisible();
   await expect(page.getByTestId('arena-cursed_graveyard')).toBeVisible();

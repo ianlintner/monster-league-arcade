@@ -54,7 +54,7 @@ test('hub labels football and hockey as playable games', async ({ page }) => {
 
 test('hub roster inspector and CRT toggle work', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
+  await page.getByRole('button', { name: /Fester Valley Stiffs/ }).click();
   await expect(page.getByTestId('faction-detail')).toContainText('Zombies');
   const crt = page.getByRole('button', { name: /CRT Scanlines/ });
   await expect(crt).toContainText('CRT Scanlines: OFF');

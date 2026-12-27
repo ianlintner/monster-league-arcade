@@ -387,6 +387,43 @@ function isTallyEntry(value: unknown): value is MvpTallyEntry {
   );
 }
 
+const RETIRED_STAR_NAMES: readonly [RegExp, string][] = [
+  [/\blombardi\b/i, 'McSlab'],
+  [/\bfitzgerald\b/i, 'Fracturo'],
+];
+
+/** Refresh a retired visible name, preserving the rest of the saved string. */
+function currentName(oldName: string): string {
+  return RETIRED_STAR_NAMES.reduce(
+    (name, [pattern, replacement]) => name.replace(pattern, replacement),
+    oldName,
+  );
+}
+
+/**
+ * Older saves stored the franchise name as it was when the run began. Faction
+ * ids are stable, so refresh the displayed names from the canonical registry:
+ * a saved run keeps its bracket and stats but never shows a retired name.
+ */
+function refreshNames(run: BowlRun): BowlRun {
+  const team = (t: BracketTeam): BracketTeam => ({
+    ...t,
+    name: getFaction(factionOf(t)).name,
+  });
+  const bowl = run.bowl;
+  bowl.teams = bowl.teams.map(team);
+  bowl.semifinals = bowl.semifinals.map((pair) => pair.map(team) as [BracketTeam, BracketTeam]);
+  for (const slot of SLOTS) {
+    const winner = bowl.winners[slot];
+    if (winner) bowl.winners[slot] = team(winner);
+  }
+  bowl.champion = bowl.champion ? team(bowl.champion) : null;
+  bowl.runnerUp = bowl.runnerUp ? team(bowl.runnerUp) : null;
+  if (bowl.mvp) bowl.mvp.playerName = currentName(bowl.mvp.playerName);
+  for (const entry of Object.values(run.mvpTally)) entry.name = currentName(entry.name);
+  return run;
+}
+
 /** Any unknown version, bad JSON or shape mismatch starts a fresh run (never throws). */
 export function loadBowlRun(raw: string | null | undefined): BowlRun | null {
   if (typeof raw !== 'string') return null;
@@ -414,7 +451,7 @@ export function loadBowlRun(raw: string | null | undefined): BowlRun | null {
     if (wonSemi !== (run.stage !== 'semi')) return null;
     if (run.stage === 'complete' && (!run.bowl.champion || !run.bowl.ceremonyTriggered))
       return null;
-    return run;
+    return refreshNames(run);
   } catch {
     return null;
   }

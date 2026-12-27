@@ -30,7 +30,7 @@ test('hub renders art and links stay under the base path', async ({ page }) => {
   const { outside, own } = trackRequests(page);
   await page.goto('');
   await expect(page.getByTestId('gsn-chrome')).toBeVisible();
-  await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
+  await page.getByRole('button', { name: /Fester Valley Stiffs/ }).click();
   await expect(page.getByTestId('faction-coach-portrait')).toBeVisible();
   await page.waitForTimeout(500);
   expect(outside).toEqual([]);

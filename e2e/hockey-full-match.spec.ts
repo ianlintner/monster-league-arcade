@@ -462,7 +462,7 @@ test('the score bar shows the teams of the match, the results the match that was
     .click();
   await page
     .getByTestId('hockey-row-away')
-    .getByRole('button', { name: /Deadskins/ })
+    .getByRole('button', { name: /Stiffs/ })
     .click();
   await page.getByTestId('hockey-faceoff').click();
   await waitForMatch(page);
@@ -475,7 +475,7 @@ test('the score bar shows the teams of the match, the results the match that was
   });
   expect({ phase, clock }).toEqual({ phase: 'FACEOFF', clock: 60 });
   expect(shown).toMatch(/reapers/i);
-  expect(shown).toMatch(/deadskins/i);
+  expect(shown).toMatch(/stiffs/i);
   expect(shown).not.toMatch(/nightstalkers|ghouls/i);
 
   await playOut(page);

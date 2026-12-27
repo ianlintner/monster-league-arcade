@@ -61,7 +61,7 @@ const TOUCH_ROWS: [string, string][] = [
   ['Defense', 'D-pad steer defender · B switch · A dive tackle'],
 ];
 
-/** Short team name: the last word of the franchise ("Rotting Deadskins"). */
+/** Short team name: the last word of the franchise ("Fester Valley Stiffs"). */
 function teamName(id: FactionId): string {
   return getFaction(id).name.split(' ').at(-1)!;
 }

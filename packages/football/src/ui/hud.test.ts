@@ -69,7 +69,7 @@ describe('GSN 66.6 Scorebug', () => {
       const swatch = bug.querySelector<HTMLElement>('.gsn-scorebug__crest');
       expect(swatch?.getAttribute('data-swatch')).toBe(faction.colors.jersey);
     }
-    // Reapers/Deadskins "primary" is skin/olive, not the jersey on the sprite.
+    // Reapers/Stiffs "primary" is skin/olive, not the jersey on the sprite.
     expect(swatches[0]?.getAttribute('data-swatch')).toBe(
       FACTIONS.find((f) => f.id === 'reapers')?.colors.jersey,
     );
@@ -242,7 +242,7 @@ describe('Result card', () => {
     homeScore: 14,
     awayScore: 7,
     homeName: 'REAPERS',
-    awayName: 'DEADSKINS',
+    awayName: 'STIFFS',
     reason: 'SCORE' as const,
     forfeitLoser: null,
   };
@@ -254,7 +254,7 @@ describe('Result card', () => {
       'FINAL SCORE',
     );
     expect(el.querySelector('[data-testid="result-score"]')?.textContent).toBe(
-      'REAPERS 14 — 7 DEADSKINS',
+      'REAPERS 14 — 7 STIFFS',
     );
     expect(el.querySelector('[data-testid="result-reason"]')?.textContent).toBe('FINAL');
     expect(el.querySelector('[data-testid="result-hint"]')?.textContent).toContain('START=P');
@@ -323,9 +323,7 @@ describe('Result card', () => {
       forfeitLoser: 'home' as const,
     };
     expect(resultReasonLine(s)).toBe(`FORFEIT BY CARNAGE — REAPERS lost ${CARNAGE_LIMIT} monsters`);
-    expect(buildResultCard(s).querySelector('.gsn-result__head')?.textContent).toBe(
-      'DEADSKINS WIN!',
-    );
+    expect(buildResultCard(s).querySelector('.gsn-result__head')?.textContent).toBe('STIFFS WIN!');
   });
 
   it('reports a tie without a winner', () => {
