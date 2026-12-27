@@ -17,8 +17,14 @@ import {
   textWidth,
   trickChoices,
 } from '@monster-league/shared-core/ui16';
-import { mapBoard } from '../../../../packages/shared-core/src/ui16/chalk';
+import {
+  mapBoard,
+  placeMarks,
+  trace,
+  type Chalk,
+} from '../../../../packages/shared-core/src/ui16/chalk';
 import { boardOf } from '../../../../packages/shared-core/src/ui16/playcallLayout';
+import type { Rect } from '../../../../packages/shared-core/src/ui16/surface';
 import {
   TOUCH,
   WINDOWS,
@@ -77,36 +83,68 @@ describe('cards from the real playbook', () => {
     }
   });
 
-  it('is true to the play on the board of every window: further out is further out, deeper is higher', () => {
-    const plays = [...offense, ...defense];
-    const boards = new Map<string, [w: number, h: number]>();
+  describe('on the board of every window', () => {
+    const plays = [...new Map([...offense, ...defense].map((c) => [c.id, c.card.chalk!]))];
+    const boards = new Map<string, Rect>();
     const surface = new Surface(8, 8);
     for (const size of [...WINDOWS, ...everyWindow(20)]) {
       const ui = uiFor(size, new Art(), TOUCH, { surface });
-      for (let i = 0; i < plays.length; i += 3) {
-        const at = layoutPlayCall(
-          ui,
-          plays.slice(i, i + 3).map((c) => c.card),
-        );
-        const board = boardOf(ui, at);
-        if (board) boards.set(`${board.w}x${board.h}`, [board.w, board.h]);
-      }
+      for (const list of [offense, defense])
+        for (let i = 0; i < list.length; i += 3) {
+          const at = layoutPlayCall(
+            ui,
+            list.slice(i, i + 3).map((c) => c.card),
+          );
+          const board = boardOf(ui, at);
+          if (board) boards.set(`${board.w}x${board.h}`, { ...board, x: 0, y: 0 });
+        }
     }
-    expect(boards.size).toBeGreaterThan(200);
-    const rising = (list: number[]): boolean => list.every((v, i) => i === 0 || v >= list[i - 1]!);
-    const bad: string[] = [];
-    for (const [name, [w, h]] of boards)
-      for (const { id, card } of plays) {
-        const { at } = mapBoard(card.chalk!, { x: 0, y: 0, w, h });
+    /** Every play on every board; `fault` tells what is wrong with one. */
+    const check = (fault: (chalk: Chalk, box: Rect, id: string) => boolean): void => {
+      expect(boards.size).toBeGreaterThan(200);
+      const bad = [...boards].flatMap(([name, box]) =>
+        plays.filter(([id, chalk]) => fault(chalk, box, id)).map(([id]) => `${name} ${id}`),
+      );
+      expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
+    };
+
+    it('further out is further out, and deeper is higher', () => {
+      const rising = (list: number[]): boolean => list.every((v, i) => !i || v >= list[i - 1]!);
+      check((chalk, box) => {
+        const { at } = mapBoard(chalk, box);
         const across = Array.from({ length: 55 }, (_, i) => at({ x: i - 27, y: 0 }).x);
         const down = Array.from({ length: 41 }, (_, i) => at({ x: 0, y: 26 - i }).y);
-        const inside = across[0]! >= 0 && across[54]! < w && down[0]! >= 0 && down[40]! < h;
-        const tips = card.chalk!.routes.filter((r) => r.head).map((r) => r.points.at(-1)!.y);
-        const deepest = Math.max(...tips);
+        const inside = across[0]! >= 0 && across[54]! < box.w && down[0]! >= 0 && down[40]! < box.h;
+        const deepest = Math.max(
+          ...chalk.routes.filter((r) => r.head).map((r) => r.points.at(-1)!.y),
+        );
         const flat = deepest > 9 && at({ x: 0, y: deepest }).y >= at({ x: 0, y: 5 }).y;
-        if (!rising(across) || !rising(down) || !inside || flat) bad.push(`${name} ${id}`);
-      }
-    expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
+        return !rising(across) || !rising(down) || !inside || flat;
+      });
+    });
+
+    it('no two players stand on each other', () => {
+      check((chalk, box) => {
+        const { ours, small } = placeMarks(chalk, box);
+        // a circle or a cross; on the smallest boards two may touch by a pixel
+        const size = (chalk.attack ? (small ? 6 : 9) : small ? 5 : 6) - 1;
+        return ours.some((a, i) =>
+          ours.slice(i + 1).some((b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) < size),
+        );
+      });
+    });
+
+    it('a runner goes around his own men where there is room for it', () => {
+      check((chalk, box, id) => {
+        const { ours, paths } = placeMarks(chalk, box);
+        const { narrow } = mapBoard(chalk, box);
+        if (OFFENSE_PLAYS[id]?.kind !== 'RUN' || narrow || box.h < 56) return false;
+        const way = trace(paths[chalk.routes.findIndex((r) => r.head)]!);
+        const others = ours.filter((o) => o.x !== way[0]!.x || o.y !== way[0]!.y);
+        expect(others, 'he starts at his own place').toHaveLength(ours.length - 1);
+        return way.some((q) => others.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 5));
+      });
+    });
   });
 
   it('has a picture and the whole sentence for every dirty trick', () => {

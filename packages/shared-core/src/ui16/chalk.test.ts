@@ -248,12 +248,104 @@ describe('the lines of an attack', () => {
   });
 });
 
+describe('a line on the board', () => {
+  const color = ink('755');
+  const box = { x: 0, y: 0, w: 158, h: 80 };
+  /** Pixels in the colour of one line from place to place, and its tip. */
+  const drawn = (points: Chalk['ours'], o: Partial<Chalk['routes'][number]> = {}) => {
+    const chalk: Chalk = {
+      attack: true,
+      ours: [points[0]!],
+      theirs: null,
+      routes: [{ points, color, head: true, ...o }],
+    };
+    const s = new Surface(170, 100);
+    drawChalk(s, chalk, box, 1, KEYS);
+    const [path] = placeMarks(chalk, box).paths;
+    const on: { x: number; y: number }[] = [];
+    // worn spots are one shade darker
+    s.data.forEach((c, i) => {
+      if (c === color || c === ink('644')) on.push({ x: i % s.w, y: Math.floor(i / s.w) });
+    });
+    return { on, line: trace(path!), tip: path![path!.length - 1]!, s, chalk };
+  };
+
+  it.each([
+    ['up', { x: 0, y: 1 }, { x: 0, y: 12 }],
+    ['down', { x: 0, y: 12 }, { x: 0, y: 1 }],
+    ['right', { x: -14, y: 6 }, { x: 14, y: 6 }],
+    ['left', { x: 14, y: 6 }, { x: -14, y: 6 }],
+    ['up and right', { x: 0, y: 3 }, { x: 6, y: 14 }],
+    ['up and left', { x: 0, y: 3 }, { x: -6, y: 14 }],
+    ['down and right', { x: 0, y: 14 }, { x: 6, y: 3 }],
+    ['down and left', { x: 0, y: 14 }, { x: -6, y: 3 }],
+  ] as const)('ends in an arrow that points the way it goes: %s', (way, from, to) => {
+    const { on, line, tip } = drawn([from, to]);
+    const back = line[line.length - 9]!;
+    const [dx, dy] = [Math.sign(tip.x - back.x), Math.sign(tip.y - back.y)];
+    expect(
+      [dy < 0 && 'up', dy > 0 && 'down', dx && dy && 'and', dx > 0 && 'right', dx < 0 && 'left']
+        .filter(Boolean)
+        .join(' '),
+    ).toBe(way);
+    // the head in slices across the way: thin at the point, wide behind it
+    const slices = new Map<number, number>();
+    for (const q of on) {
+      if (Math.max(Math.abs(q.x - tip.x), Math.abs(q.y - tip.y)) > 5) continue;
+      const at = (q.x - tip.x) * dx + (q.y - tip.y) * dy;
+      slices.set(at, (slices.get(at) ?? 0) + 1);
+    }
+    const point = Math.max(...slices.keys());
+    expect(point, 'ahead of the end of the line').toBeGreaterThan(1);
+    expect(slices.get(point)).toBeLessThanOrEqual(2);
+    expect(Math.max(...slices.values())).toBeGreaterThanOrEqual(6);
+  });
+
+  it('has gaps when it is dotted, and no arrow when it ends in a block', () => {
+    const [from, to] = [
+      { x: -14, y: 6 },
+      { x: 14, y: 6 },
+    ];
+    const covered = ({ on, line }: ReturnType<typeof drawn>): number =>
+      line.filter((q) => on.some((p) => p.x === q.x && p.y === q.y)).length / line.length;
+    const height = ({ on, tip }: ReturnType<typeof drawn>): number =>
+      new Set(on.filter((q) => Math.abs(q.x - tip.x) <= 5).map((q) => q.y)).size;
+    const solid = drawn([from, to]);
+    const dotted = drawn([from, to], { dashed: true });
+    const block = drawn([from, to], { dashed: true, head: false });
+    expect(covered(solid)).toBeGreaterThan(0.9);
+    expect(covered(dotted)).toBeGreaterThan(0.4);
+    expect(covered(dotted)).toBeLessThan(0.75);
+    expect(height(solid)).toBeGreaterThan(6);
+    expect(height(block)).toBeLessThanOrEqual(2);
+  });
+
+  it('runs behind a player, never through his mark', () => {
+    const chalk = offenseChalk(RUN, ATTACK, null);
+    // straight through the centre, as it is where there is no room to go around him
+    const through = { ...chalk, routes: [{ ...chalk.routes[1]!, color, dashed: true }] };
+    through.routes[0]!.points = [ATTACK.positions.RB!, { x: 0, y: -4 }, { x: 0, y: 12 }];
+    for (const at of BOARDS) {
+      const s = new Surface(260, 100);
+      drawChalk(s, through, at, 1, KEYS);
+      const [centre] = placeMarks(through, at).ours;
+      for (const [x, y] of [
+        [0, 0],
+        [1, 1],
+        [-1, 0],
+      ] as const)
+        expect([color, ink('644')]).not.toContain(s.get(centre!.x + x, centre!.y + y));
+    }
+  });
+});
+
 it('the lines of a defence tell who rushes, who takes a man and who drops back', () => {
   const chalk = defenseChalk(COVER, FRONT, null);
   expect(chalk.routes).toHaveLength(3);
   const [rush, blitz, man] = ['DL2', 'LB1', 'DB1'].map((slot) => linesOf(chalk, FRONT, slot)[0]!);
   expect(blitz!.points).toEqual([FRONT.positions.LB1, ...COVER.assignments.LB1.route]);
   expect([rush, blitz, man].map((r) => r!.dashed)).toEqual([false, false, true]);
+  expect(chalk.routes.every((r) => r.head)).toBe(true);
   expect(rush!.color).toBe(blitz!.color);
   expect(man!.color).not.toBe(rush!.color);
 });

@@ -130,6 +130,32 @@ describe('cards', () => {
     expect(frames.at(-1)).toEqual([]);
   });
 
+  it('are there at once and gone at once for players who asked for less motion', () => {
+    ui.calm = true;
+    /** Every place at which a card's title is drawn while a second goes by. */
+    const places = (): string[] => {
+      const seen = new Set<string>();
+      for (let f = 0; f < 60; f++) {
+        ui.s.notes = [];
+        hud.draw(ui, 0, 1 / 60);
+        for (const { text, x, y } of ui.s.notes)
+          if (text.startsWith('PLAY ')) seen.add(`${text} at ${x}, ${y}`);
+      }
+      ui.s.notes = null;
+      return [...seen].sort();
+    };
+    hud.callPlay(call);
+    const rest = places();
+    expect(rest).toHaveLength(3);
+    hud.input(press('A'));
+    const leaving = places();
+    expect(leaving.length).toBeGreaterThan(0);
+    // the one that was called stands out in gold, the others stay in their places
+    for (const place of leaving) if (!place.startsWith('PLAY 0')) expect(rest).toContain(place);
+    expect(leaving.filter((p) => p.startsWith('PLAY 0'))).toHaveLength(1);
+    expect(titles()).toEqual([]);
+  });
+
   it.each([0, 1, 2, 3, 8])('show and say which one the coach would call: %i', (n) => {
     hud.callPlay({ ...call, coach: `play${n}` });
     watch(1);

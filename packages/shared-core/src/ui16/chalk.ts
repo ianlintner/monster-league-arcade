@@ -126,8 +126,8 @@ export interface BoardMap {
  * long routes are pressed together towards the top; the order of everything stays true.
  */
 export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
-  const narrow = box.w < 104;
-  const low = box.h < 60;
+  const narrow = box.w < 112;
+  const low = box.h < 56;
   const small = narrow || low;
   const everyone = [...chalk.ours, ...(chalk.theirs ?? [])];
   const step = narrow ? 7 : 13;
