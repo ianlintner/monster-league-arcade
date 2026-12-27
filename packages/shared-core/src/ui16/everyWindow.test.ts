@@ -10,6 +10,7 @@ import { MENU_ART } from './menus';
 import type { Note, Rect } from './surface';
 import {
   KEYS,
+  PAD,
   SWEEP,
   SWEEP_TIME,
   TOUCH,
@@ -84,7 +85,7 @@ describe('text in every window', () => {
     (_, { draw, must }) => {
       const bad: string[] = [];
       for (const size of [...WINDOWS, ...SWEEP])
-        for (const hands of [KEYS, TOUCH]) {
+        for (const hands of [KEYS, TOUCH, PAD]) {
           const ui = uiFor(size, art, hands);
           ui.s.notes = [];
           unseen(ui, () => draw(ui, 9));

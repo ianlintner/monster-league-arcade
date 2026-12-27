@@ -16,8 +16,10 @@ export function directionWidth(ui: Ui): number {
 export function drawDirection(ui: Ui, dir: Direction, x: number, y: number): number {
   if (ui.hands.device === 'touch') return 0;
   if (ui.hands.device === 'pad') {
-    ui.s.blit(padIcon(dir), x, y + ((badgeSize(ui) - 14) >> 1));
-    return 13;
+    const [cross, top] = [padIcon(dir), y + ((badgeSize(ui) - 14) >> 1)];
+    ui.s.blit(cross, x, top);
+    ui.s.note('picture', x, top, cross.w, cross.h);
+    return cross.w;
   }
   return drawBadge(ui, directionKey(dir, ui.hands), x, y);
 }
@@ -90,12 +92,16 @@ function layPrompts(ui: Ui, prompts: readonly Prompt[], room: number): Row {
   return rows.find((r) => r.total + TIGHT * (r.list.length - 1) + RAIL * 2 + 8 <= room) ?? rows[3]!;
 }
 
-/** Bottom strip with button prompts on a raised plate in the middle, split by small bones. */
+/**
+ * Bottom strip with button prompts on a raised plate in the middle, split by small bones. Nothing at
+ * all when there is no button to name.
+ */
 export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   const h = stripHeight(ui);
   const { mid, w: free } = across(ui);
   const room = snap(free - (KNOB + 1) * 2);
   const { list, font, total } = layPrompts(ui, prompts, room);
+  if (!list.length) return [];
   const spare = Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length));
   const gap = Math.max(TIGHT, Math.min(30, spare));
   const need = snapUp(total + gap * (list.length - 1) + RAIL * 2 + 22);
@@ -115,8 +121,11 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
     drawText(ui.s, p.label, x + badge + 5, line - (capHeight(font) >> 1), { font });
     if (p.button) hots.push(...hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
     x += size;
-    if (i < list.length - 1 && gap >= 16)
-      ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);
+    if (i < list.length - 1 && gap >= 16) {
+      const [bone, bx] = [boneUpright(h + 2), x + Math.floor(gap / 2) - 4];
+      ui.s.blit(bone, bx, y - 1);
+      ui.s.note('picture', bx, y - 1, bone.w, bone.h);
+    }
     x += gap;
   });
   return hots;

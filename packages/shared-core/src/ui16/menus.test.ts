@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { ARENAS } from '../factions/index';
 import { emptySnapshot, type ArcadeButton, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
+import { KNOB } from './frame';
 import type { Screen } from './host';
 import {
   ArenaSelectScreen,
@@ -11,7 +12,19 @@ import {
   ResultScreen,
   TeamSelectScreen,
 } from './menus';
-import { testArt, uiFor } from './testKit';
+import { drawFooter, stripHeight, type Prompt } from './prompt';
+import {
+  KEYS,
+  PAD,
+  TOUCH,
+  WINDOWS,
+  apart,
+  sizeName,
+  testArt,
+  uiFor,
+  unseen,
+  within,
+} from './testKit';
 import { RESULTS } from './testScreens';
 import { TEAM_IDS } from './teams';
 import type { Ui } from './ui';
@@ -71,6 +84,87 @@ describe.each(SCREENS)('%s', (_, make) => {
     expect(on).not.toHaveBeenCalled();
     expect(s.draw(ui, 2, 0).map((h) => h.id)).not.toContain('B');
     expect(s.actions!(ui)).not.toContain('K key:');
+  });
+});
+
+describe('the footer', () => {
+  const steer: Prompt = { dirs: ['left', 'right'], label: 'CHANGE' };
+  const prompts: readonly Prompt[] = [
+    steer,
+    { button: 'A', label: 'PICK' },
+    { button: 'B', label: 'BACK' },
+  ];
+
+  it.each([
+    // a cap for each way on a keyboard, one cross on a pad; a finger goes straight to a card
+    ['keys', KEYS, { CHANGE: 2, PICK: 1, BACK: 1 }],
+    ['pad', PAD, { CHANGE: 1, PICK: 1, BACK: 1 }],
+    ['touch', TOUCH, { PICK: 1, BACK: 1 }],
+  ])('has the badges of every word in front of it: %s', (_, hands, badges) => {
+    const wide = uiFor([1366, 768, 1], art, hands);
+    wide.s.notes = [];
+    const hots = unseen(wide, () => drawFooter(wide, prompts));
+    expect(hots.map((h) => h.id)).toEqual(['A', 'B']);
+    const words = wide.s.notes.filter((n) => Object.keys(badges).includes(n.text));
+    const small = wide.s.notes.filter((n) => n.kind !== 'text' && n.w < 40);
+    // a badge is lower than the bones between two buttons
+    const signs = small.filter((n) => n.h < 22);
+    let from = 0;
+    const found = words.map((word) => {
+      const mine = signs.filter((p) => p.x >= from && p.x < word.x);
+      for (const p of mine) {
+        expect(p.x, 'clear of the one before').toBeGreaterThanOrEqual(from);
+        expect(Math.abs(p.y + p.h / 2 - (word.y + word.h / 2)), 'on one line').toBeLessThan(2);
+        from = p.x + p.w;
+      }
+      expect(word.x - from, 'close to its word').toBeGreaterThan(2);
+      expect(word.x - from).toBeLessThan(9);
+      from = word.x + word.w;
+      const target = hots.find((h) => h.id === prompts.find((q) => q.label === word.text)!.button);
+      // a touch counts from the badge to the end of the word
+      if (target) expect([...mine, word].every((n) => within(target.seen, n))).toBe(true);
+      return [word.text, mine.length];
+    });
+    expect(Object.fromEntries(found)).toEqual(badges);
+    expect(signs).toHaveLength(found.reduce((n, [, m]) => n + Number(m), 0));
+    const bones = small.filter((n) => n.h >= 22);
+    expect(bones, 'one between each two').toHaveLength(found.length - 1);
+    for (const n of [...signs, ...words]) expect(bones.every((b) => apart(b, n))).toBe(true);
+  });
+
+  it('is inside every window, clear of a notch, with all buttons, at the height screens leave free', () => {
+    const long: Prompt[] = [steer, { button: 'A', label: 'SECOND HALF' }, prompts[2]!];
+    for (const size of WINDOWS)
+      for (const hands of [KEYS, PAD, TOUCH])
+        for (const notch of [0, 24]) {
+          const side = size[0] > size[1] ? notch : 0;
+          const safe = { top: 0, right: side, bottom: notch / 2, left: side };
+          const at = uiFor(size, art, hands, { safe });
+          const name = `${sizeName(size)} ${hands.device} ${notch}`;
+          const hots = drawFooter(at, long);
+          expect(
+            hots.map((h) => h.id),
+            name,
+          ).toEqual(['A', 'B']);
+          const [go, back] = [hots[0]!.seen, hots[1]!.seen];
+          expect(back.x - go.x - go.w, `${name}: air between two buttons`).toBeGreaterThan(1);
+          const inked = [...at.s.data.keys()].filter((n) => at.s.data[n] !== 0);
+          const columns = inked.map((n) => n % at.w).sort((a, b) => a - b);
+          const low = at.h - safe.bottom;
+          expect(Math.floor(inked[0]! / at.w), name).toBe(low - stripHeight(at) - KNOB * 2 - 1);
+          expect(Math.floor(inked.at(-1)! / at.w), name).toBeLessThan(low);
+          expect(columns[0], name).toBeGreaterThanOrEqual(side);
+          expect(columns.at(-1), name).toBeLessThan(at.w - side);
+        }
+  });
+
+  it('is not there when there is no button to name', () => {
+    for (const size of WINDOWS)
+      for (const none of [[], [steer]]) {
+        const empty = uiFor(size, art, TOUCH);
+        expect(drawFooter(empty, none)).toEqual([]);
+        expect(empty.s.data.every((c) => c === 0)).toBe(true);
+      }
   });
 });
 
