@@ -15,6 +15,7 @@ import { drawTeamSelect } from './teamSelect';
 import { drawMatchUp } from './matchup';
 import { Surface, bitmap, type Bitmap } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
+import { SAMPLES, type Sample } from './testScreens';
 import { TITLE_ART, drawTitleScreen } from './titleScreen';
 import { PICTURES, WINDOWS, everyWindow, handsFor, sizeName, testArt, uiFor } from './testKit';
 
@@ -196,9 +197,12 @@ describe('score bar', () => {
 });
 
 describe('banners', () => {
-  const kinds: BannerKind[] = ['touchdown', 'goal', 'firstDown', 'fumble', 'casualty', 'penalty'];
-  const inked = (kind: BannerKind, t: number, calm = false): number[] => {
-    const ui = uiFor(WINDOWS[0]!, art, undefined, { calm });
+  const kinds: BannerKind[] = [
+    ...(['kickoff', 'touchdown', 'goal', 'firstDown', 'fumble', 'casualty'] as const),
+    ...(['penalty', 'trick'] as const),
+  ];
+  const inked = (kind: BannerKind, t: number): number[] => {
+    const ui = uiFor(WINDOWS[0]!, art);
     const shown = drawBanner(ui, { kind, team: 'ghouls', line: 'SALEM BAYOU GHOULS 21 - 20' }, t);
     const solid: number[] = [];
     ui.s.data.forEach((c, i) => c >>> 24 === 255 && solid.push(i));
@@ -213,13 +217,35 @@ describe('banners', () => {
     expect(inked(kind, 5)).toEqual([]);
   });
 
-  it('stands still for players who asked for less motion', () => {
-    expect(inked('touchdown', 0.01, true)).toEqual(inked('touchdown', 1.2, true));
-  });
-
   it('draws plates of any size without a gap in the rim', () => {
     const s = new Surface(60, 30);
     drawPlaque(s, 2, 2, 41, 17);
     for (let x = 6; x < 38; x++) expect(s.get(x, 2)).not.toBe(0);
+  });
+});
+
+describe('less motion', () => {
+  /** The picture `t` seconds after a screen opened. */
+  const picture = (sample: Sample, t: number, calm: boolean): Uint32Array => {
+    const ui = uiFor(WINDOWS[0]!, art, undefined, { calm });
+    sample.draw(ui, t);
+    return ui.s.data;
+  };
+  const same = (a: Uint32Array, b: Uint32Array): boolean => a.every((c, i) => c === b[i]);
+
+  it.each(SAMPLES.map((s) => [s.name, s] as const))(
+    '%s stands still from the first moment on for players who asked for it',
+    (_, sample) => {
+      const rest = picture(sample, 1.2, true);
+      for (const t of [0, 0.05, 0.3, 0.8])
+        expect(same(picture(sample, t, true), rest), `${t}`).toBe(true);
+    },
+  );
+
+  it('is a wish, not the rule: without it the same screens move', () => {
+    const still = SAMPLES.filter((s) => same(picture(s, 0.05, false), picture(s, 1.2, false)));
+    // the score bar never moves, and choosing an arena has nothing that does
+    const never = still.map((s) => s.name).filter((name) => !/^(score bar|arena)/.test(name));
+    expect(never).toEqual([]);
   });
 });

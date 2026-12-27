@@ -99,9 +99,10 @@ export const PAUSE_LONG: PauseState = {
     { button: 'C', label: 'CHECK & TURBO' },
   ],
 };
+/** The longest line of each kind that the rules of both sports can bring. */
 export const BANNERS: readonly Banner[] = [
   { kind: 'kickoff', team: 'deadskins', line: 'BRIMSTONE HELLFIRE PIT' },
-  { kind: 'touchdown', team: 'nightstalkers', line: 'TRANSYLVANIA NIGHTSTALKERS 21 - 20' },
+  { kind: 'touchdown', team: 'nightstalkers', line: 'TRANSYLVANIA NIGHTSTALKERS 48 - 48' },
   { kind: 'goal', team: 'reapers', words: 'FIELD GOAL!', line: 'FESTER VALLEY STIFFS 21 - 20' },
   { kind: 'fumble', team: 'ghouls', words: 'INTERCEPTED!', line: 'NIGHTSTALKERS BALL' },
   { kind: 'firstDown', team: 'ghouls', line: '12 YARDS' },
@@ -114,14 +115,21 @@ export const BANNERS: readonly Banner[] = [
   {
     kind: 'casualty',
     team: 'reapers',
-    line: 'CRYPT KEEPER & CLAVICLE KID',
+    line: 'COUNT CUTBACK & NOSFERATU NED',
     skulls: { lost: 4, limit: 4 },
   },
   // hockey counts to six
   { kind: 'casualty', team: 'ghouls', line: 'NIGHTSTALKERS', skulls: { lost: 5, limit: 6 } },
-  { kind: 'penalty', team: 'reapers', line: 'BREATHING ON THE ZOMBIE: 5 YARDS' },
+  { kind: 'penalty', team: 'reapers', line: 'BREATHING ON THE ZOMBIE: 4.5 YARDS' },
   { kind: 'trick', team: 'ghouls', line: 'BAT-WING JET BOOST', trick: 2 },
-  { kind: 'trick', team: 'reapers', words: 'REFUSED!', line: `KILL REF: ${REFUSAL}`, trick: 8 },
+  { kind: 'trick', team: 'reapers', words: 'REFUSED!', line: `BRIBE REF: ${REFUSAL}`, trick: 7 },
+  {
+    kind: 'trick',
+    team: 'ghouls',
+    words: 'FIZZLED!',
+    line: 'BAT-WING JET BOOST: NOT ON THIS PLAY',
+    trick: 2,
+  },
 ];
 
 export const bannerName = (b: Banner): string => `banner ${b.kind} ${b.words ?? ''} ${b.line}`;
@@ -205,7 +213,11 @@ export const SAMPLES: readonly Sample[] = [
   },
   ...BANNERS.map((b): Sample => ({
     name: bannerName(b),
-    draw: plain((ui) => drawBanner(ui, b, bannerTime(b.kind) - 0.3)),
+    // it holds its place until it leaves
+    draw: (ui, t) => {
+      drawBanner(ui, b, Math.min(t, bannerTime(b.kind) - 0.3));
+      return [];
+    },
     must: [b.line!, ...(b.words ? [b.words] : [])],
   })),
   { name: 'title', draw: drawTitleScreen, must: ['START'] },
