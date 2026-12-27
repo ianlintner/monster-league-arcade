@@ -9,24 +9,66 @@
  * chrome (hub link, CRT, mute, touch pads) stays reachable by keyboard, and
  * Q / E cycle skaters instead.
  */
+import { KEY_MAPS } from '@monster-league/shared-core';
 import type { Vec } from '../sim/types';
 
+/** The keys one player uses. `check` doubles as turbo while it is held. */
+export interface KeyLayout {
+  readonly up: readonly string[];
+  readonly down: readonly string[];
+  readonly left: readonly string[];
+  readonly right: readonly string[];
+  readonly shoot: readonly string[];
+  readonly pass: readonly string[];
+  readonly check: readonly string[];
+  readonly switch: readonly string[];
+}
+
+const [P1, P2] = [KEY_MAPS[0], KEY_MAPS[1]];
+
+/** One player: WASD or arrows, with the arcade J / K / L buttons next to Space / E / Shift. */
+export const SOLO_LAYOUT: KeyLayout = {
+  up: [...P1.up, ...P2.up],
+  down: [...P1.down, ...P2.down],
+  left: [...P1.left, ...P2.left],
+  right: [...P1.right, ...P2.right],
+  shoot: P1.A,
+  pass: ['KeyE', ...P1.B],
+  check: ['ShiftLeft', 'ShiftRight', ...P1.C],
+  switch: ['KeyQ'],
+};
+
+/** Two players share the keyboard: the shared arcade maps for P1 and P2, no key in both. */
+export const DUO_LAYOUTS: readonly [KeyLayout, KeyLayout] = [
+  {
+    up: P1.up,
+    down: P1.down,
+    left: P1.left,
+    right: P1.right,
+    shoot: P1.A,
+    pass: ['KeyE', ...P1.B],
+    check: ['ShiftLeft', ...P1.C],
+    switch: ['KeyQ'],
+  },
+  {
+    up: P2.up,
+    down: P2.down,
+    left: P2.left,
+    right: P2.right,
+    shoot: P2.A,
+    pass: P2.B,
+    check: ['ShiftRight', ...P2.C],
+    switch: ['KeyV'],
+  },
+];
+
+/** Every key code a layout uses. */
+export function layoutKeys(layout: KeyLayout): ReadonlySet<string> {
+  return new Set(Object.values(layout).flat());
+}
+
 /** Logical key codes the rink owns while it has focus. Every other key passes through. */
-export const RINK_KEYS: ReadonlySet<string> = new Set([
-  'KeyA',
-  'KeyD',
-  'KeyW',
-  'KeyS',
-  'KeyE',
-  'KeyQ',
-  'Space',
-  'ShiftLeft',
-  'ShiftRight',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-]);
+export const RINK_KEYS: ReadonlySet<string> = layoutKeys(SOLO_LAYOUT);
 
 /** Controls with their own native keyboard behaviour (Enter/Space click, typing). */
 const INTERACTIVE_SELECTOR =
@@ -49,8 +91,9 @@ export function ownsRinkKey(
   code: string,
   rinkFocused: boolean,
   target: EventTarget | null,
+  keys: ReadonlySet<string> = RINK_KEYS,
 ): boolean {
-  return rinkFocused && !isInteractiveTarget(target) && RINK_KEYS.has(code);
+  return rinkFocused && !isInteractiveTarget(target) && keys.has(code);
 }
 
 /** One tick's worth of the human's commands, drained by the scene each tick. */
@@ -99,22 +142,28 @@ export function emptyHumanInput(): HumanInputState {
  * latch on keydown only; movement and turbo follow what is physically held.
  * This does not decide focus: callers gate on `ownsRinkKey` first.
  */
-export function applyHumanKey(st: HumanInputState, code: string, down: boolean): boolean {
-  if (!RINK_KEYS.has(code)) return false;
+export function applyHumanKey(
+  st: HumanInputState,
+  code: string,
+  down: boolean,
+  layout: KeyLayout = SOLO_LAYOUT,
+): boolean {
+  const is = (codes: readonly string[]): boolean => codes.includes(code);
+  if (!Object.values(layout).some(is)) return false;
   if (down) st.keys.add(code);
   else st.keys.delete(code);
-  const has = (c: string): boolean => st.keys.has(c);
-  st.left = has('ArrowLeft') || has('KeyA');
-  st.right = has('ArrowRight') || has('KeyD');
-  st.up = has('ArrowUp') || has('KeyW');
-  st.down = has('ArrowDown') || has('KeyS');
-  if (has('ShiftLeft') || has('ShiftRight')) st.turbo = true;
-  else if (!down && (code === 'ShiftLeft' || code === 'ShiftRight')) st.turbo = false;
+  const held = (codes: readonly string[]): boolean => codes.some((c) => st.keys.has(c));
+  st.left = held(layout.left);
+  st.right = held(layout.right);
+  st.up = held(layout.up);
+  st.down = held(layout.down);
+  if (held(layout.check)) st.turbo = true;
+  else if (!down && is(layout.check)) st.turbo = false;
   if (down) {
-    if (code === 'Space') st.shoot = true;
-    else if (code === 'KeyE') st.pass = true;
-    else if (code === 'ShiftLeft' || code === 'ShiftRight') st.check = true;
-    else if (code === 'KeyQ') st.cycle -= 1;
+    if (is(layout.shoot)) st.shoot = true;
+    else if (is(layout.pass)) st.pass = true;
+    else if (is(layout.check)) st.check = true;
+    else if (is(layout.switch)) st.cycle -= 1;
   }
   return true;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyHumanKey,
   clearHeld,
+  DUO_LAYOUTS,
   emptyHumanInput,
   isInteractiveTarget,
   moveVector,
@@ -114,5 +115,42 @@ describe('hockey input model', () => {
     clearHeld(st);
     expect(st.pad).toBeNull();
     expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('two players on one keyboard', () => {
+  const [one, two] = DUO_LAYOUTS;
+
+  it('gives each player a full set of orders and no key to both', () => {
+    const used = (layout: (typeof DUO_LAYOUTS)[number]) => Object.values(layout).flat();
+    expect(used(one).filter((code) => used(two).includes(code))).toEqual([]);
+    for (const layout of DUO_LAYOUTS)
+      for (const codes of Object.values(layout)) expect(codes.length).toBeGreaterThan(0);
+    // The page keeps mute, pause and focus movement.
+    for (const code of ['KeyM', 'KeyP', 'Tab', 'Escape', 'Enter'])
+      expect([...used(one), ...used(two)]).not.toContain(code);
+  });
+
+  it('keeps the arrows away from player one and WASD away from player two', () => {
+    const a = emptyHumanInput();
+    const b = emptyHumanInput();
+    expect(applyHumanKey(a, 'ArrowUp', true, one)).toBe(false);
+    expect(applyHumanKey(b, 'ArrowUp', true, two)).toBe(true);
+    expect(applyHumanKey(b, 'KeyW', true, two)).toBe(false);
+    expect(moveVector(a, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    expect(moveVector(b, { x: 0, y: 0 })).toEqual({ x: 0, y: -1 });
+    expect(applyHumanKey(b, 'KeyZ', true, two)).toBe(true);
+    expect(b.shoot).toBe(true);
+    expect(a.shoot).toBe(false);
+  });
+
+  it('solo play also takes the arcade J, K and L buttons', () => {
+    const st = emptyHumanInput();
+    applyHumanKey(st, 'KeyJ', true);
+    applyHumanKey(st, 'KeyK', true);
+    applyHumanKey(st, 'KeyL', true);
+    expect([st.shoot, st.pass, st.check, st.turbo]).toEqual([true, true, true, true]);
+    applyHumanKey(st, 'KeyL', false);
+    expect(st.turbo).toBe(false);
   });
 });

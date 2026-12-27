@@ -10,8 +10,14 @@
  * rink's shot/turbo state stuck until a blur. A keyup that the rink never
  * latched (Space on a focused button, which must click it) is never touched.
  */
-import { applyHumanKey, clearHeld, ownsRinkKey } from './inputModel';
-import type { HumanInputState } from './inputModel';
+import { applyHumanKey, clearHeld, layoutKeys, ownsRinkKey, SOLO_LAYOUT } from './inputModel';
+import type { HumanInputState, KeyLayout } from './inputModel';
+
+/** One keyboard player: the state their keys write to and the keys they use. */
+export interface KeySlot {
+  input: HumanInputState;
+  layout: KeyLayout;
+}
 
 export interface RinkKeyWiring {
   /** Remove every listener and drop held keys. */
@@ -27,14 +33,20 @@ export interface RinkKeyWiring {
  * is the element wrapping the canvas; if it has no tabindex one is added and
  * marked with data-hockey-focus="rink" so the page/tests can find it.
  *
- * `onKeyHeld` fires after a keydown the rink accepted (it is not called on
- * releases or on keys the page keeps).
+ * `players` is one input state (solo keys) or one slot per player, each with
+ * its own keys. `onKeyHeld` fires after a keydown the rink accepted (it is not
+ * called on releases or on keys the page keeps).
  */
 export function wireRinkInput(
   host: HTMLElement | null,
-  input: HumanInputState,
+  players: HumanInputState | readonly KeySlot[],
   onKeyHeld: () => void,
 ): RinkKeyWiring {
+  const slots: readonly KeySlot[] = isSlots(players)
+    ? players
+    : [{ input: players, layout: SOLO_LAYOUT }];
+  const keys = new Set(slots.flatMap((slot) => [...layoutKeys(slot.layout)]));
+  const clearAll = (): void => slots.forEach((slot) => clearHeld(slot.input));
   let focusHost = host;
   if (focusHost && !focusHost.hasAttribute('tabindex')) {
     focusHost.setAttribute('tabindex', '0');
@@ -48,8 +60,8 @@ export function wireRinkInput(
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Scoped ownership on press: only a focused rink, never a control's keys.
-    if (!ownsRinkKey(e.code, focused(), e.target)) return;
-    if (!applyHumanKey(input, e.code, true)) return;
+    if (!ownsRinkKey(e.code, focused(), e.target, keys)) return;
+    for (const slot of slots) applyHumanKey(slot.input, e.code, true, slot.layout);
     e.preventDefault();
     onKeyHeld();
   };
@@ -58,20 +70,24 @@ export function wireRinkInput(
     // releases it — focus may have moved (Tab to the mute button) or the key
     // may be released over a control. Keys the rink never latched (Space on a
     // focused button, which must still click it) are left entirely to the page.
-    if (!input.keys.has(e.code)) return;
-    applyHumanKey(input, e.code, false);
+    const holders = slots.filter((slot) => slot.input.keys.has(e.code));
+    if (holders.length === 0) return;
+    for (const slot of holders) applyHumanKey(slot.input, e.code, false, slot.layout);
     e.preventDefault();
   };
-  const onFocusOut = (): void => clearHeld(input);
-  const onBlur = (): void => clearHeld(input);
+  const onFocusOut = clearAll;
+  const onBlur = clearAll;
   const onVisibility = (): void => {
-    if (document.hidden) clearHeld(input);
+    if (document.hidden) clearAll();
   };
   const onPointerDownOutside = (e: PointerEvent): void => {
     // A press on the chrome (mute, CRT, hub, pads) is the page's; drop any
-    // steering target so a held drag cannot survive it.
+    // steering target so a held drag cannot survive it. A second finger is
+    // different: the first one is still down on the rink, so tapping SHOOT
+    // with it must not stop the skater.
+    if (!e.isPrimary) return;
     if (!focusHost || !(e.target instanceof Node) || focusHost.contains(e.target)) return;
-    input.steer = null;
+    for (const slot of slots) slot.input.steer = null;
   };
   const onSlotPointerDown = (): void => {
     // A press on the rink gives it the keyboard (Tab/Enter/Space on the chrome
@@ -97,10 +113,14 @@ export function wireRinkInput(
       document.removeEventListener('visibilitychange', onVisibility);
       focusHost?.removeEventListener('pointerdown', onSlotPointerDown);
       focusHost?.removeEventListener('focusout', onFocusOut);
-      clearHeld(input);
+      clearAll();
       focusHost = null;
     },
     isFocused: focused,
     host: () => focusHost,
   };
+}
+
+function isSlots(players: HumanInputState | readonly KeySlot[]): players is readonly KeySlot[] {
+  return Array.isArray(players);
 }

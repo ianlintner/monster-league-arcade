@@ -1,7 +1,7 @@
 /** The debug handle the scene exposes on window.__mlh for scripted tests/screenshots. */
 import type { CameraFrame } from './camera';
 import type { Vec } from '../sim/types';
-import type { ScoreSnapshot } from './scoreboard';
+import type { MatchResult, ScoreSnapshot } from './scoreboard';
 import type { BenchResult } from './bench';
 
 export interface HockeyDebugHandle {
@@ -17,6 +17,8 @@ export interface HockeyDebugHandle {
     puckScreen: Vec;
     /** The controlled skater and its screen position, plus any held steer target. */
     controlled: { id: string; x: number; y: number; screen: Vec; steer: Vec | null };
+    /** Each local player's team and the skater they drive (two in a two-player match). */
+    humans: Array<{ team: 'home' | 'away'; id: string; x: number; y: number }>;
     puckRadiusPx: number;
     frame: CameraFrame;
     frameMs: number[];
@@ -28,13 +30,7 @@ export interface HockeyDebugHandle {
   pause(on: boolean): void;
   isPaused(): boolean;
   /** Final scoreboard data for the results screen. */
-  matchResult(): {
-    home: number;
-    away: number;
-    winner: 'home' | 'away' | null;
-    reason: string;
-    shootout: { home: number; away: number } | null;
-  };
+  matchResult(): MatchResult;
   /** Force a shot from the controlled skater and render it. */
   demoShot(): void;
   /** Force a goal into the right net and render it. */

@@ -14,6 +14,25 @@ export interface ScoreSnapshot {
   phase: string;
 }
 
+/** Final scoreboard data for the results screen. */
+export interface MatchResult {
+  home: number;
+  away: number;
+  winner: 'home' | 'away' | null;
+  reason: string;
+  shootout: MatchState['shootout'];
+}
+
+export function matchResult(m: MatchState): MatchResult {
+  return {
+    home: m.stats.goals.home,
+    away: m.stats.goals.away,
+    winner: m.winner,
+    reason: m.endReason ?? 'SCORE',
+    shootout: m.shootout,
+  };
+}
+
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds - 1e-6));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -54,7 +73,7 @@ export function bannerText(m: MatchState): string {
     case 'PENALTY':
       return 'PENALTY — CARNAGE!';
     case 'PERIOD_END':
-      return `END OF PERIOD ${m.period}`;
+      return m.period >= m.cfg.periods ? 'FINAL HORN' : `END OF PERIOD ${m.period}`;
     case 'MATCH_END':
       return finalBanner(m);
     default:

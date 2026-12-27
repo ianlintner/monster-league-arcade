@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyHumanInput } from './inputModel';
+import { DUO_LAYOUTS, emptyHumanInput } from './inputModel';
 import { wireRinkInput } from './rinkInputWiring';
 
 /** Dispatch a bubbling key event from the given target (window listeners see it). */
@@ -94,5 +94,38 @@ describe('wireRinkInput', () => {
     host.blur();
     host.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(document.activeElement).not.toBe(host);
+  });
+
+  it('a second finger on an order pad does not drop the finger that is steering', () => {
+    const input = emptyHumanInput();
+    const wiring = wireRinkInput(host, input, () => {});
+    input.steer = { x: 10, y: 10 };
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: false }));
+    expect(input.steer).toEqual({ x: 10, y: 10 });
+    // A fresh press on the page chrome still does.
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));
+    expect(input.steer).toBeNull();
+    wiring.detach();
+  });
+
+  it('routes each key to the player who owns it', () => {
+    const one = emptyHumanInput();
+    const two = emptyHumanInput();
+    const wiring = wireRinkInput(
+      host,
+      [
+        { input: one, layout: DUO_LAYOUTS[0] },
+        { input: two, layout: DUO_LAYOUTS[1] },
+      ],
+      () => {},
+    );
+    host.focus();
+    key(host, 'keydown', 'KeyW');
+    key(host, 'keydown', 'ArrowDown');
+    expect([one.up, one.down, two.up, two.down]).toEqual([true, false, false, true]);
+    key(host, 'keyup', 'KeyW');
+    expect([one.up, two.down]).toEqual([false, true]);
+    wiring.detach();
+    expect(two.down).toBe(false);
   });
 });

@@ -38,4 +38,12 @@ describe('hockey score display', () => {
     expect(finalBanner(tie)).toContain('TIE GAME');
     expect(bannerText(tie)).toContain('FINAL  0 - 0');
   });
+
+  it('calls the last break the final horn, not another period', () => {
+    const m = createMatch({ ...DEFAULT_CONFIG, periods: 3 });
+    m.phase = 'PERIOD_END';
+    expect(bannerText(m)).toBe('END OF PERIOD 1');
+    m.period = 3;
+    expect(bannerText(m)).toBe('FINAL HORN');
+  });
 });
