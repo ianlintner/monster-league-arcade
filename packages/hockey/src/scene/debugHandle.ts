@@ -6,6 +6,8 @@ import type { BenchResult } from './bench';
 
 export interface HockeyDebugHandle {
   state(): {
+    /** The dice this match was dealt; the same seed and orders replay the same match. */
+    seed: number;
     phase: string;
     period: number;
     clock: number;

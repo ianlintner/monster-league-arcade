@@ -268,6 +268,7 @@ export class RinkScene extends Phaser.Scene {
         );
         this.puckRadiusLogical = metrics.radiusLogical;
         return {
+          seed: this.match.cfg.seed,
           phase: this.match.phase,
           period: this.match.period,
           clock: this.match.clock,

@@ -303,6 +303,24 @@ test('a returning player is asked again, with the last choices kept', async ({ p
   await expect(overlay(page)).toHaveAttribute('data-cpu', 'nasty');
 });
 
+test('a rematch deals new dice, unless the URL fixes the seed', async ({ page }) => {
+  const seeds = async (): Promise<number[]> => {
+    const first = (await hockeyState(page)).seed;
+    await page.keyboard.press('KeyP');
+    await page.getByTestId('hockey-pause-restart').click();
+    await waitForMatch(page);
+    return [first, (await hockeyState(page)).seed];
+  };
+  await page.goto('/hockey/');
+  await page.getByTestId('hockey-faceoff').click();
+  await waitForMatch(page);
+  const free = await seeds();
+  expect(free[1]).not.toBe(free[0]);
+  await page.goto('/hockey/?seed=42');
+  await waitForMatch(page);
+  expect(await seeds()).toEqual([42, 42]);
+});
+
 test('SHOOT skips the wait between periods', async ({ page }) => {
   await page.goto('/hockey/?seed=666');
   await waitForMatch(page);

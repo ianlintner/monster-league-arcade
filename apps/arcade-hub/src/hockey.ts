@@ -178,8 +178,20 @@ function focusRink(): void {
   host?.focus({ preventScroll: true });
 }
 
-/** Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. */
-function startMatch(setup: HockeySetup, takeFocus = true): void {
+/**
+ * Every match a player starts gets its own dice, so a rematch is a new game with new
+ * face-offs. A ?seed= URL (and the direct boot the tests use) stays repeatable.
+ */
+function matchSeed(playerStarted: boolean): number {
+  if (params.has('seed') || !playerStarted) return parseSeed(params.get('seed'));
+  return Math.floor(Math.random() * 0x100000000);
+}
+
+/**
+ * Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. A match the
+ * player asked for (a menu button) also takes the keyboard; a page load does not.
+ */
+function startMatch(setup: HockeySetup, playerStarted = true): void {
   saveHockeySetup(setup, window.localStorage);
   current = setup;
   home = setup.home;
@@ -194,7 +206,7 @@ function startMatch(setup: HockeySetup, takeFocus = true): void {
   game = null;
   if (!host) return;
   game = bootHockey(host, {
-    config: hockeyConfigFor(setup, parseSeed(params.get('seed'))),
+    config: hockeyConfigFor(setup, matchSeed(playerStarted)),
     audioSink: audio,
     reducedMotion: reduced,
     onScore: renderScorebug,
@@ -211,7 +223,7 @@ function startMatch(setup: HockeySetup, takeFocus = true): void {
   game.events.once('ready', relayout);
   game.scale?.on?.('resize', relayout);
   setTimeout(relayout, 0);
-  if (takeFocus) focusRink();
+  if (playerStarted) focusRink();
 }
 
 function resumeMatch(): void {

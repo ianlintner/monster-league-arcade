@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 /** The slice of the hockey debug handle (window.__mlh) the full-match specs read. */
 export interface HockeyHandle {
   state(): {
+    seed: number;
     phase: string;
     period: number;
     clock: number;
