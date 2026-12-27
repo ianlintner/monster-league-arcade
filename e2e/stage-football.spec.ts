@@ -107,15 +107,65 @@ test('right on the stick runs to the right of the picture', async ({ page }) => 
   await page.keyboard.up(P1.right);
 });
 
-test('a pass: open the windows, throw to a receiver, the play ends', async ({ page }) => {
+/** What one frame showed of a pass. */
+interface PassFrame {
+  windowsOpen: boolean;
+  ball: { u: number; w: number; how: string };
+  receivers: { id: string; u: number; w: number }[];
+}
+
+/** Keep what every frame shows from now on, so nothing is missed on a slow machine. */
+const film = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const view = window as unknown as {
+      __reel: PassFrame[];
+      __mlf: { windowsOpen: boolean };
+      __stage: Pick<PassFrame, 'ball'> & { players: PassFrame['receivers'] };
+    };
+    view.__reel = [];
+    const look = (): void => {
+      const { ball, players } = view.__stage;
+      const receivers = players.filter(({ id }) => /^home-(WR\/TE|RB2\/WR|RB1)$/.test(id));
+      const { windowsOpen } = view.__mlf;
+      view.__reel.push({ windowsOpen, ball: { ...ball }, receivers });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+
+test('a pass: the windows open, the ball flies to the chosen receiver, the play ends', async ({
+  page,
+}) => {
   const errors = trackErrors(page);
   await open(page);
   await snap(page, P1.C);
-  await page.waitForTimeout(500);
+  await film(page);
   await tap(page, P1.C);
-  await page.waitForTimeout(400);
-  await tap(page, P1.A);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __mlf: { windowsOpen: boolean } }).__mlf.windowsOpen,
+      ),
+    )
+    .toBe(true);
+  // To B, because a throw that forgets the choice goes to A.
+  await tap(page, P1.B);
   await expect.poll(async () => (await see(page)).mode, { timeout: 15_000 }).toBe('PICK');
+
+  const { reel, kind } = await page.evaluate(() => {
+    const view = window as unknown as {
+      __reel: PassFrame[];
+      __mlf: { session: { lastResult: { kind: string } | null } };
+    };
+    return { reel: view.__reel, kind: view.__mlf.session.lastResult?.kind };
+  });
+  expect(kind).toMatch(/^(PASS_|INTERCEPTION)/);
+  const flight = reel.filter(({ ball }) => ball.how === 'flying');
+  expect(flight.length).toBeGreaterThan(1);
+  const { ball, receivers } = flight.at(-1)!;
+  const far = (r: { u: number; w: number }): number => Math.hypot(r.u - ball.u, r.w - ball.w);
+  receivers.sort((a, b) => far(a) - far(b));
+  expect(receivers.map(({ id }) => id)[0]).toBe('home-RB2/WR');
   expect(errors).toEqual([]);
 });
 

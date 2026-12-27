@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { receiverBadges } from './receivers';
 import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
@@ -59,4 +60,35 @@ describe('a match on the stage', () => {
       expect(match.stage.players).toHaveLength(14);
     });
   }
+});
+
+describe('a pass on the stage', () => {
+  it.each([
+    ['A', 'home-WR/TE'],
+    ['B', 'home-RB2/WR'],
+    ['C', 'home-RB1'],
+  ] as const)('flies to the receiver under the letter %s', (letter, id) => {
+    match = startMatch();
+    const { scene, stage, tap } = match;
+    for (const button of ['C', 'C', 'C'] as const) tap(button);
+    expect(scene.windowsOpen).toBe(true);
+    expect(receiverBadges(scene).get(id)).toBe(letter);
+
+    tap(letter);
+    const receiver = scene.live!.actors.find((actor) => actor.id === id)!;
+    const { toX, toY } = scene.ballFlight!;
+    // He took one more step in the tick of the throw.
+    expect(Math.hypot(toX - receiver.x, toY - receiver.y)).toBeLessThan(0.3);
+    expect([...receiverBadges(scene)]).toEqual([[id, letter]]);
+    let last = { ...stage.ball };
+    match.until(
+      () => !scene.ballFlight,
+      () => {
+        if (stage.ball.how === 'flying') last = { ...stage.ball };
+      },
+    );
+    const waiting = stage.players.find((player) => player.id === id)!;
+    expect(Math.hypot(last.u - waiting.u, last.w - waiting.w)).toBeLessThan(1.5);
+    expect(scene.session.lastResult!.kind).toMatch(/^(PASS_|INTERCEPTION)/);
+  });
 });
