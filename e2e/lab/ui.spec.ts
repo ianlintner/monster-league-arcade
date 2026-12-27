@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from '../errors';
 import { P1, tap } from '../keys';
-import { actions, field, open, view, words } from './workshop';
+import { actions, choosing, field, open, view, words } from './workshop';
 
 /**
  * The interface workshop: the screens of the interface kit in a real browser, with the real build,
@@ -137,6 +137,7 @@ test('keyboard: teams and arena, a trick and a play, only the score stays, the n
   await expect(words(page)).toContainText('Ghoul Gas');
   await tap(page, P1.A);
   await expect(words(page)).toContainText('6 left, 1 set for this play');
+  await choosing(page);
   await tap(page, P1.B);
   await expect.poll(async () => (await view(page)).phase).toBe('PRE_SNAP');
   await expect.poll(async () => (await view(page)).hots.map((h) => h.id)).toEqual(['START']);
