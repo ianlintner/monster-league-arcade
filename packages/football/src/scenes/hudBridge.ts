@@ -52,6 +52,9 @@ export interface HudState {
   controllers?: ControllerMap;
   /** Team whose player is currently choosing play/nasty; defaults to possession. */
   activeTeam?: TeamId;
+  /** False while the last play's result is still showing before the final card.
+   *  Absent = the card is up as soon as the session is GAME_OVER. */
+  gameOver?: boolean;
   /** L6: Monster Bowl result returns to the bracket instead of rematching. */
   isBowl?: boolean;
 }
@@ -105,37 +108,57 @@ export function composeReadyLine(s: HudState): ReadyLine {
   return { readyText: line, controlLine: line, promptLine: prompt };
 }
 
+/** What A/B/C really call on this down: 4th down swaps in the punt and field goal. */
+function touchPlayCall(down: number): string {
+  const names = { RUN: 'Run', PASS: 'Pass', PUNT: 'Punt', FIELD_GOAL: 'Field goal' } as const;
+  const calls = catalogForDown(down).map((play, i) => {
+    const name = down >= 4 && play.kind === 'RUN' ? 'Go for it' : names[play.kind];
+    return `[${'ABC'[i]}] ${name}`;
+  });
+  return `Call the play — ${calls.join(' · ')}`;
+}
+
+/** The final-result card owns the screen (not merely: the session has ended). */
+function finalCardUp(s: HudState): boolean {
+  return s.session.phase === 'GAME_OVER' && s.mode === 'BANNER' && s.gameOver !== false;
+}
+
 /** Touch-mode instruction line: arcade button names, never WASD/key binds. */
 function composeTouchPrompt(s: HudState, down: string): string {
-  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
+  if (finalCardUp(s)) return '';
+  const hotSeat = twoPlayer(s);
+  // In 1P the away side is the CPU; in 2P both sides are human, and the active
+  // player defends when it is not the team with the ball (same rule as the
+  // keyboard 2P prompts use `choosingTeam` for).
   const onDefense = s.session.possession === 'away';
-  if (twoPlayer(s)) {
-    // No keyboard player-hint prefix on touch: it names WASD/ZXC binds.
-    if (s.mode === 'PICK') return 'D-Pad select · [A] Pick play';
-    if (s.mode === 'PRE_SNAP') return 'Pre-Snap: [C] Hike · [A] Audible · [B] Ref';
-    if (s.mode === 'LIVE') {
-      return onDefense
-        ? `Defense: D-Pad run · [B] Switch · [A] Dive`
-        : `Live: D-Pad run · [A] Dive · [C] Turbo`;
-    }
-    return s.bannerText;
-  }
+  const cpuOffense = !hotSeat && onDefense;
+  const twoPlayerDefense = hotSeat && choosingTeam(s) !== s.session.possession;
+  // 2P shares the same arcade button names; only the (keyboard) player-hint
+  // prefix is dropped, so fourth-down calls and kick instructions stay truthful
+  // for the hot-seat player too.
   switch (s.mode) {
     case 'PICK':
       if (s.cpuPlayId) return `CPU OFFENSE — ${getOffensePlay(s.cpuPlayId).name}`;
-      if (onDefense) return 'CPU has the ball — it is calling its play';
-      return `Call the play — [A] Run · [B] Run · [C] Pass`;
+      if (cpuOffense) return 'CPU has the ball — it is calling its play';
+      return touchPlayCall(s.session.down);
     case 'PRE_SNAP':
+      if (hotSeat) {
+        return twoPlayerDefense
+          ? `Defense: [A] Audible · [B] Ref · ${down}`
+          : 'Pre-Snap: [C] Hike · [A] Audible · [B] Ref';
+      }
       return onDefense
         ? `Defense: [A] Audible · [B] Ref · ${down}`
         : `Pre-Snap: [C] Hike · [A] Audible · [B] Ref`;
     case 'LIVE':
+      if (s.isKickPlay && cpuOffense) return `CPU is kicking · ${down}`;
       if (s.isKickPlay) {
         return s.kickLocked === null
           ? `Hold [C] to sweep the kick meter, release to lock · ${down}`
           : `Kick locked · ${down}`;
       }
-      if (onDefense) return 'Defense: D-Pad steer · [B] Switch · [A] Dive tackle';
+      if (onDefense && !hotSeat) return 'Defense: D-Pad steer · [B] Switch · [A] Dive tackle';
+      if (twoPlayerDefense) return 'Defense: D-Pad run · [B] Switch · [A] Dive';
       if (s.isPassPlay) {
         return s.windowsOpen
           ? 'Passing: [A] [B] [C] throw to receiver (hold = bullet)'
@@ -151,7 +174,7 @@ function composeTouchPrompt(s: HudState, down: string): string {
 function composePrompt(s: HudState, down: string): string {
   // The terminal result card owns the restart instructions; the floating prompt
   // and the docked control bar must not repeat them on top of the field.
-  if (s.session.phase === 'GAME_OVER' && s.mode === 'BANNER') return '';
+  if (finalCardUp(s)) return '';
   if (isTouchMode()) return composeTouchPrompt(s, down);
   const onDefense = s.session.possession === 'away';
   if (twoPlayer(s)) return composeTwoPlayerPrompt(s, onDefense, down);
@@ -170,6 +193,7 @@ function composePrompt(s: HudState, down: string): string {
         ? `Defense: CPU snaps shortly — [A=J] Audible · [A→C → A/B/C] Nasty · [B=K → A/B] Ref · ${down}`
         : `Pre-Snap: [C=L] Hike · [A=J] Audible · [A→C → A/B/C] Nasty · [B=K → A/B] Ref · ${down}`;
     case 'LIVE':
+      if (s.isKickPlay && onDefense) return `CPU is kicking · ${down}`;
       if (s.isKickPlay) {
         return s.kickLocked === null
           ? `Hold [C=L] to sweep the kick meter, release to lock · ${down}`
@@ -282,8 +306,14 @@ export function clearBannerIfNotActive(doc: Document, mode: HudState['mode']): v
 }
 
 /** Sync the broadcast HUD's game-state cells (casualty skulls, down & distance,
- *  play clock, ball position, bribed-ref badge) from `GameSession` in place. */
-export function syncHud(doc: Document, session: GameSession): void {
+ *  play clock, ball position, bribed-ref badge) from `GameSession` in place.
+ *  `finalCard` dims the field behind the result card; it stays false while the last
+ *  play's result is still being read. */
+export function syncHud(
+  doc: Document,
+  session: GameSession,
+  finalCard = session.phase === 'GAME_OVER',
+): void {
   const root =
     doc.querySelector('.gsn-scorebug-shell') ?? doc.querySelector('[data-testid="scorebug"]');
   if (!root) return;
@@ -295,7 +325,7 @@ export function syncHud(doc: Document, session: GameSession): void {
     const pip = root.querySelector(`[data-testid="possession-${side}"]`);
     if (pip) pip.setAttribute('data-possession', String(s.possession === side));
   }
-  doc.body?.classList.toggle('gsn-game-over', s.phase === 'GAME_OVER');
+  doc.body?.classList.toggle('gsn-game-over', finalCard);
 
   for (const side of ['home', 'away'] as const) {
     const row = root.querySelector(`[data-testid="skulls-${side}"]`);

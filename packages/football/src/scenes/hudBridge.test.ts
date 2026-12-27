@@ -63,6 +63,9 @@ describe('syncHud', () => {
     expect(document.body.classList.contains('gsn-game-over')).toBe(true);
     syncHud(document, { ...base, phase: 'LIVE', possession: 'home' } as unknown as GameSession);
     expect(document.body.classList.contains('gsn-game-over')).toBe(false);
+    // The match has ended but the extra-point result is still up: do not dim it yet.
+    syncHud(document, base, false);
+    expect(document.body.classList.contains('gsn-game-over')).toBe(false);
     host.remove();
   });
 });
@@ -96,6 +99,17 @@ describe('composeReadyLine', () => {
     const line = composeReadyLine(s);
     expect(line.promptLine).toBe('');
     expect(line.controlLine).not.toContain('play again');
+  });
+
+  it('keeps showing the last result until the final card is up', () => {
+    const s = hudState(10);
+    s.session = { ...s.session, phase: 'GAME_OVER' } as unknown as GameSession;
+    s.mode = 'BANNER';
+    s.bannerText = 'EXTRA POINT GOOD! +1';
+    s.gameOver = false;
+    expect(composeReadyLine(s).promptLine).toBe('EXTRA POINT GOOD! +1');
+    s.gameOver = true;
+    expect(composeReadyLine(s).promptLine).toBe('');
   });
 
   it('keeps desktop keyboard prompts unchanged without touch mode', () => {
@@ -145,6 +159,58 @@ describe('composeReadyLine', () => {
     const hotSeat = composeReadyLine(two).promptLine;
     expect(hotSeat).not.toContain('WASD');
     expect(hotSeat).not.toContain('arrows + Z/X/C');
+    document.body.classList.remove('gsn-touch-ready');
+  });
+
+  it('names the special-teams calls on 4th down for touch players', () => {
+    document.body.classList.add('gsn-touch-ready');
+    const s = hudState(7); // down 4: A punts, B kicks, C goes for it
+    const fourth = composeReadyLine(s).promptLine;
+    expect(fourth).toContain('[A] Punt');
+    expect(fourth).toContain('[B] Field goal');
+    expect(fourth).toContain('[C] Go for it');
+    s.session = { ...s.session, down: 1 } as unknown as GameSession;
+    expect(composeReadyLine(s).promptLine).toContain('[A] Run · [B] Run · [C] Pass');
+    document.body.classList.remove('gsn-touch-ready');
+  });
+
+  it('never asks the defending player to work the meter on a CPU kick', () => {
+    for (const touch of [true, false]) {
+      document.body.classList.toggle('gsn-touch-ready', touch);
+      const s = hudState(7);
+      s.session = { ...s.session, possession: 'away' } as unknown as GameSession;
+      s.mode = 'LIVE';
+      s.isKickPlay = true;
+      s.cpuPlayId = 'PUNT';
+      const line = composeReadyLine(s).promptLine;
+      expect(line).toContain('CPU is kicking');
+      expect(line).not.toContain('Hold');
+      s.session = { ...s.session, possession: 'home' } as unknown as GameSession;
+      s.cpuPlayId = null;
+      expect(composeReadyLine(s).promptLine).toContain('Hold [C');
+    }
+    document.body.classList.remove('gsn-touch-ready');
+  });
+
+  it('gives 2P touch players the real fourth-down calls and the kick meter', () => {
+    document.body.classList.add('gsn-touch-ready');
+    const two = hudState(7); // down 4: A punts, B kicks, C goes for it
+    two.controllers = CONTROLLERS_2P;
+    expect(composeReadyLine(two).promptLine).toContain('[A] Punt');
+    expect(composeReadyLine(two).promptLine).toContain('[B] Field goal');
+    expect(composeReadyLine(two).promptLine).toContain('[C] Go for it');
+
+    // A human kick (either side) is worked on the pad's C button, not "run/turbo".
+    for (const possession of ['home', 'away'] as const) {
+      two.session = { ...two.session, possession } as unknown as GameSession;
+      two.mode = 'LIVE';
+      two.isKickPlay = true;
+      two.kickLocked = null;
+      const live = composeReadyLine(two).promptLine;
+      expect(live, `${possession} kick`).toContain('Hold [C] to sweep the kick meter');
+      expect(live).not.toContain('CPU is kicking');
+      expect(live).not.toContain('D-Pad run');
+    }
     document.body.classList.remove('gsn-touch-ready');
   });
 });

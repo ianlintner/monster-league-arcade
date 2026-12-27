@@ -11,6 +11,9 @@ import { CARNAGE_LIMIT } from '../sim/Roster';
 import type { NastyKind } from '../sim/Playbook';
 import { NASTY_INFO } from '../sim/DirtyTricks';
 import type { MatchDifficulty } from '../scenes/matchSetup';
+import { bannerTitle, type BannerKind } from './bannerCopy';
+
+export { bannerKindForText, type BannerKind } from './bannerCopy';
 
 /** Serialisable snapshot of everything the broadcast HUD displays. */
 export interface HudState {
@@ -326,17 +329,6 @@ export function buildCpuHuddleOverlay(opts: {
   return overlay;
 }
 
-export type BannerKind =
-  | 'TOUCHDOWN'
-  | 'TURNOVER'
-  | 'FUMBLE'
-  | 'NASTY'
-  | 'PENALTY'
-  | 'CASUALTY'
-  | 'REF_LIQUIDATED'
-  | 'FORFEIT'
-  | 'NEUTRAL';
-
 export function buildBroadcastBanner(kind: BannerKind, detail = ''): HTMLElement {
   const banner = el('div', 'gsn-banner gsn-banner--kinetic');
   banner.setAttribute('data-testid', 'banner');
@@ -347,29 +339,6 @@ export function buildBroadcastBanner(kind: BannerKind, detail = ''): HTMLElement
   const body = el('span', 'gsn-banner__body', detail);
   banner.append(head, body);
   return banner;
-}
-
-function bannerTitle(kind: BannerKind): string {
-  switch (kind) {
-    case 'TOUCHDOWN':
-      return 'TOUCHDOWN!';
-    case 'TURNOVER':
-      return 'TURNOVER!';
-    case 'FUMBLE':
-      return 'FUMBLE!';
-    case 'NASTY':
-      return 'NASTY AUDIBLE ACTIVATED!';
-    case 'PENALTY':
-      return 'BOGUS PENALTY!';
-    case 'CASUALTY':
-      return 'PLAYER LIQUIDATED!';
-    case 'REF_LIQUIDATED':
-      return 'REF LIQUIDATED!';
-    case 'FORFEIT':
-      return 'FORFEIT BY CARNAGE!';
-    case 'NEUTRAL':
-      return 'PLAY RESULT';
-  }
 }
 
 /** The terminal-match result screen (winner, final score, reason, restart hint).
@@ -546,24 +515,6 @@ export function buildPatOverlay(opts: {
   );
   overlay.append(choices);
   return overlay;
-}
-
-/** Classify a `GameSession.bannerFor` headline into a broadcast banner kind. */
-export function bannerKindForText(text: string): BannerKind {
-  const t = text.toUpperCase();
-  if (t.startsWith('TOUCHDOWN')) return 'TOUCHDOWN';
-  if (t.startsWith('INTERCEPTED') || t.startsWith('TURNOVER ON DOWNS')) return 'TURNOVER';
-  if (t.startsWith('FUMBLE')) return 'FUMBLE';
-  if (t.startsWith('REF LIQUIDATED') || t.startsWith('REF BASHING')) return 'REF_LIQUIDATED';
-  if (t.startsWith('FORFEIT')) return 'FORFEIT';
-  if (t.includes('YARDS —')) return 'PENALTY';
-  if (t.startsWith('PLAYER LIQUIDATED')) return 'CASUALTY';
-  if (t.includes('NASTY')) return 'NASTY';
-  // Scoring and ordinary-play lines from `bannerFor` (SAFETY!, FIELD GOAL IS
-  // GOOD!, FIELD GOAL NO GOOD, PUNT, SACKED!, INCOMPLETE, FIRST DOWN!, +N YARDS)
-  // are not a casualty: fall through to a neutral broadcast banner rather than
-  // mislabelling every routine play as "PLAYER LIQUIDATED!".
-  return 'NEUTRAL';
 }
 
 /** Bottom dynamic context bar with a per-context button legend. */

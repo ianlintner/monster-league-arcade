@@ -89,6 +89,11 @@ test('Monster Bowl: bracket, semifinal, reload resume, champion and MVP', async 
   await tap(page, P1.A);
   await playToResult(page);
   await backToBracket(page);
+  // The finished match took its prompt and its H listener with it: nothing reopens the
+  // beaten opponent's card over the bracket.
+  await expect(page.getByTestId('onboard-prompt')).toHaveCount(0);
+  await page.keyboard.press('KeyH');
+  await expect(page.getByTestId('controls-card')).toHaveCount(0);
   // The semifinal score is recorded; both CPU-played semis show numbers.
   await expect(page.getByTestId('bracket-semi-1')).not.toContainText('—');
   await expect(page.getByTestId('bracket-semi-2')).not.toContainText('—');

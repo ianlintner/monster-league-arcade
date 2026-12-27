@@ -225,3 +225,131 @@ test.describe('landscape live', () => {
     await assertLiveLayout(page, 667, 390);
   });
 });
+
+/** On-screen box of `selector`, plus how much of the thumb controls it covers. */
+const placed = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (!el || !el.innerText.trim() || getComputedStyle(el).display === 'none') return null;
+    const b = el.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('.gsn-touch-btn')].some((button) => {
+      const t = button.getBoundingClientRect();
+      return b.left < t.right && t.left < b.right && b.top < t.bottom && t.top < b.bottom;
+    });
+    return {
+      width: b.width,
+      text: el.innerText,
+      font: parseFloat(getComputedStyle(el).fontSize),
+      inside: b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth,
+      clipped: el.scrollWidth > el.clientWidth + 1,
+      covered,
+    };
+  }, selector);
+
+const readable = { inside: true, clipped: false, covered: false };
+
+test.describe('small landscape phone (750x342)', () => {
+  test.use({ viewport: { width: 750, height: 342 }, hasTouch: true, isMobile: true });
+
+  test('every step says what to press, and the play result is on screen', async ({ page }) => {
+    await page.goto('/football/');
+    await expect(page.locator('#game canvas')).toBeVisible();
+    const bar = '.gsn-control-bar';
+    await expect.poll(async () => (await state(page)).mode).toBe('PICK');
+    await expect.poll(() => placed(page, bar)).toMatchObject(readable);
+    expect((await placed(page, bar))!.text).toContain('Call the play');
+
+    await tapControl(page, 'A');
+    await expect.poll(async () => (await state(page)).mode).toBe('PRE_SNAP');
+    await expect.poll(async () => (await placed(page, bar))?.text).toContain('[C] Hike');
+    expect(await placed(page, bar)).toMatchObject(readable);
+    await page.screenshot({ path: 'test-results/landscape-presnap-750x342.png' });
+
+    await tapControl(page, 'C');
+    await expect.poll(async () => (await placed(page, bar))?.text).toContain('D-Pad run');
+    expect(await placed(page, bar)).toMatchObject(readable);
+
+    const banner = '#banner > .gsn-banner--kinetic';
+    await expect.poll(() => placed(page, banner), { timeout: 15_000 }).not.toBeNull();
+    await page.waitForTimeout(300); // let the entrance animation settle
+    const result = await placed(page, banner);
+    expect(result).toMatchObject(readable);
+    expect(result!.font).toBeGreaterThanOrEqual(12);
+    await page.screenshot({ path: 'test-results/landscape-result-750x342.png' });
+  });
+});
+
+for (const size of [
+  { width: 320, height: 480 },
+  { width: 320, height: 568 },
+]) {
+  test.describe(`small phone held upright (${size.width}x${size.height})`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+    /** Boxes of `selectors` that share pixels with `selector`. */
+    const covers = (page: Page, selector: string, selectors: string[]) =>
+      page.evaluate(
+        ([sel, others]) => {
+          const a = document.querySelector(sel)!.getBoundingClientRect();
+          return others.filter((other) =>
+            [...document.querySelectorAll(other)].some((el) => {
+              const b = el.getBoundingClientRect();
+              return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+            }),
+          );
+        },
+        [selector, selectors] as const,
+      );
+
+    test('instructions and the result get a full-width line above the pad', async ({ page }) => {
+      await page.goto('/football/');
+      await expect(page.locator('#game canvas')).toBeVisible();
+      await expect.poll(async () => (await state(page)).mode).toBe('PICK');
+      await noOverflow(page, size.width);
+
+      // Every thumb button is on the screen, and nothing sits on top of the play cards.
+      for (const control of ['up', 'left', 'right', 'down', 'A', 'B', 'C', 'START']) {
+        const box = (await page.getByTestId(`touch-${control}`).boundingBox())!;
+        expect(box.x, control).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, control).toBeLessThanOrEqual(size.width);
+        expect(box.y + box.height, control).toBeLessThanOrEqual(size.height);
+      }
+      const bar = '.gsn-control-bar';
+      await expect.poll(() => placed(page, bar)).toMatchObject(readable);
+      expect((await placed(page, bar))!.text).toContain('Call the play');
+      expect(await covers(page, bar, ['.gsn-huddle__card'])).toEqual([]);
+      const cards = await page.evaluate(() => {
+        const panel = document.querySelector('#huddle')!.getBoundingClientRect();
+        return [...document.querySelectorAll('#huddle .gsn-huddle__card')].map((el) => {
+          const b = el.getBoundingClientRect();
+          return b.top >= panel.top && b.bottom <= panel.bottom;
+        });
+      });
+      expect(cards, 'all three play cards show without scrolling').toEqual([true, true, true]);
+
+      await tapControl(page, 'A');
+      await expect.poll(async () => (await placed(page, bar))?.text).toContain('[C] Hike');
+      const instruction = (await placed(page, bar))!;
+      expect(instruction).toMatchObject(readable);
+      expect(instruction.width, 'not a 16px sliver').toBeGreaterThan(200);
+      expect(instruction.font).toBeGreaterThanOrEqual(12);
+      expect(
+        await covers(page, '#game canvas', [bar, '#scorebug', '.gsn-touch-btn']),
+        'the field is clear',
+      ).toEqual([]);
+
+      await tapControl(page, 'C');
+      const banner = '#banner > .gsn-banner--kinetic';
+      await expect.poll(() => placed(page, banner), { timeout: 15_000 }).not.toBeNull();
+      await page.waitForTimeout(300); // let the entrance animation settle
+      const result = (await placed(page, banner))!;
+      expect(result).toMatchObject(readable);
+      expect(result.width, 'not a 16px sliver').toBeGreaterThan(120);
+      expect(result.font).toBeGreaterThanOrEqual(12);
+      await noOverflow(page, size.width);
+      await page.screenshot({
+        path: `test-results/upright-result-${size.width}x${size.height}.png`,
+      });
+    });
+  });
+}

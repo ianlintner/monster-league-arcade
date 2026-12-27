@@ -370,7 +370,34 @@ export function settleExpiredPeriod(s: MatchRuntime): boolean {
   const expired =
     phase === 'QUARTER_END' || phase === 'HALFTIME' || (phase === 'GAME_OVER' && !s.gameOver);
   if (!expired) return false;
+  // A banner on screen is still being read: the extra-point result after a last-snap
+  // touchdown, or the break announcement itself. `updateBanner` counts it down and then
+  // runs this same wind-down, so nothing here may cut it short.
+  if (s.mode === 'BANNER') return false;
   settleToNextHuddle(s);
+  return true;
+}
+
+/** Seconds a quarter-end or half-time banner stays up. */
+const PERIOD_BANNER_SECONDS = 3;
+
+/**
+ * Tell the player why the drive just stopped. Without this a half ended with the ball
+ * changing hands and moving to the 25 with no explanation. Returns true when it put the
+ * banner up; the next wind-down for the same quarter then advances the period.
+ */
+function announcePeriodEnd(s: MatchRuntime): boolean {
+  const { phase, quarter, score, roster } = s.session;
+  if (s.periodAnnounced === quarter) return false;
+  s.periodAnnounced = quarter;
+  const line = `${roster.home.faction} ${score.home} — ${score.away} ${roster.away.faction}`;
+  showBanner(
+    s,
+    phase === 'HALFTIME'
+      ? `HALF TIME · ${line} · ${roster[s.session.secondHalfReceiver].faction} get the ball`
+      : `END OF Q${quarter} · ${line}`,
+  );
+  s.bannerTimer = PERIOD_BANNER_SECONDS;
   return true;
 }
 
@@ -388,6 +415,7 @@ function settleToNextHuddle(s: MatchRuntime): void {
     else if (s.session.phase === 'KICKOFF') s.session.kickoff({ touchback: true });
     else if (s.session.phase === 'PLAY_OVER_BANNER') s.session.dismissBanner();
     else if (s.session.phase === 'QUARTER_END' || s.session.phase === 'HALFTIME') {
+      if (announcePeriodEnd(s)) return;
       s.session.advancePeriod();
     } else break;
   }

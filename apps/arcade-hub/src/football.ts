@@ -60,13 +60,17 @@ const host = document.getElementById('game');
 const storage = window.localStorage;
 let game: ReturnType<typeof bootFootball> | null = null;
 let activeScreen: { close(): void } | null = null;
+/** Stops the live-HUD watchers (see `watchLiveHud`); null when no match is on. */
+let stopWatchingHud: (() => void) | null = null;
 const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
   document.body.classList.remove('gsn-match-live');
-  window.removeEventListener('resize', applyIntegerScale);
+  window.removeEventListener('resize', refitForWindow);
+  stopWatchingHud?.();
+  stopWatchingHud = null;
   game?.destroy(true);
   game = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
@@ -102,8 +106,10 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   });
   // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
   requestAnimationFrame(() => {
-    applyIntegerScale();
-    window.addEventListener('resize', applyIntegerScale);
+    refitForWindow();
+    window.addEventListener('resize', refitForWindow);
+    stopWatchingHud?.();
+    stopWatchingHud = watchLiveHud();
   });
 }
 
@@ -209,6 +215,12 @@ if (savedRun) {
 // resize so a widened window re-targets the next integer step.
 const CANVAS_BACKING_W = 640;
 const CANVAS_BACKING_H = 360;
+/** Matches the "Small phone, no room between the thumbs" block in styles.css. */
+const SMALL_PHONE_QUERY =
+  '(max-width: 559px) and (max-height: 540px) and (pointer: coarse), ' +
+  '(max-width: 374px) and (max-height: 600px) and (pointer: coarse)';
+/** Thumb pad, the instruction slot above it, and the bezel edges. */
+const UPRIGHT_PAD_PX = 196;
 function applyIntegerScale(): void {
   const canvas = host?.querySelector<HTMLCanvasElement>('canvas');
   if (!canvas || !host) return;
@@ -216,24 +228,27 @@ function applyIntegerScale(): void {
   let availH = Math.min(window.innerHeight, document.documentElement.clientHeight);
   // Landscape phone: leave room for the compact top strip so the 16:9 field
   // stays fully on screen instead of pushing the touch pad below the fold.
-  if (document.body.classList.contains('gsn-match-live') && availH <= 500) {
+  // A small phone held upright also keeps the pad and the instruction slot clear.
+  const upright =
+    window.innerHeight > window.innerWidth && window.matchMedia(SMALL_PHONE_QUERY).matches;
+  if (document.body.classList.contains('gsn-match-live') && (availH <= 500 || upright)) {
     const strip =
       document.getElementById('scorebug')?.getBoundingClientRect().bottom ??
       document.querySelector('.gsn-header')?.getBoundingClientRect().bottom ??
       0;
-    availH = Math.max(240, availH - strip - 18);
+    availH = Math.max(upright ? 160 : 240, availH - strip - (upright ? UPRIGHT_PAD_PX : 18));
     // The field is the star in landscape: size it from the remaining height
     // and keep its 16:9 ratio, rather than stretching to the bezel's width.
     // Clamp by the bezel's usable width too: on a narrow landscape phone the
     // height-derived width (e.g. 633px at 667x390) would exceed the viewport
     // and produce a horizontal scrollbar despite the 100dvh CSS rule.
+    // Measure the bezel at full width: left to shrink around the current canvas it
+    // would make every re-fit a little narrower than the last. `clientWidth` already
+    // excludes the borders.
+    host.style.width = '100%';
     const bezelStyle = getComputedStyle(host);
     const bezelInnerW =
-      host.clientWidth -
-      parseFloat(bezelStyle.paddingLeft) -
-      parseFloat(bezelStyle.paddingRight) -
-      parseFloat(bezelStyle.borderLeftWidth) -
-      parseFloat(bezelStyle.borderRightWidth);
+      host.clientWidth - parseFloat(bezelStyle.paddingLeft) - parseFloat(bezelStyle.paddingRight);
     const maxFieldW = Math.max(240, Math.min(availW, bezelInnerW > 0 ? bezelInnerW : availW));
     const fieldH = Math.max(
       160,
@@ -276,4 +291,91 @@ function applyIntegerScale(): void {
   canvas.style.maxWidth = '100%';
   canvas.style.width = bezelInnerW > 0 ? `${bezelInnerW}px` : '100%';
   canvas.style.height = 'auto';
+}
+
+/** Room kept under the field for the play-result banner and the pinned prompt. */
+const DESKTOP_FOOTER_PX = 98;
+/** Height of an ordinary result (headline + one line), reserved before the first play. */
+const RESULT_BANNER_PX = 46;
+/** Clear space between the field, the result banner and the prompt. */
+const FOOTER_GAP_PX = 4;
+/** Below this the field is no longer playable; let the page scroll instead. */
+const MIN_FIELD_HEIGHT = 120;
+
+/** Tallest prompt and result banner seen at this window size. They only grow, so the
+ *  field keeps one size from play to play instead of pumping with every banner. */
+let promptRoom = 0;
+let bannerRoom = RESULT_BANNER_PX;
+
+function fitField(): void {
+  applyIntegerScale();
+  keepFieldOnScreen();
+}
+
+/** A new window size wraps the text differently: measure the footer from scratch. */
+function refitForWindow(): void {
+  promptRoom = 0;
+  bannerRoom = RESULT_BANNER_PX;
+  fitField();
+}
+
+/**
+ * Re-fit when a HUD row changes height with no window resize: the ref-status badge
+ * appears, the prompt or a long result wraps. The prompt strip is mounted by the scene
+ * once its art has loaded, well after boot, so pick it up when it joins the page.
+ */
+function watchLiveHud(): () => void {
+  const rows = new ResizeObserver(() => fitField());
+  for (const id of ['scorebug', 'banner']) {
+    const row = document.getElementById(id);
+    if (row) rows.observe(row);
+  }
+  let prompt: Element | null = null;
+  const findPrompt = (): void => {
+    const current = document.querySelector('.gsn-onboard-prompt');
+    if (current === prompt) return;
+    if (prompt) rows.unobserve(prompt);
+    prompt = current;
+    if (prompt) rows.observe(prompt);
+  };
+  const mounts = new MutationObserver(findPrompt);
+  mounts.observe(document.body, { childList: true });
+  findPrompt();
+  return () => {
+    rows.disconnect();
+    mounts.disconnect();
+  };
+}
+
+/** Room the desktop layout keeps free under the bezel for the result and the prompt. */
+function desktopFooterReserve(): number {
+  const prompt = document.querySelector<HTMLElement>('.gsn-onboard-prompt');
+  if (prompt && prompt.offsetHeight > 0) {
+    promptRoom = Math.max(promptRoom, window.innerHeight - prompt.getBoundingClientRect().top);
+  }
+  const banner = document.querySelector<HTMLElement>('#banner > .gsn-banner--kinetic');
+  if (banner) bannerRoom = Math.max(bannerRoom, banner.offsetHeight);
+  const stage = host?.parentElement;
+  const stageGap = stage ? parseFloat(getComputedStyle(stage).marginBottom) : 0;
+  return Math.max(DESKTOP_FOOTER_PX, stageGap + bannerRoom + FOOTER_GAP_PX + promptRoom);
+}
+
+/**
+ * Mouse-and-keyboard screens only (phones have their own layouts): when the field would
+ * run off the bottom of the window, shrink it to the height that is left. A laptop player
+ * otherwise loses the lower rows of the field and every play result below the fold.
+ */
+function keepFieldOnScreen(): void {
+  const canvas = host?.querySelector<HTMLCanvasElement>('canvas');
+  if (!canvas || !host || !window.matchMedia('(min-width: 641px) and (pointer: fine)').matches)
+    return;
+  const field = canvas.getBoundingClientRect();
+  const top = field.top + window.scrollY;
+  const bezelBottom = host.getBoundingClientRect().bottom - field.bottom;
+  const room = Math.floor(window.innerHeight - top - bezelBottom - desktopFooterReserve());
+  const height = Math.max(MIN_FIELD_HEIGHT, room);
+  if (field.height <= height) return;
+  host.style.width = '';
+  canvas.style.height = `${height}px`;
+  canvas.style.width = `${Math.round((height * CANVAS_BACKING_W) / CANVAS_BACKING_H)}px`;
 }

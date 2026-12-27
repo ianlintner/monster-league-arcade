@@ -8,6 +8,8 @@
  * never also picks a play), remembered in `localStorage`, and reopened with `?`/H.
  */
 
+import { getFaction, type FactionId } from '@monster-league/shared-core';
+
 export const SEEN_CONTROLS_KEY = 'mla.football.seenControls';
 
 /** Keys that reopen the card once dismissed (`?` is Shift+/ on most layouts). */
@@ -18,6 +20,9 @@ export interface Onboarding {
   isOpen(): boolean;
   /** Update the in-viewport prompt strip text. */
   setPrompt(text: string): void;
+  /** Remove the prompt strip, any open card and the capturing key listener.
+   *  Does not count as the player having read the card. */
+  dispose(): void;
 }
 
 function safeStorage(win: Window): Storage | null {
@@ -36,35 +41,68 @@ export function hasSeenControls(storage: Pick<Storage, 'getItem'> | null): boole
   }
 }
 
-/** The controls card content: goal, attack direction and the working keys. */
-export function buildControlsCard(doc: Document): HTMLElement {
+/** Who is reading the card and who they are about to play. */
+export interface ControlsCardOptions {
+  /** Touch players get the on-screen button names instead of keyboard keys. */
+  touch?: boolean;
+  /** The away team, named in the goal line. */
+  opponent?: FactionId;
+}
+
+const KEYBOARD_ROWS: [string, string][] = [
+  ['Huddle', 'J / K / L call a play'],
+  ['Pre-snap', 'L hikes the ball'],
+  ['Run', 'WASD run · J dive · L turbo'],
+  ['Pass', 'L opens receiver windows · J / K / L throw'],
+  ['Kick', 'Hold L, let go mid-meter'],
+  ['Defense', 'WASD steer defender · K switch · J dive tackle'],
+  ['Sound', 'M mutes / unmutes'],
+  ['This card', '? or H reopens it'],
+];
+
+const TOUCH_ROWS: [string, string][] = [
+  ['Huddle', 'A / B / C call a play'],
+  ['Pre-snap', 'C hikes the ball'],
+  ['Run', 'D-pad run · A dive · hold C for turbo'],
+  ['Pass', 'C opens receiver windows · A / B / C throw'],
+  ['Kick', 'Hold C, let go mid-meter'],
+  ['Defense', 'D-pad steer defender · B switch · A dive tackle'],
+];
+
+/** Short team name: the last word of the franchise ("Rotting Deadskins"). */
+function teamName(id: FactionId): string {
+  return getFaction(id).name.split(' ').at(-1)!;
+}
+
+/** The controls card content: goal, attack direction and the working controls. */
+export function buildControlsCard(doc: Document, options: ControlsCardOptions = {}): HTMLElement {
+  const { touch = false, opponent = 'deadskins' } = options;
   const card = doc.createElement('div');
   card.className = 'gsn-controls-card';
   card.setAttribute('data-testid', 'controls-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', 'How to play');
-  const rows: [string, string][] = [
-    ['Huddle', 'J / K / L call a play'],
-    ['Pre-snap', 'L hikes the ball'],
-    ['Run', 'WASD run · J dive · L turbo'],
-    ['Pass', 'L opens receiver windows · J / K / L throw'],
-    ['Defense', 'WASD steer defender · K switch · J dive tackle'],
-    ['Sound', 'M mutes / unmutes'],
-    ['This card', '? or H reopens it'],
-  ];
+  const rows = touch ? TOUCH_ROWS : KEYBOARD_ROWS;
   const keyRows = rows.map(([k, v]) => `<li><b>${k}</b> <span>${v}</span></li>`).join('');
   card.innerHTML =
     '<h2 class="gsn-controls-card__title">HOW TO PLAY</h2>' +
-    '<p><b>Goal:</b> score more than the Deadskins. Lose 4 monsters and you forfeit.</p>' +
+    `<p><b>Goal:</b> score more than the ${teamName(opponent)}. Lose 4 monsters and you forfeit.</p>` +
     '<p><b>Attack direction:</b> you drive <b>→ to the right</b>, toward the glowing arrow in the far end zone.</p>' +
     `<ul class="gsn-controls-card__keys">${keyRows}</ul>` +
-    '<p class="gsn-controls-card__dismiss">Press any key to start, or tap GOT IT.</p>' +
+    `<p class="gsn-controls-card__dismiss">${touch ? 'Tap GOT IT to start.' : 'Press any key to start, or tap GOT IT.'}</p>` +
     '<button class="gsn-controls-card__close" type="button" data-testid="controls-close">GOT IT</button>';
   return card;
 }
 
-/** Mount the prompt strip + controls card. Safe to call once per page. */
-export function mountOnboarding(doc: Document = document, win: Window = window): Onboarding {
+/** Resolve the card options at the moment the card is built, not at mount. */
+export type ControlsOptionsSource = ControlsCardOptions | (() => ControlsCardOptions);
+
+/** Mount the prompt strip + controls card. The caller owns `dispose()`. */
+export function mountOnboarding(
+  doc: Document = document,
+  win: Window = window,
+  options: ControlsOptionsSource = {},
+): Onboarding {
   const prompt = doc.createElement('div');
   prompt.className = 'gsn-onboard-prompt';
   prompt.setAttribute('data-testid', 'onboard-prompt');
@@ -73,42 +111,47 @@ export function mountOnboarding(doc: Document = document, win: Window = window):
 
   const storage = safeStorage(win);
   let card: HTMLElement | null = null;
+  let disposed = false;
 
-  const open = (): void => {
-    if (card) return;
-    card = buildControlsCard(doc);
-    card.addEventListener('click', close);
-    doc.body.append(card);
+  const removeCard = (): void => {
+    card?.remove();
+    card = null;
   };
+  /** The player dismissed the card: remember that they have seen it. */
   const close = (): void => {
     if (!card) return;
-    card.remove();
-    card = null;
+    removeCard();
     try {
       storage?.setItem(SEEN_CONTROLS_KEY, '1');
     } catch {
       /* private mode: just don't remember */
     }
   };
+  const open = (): void => {
+    if (card || disposed) return;
+    // Input mode can flip after mount (a hybrid that touches the screen adds the
+    // touch class), so the rows are chosen when the card actually opens.
+    const resolved = typeof options === 'function' ? options() : options;
+    card = buildControlsCard(doc, resolved);
+    card.addEventListener('click', close);
+    doc.body.append(card);
+  };
 
   // Capture phase on `window` runs before the InputManager's bubble listener, so the
   // dismissing key (and every key while the card is up) never reaches the game.
-  win.addEventListener(
-    'keydown',
-    (e: KeyboardEvent) => {
-      if (card) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (!e.repeat) close();
-        return;
-      }
-      if (REOPEN_KEYS.has(e.key) && !e.repeat) {
-        e.stopImmediatePropagation();
-        open();
-      }
-    },
-    true,
-  );
+  const onKey = (e: KeyboardEvent): void => {
+    if (card) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) close();
+      return;
+    }
+    if (REOPEN_KEYS.has(e.key) && !e.repeat) {
+      e.stopImmediatePropagation();
+      open();
+    }
+  };
+  win.addEventListener('keydown', onKey, true);
 
   if (!hasSeenControls(storage)) open();
 
@@ -116,6 +159,14 @@ export function mountOnboarding(doc: Document = document, win: Window = window):
     isOpen: () => card !== null,
     setPrompt: (text) => {
       if (prompt.textContent !== text) prompt.textContent = text;
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      win.removeEventListener('keydown', onKey, true);
+      // Not `close()`: a match torn down under an unread card must show it again.
+      removeCard();
+      prompt.remove();
     },
   };
 }

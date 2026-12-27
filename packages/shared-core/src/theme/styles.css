@@ -1326,6 +1326,8 @@ article[data-status='preview'] .gsn-cabinet__badge {
   bottom: 8px;
   transform: translateX(-50%);
   z-index: 900;
+  /* `left: 50%` alone would wrap the line at half the window. */
+  width: max-content;
   max-width: calc(100vw - 16px);
   padding: 6px 12px;
   font-family: var(--gsn-font-pixel);
@@ -1867,8 +1869,65 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
 }
 
+/* Mouse-and-keyboard screens: readable scorebug, and on laptop heights one short strip
+   of chrome, so the whole field, the play result and the pinned prompt share the screen.
+   `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
+@media (min-width: 641px) and (pointer: fine) {
+  body.gsn-match-live .gsn-scorebug__meta,
+  body.gsn-match-live .gsn-scorebug__playclock,
+  body.gsn-match-live .gsn-scorebug__los,
+  body.gsn-match-live .gsn-scorebug__difficulty,
+  body.gsn-match-live .gsn-scorebug__bribe,
+  body.gsn-match-live .gsn-skulls__warning {
+    font-size: 12px;
+  }
+  /* The pinned prompt already repeats the result; a third copy would slide under it. */
+  body.gsn-match-live:has(#banner > .gsn-banner--kinetic) .gsn-control-bar {
+    visibility: hidden;
+  }
+}
+@media (min-width: 641px) and (max-height: 1000px) and (pointer: fine) {
+  body.gsn-match-live .gsn-chrome {
+    padding: 4px 20px 0;
+  }
+  body.gsn-match-live .gsn-header,
+  body.gsn-match-live .gsn-toolbar {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0;
+    padding: 0 16px 0 0;
+    border: 0;
+  }
+  body.gsn-match-live .gsn-header .gsn-brand {
+    font-size: 18px;
+    text-shadow: 2px 2px 0 var(--gsn-void-black);
+  }
+  body.gsn-match-live .gsn-toolbar .gsn-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  body.gsn-match-live .gsn-scorebug {
+    padding: 2px 0;
+  }
+  body.gsn-match-live .gsn-scorebug__center {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0 12px;
+    max-width: 330px;
+    line-height: 1.1;
+  }
+  body.gsn-match-live .gsn-canvas-bezel {
+    padding: 4px;
+  }
+  body.gsn-match-live .gsn-stage {
+    margin: 2px auto 4px;
+  }
+}
+
 /* Landscape phone: full-height 16:9 field, translucent edge-anchored controls. */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
   body.gsn-match-live .gsn-chrome {
     padding: 2px 4px 0;
   }
@@ -1938,6 +1997,37 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
   body.gsn-match-live .gsn-touch-controls__face {
     grid-template-columns: repeat(3, 48px);
+  }
+  /* The field fills a short screen, so in flow these two sit below the bottom edge
+     and the player never learns what to press or what the play did. Pin both to the
+     field between the thumb clusters. No transform here: it would become the
+     containing block for the fixed extra-point overlay. */
+  body.gsn-match-live .gsn-control-bar,
+  body.gsn-match-live #banner > .gsn-banner--kinetic {
+    position: fixed;
+    left: 164px;
+    right: 164px;
+    width: fit-content;
+    max-width: calc(100vw - 328px);
+    min-height: 0;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 3px 8px;
+    background: rgba(11, 7, 17, 0.86);
+    text-align: center;
+    pointer-events: none;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    z-index: 951;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    white-space: normal;
+    line-height: 1.25;
+  }
+  body.gsn-match-live #banner > .gsn-banner--kinetic {
+    top: 120px;
+    z-index: 860;
   }
 }
 
@@ -2783,7 +2873,9 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
    750x260 the toolbar ends at ~49px and the scorebug starts at ~71px, so the
    only free band is those 22px. There the drawer becomes one inline row of
    12px rows and is placed in that band (measured y=50-64, x=8-742 at 750x260
-   and 750x342), clear of the toolbar above and the scorebug below. */
+   and 750x342), clear of the toolbar above and the scorebug below. A short desktop
+   window keeps the default anchor: its scorebug starts at 38px, and there is free
+   space beside the field. */
 .gsn-nasty-presnap {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
@@ -2798,7 +2890,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   bottom: calc(164px + env(safe-area-inset-bottom, 0px));
   max-height: calc(100dvh - 164px - 16px);
 }
-@media (max-height: 500px) {
+@media (max-height: 500px) and (pointer: coarse) {
   .gsn-nasty-presnap,
   body.gsn-touch-ready .gsn-nasty-presnap {
     top: 50px;
@@ -2837,5 +2929,78 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
   .gsn-nasty-presnap .gsn-huddle__drawer-item {
     white-space: nowrap;
+  }
+}
+
+/* ── Small phone, no room between the thumbs ────────────────────────────────
+   Held upright with the browser bars showing (320x480), the two thumb clusters nearly
+   touch, so there is no gap to pin text into as the landscape layout does. The
+   instruction and the play result take turns in one full-width slot just above the pad.
+   `applyIntegerScale` keeps the field above that slot. Last in the file so it wins over
+   the shared touch rules above. */
+@media (max-width: 559px) and (max-height: 540px) and (pointer: coarse),
+  (max-width: 374px) and (max-height: 600px) and (pointer: coarse) {
+  body.gsn-match-live .gsn-header,
+  body.gsn-match-live #scorebug .gsn-skulls,
+  body.gsn-match-live #scorebug .gsn-scorebug__crest {
+    display: none;
+  }
+  body.gsn-match-live .gsn-touch-controls {
+    padding: 4px max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-bottom));
+  }
+  body.gsn-match-live .gsn-touch-controls__dpad {
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+  }
+  body.gsn-match-live .gsn-touch-controls__face {
+    grid-template-columns: repeat(3, 48px);
+  }
+  body.gsn-match-live .gsn-control-bar,
+  body.gsn-match-live #banner > .gsn-banner--kinetic {
+    position: fixed;
+    top: auto;
+    left: 4px;
+    right: 4px;
+    bottom: calc(148px + env(safe-area-inset-bottom));
+    z-index: 951;
+    width: fit-content;
+    max-width: calc(100vw - 8px);
+    min-height: 0;
+    margin: 0 auto;
+    padding: 3px 8px;
+    background: rgba(11, 7, 17, 0.86);
+    text-align: center;
+    pointer-events: none;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    line-height: 1.25;
+  }
+  /* The bar only repeats the result while a result is showing. */
+  body.gsn-match-live:has(#banner > .gsn-banner--kinetic) .gsn-control-bar {
+    visibility: hidden;
+  }
+  /* Two lines whether or not the down and distance wrap, so the field stays one size. */
+  body.gsn-match-live #scorebug .gsn-scorebug__center {
+    min-height: 28px;
+  }
+  /* The play cards stop above the instruction instead of sliding under it, and start at
+     the top of the panel: centred, a tall list would lose its first rows. */
+  body.gsn-match-live #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+    bottom: calc(190px + env(safe-area-inset-bottom));
+    max-height: max(122px, calc(100dvh - 246px - env(safe-area-inset-bottom)));
+    justify-content: flex-start;
+  }
+  /* No free band left for the tricks list; the play-call panel already showed it. */
+  body.gsn-match-live .gsn-nasty-presnap {
+    display: none;
+  }
+}
+/* Three toolbar buttons are wider than a 320px phone, which widened the whole page and
+   pushed the pad off the right edge. Let their labels wrap inside the 44px buttons. */
+@media (max-width: 380px) {
+  body.gsn-match-live .gsn-toolbar .gsn-btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: normal;
   }
 }
