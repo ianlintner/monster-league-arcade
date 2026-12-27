@@ -155,6 +155,32 @@ def signs(src):
     return save(sheet, "signs")
 
 
+# Eyes are only a few pixels large and would get lost: their colour in the picture, which source
+# pixels belong to them, and where the face is (parts of width and height).
+EYES = {
+    "reaper": ((73, 255, 255), lambda r, g, b: (b > 150) & (g > 130) & (r < g - 50), (0.4, 0.28, 0.7, 0.42)),
+    "vampire": ((255, 36, 36), lambda r, g, b: (r > 170) & (g < 110) & (b < 110), (0.32, 0.13, 0.41, 0.21)),
+}
+
+
+def title_part(src, name, size):
+    """The logo or one of the two players of the title screen, as large as fits in `size`."""
+    im = trim(load(src, f"title_{name}-0"))
+    w, h = fit(im, *size)
+    made = cutout(im, (w, h), 14 if name in EYES else 15)
+    if name in EYES:
+        colour, eye, (x0, y0, x1, y1) = EYES[name]
+        a = np.asarray(im).astype(int)
+        mask = Image.fromarray((eye(a[..., 0], a[..., 1], a[..., 2]) & (a[..., 3] > 200)).astype(np.uint8) * 255)
+        lit = np.asarray(mask.resize((w, h), Image.BOX)) > 80
+        face = np.zeros_like(lit)
+        face[round(y0 * h):round(y1 * h), round(x0 * w):round(x1 * w)] = True
+        out = np.asarray(made).copy()
+        out[lit & face] = (*colour, 255)
+        made = Image.fromarray(out)
+    return save(made, f"title-{name}")
+
+
 def ragged(idx, seed):
     """Break the flat lower edge of a drift into thin streaks that thin out downwards."""
     h, w = idx.shape
@@ -203,6 +229,9 @@ def main():
     jobs["tricks"] = lambda: tricks(src)
     jobs["signs"] = lambda: signs(src)
     jobs["fog"] = lambda: fog(src)
+    for name, size in (("logo", (240, 200)), ("reaper", (300, 250)), ("vampire", (300, 150))):
+        jobs[f"title-{name}"] = lambda n=name, s=size: title_part(src, n, s)
+    jobs["title-back"] = lambda: save(picture(night_grass(load(src, "title_back-0"), 0.62), (512, 288), 31, force=MOON), "title-back")
     index = OUT / "ui16.json"
     data = json.loads(index.read_text()) if index.exists() else {}
     for name, job in jobs.items():

@@ -89,6 +89,30 @@
   "h": 56,
   "colours": 42
  },
+ "title-back": {
+  "file": "title-back.png",
+  "w": 512,
+  "h": 288,
+  "colours": 28
+ },
+ "title-logo": {
+  "file": "title-logo.png",
+  "w": 240,
+  "h": 100,
+  "colours": 15
+ },
+ "title-reaper": {
+  "file": "title-reaper.png",
+  "w": 217,
+  "h": 250,
+  "colours": 15
+ },
+ "title-vampire": {
+  "file": "title-vampire.png",
+  "w": 198,
+  "h": 150,
+  "colours": 15
+ },
  "tricks": {
   "file": "tricks.png",
   "w": 360,

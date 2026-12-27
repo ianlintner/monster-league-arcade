@@ -16,6 +16,7 @@ const SIZES = [
 ] as const;
 
 const SHOTS: readonly [string, string][] = [
+  ['title', 'screen=title&at=2.5'],
   ['play', 'screen=play&at=2.5'],
   ['tricks', 'screen=tricks&at=2.5'],
   ['live', 'screen=live&at=1'],
@@ -117,7 +118,9 @@ test('keyboard: pick teams and arena, call a play, only the score stays, the nex
   page,
 }) => {
   const errors = trackErrors(page);
-  await open(page, 'screen=teams&seed=7');
+  await open(page, 'seed=7');
+  await expect(words(page)).toHaveText('Monster League. Press P key to start.');
+  await tap(page, P1.START);
   await expect(words(page)).toContainText('Pick your team: Boneyard Reapers');
   await tap(page, P1.right);
   await expect(words(page)).toContainText('Fester Valley Stiffs');

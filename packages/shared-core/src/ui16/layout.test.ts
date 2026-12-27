@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Art } from './art';
 import { BADGE } from './badge';
 import { layoutBanner } from './banner';
+import { ink } from './colors';
 import { capHeight, textWidth } from './font';
 import { KNOB, TILE } from './frame';
 import { layoutMatchUp } from './matchup';
@@ -15,13 +16,14 @@ import { drawArenaSelect, drawTeamSelect, layoutArenaSelect, layoutTeamSelect } 
 import type { Rect } from './surface';
 import { drawMatchUp } from './matchup';
 import { TEAM_IDS } from './teams';
+import { TITLE_ART, drawTitleScreen, layoutTitle } from './titleScreen';
 import { WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
 import { TEXT_CSS, TOUCH_CSS, type Hot, type Ui } from './ui';
 
 let art: Art;
 beforeAll(async () => {
   art = testArt();
-  await art.load([...MENU_ART, ...HUD_ART]);
+  await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
 });
 
 const inside = (ui: Ui, b: Rect, edge = 0): boolean =>
@@ -87,6 +89,23 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
       expect(at.text.x + at.text.w, words).toBeLessThanOrEqual(at.plate.x + at.plate.w - 5);
       expect(textWidth(at.font, words)).toBe(at.text.w);
     }
+  });
+
+  it('shows the whole logo and both players on the title screen', () => {
+    const ui = make();
+    const at = layoutTitle(ui);
+    const box = (name: string, spot: { x: number; y: number }): Rect => ({ ...spot, w: ui.art.get(name)!.w, h: ui.art.get(name)!.h });
+    const logo = box('title-logo', at.logo);
+    expect(inside(ui, logo)).toBe(true);
+    expect(logo.y + logo.h).toBeLessThan(at.start);
+    const vampire = box('title-vampire', at.vampire);
+    expect(vampire.x).toBeGreaterThanOrEqual(0);
+    expect(vampire.y + vampire.h).toBeLessThanOrEqual(ui.h);
+    expect(drawTitleScreen(ui, 9)).toEqual([{ id: 'START', box: { x: 0, y: 0, w: ui.w, h: ui.h } }]);
+    // nothing covers the glowing eyes: cyan for the skeleton, red for the vampire
+    const lit = (code: string): number => ui.s.data.reduce((n, c) => n + Number(c === ink(code)), 0);
+    expect(lit('277')).toBeGreaterThanOrEqual(20);
+    expect(lit('711')).toBeGreaterThanOrEqual(6);
   });
 
   it('fits the match-up, both selections, pause and result', () => {

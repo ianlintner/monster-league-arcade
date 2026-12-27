@@ -9,6 +9,7 @@ import { ArenaSelectScreen, MENU_ART, ResultScreen, TeamSelectScreen } from './m
 import { clockText, downText, periodName, type BarState } from './scorebar';
 import { barWords, bannerWords, resultWords } from './speak';
 import { Steps } from './steps';
+import { TitleScreen } from './titleScreen';
 import { KEYS, TOUCH, testArt, uiFor } from './testKit';
 import type { Ui } from './ui';
 
@@ -213,6 +214,22 @@ describe('over the match', () => {
     expect(onPause).toHaveBeenLastCalledWith(false);
     run(2);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the title', () => {
+  it('starts with Start or A and says which button that is', () => {
+    const start = vi.fn<() => void>();
+    const screen = new TitleScreen(start);
+    screen.input(press('B'));
+    expect(start).not.toHaveBeenCalled();
+    screen.input(press('START'));
+    screen.input(press('A'));
+    expect(start).toHaveBeenCalledTimes(2);
+    screen.draw(uiFor([1366, 768, 1], art), 1);
+    expect(screen.words()).toBe('Monster League. Press P key to start.');
+    screen.draw(uiFor([390, 844, 3], art, TOUCH), 1);
+    expect(screen.words()).toBe('Monster League. Touch to start.');
   });
 });
 

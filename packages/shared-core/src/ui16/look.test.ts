@@ -14,6 +14,7 @@ import { drawArenaSelect, drawTeamSelect } from './select';
 import { drawMatchUp } from './matchup';
 import { Surface } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
+import { TITLE_ART } from './titleScreen';
 import { PICTURES, WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
 
 let art: Art;
@@ -69,19 +70,19 @@ describe('colours', () => {
     }
   });
 
-  it('keeps every painted picture on the grid, and captains to 15 colours at 150 pixels', async () => {
+  it('keeps every painted picture on the grid, characters to 15 colours and captains to 150 pixels', async () => {
     expect(PICTURES.size).toBeGreaterThan(10);
     for (const [name, bytes] of PICTURES) {
       const pic = await decodePng(bytes);
       expect(offGrid(pic), name).toBe(0);
-      if (!name.startsWith('captain-')) continue;
-      expect(pic.h, name).toBe(150);
+      if (name.startsWith('captain-')) expect(pic.h, name).toBe(150);
+      else if (name !== 'title-reaper' && name !== 'title-vampire') continue;
       expect(new Set(pic.data.filter((c) => c !== 0)).size, name).toBeLessThanOrEqual(15);
     }
   });
 
   it('has a picture for everything a screen asks for', () => {
-    for (const name of [...MENU_ART, ...HUD_ART]) expect(PICTURES.has(name), name).toBe(true);
+    for (const name of [...TITLE_ART, ...MENU_ART, ...HUD_ART]) expect(PICTURES.has(name), name).toBe(true);
   });
 });
 

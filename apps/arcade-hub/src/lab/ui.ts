@@ -1,8 +1,8 @@
 /**
  * Interface workshop: every screen of the interface kit with real teams, real plays and the real
- * input. Opens at the team choice and plays through to the result.
+ * input. Opens at the title and plays through to the result.
  *
- *   ?screen=teams|rival|arena|matchup|play|tricks|live|pause|half|final|tie|banner
+ *   ?screen=title|teams|rival|arena|matchup|play|tricks|live|pause|half|final|tie|banner
  *   &kind=touchdown  &home=reapers&away=ghouls&arena=ectoplasm-swamp  &seed=7
  *   &hands=pad:xbox (or keys, touch)  &at=2.5 (stand still at that second)
  * Keys 1 to 9 jump from screen to screen.
@@ -21,7 +21,9 @@ import {
   MENU_ART,
   MatchUpScreen,
   ResultScreen,
+  TITLE_ART,
   TeamSelectScreen,
+  TitleScreen,
   UiHost,
   teamLook,
   type Banner,
@@ -67,6 +69,10 @@ function show(label: string, screen: Screen, overField = false): void {
   host.show(screen);
 }
 
+function title(): void {
+  show('title', new TitleScreen(pickTeams));
+}
+
 function pickTeams(): TeamSelectScreen {
   const screen = new TeamSelectScreen({
     home,
@@ -75,6 +81,7 @@ function pickTeams(): TeamSelectScreen {
       [home, away] = [h, a];
       pickArena();
     },
+    onBack: title,
   });
   show('teams', screen);
   return screen;
@@ -163,6 +170,7 @@ const NEWS: Record<BannerKind, Banner> = {
 };
 
 const SCREENS: Record<string, () => void> = {
+  title,
   teams: pickTeams,
   rival: () => {
     const screen = pickTeams();
@@ -234,8 +242,8 @@ function frame(now: number): void {
 }
 
 async function begin(): Promise<void> {
-  await art.load([...MENU_ART, ...HUD_ART]);
-  (SCREENS[query.get('screen') ?? 'teams'] ?? pickTeams)();
+  await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
+  (SCREENS[query.get('screen') ?? 'title'] ?? title)();
   window.addEventListener('keydown', (e) => {
     const n = Number(e.key);
     if (n >= 1 && n <= 9) Object.values(SCREENS)[n - 1]?.();

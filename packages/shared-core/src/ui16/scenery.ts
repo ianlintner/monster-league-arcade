@@ -23,7 +23,7 @@ export function drawBackdrop(ui: Ui, horizon: number, dim = 0): void {
   const paint = (): Surface => {
     const s = new Surface(ui.w, ui.h);
     s.clear(PLUM);
-    if (pic) sky(s, pic, horizon);
+    if (pic) coverSky(s, pic, horizon, HORIZON);
     floodlights(s, lamp, ui.safe.top + (ui.portrait ? 24 : 2));
     if (dim) s.shade(0, 0, s.w, s.h, dim);
     return s;
@@ -32,21 +32,30 @@ export function drawBackdrop(ui: Ui, horizon: number, dim = 0): void {
   ui.s.copy(pic && lamp ? cached(`night/${ui.w}/${ui.h}/${horizon}/${ui.safe.top}/${dim}`, paint) : paint());
 }
 
-function sky(s: Surface, pic: Bitmap, horizon: number): void {
-  const top = horizon - HORIZON;
-  s.blit(pic, Math.floor((s.w - pic.w) / 2), top);
-  // more night above and dark grass below on tall screens
+/**
+ * Fill the whole surface with a painted view whose grass begins at row `foot`, so that it begins at
+ * `horizon`. Night grows above it, grass below it, and mirrored stands at the sides of very wide
+ * windows.
+ */
+export function coverSky(s: Surface, pic: Bitmap, horizon: number, foot: number): void {
+  const top = horizon - foot;
+  const left = Math.floor((s.w - pic.w) / 2);
+  const rows = (y: number, part: Rect): void => {
+    s.blit(pic, left, y, { part });
+    if (left <= 0) return;
+    for (const x of [left - pic.w, left + pic.w]) s.blit(pic, x, y, { part, flipX: true });
+  };
+  rows(top, { x: 0, y: 0, w: pic.w, h: pic.h });
+  // more night above on tall screens
   for (let y = 0; y < Math.min(top + 10, s.h); y++)
     for (let x = 0; x < s.w; x++) {
       const g = grain(x, y, 71);
       if (y < top || g > (y - top) / 10) s.set(x, y, g > 0.9985 ? ink('657') : g > 0.997 ? ink('324') : PLUM);
     }
   // the lowest rows of grass run back and forth, so tall screens show no seam
-  const left = Math.floor((s.w - pic.w) / 2);
   for (let y = top + pic.h; y < s.h; y++) {
     const back = (y - top - pic.h) % (TURF * 2);
-    const row = pic.h - 1 - (back < TURF ? back : TURF * 2 - 1 - back);
-    s.blit(pic, left, y, { part: { x: 0, y: row, w: pic.w, h: 1 } });
+    rows(y, { x: 0, y: pic.h - 1 - (back < TURF ? back : TURF * 2 - 1 - back), w: pic.w, h: 1 });
   }
 }
 

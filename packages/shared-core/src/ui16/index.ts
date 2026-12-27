@@ -30,4 +30,5 @@ export type { ResultState, StatRow } from './result';
 export { BAR_H, clockText, downText, drawScoreBar, periodName, type BarState } from './scorebar';
 export { Surface, bitmap, type Bitmap, type Rect } from './surface';
 export { TEAM_IDS, teamLook, teamRatings, type TeamLook } from './teams';
+export { TITLE_ART, TitleScreen } from './titleScreen';
 export { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
