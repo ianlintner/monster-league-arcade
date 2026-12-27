@@ -162,7 +162,7 @@ export class MatchHud implements Screen {
     this.o.onPause?.(on);
   }
 
-  draw(ui: Ui, _t: number, dt: number): readonly Hot[] {
+  draw(ui: Ui, t: number, dt: number): readonly Hot[] {
     if (!this.paused) this.advance(dt);
     const line = this.o.bar();
     const bar = drawScoreBar(ui, line);
@@ -182,7 +182,7 @@ export class MatchHud implements Screen {
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
     drawScoreBar(ui, line);
-    return drawPause(ui, this.pauseState(), performance.now() / 1000);
+    return drawPause(ui, this.pauseState(), t);
   }
 
   private advance(dt: number): void {

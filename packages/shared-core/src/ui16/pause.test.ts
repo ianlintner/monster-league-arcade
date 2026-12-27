@@ -357,6 +357,20 @@ describe('the pause menu', () => {
     expect(hud.news()).toBe('');
   });
 
+  it('moves with the time it is given, not with the clock on the wall', () => {
+    const wall = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const look = (t: number): string => {
+      ui.s.clear();
+      hud.draw(ui, t, 0);
+      return ui.s.data.join();
+    };
+    const first = look(0);
+    wall.mockReturnValue(400);
+    expect(look(0) === first).toBe(true);
+    expect(look(0.4) === first, 'the bones beside the line').toBe(false);
+    wall.mockRestore();
+  });
+
   it('lies over a dark field, with the score as bright as before', () => {
     const look = (): { bar: Uint32Array; field: number } => {
       ui.s.clear();

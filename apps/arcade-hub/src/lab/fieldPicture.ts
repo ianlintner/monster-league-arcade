@@ -42,18 +42,11 @@ export class FieldPicture {
     this.arena = arena;
   }
 
-  /** Begin to load the field of an arena that comes next. */
-  prepare(arena: ArenaId, grid: Grid): void {
-    this.picture(fieldName(arena, grid));
-  }
-
-  /** Resolves when the field for this window is drawn, or cannot be had. */
-  async ready(grid: Grid): Promise<void> {
-    if (!this.arena) return;
-    await this.picture(fieldName(this.arena, grid))
+  /** Load the field of an arena that comes next. Resolves when it can be drawn, or cannot be had. */
+  async prepare(arena: ArenaId, grid: Grid): Promise<void> {
+    await this.picture(fieldName(arena, grid))
       .decode()
       .catch(() => undefined);
-    this.fit(grid);
   }
 
   fit(grid: Grid): void {

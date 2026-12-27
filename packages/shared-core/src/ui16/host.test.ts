@@ -134,6 +134,7 @@ describe('on the page', () => {
     host.tick(1016);
     host.feed(emptySnapshot());
     expect(fed).toHaveBeenLastCalledWith(expect.anything(), 0.016);
+    expect(host.opened, 'for a page that shows a screen at a certain second').toBe(1000);
     // after a long pause of the browser nothing jumps
     host.tick(3016);
     clock.mockReturnValue(5000);

@@ -28,7 +28,7 @@ import {
   type Screen,
 } from '@monster-league/shared-core/ui16';
 import { FieldPicture } from './fieldPicture';
-import { LabMatch } from './labMatch';
+import { LabMatch, type LabMatchOptions } from './labMatch';
 import { SCREEN_NAMES, labOptions, type ScreenName } from './labOptions';
 
 const options = labOptions(window.location.search);
@@ -89,13 +89,12 @@ function pickArena(): void {
 }
 
 function matchUp(): void {
-  field.prepare(arena, host.grid);
+  void field.prepare(arena, host.grid);
   show('matchup', new MatchUpScreen({ home, away, onDone: () => play(), onBack: pickArena }));
 }
 
-/** A new match; `opening` false goes straight to the first play call. */
-function play(opening = true): LabMatch {
-  const m = new LabMatch({
+function newMatch(o: Partial<LabMatchOptions> = {}): LabMatch {
+  const m: LabMatch = new LabMatch({
     home,
     away,
     arena,
@@ -111,7 +110,14 @@ function play(opening = true): LabMatch {
         go();
       }),
     onFinal: (state) => result('final', state),
+    ...o,
   });
+  return m;
+}
+
+/** A new match on the page; `opening` false goes straight to the first play call. */
+function play(opening = true): LabMatch {
+  const m = newMatch();
   show('play', m.hud, m);
   m.start(opening);
   return m;
@@ -135,24 +141,8 @@ function result(
   );
 }
 
-/** Play whole downs without anybody watching, so a result screen has honest numbers. */
-function rushed(until: 'half' | 'final'): ResultState {
-  let out: ResultState | null = null;
-  const m = new LabMatch({
-    home,
-    away,
-    arena,
-    seed,
-    quarterSeconds,
-    coached: true,
-    pauseItems: [],
-    onHalfTime: (state, go) => (until === 'half' ? (out = state) : go()),
-    onFinal: (state) => (out = state),
-  });
-  m.start();
-  m.simulate(() => out !== null);
-  return out ?? m.result('FINAL SCORE', 'WINNER');
-}
+/** For matches in which nobody presses anything: on to the second half. */
+const goOn: LabMatchOptions['onHalfTime'] = (_, go) => go();
 
 /** The score each banner speaks of; the bar above shows the same. */
 const SCORES: Partial<Record<BannerKind, readonly [number, number]>> = {
@@ -205,12 +195,15 @@ const SCREENS: Record<ScreenName, () => void> = {
     hud.announce(NEWS[options.kind]);
     name = 'banner';
   },
-  half: () => result('half', rushed('half'), SECOND_HALF, pickTeams),
-  final: () => result('final', rushed('final')),
+  // the coaches play up to a result, so that its numbers are honest, and the match goes on from there
+  half: () => newMatch().rush(),
+  final: () => newMatch({ onHalfTime: goOn }).rush(),
   tie: () => {
-    const state = rushed('final');
-    const score = state.home.score;
-    result('tie', { ...state, away: { ...state.away, score }, winner: null, tag: 'TIE GAME' });
+    const onFinal = (state: ResultState): void => {
+      const { score } = state.home;
+      result('tie', { ...state, away: { ...state.away, score }, winner: null, tag: 'TIE GAME' });
+    };
+    newMatch({ onHalfTime: goOn, onFinal }).rush();
   },
 };
 
@@ -250,9 +243,9 @@ function frame(now: number): void {
 
 async function begin(): Promise<void> {
   await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
+  await field.prepare(arena, host.grid);
   SCREENS[options.screen]();
-  await field.ready(host.grid);
-  last = performance.now();
+  last = host.opened;
   if (options.at !== null) {
     // run up to that moment in even steps, then stand still
     const start = last;

@@ -18,7 +18,7 @@ class Seat {
     { device: 'keys', brand: 'other', player: 0 },
   );
 
-  constructor(o: Partial<LabMatchOptions> = {}) {
+  constructor(o: Partial<LabMatchOptions> = {}, rushed = false) {
     this.m = new LabMatch({
       home: 'reapers',
       away: 'deadskins',
@@ -29,7 +29,8 @@ class Seat {
       onFinal: () => undefined,
       ...o,
     });
-    this.m.start();
+    if (rushed) this.m.rush();
+    else this.m.start();
   }
 
   get words(): string {
@@ -218,7 +219,6 @@ describe('numbers in a match', () => {
       away: 'deadskins',
       arena: 'cursed-graveyard',
       seed,
-      coached: true,
       pauseItems: [],
       onHalfTime,
       onFinal: (s) => (end = s),
@@ -230,10 +230,27 @@ describe('numbers in a match', () => {
       plays.push(r);
       return r;
     };
-    m.start();
-    m.simulate(() => end !== null);
+    m.rush();
     return { m, plays, end: end!, halves: onHalfTime.mock.calls.length };
   }
+
+  it('of a first half the coaches played go on when somebody plays the second one', () => {
+    const half = vi.fn<LabMatchOptions['onHalfTime']>();
+    const seat = new Seat({ onHalfTime: half }, true);
+    expect(half).toHaveBeenCalledTimes(1);
+    const [state, go] = half.mock.calls[0]!;
+    const { session } = seat.m;
+    expect([state.home.score, state.away.score]).toEqual([session.score.home, session.score.away]);
+    expect(state.home.score + state.away.score, 'or this test shows nothing').toBeGreaterThan(0);
+    seat.run(3);
+    expect(seat.said, 'nobody has pressed anything').toEqual([]);
+    go();
+    seat.huddle();
+    expect(seat.said[0]).toMatch(/^Kick off!/);
+    expect(seat.m.hud.facts()).toContain('Third quarter, 1:30 left.');
+    expect(seat.m.hud.facts()).toContain(`Boneyard Reapers ${state.home.score}`);
+    expect(session.half).toBe(2);
+  });
 
   it('add up at the end to what the engine reported, sacks and all', () => {
     let sacks = 0;

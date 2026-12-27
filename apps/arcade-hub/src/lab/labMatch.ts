@@ -41,8 +41,6 @@ export interface LabMatchOptions {
   arena: ArenaId;
   seed: number;
   quarterSeconds?: number;
-  /** Both coaches call the plays and nobody watches: no cards, no banners. For result screens. */
-  coached?: boolean;
   pauseItems: readonly PauseItem[];
   onHalfTime: (state: ResultState, go: () => void) => void;
   onFinal: (state: ResultState) => void;
@@ -62,6 +60,8 @@ export class LabMatch {
   private set: NastyKind[] = [];
   private timers: { at: number; run: () => void }[] = [];
   private clock = 0;
+  /** Both coaches call the plays and nobody watches: no cards, no banners. */
+  private coached = false;
 
   constructor(o: LabMatchOptions) {
     this.o = o;
@@ -105,12 +105,15 @@ export class LabMatch {
     }
   }
 
-  /** Run a coached match ahead, as fast as possible, until `done`. */
-  simulate(done: () => boolean): void {
-    for (let n = 0; n < 4000 && this.timers.length && !done(); n++) {
+  /** Instead of `start`: both coaches play on, all in one go, until somebody has to press something. */
+  rush(): void {
+    this.coached = true;
+    this.start(false);
+    for (let n = 0; n < 4000 && this.timers.length; n++) {
       this.clock = Math.max(this.clock, Math.min(...this.timers.map((t) => t.at)));
       this.due();
     }
+    this.coached = false;
   }
 
   private due(): void {
@@ -125,7 +128,7 @@ export class LabMatch {
 
   /** Show the banners one after the other, then go on. */
   private tell(news: readonly Banner[], then: () => void): void {
-    if (this.o.coached || !news.length) this.after(0.6, then);
+    if (this.coached || !news.length) this.after(0.6, then);
     else news.forEach((b, i) => this.hud.announce(b, i === news.length - 1 ? then : undefined));
   }
 
@@ -209,7 +212,7 @@ export class LabMatch {
     const attack = s.possession === YOU;
     const tip = this.coach(YOU);
     const coach = attack ? tip.offense : tip.defense;
-    if (this.o.coached) {
+    if (this.coached) {
       this.run(coach, attack);
       return;
     }

@@ -178,6 +178,29 @@ test('a whole match: half time, second half, final whistle, and again', async ({
   expect(errors).toEqual([]);
 });
 
+test('the half-time screen of the workshop leads into a real second half', async ({ page }) => {
+  await open(page, 'screen=half&seed=7');
+  const live = page.getByTestId('ui16-live');
+  await expect(live).toContainText('Half time.');
+  await page.waitForTimeout(700);
+  await tap(page, P1.A);
+  await expect(live).toContainText('Kick off!');
+  await expect(page.getByTestId('ui16-score')).toContainText('Third quarter');
+  await expect(words(page)).toContainText('Call a play');
+});
+
+test('an address with a second in it shows the same picture every time', async ({ page }) => {
+  const pictures = new Set<string>();
+  for (let n = 0; n < 3; n++) {
+    // in the middle of the way in
+    await open(page, 'screen=banner&kind=touchdown&at=0.15');
+    pictures.add(
+      await page.getByTestId('ui16').evaluate((c) => (c as HTMLCanvasElement).toDataURL()),
+    );
+  }
+  expect(pictures.size).toBe(1);
+});
+
 test('Start pauses, the menu restarts the match', async ({ page }) => {
   await open(page, 'screen=play');
   await tap(page, P1.START);

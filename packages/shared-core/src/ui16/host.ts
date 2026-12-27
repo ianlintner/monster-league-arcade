@@ -56,8 +56,9 @@ export class UiHost {
   hots: readonly Hot[] = [];
   /** Average drawing time in milliseconds. */
   cost = 0;
+  /** When the screen on show was opened, on the clock that `tick` is given. */
+  opened = 0;
   private screen: Screen | null = null;
-  private opened = 0;
   private last = 0;
   private surface = new Surface(1, 1);
   private image: ImageData | null = null;
