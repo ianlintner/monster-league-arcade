@@ -204,14 +204,24 @@ async function turnOverToAwayByKeyboard(page: Page): Promise<void> {
       await tap(page, P1.A); // Punt
       await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
       await tap(page, P1.C); // snap into the kick meter
-      // The punt's LIVE meter state is transient: a fast machine can sweep and
-      // lock the kick before a poll samples it. Hold C straight after the snap
-      // press instead of waiting to observe LIVE, then wait for the *result*
-      // state, which is what the possession-flip check actually needs.
+      // The snap tap's release can itself lock the kick meter (a held C at the
+      // snap accumulates hold time, and releasing it resolves the punt), so the
+      // LIVE meter and the 2.2s result banner are both transient: on a busy
+      // machine both can come and go before a poll samples them. Hold C once
+      // more to cover either case, then wait for the condition the loop below
+      // actually needs — P2's huddle — instead of a banner that may have expired.
       await page.keyboard.down(P1.C);
       await page.waitForTimeout(350);
       await page.keyboard.up(P1.C);
-      await expect.poll(async () => (await snap(page)).mode, { timeout: 15_000 }).toBe('BANNER');
+      await expect
+        .poll(
+          async () => {
+            const s = await snap(page);
+            return s.mode === 'PICK' && s.possession === 'away';
+          },
+          { timeout: 20_000 },
+        )
+        .toBe(true);
       continue;
     }
     await tap(page, P1.A); // Inside Gore Run
