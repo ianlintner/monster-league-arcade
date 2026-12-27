@@ -55,6 +55,29 @@ test('390px pages do not overflow horizontally', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('front-door CTA buttons are thumb-sized and readable', async ({ page }) => {
+  await page.goto('/');
+  for (const id of ['card-football', 'card-hockey']) {
+    const cta = page.getByTestId(id);
+    await expect(cta).toBeVisible();
+    const box = (await cta.boundingBox())!;
+    expect(box.height, `${id} tap target`).toBeGreaterThanOrEqual(44);
+    const font = await cta.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(font, `${id} text`).toBeGreaterThanOrEqual(12);
+  }
+  // The one-casualty-left warning must stay legible when it appears in portrait.
+  const warningFont = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.className = 'gsn-skulls__warning';
+    probe.textContent = '1 MORE = FORFEIT';
+    document.body.append(probe);
+    const size = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    return size;
+  });
+  expect(warningFont).toBeGreaterThanOrEqual(12);
+});
+
 test('tap-only drive: pick a play, snap and reach the whistle', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/football/');

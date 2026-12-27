@@ -48,7 +48,9 @@ export function showBanner(s: MatchRuntime, text: string): void {
 function renderKineticBanner(s: MatchRuntime, text: string): void {
   const host = document.getElementById('banner');
   if (!host) return;
-  host.replaceChildren(buildBroadcastBanner(s.bannerKind, detailForKind(s.bannerKind, text)));
+  host.replaceChildren(
+    buildBroadcastBanner(s.bannerKind, detailForKind(s.bannerKind, text, s.session)),
+  );
 }
 
 /** Read the just-committed snap's damage/casualties into floating popups. */

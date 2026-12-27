@@ -294,6 +294,12 @@ body.gsn-crt-on .gsn-crt-overlay {
   color: var(--gsn-void-black);
   font-family: var(--gsn-font-display);
   font-size: 14px;
+  /* Front-door CTAs are always thumb targets; compact in-match chrome has its
+     own capability-scoped 44px rules and must not inherit this floor. */
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ── Game cabinet cards ───────────────────────────────────────────────────── */
@@ -561,7 +567,7 @@ body.gsn-crt-on .gsn-crt-overlay {
 .gsn-skulls__warning {
   margin-left: 6px;
   font-family: var(--gsn-font-pixel);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--gsn-vampire-crimson);
   text-shadow: 0 0 6px var(--gsn-vampire-crimson);
@@ -1866,6 +1872,10 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     padding: 8px 10px;
     font-size: 11px;
   }
+  .gsn-btn--cta {
+    font-size: 12px;
+    min-height: 44px;
+  }
   .gsn-stage {
     margin-bottom: 10px;
   }
@@ -1920,7 +1930,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   }
   .gsn-skulls__warning {
     margin-left: 4px;
-    font-size: 8px;
+    font-size: 12px;
   }
   .gsn-scorebug__bribe {
     font-size: 9px;

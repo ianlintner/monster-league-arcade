@@ -9,8 +9,8 @@
  */
 import type { GameSession, HazardHit, NastyKind, TeamId } from '../sim/index';
 import { getOffensePlay } from '../sim/index';
+import { FACTIONS, type ArcadeButton, type InputSnapshot } from '@monster-league/shared-core';
 import { buildLivePlayInput } from '../field/fieldMapper';
-import type { ArcadeButton, InputSnapshot } from '@monster-league/shared-core';
 import { LivePlay, type LivePlayResult } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
@@ -54,12 +54,38 @@ export const FOURTH_DOWN_CATALOG: ReadonlyArray<{ id: string; label: string; kin
 ];
 export const DEFAULT_DEFENSE = 'BONE_CRUSH_BASE';
 
-/** Banner body line for a classified broadcast banner. */
-export function detailForKind(kind: BannerKind, raw: string): string {
+/** Play-over context used to write a detail line that adds to the headline. */
+export type BannerContext = Pick<GameSession, 'score' | 'possession' | 'lastResult' | 'cfg'>;
+
+function teamName(team: TeamId, ctx: BannerContext | undefined): string {
+  if (!ctx) return team.toUpperCase();
+  const faction = team === 'home' ? ctx.cfg.homeFaction : ctx.cfg.awayFaction;
+  return (
+    FACTIONS.find((f) => f.id.toLowerCase() === faction.toLowerCase())?.name.toUpperCase() ??
+    faction.toUpperCase()
+  );
+}
+
+/**
+ * Banner body line for a classified broadcast banner. It must add information
+ * the headline does not already say — repeating `TOUCHDOWN! TOUCHDOWN!` (or
+ * `INTERCEPTED! INTERCEPTED!`) reads like a broken ticker.
+ */
+export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext): string {
   switch (kind) {
-    case 'TOUCHDOWN':
-    case 'TURNOVER':
+    case 'TOUCHDOWN': {
+      const scorer = ctx?.lastResult?.scoringTeam ?? ctx?.possession;
+      if (!ctx || !scorer) return raw.replace(/^TOUCHDOWN!?\s*/i, '').trim() || 'SIX POINTS!';
+      return `${teamName(scorer, ctx)} SCORES · ${ctx.score.home}-${ctx.score.away}`;
+    }
+    case 'TURNOVER': {
+      if (/^INTERCEPTED/i.test(raw)) {
+        return ctx ? `${teamName(ctx.possession, ctx)} BALL AFTER THE PICK` : 'PICKED OFF!';
+      }
+      return ctx ? `${teamName(ctx.possession, ctx)} TAKES OVER ON DOWNS` : 'TURNOVER ON DOWNS';
+    }
     case 'FUMBLE':
+      return ctx ? `${teamName(ctx.possession, ctx)} RECOVERS THE FUMBLE` : 'BALL ON THE GROUND';
     case 'PENALTY':
     case 'REF_LIQUIDATED':
       return raw;

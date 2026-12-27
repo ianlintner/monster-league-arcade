@@ -3,10 +3,12 @@ import type { ArcadeButton } from '@monster-league/shared-core';
 import {
   MatchController,
   DEFAULT_DEFENSE,
+  detailForKind,
   resetMatchPresentation,
   type MatchRuntime,
 } from './matchController';
 import { updateBanner } from './matchOutcome';
+import { bannerTitle } from '../ui/bannerCopy';
 import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
@@ -795,4 +797,36 @@ describe('extra-point result on the last snap of a period', () => {
       }
     });
   }
+});
+
+describe('banner detail adds to its headline', () => {
+  it('names the scoring team and the new score after a touchdown', () => {
+    const session = new GameSession();
+    session.coinToss('away');
+    session.kickoff({ touchback: true });
+    session.score.home = 7;
+    session.score.away = 0;
+    session.lastResult = {
+      ...session.lastResult!,
+      touchdown: true,
+      scoringTeam: 'home',
+      banner: 'TOUCHDOWN!',
+    };
+    const headline = bannerTitle('TOUCHDOWN');
+    const detail = detailForKind('TOUCHDOWN', 'TOUCHDOWN!', session);
+    expect(detail).not.toBe(headline);
+    expect(detail).not.toContain('TOUCHDOWN');
+    expect(detail).toContain('REAPERS');
+    expect(detail).toContain('7-0');
+  });
+
+  it.each([
+    ['TURNOVER', 'INTERCEPTED!'],
+    ['FUMBLE', 'FUMBLE LOST!'],
+  ] as const)('does not repeat the %s headline', (kind, raw) => {
+    const session = new GameSession();
+    const detail = detailForKind(kind, raw, session);
+    expect(detail.toLowerCase()).not.toBe(bannerTitle(kind).toLowerCase());
+    expect(detail.toLowerCase()).not.toContain(raw.toLowerCase().replace('!', ''));
+  });
 });
