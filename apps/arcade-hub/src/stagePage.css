@@ -52,3 +52,9 @@ body.stage-live .gsn-touch-controls {
   border: 0;
   box-shadow: none;
 }
+
+/* The page hides the touch pad under a result card, whose buttons do its work. On the stage the
+   card is out of sight and the picture names the pad's buttons, so here the pad has to stay. */
+body.stage-live.gsn-touch-ready:has(.gsn-result) .gsn-touch-controls {
+  display: flex !important;
+}

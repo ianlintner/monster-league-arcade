@@ -24,12 +24,15 @@ export function prompts(match: MatchRuntime, touch: boolean): Prompt[] {
   const { possession } = match.session;
   const controllers = match.controllers ?? CONTROLLERS_1P;
   const team = activeTeamFor(controllers, possession);
-  const player = controllers[team] === 'P2' ? PLAYER_HINTS.P2 : PLAYER_HINTS.P1;
-  const keys = player.buttons.split('/');
-  return linesFor(match, team, touch).map((line) => {
+  // Everybody may answer the result; before it only the player whose turn it is.
+  const second = controllers[team] === 'P2' && !match.gameOver;
+  const keys = (second ? PLAYER_HINTS.P2 : PLAYER_HINTS.P1).buttons.split('/');
+  // The touch controls are the first player's.
+  const pad = touch && !second;
+  return linesFor(match, team, pad).map((line) => {
     if (typeof line === 'string') return { button: '', text: line };
     const [button, text] = line;
-    return { button: touch ? button : keys[BUTTONS.indexOf(button)]!, text };
+    return { button: pad ? button : keys[BUTTONS.indexOf(button)]!, text };
   });
 }
 

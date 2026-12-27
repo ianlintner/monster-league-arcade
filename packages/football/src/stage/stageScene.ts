@@ -11,6 +11,7 @@ import {
   onReducedMotion,
   seldom,
   standInInsets,
+  type HudLines,
   type PictureInsets,
   type StagePlace,
 } from '@monster-league/shared-core/stage';
@@ -63,10 +64,13 @@ export class StageScene extends MatchScene {
     };
     this.events.once('shutdown', release);
     this.events.once('destroy', release);
-    const { show } = this;
-    exposeStage(show, this.screen, this.clock, {
+    const scene = (): StageScene => this;
+    exposeStage(this.show, this.screen, this.clock, {
       get ball() {
-        return show.ball;
+        return scene().show.ball;
+      },
+      get words() {
+        return scene().words;
       },
     });
   }
@@ -95,7 +99,12 @@ export class StageScene extends MatchScene {
     this.damagePopups = show.popups(this.damagePopups, dt);
     this.casualties = show.casualties(this.casualties, dt);
     if (this.looseBall && (this.looseBall.ttl -= dt) <= 0) this.looseBall = null;
-    drawStandInHud(screen.picture, hudLines(this, MatchScene.setup, this.touch()), this.insets);
+    drawStandInHud(screen.picture, this.words, this.insets);
     screen.present();
+  }
+
+  /** The words in the picture. */
+  get words(): HudLines {
+    return hudLines(this, MatchScene.setup, this.touch());
   }
 }
