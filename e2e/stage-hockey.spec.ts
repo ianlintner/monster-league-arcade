@@ -42,8 +42,9 @@ const measure = (page: Page): Promise<void> =>
     view.__gained = gained;
     let last = new Map<string, number>();
     const look = (): void => {
-      const { steered, players } = view.__stage;
-      const now = new Map(players.map(({ id, w }) => [id, w]));
+      const { steered, players, match } = view.__stage;
+      // Before a face-off the rules move everybody.
+      const now = new Map(match.phase === 'PLAY' ? players.map(({ id, w }) => [id, w]) : []);
       // Who is steered may change. Only what a skater does while he is counts: nobody else is
       // moved by a key, and the computer moves all the others.
       steered.forEach((id, player) => {
@@ -155,8 +156,8 @@ test('the setup screen comes first, and its choices reach the ice', async ({ pag
 
   // Nothing of the page is left that could take the keys of either player.
   await playing(page);
-  await measure(page);
   for (const [player, { up }] of [P1, P2].entries()) {
+    await measure(page);
     await page.keyboard.down(up);
     await expect.poll(() => gained(page, player as 0 | 1), { timeout: 8_000 }).toBeGreaterThan(8);
     await page.keyboard.up(up);

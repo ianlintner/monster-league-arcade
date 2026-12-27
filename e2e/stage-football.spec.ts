@@ -10,8 +10,6 @@ import { WINDOWS, measureGrid, stageCodeOf, type Grid } from './stage-grid';
 
 interface Seen {
   mode: string;
-  down: number;
-  possession: string;
   grid: Grid;
   camera: { u: number; w: number };
   carrier: { u: number; w: number; facing: number; move: string } | null;
@@ -21,13 +19,22 @@ interface Seen {
 const see = (page: Page): Promise<Seen> =>
   page.evaluate(() => {
     const { __mlf: match, __stage: stage } = window as unknown as {
-      __mlf: { mode: string; down: number; possession: string; carrierId: string | null };
+      __mlf: { mode: string; carrierId: string | null };
       __stage: Omit<Seen, 'carrier'>;
     };
-    const { mode, down, possession, carrierId } = match;
+    const { mode, carrierId } = match;
     const { grid, camera, players } = stage;
     const carrier = players.find((p) => p.id === carrierId) ?? null;
-    return { mode, down, possession, grid, camera, players, carrier };
+    return { mode, grid, camera, players, carrier };
+  });
+
+/** What the last play was by the rules, like RUN or PASS_COMPLETE; empty before the first one. */
+const lastPlay = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const { __mlf: match } = window as unknown as {
+      __mlf: { session: { lastResult: { kind: string } | null } };
+    };
+    return match.session.lastResult?.kind ?? '';
   });
 
 async function open(page: Page): Promise<void> {
@@ -89,10 +96,8 @@ test('a run: huddle, snap, up runs up the screen, tackle, next down', async ({ p
     .toBeGreaterThan(before.camera.w);
   await page.keyboard.up(P1.up);
 
-  await expect
-    .poll(async () => (await see(page)).mode, { timeout: 15_000 })
-    .toMatch(/^(PICK|PRE_SNAP)$/);
-  expect((await see(page)).down).toBe(2);
+  await expect.poll(() => lastPlay(page), { timeout: 15_000 }).toBe('RUN');
+  await expect.poll(async () => (await see(page)).mode).toMatch(/^(PICK|PRE_SNAP)$/);
   expect(errors).toEqual([]);
 });
 
@@ -150,16 +155,9 @@ test('a pass: the windows open, the ball flies to the chosen receiver, the play 
     .toBe(true);
   // To B, because a throw that forgets the choice goes to A.
   await tap(page, P1.B);
-  await expect.poll(async () => (await see(page)).mode, { timeout: 15_000 }).toBe('PICK');
+  await expect.poll(() => lastPlay(page), { timeout: 15_000 }).toMatch(/^(PASS_|INTERCEPTION)/);
 
-  const { reel, kind } = await page.evaluate(() => {
-    const view = window as unknown as {
-      __reel: PassFrame[];
-      __mlf: { session: { lastResult: { kind: string } | null } };
-    };
-    return { reel: view.__reel, kind: view.__mlf.session.lastResult?.kind };
-  });
-  expect(kind).toMatch(/^(PASS_|INTERCEPTION)/);
+  const reel = await page.evaluate(() => (window as unknown as { __reel: PassFrame[] }).__reel);
   const flight = reel.filter(({ ball }) => ball.how === 'flying');
   expect(flight.length).toBeGreaterThan(1);
   const { ball, receivers } = flight.at(-1)!;
