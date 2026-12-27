@@ -76,9 +76,10 @@ export class TeamSelectScreen implements Screen {
   input(snap: InputSnapshot, t: number): void {
     this.now = t;
     const dir = this.steps.next(snap, t);
-    if (dir === 'left' || dir === 'right') this.move(dir === 'right' ? 1 : -1);
+    // a button is for the team on show, also when the stick is pushed in the same moment
     if (snap.pressed.A || snap.pressed.START) this.choose();
     else if (snap.pressed.B) this.back();
+    else if (dir === 'left' || dir === 'right') this.move(dir === 'right' ? 1 : -1);
   }
 
   tap(id: string): void {
@@ -155,15 +156,15 @@ export class ArenaSelectScreen implements Screen {
 
   input(snap: InputSnapshot, t: number): void {
     const dir = this.steps.next(snap, t);
+    if (snap.pressed.A || snap.pressed.START) this.o.onDone(this.arena);
+    else if (snap.pressed.B) this.o.onBack?.();
     // cards stand side by side or one above the other, so both ways work
-    if (dir)
+    else if (dir)
       this.arena = turn(
         ARENAS.map((a) => a.id),
         this.arena,
         dir === 'right' || dir === 'down' ? 1 : -1,
       );
-    if (snap.pressed.A || snap.pressed.START) this.o.onDone(this.arena);
-    else if (snap.pressed.B) this.o.onBack?.();
   }
 
   tap(id: string): void {
@@ -226,6 +227,9 @@ export interface ResultOptions {
   onOther?: () => void;
 }
 
+/** Seconds until a press counts: a thumb still busy with the last play must not skip the result. */
+const RESULT_READY = 0.6;
+
 export class ResultScreen implements Screen {
   readonly urgent = true;
   private readonly o: ResultOptions;
@@ -235,12 +239,12 @@ export class ResultScreen implements Screen {
   }
 
   draw(ui: Ui, t: number): readonly Hot[] {
-    return drawResult(ui, { ...this.o.state, prompts: this.prompts }, t);
+    const hots = drawResult(ui, { ...this.o.state, prompts: this.prompts }, t);
+    return t < RESULT_READY ? [] : hots;
   }
 
   input(snap: InputSnapshot, t: number): void {
-    // a button still down from the last play must not skip the result
-    if (t < 0.6) return;
+    if (t < RESULT_READY) return;
     if (snap.pressed.A || snap.pressed.START) this.o.onDone();
     else if (snap.pressed.B) this.o.onOther?.();
   }
@@ -254,6 +258,6 @@ export class ResultScreen implements Screen {
   }
 
   private get prompts(): readonly Prompt[] {
-    return this.o.state.prompts ?? offered(RESULT_PROMPTS, this.o.onOther);
+    return offered(this.o.state.prompts ?? RESULT_PROMPTS, this.o.onOther);
   }
 }

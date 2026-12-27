@@ -91,7 +91,7 @@ export class LabMatch {
     if (this.hud.paused) return;
     this.clock += dt;
     this.due();
-    if (!this.hud.choosing) return;
+    if (!this.hud.calling) return;
     const s = this.session;
     const { quarter, phase, los } = s;
     const late = s.tickPlayClock(dt);

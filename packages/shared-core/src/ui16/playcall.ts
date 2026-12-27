@@ -220,6 +220,8 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
       const up = { ...b, y: b.y - (st.gold === i && !plan.stacked ? LIFT : 0) };
       const at = { ...up, y: up.y + cardDrop(ui, up, i, st, edge) };
       if (at.y < Math.min(edge, ui.h) + KNOB) drawCard(ui, st, plan, i, at);
+      // a trick that is used up is on show, not on offer
+      if (st.cards[i]!.trick?.state === 'used') continue;
       hots.push(...hot(ui, SLOTS[i]!, at, { x: 0, y: 0, w: ui.w, h: edge }));
     }
   });

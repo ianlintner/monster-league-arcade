@@ -10,6 +10,8 @@ class Seat {
   readonly m: LabMatch;
   /** Everything the interface has said, in order. */
   readonly said: string[] = [];
+  /** Seconds since the match began. */
+  time = 0;
   private readonly ui = makeUi(
     pickGrid(1366, 768, 1),
     new Art(() => Promise.reject(new Error('no pictures here'))),
@@ -44,6 +46,7 @@ class Seat {
 
   run(seconds: number): void {
     for (let f = 0; f < seconds * 30; f++) {
+      this.time += 1 / 30;
       this.m.tick(1 / 30);
       this.m.hud.draw(this.ui, 0, 1 / 30);
       if (this.words && this.words !== this.said.at(-1)) this.said.push(this.words);
@@ -278,6 +281,7 @@ describe('time in a match', () => {
     seat.run(5);
     expect(session.playClock).toBe(left);
     hud.pause(false);
+    seat.huddle();
     seat.choose('Quick Slants');
     const called = session.playClock;
     seat.run(1);
@@ -288,6 +292,19 @@ describe('time in a match', () => {
     hud.pause(false);
     seat.run(1);
     expect(session.phase).not.toBe('PRE_SNAP');
+  });
+
+  it('runs on while a trick is set and taken back', () => {
+    const seat = new Seat();
+    seat.huddle();
+    const { session } = seat.m;
+    const [full, start] = [session.playClock, seat.time];
+    for (let n = 0; n < 4; n++) {
+      seat.trick('Pumpkin Bomb Pass');
+      seat.huddle();
+    }
+    expect(full - session.playClock).toBeCloseTo(seat.time - start, 1);
+    expect(full - session.playClock).toBeGreaterThan(1);
   });
 
   it('may end a half over the play call: the other team has the ball, and tricks set are off', () => {

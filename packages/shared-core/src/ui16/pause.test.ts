@@ -41,12 +41,16 @@ function step(x: number, y: number): void {
   hud.input({ ...emptySnapshot(), x, y });
   hud.input(emptySnapshot());
 }
-/** Row of the upper edge of card A in every frame; null where nothing of it can be seen. */
+/** Row of the name on card A in every picture; null where the strip or the window's edge hides it. */
 const watch = (seconds: number): (number | null)[] =>
-  Array.from(
-    { length: Math.round(seconds * 60) },
-    () => hud.draw(ui, 0, 1 / 60).find((h) => h.id === 'A')?.seen.y ?? null,
-  );
+  Array.from({ length: Math.round(seconds * 60) }, () => {
+    ui.s.notes = [];
+    const hots = hud.draw(ui, 0, 1 / 60);
+    const edge = hots.find((h) => h.id === 'down' || h.id === 'up')?.seen.y ?? ui.h;
+    const name = ui.s.notes.find((n) => /^(PLAY \d|GHOUL)/.test(n.text));
+    ui.s.notes = null;
+    return name && name.y < edge ? name.y : null;
+  });
 /** The titles of the cards that are drawn in the next frame. */
 function titles(): string[] {
   ui.s.notes = [];
@@ -98,8 +102,11 @@ describe('cards', () => {
     rises(watch(0.7), 0);
     hud.announce({ kind: 'firstDown', team: 'reapers' });
     const frames = watch(3);
-    expect(frames[0], 'they make room at once').toBeNull();
-    rises(frames.slice(frames.findIndex((y) => y !== null) - 1), null);
+    const away = frames.indexOf(null);
+    expect(away / 60, 'they make room').toBeLessThan(0.4);
+    rises(frames.slice(frames.findIndex((y, n) => n > away && y !== null) - 1), null);
+    hud.callPlay(call);
+    rises(watch(0.7), null);
   });
 
   it('leave the strip where it is once it has come up, whatever page they show', () => {
@@ -108,13 +115,64 @@ describe('cards', () => {
         const hots = hud.draw(ui, 0, 1 / 60);
         return hots.find((h) => h.id === 'down' || h.id === 'up')?.seen.y ?? ui.h;
       });
-    hud.callPlay(call);
-    const coming = strip(1);
-    const rest = coming.at(-1)!;
-    expect(coming[0]).toBeGreaterThan(rest);
+    // a second call brings it up again
+    for (let n = 0; n < 2; n++) {
+      hud.callPlay(call);
+      const coming = strip(1);
+      const rest = coming.at(-1)!;
+      expect(coming[0]).toBeGreaterThan(rest);
+      step(1, 0);
+      step(0, 1);
+      expect(new Set(strip(1))).toEqual(new Set([rest]));
+    }
+  });
+
+  it('keep their page while the other list is on show', () => {
+    const seven = Array.from({ length: 7 }, (_, n) => ({ ...trick, id: `gas${n}` }));
+    const onTrick = vi.fn<(id: string) => true>(() => true);
+    const settled = (): string[] => {
+      watch(0.6);
+      return titles();
+    };
+    hud.callPlay({ ...call, tricks: () => seven, onTrick });
+    watch(1);
     step(1, 0);
+    expect(settled()).toEqual(['PLAY 3', 'PLAY 4', 'PLAY 5']);
     step(0, 1);
-    expect(new Set(strip(1))).toEqual(new Set([rest]));
+    step(1, 0);
+    expect(settled()).toEqual([]);
+    step(0, -1);
+    expect(settled()).toEqual(['PLAY 3', 'PLAY 4', 'PLAY 5']);
+    step(0, 1);
+    watch(0.1);
+    hud.input(press('B'));
+    expect(onTrick).toHaveBeenCalledExactlyOnceWith('gas4');
+    // once a trick is set the plays come back by themselves, with the one it was meant for
+    expect(settled()).toEqual(['PLAY 3', 'PLAY 4', 'PLAY 5']);
+  });
+
+  it('turn on from the page on show when the list has grown shorter', () => {
+    let left = Array.from({ length: 9 }, (_, n) => ({ ...trick, id: `gas${n}` }));
+    const onTrick = vi.fn<(id: string) => string>(() => 'NOT NOW');
+    /** What button A stands for after this push. */
+    const first = (x: number, y: number): string | undefined => {
+      onTrick.mockClear();
+      step(x, y);
+      watch(0.5);
+      hud.input(press('A'));
+      hud.input(emptySnapshot());
+      return onTrick.mock.calls[0]?.[0];
+    };
+    hud.callPlay({ ...call, tricks: () => left, onTrick });
+    watch(0.5);
+    expect(first(0, 1)).toBe('gas0');
+    expect(first(-1, 0)).toBe('gas6');
+    left = left.slice(0, 5);
+    expect(first(0, 0), 'the last page there is').toBe('gas3');
+    expect(first(-1, 0)).toBe('gas0');
+    expect(first(-1, 0)).toBe('gas3');
+    left = left.slice(0, 2);
+    expect(first(1, 0), 'one page is left').toBe('gas0');
   });
 
   it('forget that a trick was refused when the page is turned', () => {
@@ -150,10 +208,17 @@ describe('cards', () => {
 
   it('come up from the very edge of the window where there is no strip to hide behind', () => {
     hud.callPlay({ ...call, plays: plays(2), tricks: () => [] });
-    let first;
-    for (let f = 0; f < 60 && !first; f++)
-      first = hud.draw(ui, 0, 1 / 60).find((h) => h.id === 'A');
-    expect(first!.seen.y + first!.seen.h).toBe(ui.h);
+    /** The lowest row with anything in it. */
+    const lowest = (): number => {
+      ui.s.clear();
+      hud.draw(ui, 0, 1 / 60);
+      return Math.floor(ui.s.data.reduce((at, c, i) => (c === 0 ? at : i), 0) / ui.w);
+    };
+    const bar = lowest();
+    let first = bar;
+    for (let f = 0; f < 60 && first === bar; f++) first = lowest();
+    expect(bar).toBeLessThan(40);
+    expect(first).toBe(ui.h - 1);
   });
 
   it('stay where they are when there is no other page', () => {
@@ -174,6 +239,21 @@ describe('cards', () => {
     expect(gone[1]).toBeGreaterThan(Math.max(gone[0]!, gone[2]!));
     expect(gone[1]).toBeLessThan(0.45 * 60);
     expect(frames.at(-1)).toEqual([]);
+  });
+
+  it('are not asked for in words any more once one is called or a banner is due', () => {
+    hud.callPlay(call);
+    watch(1);
+    expect(hud.words(ui)).toMatch(/^Call a play/);
+    hud.input(press('B'));
+    expect(hud.words(ui), 'the cards still leave').toBe('');
+    watch(0.1);
+    expect(hud.words(ui)).toBe('');
+    hud.callPlay(call);
+    hud.announce({ kind: 'firstDown', team: 'reapers' });
+    expect(hud.words(ui)).toBe('');
+    watch(0.1);
+    expect(hud.words(ui)).toMatch(/^First down/);
   });
 
   it('are there at once and gone at once for players who asked for less motion', () => {

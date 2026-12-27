@@ -7,6 +7,7 @@ import { makeUi, type Ui } from './ui';
 
 export const KEYS: Hands = { device: 'keys', brand: 'other', player: 0 };
 export const TOUCH: Hands = { device: 'touch', brand: 'other', player: 0 };
+export const PAD: Hands = { device: 'pad', brand: 'xbox', player: 0 };
 
 /** CSS width, CSS height, device pixel ratio. The first four are the ones reviews look at. */
 export const WINDOWS: readonly (readonly [number, number, number])[] = [

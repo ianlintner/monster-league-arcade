@@ -252,10 +252,6 @@ async function begin(): Promise<void> {
   await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
   SCREENS[options.screen]();
   await field.ready(host.grid);
-  window.addEventListener('keydown', (e) => {
-    const jump = SCREEN_NAMES[Number(e.key) - 1];
-    if (/^[1-9]$/.test(e.key) && jump) SCREENS[jump]();
-  });
   last = performance.now();
   if (options.at !== null) {
     // run up to that moment in even steps, then stand still
@@ -265,6 +261,10 @@ async function begin(): Promise<void> {
     ready = true;
     return;
   }
+  window.addEventListener('keydown', (e) => {
+    const jump = SCREEN_NAMES[Number(e.key) - 1];
+    if (/^[1-9]$/.test(e.key) && jump) SCREENS[jump]();
+  });
   const loop = (now: number): void => {
     frame(now);
     window.requestAnimationFrame(loop);

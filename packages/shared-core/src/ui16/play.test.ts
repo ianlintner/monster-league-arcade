@@ -118,22 +118,28 @@ describe('over the match', () => {
 
   it('turns pages both ways and round the end', () => {
     hud.callPlay(call);
+    run(1);
     hud.input(push(1, 0));
+    run(0.1);
     hud.input(press('A'));
     expect(call.onPlay).toHaveBeenLastCalledWith('play6');
     hud.callPlay({ ...call, coach: 'play8' });
     hud.input(emptySnapshot());
+    run(1);
     hud.input(push(1, 0));
+    run(0.1);
     hud.input(press('C'));
     expect(call.onPlay).toHaveBeenLastCalledWith('play2');
   });
 
   it('spends a dirty trick, shows it as used and returns to the plays', () => {
     hud.callPlay(call);
+    run(1);
     hud.input(push(0, 1));
     expect(hud.words(ui)).toMatch(
       /^Choose a dirty trick, each once a half\. J key: Pumpkin_bomb_pass\. Boom/i,
     );
+    run(0.1);
     hud.input(press('A'));
     expect(call.onTrick).toHaveBeenCalledExactlyOnceWith('PUMPKIN_BOMB_PASS');
     run(0.6);
@@ -141,6 +147,7 @@ describe('over the match', () => {
     expect(hud.words(ui)).toContain('3 left');
     hud.input(emptySnapshot());
     hud.input(push(0, 1));
+    run(0.1);
     hud.input(press('A'));
     expect(call.onTrick, 'the used one').toHaveBeenCalledTimes(1);
     expect(call.onPlay).not.toHaveBeenCalled();
