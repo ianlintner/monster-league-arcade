@@ -67,7 +67,12 @@ export interface ResultLayout {
 }
 
 /** The pair stands on its plate, or level with the numbers beside it. */
-function layoutPair(plateY: number, captainY: number, room: number, middle?: number): ResultLayout['pair'] {
+function layoutPair(
+  plateY: number,
+  captainY: number,
+  room: number,
+  middle?: number,
+): ResultLayout['pair'] {
   const h = snap(plateY + 10 - Math.max(6, captainY));
   const tag = middle === undefined ? plateY + 2 : middle + Math.floor((h + 24) / 2) - 32;
   return { y: tag + 8 - h, h, w: Math.min(112, snap((room - 12) / 2)), tag };

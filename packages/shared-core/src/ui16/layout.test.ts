@@ -114,7 +114,9 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
       expect(at.text.x + at.text.w, words).toBeLessThanOrEqual(at.plate.x + at.plate.w - 5);
       expect(textWidth(at.font, words)).toBe(at.text.w);
       const letters = { ...at.text, h: capHeight(at.font) };
-      expect(apart({ ...at.sign, w: SIGN, h: SIGN }, letters), `${words} under its emblem`).toBe(true);
+      expect(apart({ ...at.sign, w: SIGN, h: SIGN }, letters), `${words} under its emblem`).toBe(
+        true,
+      );
       expect(inside(ui, { ...at.sign, w: SIGN, h: SIGN }), words).toBe(true);
     }
   });
