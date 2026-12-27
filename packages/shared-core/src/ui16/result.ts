@@ -2,7 +2,8 @@
 import type { FactionId } from '../factions/index';
 import { drawCrest } from './crest';
 import { capHeight, drawText, fitText, textWidth } from './font';
-import { ink } from './colors';
+import { grain } from './carve';
+import { PLUM, ink } from './colors';
 import { KNOB, RAIL, drawFrame, drawPlaque, snap } from './frame';
 import { SKULL, STAR } from './icons';
 import { drawNamePlate, plateWidth } from './nameplate';
@@ -48,15 +49,19 @@ const PROMPTS: readonly Prompt[] = [
 ];
 const BOX_W = 208;
 const SCORE_H = 80;
-/** Width of the picture when two captains share it. */
-const FACE_OFF = 232;
+/** Where the face is in every captain's picture. */
+const FACE_X = 128;
+/** Row with both crests on top of the numbers, where there is room. */
+const HEAD_H = 20;
 
 export interface ResultLayout {
-  hero: { mid: number; w: number; plateY: number; captainY: number };
+  hero: { mid: number; w: number; room: number; plateY: number; captainY: number };
   title: { mid: number; y: number; room: number };
   score: Rect;
   table: Rect;
   rowH: number;
+  /** Height of the row with the crests; 0 where the numbers need the room. */
+  head: number;
 }
 
 export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number): ResultLayout {
@@ -71,31 +76,34 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
   const w = Math.min(BOX_W, snap(cols.sideW - 8));
   const x = mid - w / 2;
   const free = footer - top - 32 - SCORE_H - (wide ? 0 : 40 + 24 + 100);
-  const rowH = Math.max(12, Math.min(20, Math.floor((free - 34) / rows)));
-  const tableH = Math.ceil((rows * rowH + RAIL * 2 + 2) / 8) * 8;
+  const head = free - 34 >= rows * 15 + HEAD_H ? HEAD_H : 0;
+  const rowH = Math.max(12, Math.min(20, Math.floor((free - 34 - head) / rows)));
+  const tableH = Math.ceil((rows * rowH + head + RAIL * 2 + 2) / 8) * 8;
   if (wide) {
     const gap = Math.max(4, Math.min(16, Math.floor((footer - top - 32 - SCORE_H - tableH) / 3)));
     const plateY = footer - 48 - 27;
     const scoreY = top + 32 + gap;
     return {
-      hero: { mid: cols.hero, w: plateWidth(cols.heroW), plateY, captainY: Math.max(1, plateY + 14 - 150) },
+      hero: { mid: cols.hero, w: plateWidth(cols.heroW), room: cols.heroW, plateY, captainY: Math.max(1, plateY + 14 - 150) },
       title: { mid, y: top, room: cols.sideW - 12 },
       score: { x, y: scoreY, w, h: SCORE_H },
       table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
       rowH,
+      head,
     };
   }
   const fixed = 32 + 40 + 22 + SCORE_H + tableH;
   const seen = Math.min(136, footer - top - fixed - 24);
-  const gap = Math.max(5, Math.min(34, Math.floor((footer - top - fixed - seen) / 5)));
+  const gap = Math.max(5, Math.min(36, Math.floor((footer - top - fixed - seen) / 4)));
   const plateY = top + 32 + gap + seen;
   const scoreY = plateY + 40 + 22 + gap;
   return {
-    hero: { mid, w: plateWidth(ui.w), plateY, captainY: plateY - seen },
+    hero: { mid, w: plateWidth(ui.w), room: ui.w, plateY, captainY: plateY - seen },
     title: { mid, y: top, room: ui.w - 16 },
     score: { x, y: scoreY, w, h: SCORE_H },
     table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
     rowH,
+    head,
   };
 }
 
@@ -124,15 +132,12 @@ function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
     drawFog(ui, plateY - 6, 40, t);
     drawNamePlate(ui, team, mid - plateW / 2, plateY, h, 'gold', plateW);
   } else {
-    // nobody won: both captains nose to nose on a shared plate
-    const faces = Math.min(FACE_OFF, plateW + 32);
-    const box = { x: mid - faces / 2, y: 0, w: faces, h: ui.h };
-    ui.s.clip(box, () => {
-      const wide = captainWidth(ui, st.away.team);
-      drawCaptain(ui, st.away.team, box.x + faces + 52 - wide - slide, captainY, plateY + 24, true);
-      drawCaptain(ui, st.home.team, box.x - 52 + slide, captainY, plateY + 24);
-    });
-    drawFog(ui, plateY - 6, 40, t);
+    // nobody won: both captains look at each other from their own frames
+    const w = Math.min(112, snap((at.hero.room - 12) / 2));
+    const low = plateY + 10;
+    const box = { y: low - snap(low - Math.max(6, captainY)), w, h: snap(low - Math.max(6, captainY)) };
+    portrait(ui, st.home.team, { ...box, x: mid - 4 - w + slide }, false);
+    portrait(ui, st.away.team, { ...box, x: mid + 4 - slide }, true);
     drawTitle(ui, st.tag, { mid, y: plateY + 2, room: plateW, metal: 'gold' });
     return;
   }
@@ -145,6 +150,24 @@ function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
   ui.s.blit(STAR, x + w - 20, y + 5);
 }
 
+/** A captain's head and shoulders in a frame, with a light in the team's colour behind him. */
+function portrait(ui: Ui, team: FactionId, box: Rect, right: boolean): void {
+  const { s } = ui;
+  const { ramp, captain } = teamLook(team);
+  drawFrame(s, box.x, box.y, box.w, box.h, { fill: 'pit' });
+  const view = { x: box.x + RAIL, y: box.y + RAIL, w: box.w - RAIL * 2, h: box.h - RAIL * 2 };
+  for (let y = 0; y < view.h; y++)
+    for (let x = 0; x < view.w; x++) {
+      const far = Math.hypot(x / view.w - 0.5, y / view.h - 0.38) + grain(x, y, 44) * 0.08;
+      s.set(view.x + x, view.y + y, far < 0.3 ? ramp[1] : far < 0.52 ? ramp[0] : PLUM);
+    }
+  const pic = ui.art.get(captain);
+  if (!pic) return;
+  const air = 5;
+  const h = Math.min(pic.h, view.h - air);
+  s.blit(pic, view.x, view.y + view.h - h, { flipX: right, part: { x: FACE_X - Math.floor(view.w / 2), y: 0, w: view.w, h } });
+}
+
 /** Two rows: head, short name, big score. The side that is behind steps back. */
 function scores(ui: Ui, st: ResultState, box: Rect, t: number): void {
   const { s } = ui;
@@ -153,6 +176,7 @@ function scores(ui: Ui, st: ResultState, box: Rect, t: number): void {
     const { team, score } = st[who];
     const y = box.y + RAIL + i * 35;
     const ahead = st.winner === who;
+    s.rect(box.x + RAIL + 1, y + 1, 3, 33, teamLook(team).ramp[2]);
     drawCrest(s, ui.art, team, 32, box.x + 9, y + 1);
     const nick = teamLook(team).nick;
     const room = box.w - 47 - 13 - textWidth('mega', '00') - 4;
@@ -176,10 +200,22 @@ function table(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
   drawFrame(s, box.x, box.y, box.w, box.h, { fill: 'pit' });
   const x0 = box.x + RAIL;
   const x1 = box.x + box.w - RAIL;
-  const top = box.y + Math.floor((box.h - st.rows.length * at.rowH) / 2);
+  const start = box.y + Math.floor((box.h - st.rows.length * at.rowH - at.head) / 2);
+  const top = start + at.head;
+  // whose numbers are whose: team colours down both sides and a crest on top of each, or on the
+  // corners of the frame where the numbers need all the room
+  for (const [who, x, crest, corner] of [
+    ['home', x0 + 1, x0 + 7, box.x - 5],
+    ['away', x1 - 4, x1 - 23, box.x + box.w - 11],
+  ] as const) {
+    s.rect(x, start, 3, at.head + st.rows.length * at.rowH, teamLook(st[who].team).ramp[2]);
+    if (at.head) drawCrest(s, ui.art, st[who].team, 16, crest, start + 1);
+    else drawCrest(s, ui.art, st[who].team, 16, corner, box.y - 6);
+  }
+  if (at.head) drawText(s, 'MATCH STATS', box.x + box.w / 2, start + 5, { align: 'center', style: 'gold' });
   st.rows.forEach((r, i) => {
     const y = top + i * at.rowH;
-    if (i % 2 === 0) s.rect(x0 + 1, y, x1 - x0 - 2, at.rowH, ink('212'));
+    if (i % 2 === 0) s.rect(x0 + 4, y, x1 - x0 - 8, at.rowH, ink('212'));
     const ty = y + Math.floor((at.rowH - 10) / 2);
     const lead = r.home === r.away || !r.best ? 0 : r.home > r.away === (r.best === 'high') ? -1 : 1;
     const value = (n: number, left: boolean): void => {

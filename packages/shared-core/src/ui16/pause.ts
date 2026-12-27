@@ -1,4 +1,4 @@
-/** The pause menu: the match stays visible in the dark, with a short list and the buttons in use. */
+/** The pause menu: a short list and what the buttons do. The caller darkens the match behind it. */
 import { capHeight, drawText, textWidth } from './font';
 import { ink } from './colors';
 import { RAIL, boneBar, drawFrame, snapUp } from './frame';
@@ -71,7 +71,6 @@ const shown = (ui: Ui, st: PauseState): Prompt[] => st.hints.filter((h) => h.but
 export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
   const { s } = ui;
   const at = layoutPause(ui, st);
-  s.shade(0, 0, ui.w, ui.h, 3);
   const { menu } = at;
   drawFrame(s, menu.x, menu.y, menu.w, menu.h, { fill: 'pit' });
   drawTitle(ui, st.title ?? 'TIME OUT', { mid: at.title.mid, y: at.title.y, metal: 'gold' });

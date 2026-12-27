@@ -225,7 +225,7 @@ export function layoutArenaSelect(ui: Ui): ArenaSelectLayout {
   const noteH = footer - top > 460 ? 88 : 56;
   const h = Math.min(PICTURE.h + RAIL * 2 - 2, snap((footer - top - noteH - 4 * 12) / 3));
   const spare = footer - top - noteH - h * 3;
-  const gap = Math.min(26, Math.floor(spare / 5));
+  const gap = Math.min(40, Math.floor(spare / 5));
   const y = top + Math.floor((spare - gap * 3) / 2);
   const x = mid - Math.floor(w / 2);
   return {

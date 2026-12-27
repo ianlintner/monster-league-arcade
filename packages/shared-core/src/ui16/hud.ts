@@ -115,14 +115,18 @@ export class MatchHud implements Screen {
 
   draw(ui: Ui, _t: number, dt: number): readonly Hot[] {
     if (!this.paused) this.advance(dt);
-    const bar = drawScoreBar(ui, this.o.bar());
+    const line = this.o.bar();
+    const bar = drawScoreBar(ui, line);
     // touching the score pauses the match
     const hots: Hot[] = [hot(ui, 'START', { ...bar, y: 0, h: bar.y + bar.h })];
     const open = this.open;
     if (open) hots.push(...drawPlayCall(ui, this.cards(open)));
     if (this.news) drawBanner(ui, this.news.banner, this.clock - this.news.at);
-    if (this.menu) return drawPause(ui, this.pauseState(), this.clock + ui.w);
-    return hots;
+    if (!this.menu) return hots;
+    // the match goes dark behind the menu; the score stays readable
+    ui.s.shade(0, 0, ui.w, ui.h, 3);
+    drawScoreBar(ui, line);
+    return drawPause(ui, this.pauseState(), performance.now() / 1000);
   }
 
   private advance(dt: number): void {
