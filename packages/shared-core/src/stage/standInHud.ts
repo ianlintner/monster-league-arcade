@@ -19,6 +19,8 @@ export interface HudLines {
   readonly score: string;
   /** What just happened, for example "TOUCHDOWN!". */
   readonly headline: string;
+  /** A line below it that says more. */
+  readonly detail?: string;
   readonly prompts: readonly Prompt[];
   /** Kick meter: where the pointer is and where the kick is good, 0 to 1. */
   readonly meter: { readonly at: number; readonly from: number; readonly to: number } | null;
@@ -53,7 +55,7 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
   picture.box(0, SCORE_HEIGHT, width, 1, DARK);
   centred(picture, plain(lines.score), 3, BONE);
 
-  if (lines.headline) drawHeadline(picture, plain(lines.headline));
+  if (lines.headline) drawHeadline(picture, plain(lines.headline), plain(lines.detail ?? ''));
 
   // Between the thumbs, when they only cover the corners.
   const from = insets.lowerLeft?.width ?? 0;
@@ -79,16 +81,17 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
 }
 
 /** One or two short words in block letters, anything longer as a line of text. */
-function drawHeadline(picture: Picture, text: string): void {
+function drawHeadline(picture: Picture, text: string, detail: string): void {
   const { width } = picture;
   const bold = text.length <= 14 && [...text].every((c) => c === ' ' || BLOCK_LETTERS.has(c));
   const long = bold ? text.length * (BLOCK_WIDTH + 2) - 2 : textWidth(text);
   const tall = bold ? BLOCK_HEIGHT * 2 : TEXT_HEIGHT;
-  const wide = Math.min(width, long + 20);
+  const wide = Math.min(width, Math.max(long, textWidth(detail)) + 20);
   const y = SCORE_HEIGHT + 8;
-  picture.tint((width - wide) >> 1, y, wide, tall + 7, SHADE);
+  picture.tint((width - wide) >> 1, y, wide, tall + 7 + (detail ? ROW : 0), SHADE);
   if (bold) drawBlockText(picture, text, (width - long) >> 1, y + 3, GOLD, DARK);
   else centred(picture, text, y + 3, GOLD);
+  if (detail) centred(picture, detail, y + tall + 7, BONE);
 }
 
 /** Block letters, every cell one pixel wide and two tall, with a dark edge to the lower right. */
