@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Art } from './art';
 import { BADGE } from './badge';
-import { layoutBanner } from './banner';
+import { SIGN, layoutBanner } from './banner';
 import { ink } from './colors';
 import { capHeight, textWidth } from './font';
 import { KNOB, TILE } from './frame';
@@ -113,6 +113,9 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
       expect(inside(ui, at.plate, KNOB), words).toBe(true);
       expect(at.text.x + at.text.w, words).toBeLessThanOrEqual(at.plate.x + at.plate.w - 5);
       expect(textWidth(at.font, words)).toBe(at.text.w);
+      const letters = { ...at.text, h: capHeight(at.font) };
+      expect(apart({ ...at.sign, w: SIGN, h: SIGN }, letters), `${words} under its emblem`).toBe(true);
+      expect(inside(ui, { ...at.sign, w: SIGN, h: SIGN }), words).toBe(true);
     }
   });
 

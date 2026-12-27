@@ -78,7 +78,8 @@ const SPECS: Record<BannerKind, Spec> = {
 
 const ENTER = 0.26;
 const LEAVE = 0.2;
-const SIGN = 56;
+/** Size of an emblem. */
+export const SIGN = 56;
 const GLINT: TextStyle = { face: [ink('777')] };
 
 /** How long a banner is on screen, in seconds. */
@@ -174,14 +175,15 @@ export function layoutBanner(ui: Ui, b: Banner): Plan {
   const textX = stacked
     ? x + Math.floor((w - textW) / 2)
     : x + beside + Math.floor((w - beside - textW) / 2);
+  const textY = top + Math.floor((h - capHeight(font)) / 2);
   const sign = stacked
-    ? { x: x + Math.floor((w - SIGN) / 2), y: top - SIGN + 14 }
+    ? { x: x + Math.floor((w - SIGN) / 2), y: textY - SIGN - 1 }
     : { x: x - 2, y: top + Math.floor((h - SIGN) / 2) - 1 };
   return {
     plate,
     sign,
     font,
-    text: { x: textX, y: top + Math.floor((h - capHeight(font)) / 2), w: textW },
+    text: { x: textX, y: textY, w: textW },
   };
 }
 
