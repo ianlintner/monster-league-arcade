@@ -1,0 +1,187 @@
+/**
+ * Puts the interface on the page: one canvas at a whole-number zoom over the match, input from the
+ * shared `InputManager`, touches turned into button presses, words into the live region.
+ */
+import type { InputManager, InputSnapshot, PlayerIndex } from '../input/InputManager';
+import type { Art } from './art';
+import { DeviceWatch } from './device';
+import { pickGrid, type Grid } from './grid';
+import { LiveText } from './live';
+import { Surface } from './surface';
+import { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
+
+export interface Screen {
+  /** Draw the picture `t` seconds after the screen opened; return what can be touched. */
+  draw(ui: Ui, t: number, dt: number): readonly Hot[];
+  /** Button and stick input, once per frame. */
+  input?(snap: InputSnapshot, t: number): void;
+  /** A touch on something that is not a game button. */
+  tap?(id: string): void;
+  /** What a screen reader hears; said again whenever it changes. */
+  words?(ui: Ui): string;
+  /** Say the words at once instead of politely (results). */
+  urgent?: boolean;
+}
+
+/** Targets with these names press the game button itself. */
+const BUTTONS = new Set(['A', 'B', 'C', 'START', 'up', 'down', 'left', 'right']);
+
+export interface HostOptions {
+  parent: HTMLElement;
+  input: InputManager;
+  art: Art;
+  player?: PlayerIndex;
+  win?: Window;
+}
+
+export class UiHost {
+  readonly canvas: HTMLCanvasElement;
+  readonly live: LiveText;
+  readonly devices = new DeviceWatch();
+  grid: Grid = { w: 1, h: 1, zoom: 1, css: 1 };
+  /** The latest targets, for touch and for tests. */
+  hots: readonly Hot[] = [];
+  /** Average drawing time in milliseconds. */
+  cost = 0;
+  private screen: Screen | null = null;
+  private opened = 0;
+  private last = 0;
+  private frame = 0;
+  private surface = new Surface(1, 1);
+  private image: ImageData | null = null;
+  private readonly held = new Map<number, string>();
+  private readonly probe: HTMLElement;
+  private readonly win: Window;
+  private readonly input: InputManager;
+  private readonly art: Art;
+  private readonly player: PlayerIndex;
+  private readonly calm: MediaQueryList | null;
+
+  constructor(o: HostOptions) {
+    this.win = o.win ?? window;
+    this.input = o.input;
+    this.art = o.art;
+    this.player = o.player ?? 0;
+    const doc = this.win.document;
+    this.canvas = doc.createElement('canvas');
+    this.canvas.dataset.testid = 'ui16';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.canvas.style.cssText =
+      'position:fixed;left:0;top:0;image-rendering:pixelated;touch-action:none;user-select:none;-webkit-user-select:none';
+    this.probe = doc.createElement('div');
+    this.probe.style.cssText =
+      'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    this.live = new LiveText(doc);
+    o.parent.append(this.canvas, this.live.root, this.probe);
+    this.calm = typeof this.win.matchMedia === 'function' ? this.win.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.devices.hands = { ...this.devices.hands, player: this.player };
+    this.devices.attach(this.win);
+    this.canvas.addEventListener('pointerdown', this.onDown);
+    this.canvas.addEventListener('pointerup', this.onUp);
+    this.canvas.addEventListener('pointercancel', this.onUp);
+    this.win.addEventListener('blur', this.releaseAll);
+    this.win.addEventListener('resize', this.resize);
+    this.resize();
+  }
+
+  show(screen: Screen): void {
+    this.releaseAll();
+    this.screen = screen;
+    this.opened = this.last = this.win.performance.now();
+  }
+
+  start(): void {
+    const step = (now: number): void => {
+      this.frame = this.win.requestAnimationFrame(step);
+      this.tick(now);
+    };
+    this.frame = this.win.requestAnimationFrame(step);
+  }
+
+  destroy(): void {
+    this.win.cancelAnimationFrame(this.frame);
+    this.releaseAll();
+    this.devices.detach();
+    this.win.removeEventListener('blur', this.releaseAll);
+    this.win.removeEventListener('resize', this.resize);
+    this.canvas.remove();
+    this.live.root.remove();
+    this.probe.remove();
+  }
+
+  /** One frame: input, drawing, words. */
+  tick(now: number): void {
+    const { screen } = this;
+    if (!screen) return;
+    this.devices.sample();
+    const t = Math.max(0, (now - this.opened) / 1000);
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    screen.input?.(this.input.poll(this.player), t);
+    // the input may have opened another screen; that one draws from its own start
+    if (this.screen !== screen) return;
+    const begun = this.win.performance.now();
+    const ui = makeUi(this.grid, this.art, this.devices.hands, {
+      surface: this.surface,
+      safe: this.insets,
+      calm: this.calm?.matches ?? false,
+    });
+    this.surface.clear();
+    this.hots = screen.draw(ui, t, dt);
+    if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
+    this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
+    if (screen.words) this.live.say(screen.words(ui), screen.urgent);
+  }
+
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  readonly resize = (): void => {
+    const { win, canvas } = this;
+    const grid = pickGrid(win.innerWidth, win.innerHeight, win.devicePixelRatio || 1);
+    this.grid = grid;
+    canvas.style.width = `${grid.w * grid.css}px`;
+    canvas.style.height = `${grid.h * grid.css}px`;
+    if (canvas.width !== grid.w || canvas.height !== grid.h || !this.image) {
+      canvas.width = grid.w;
+      canvas.height = grid.h;
+      this.surface = new Surface(grid.w, grid.h);
+      this.image = typeof ImageData === 'undefined' ? null : new ImageData(this.surface.bytes, grid.w, grid.h);
+    }
+    const pad = win.getComputedStyle(this.probe);
+    const px = (v: string): number => Math.ceil((parseFloat(v) || 0) / grid.css);
+    this.insets = {
+      top: px(pad.paddingTop),
+      right: px(pad.paddingRight),
+      bottom: px(pad.paddingBottom),
+      left: px(pad.paddingLeft),
+    };
+  };
+
+  private readonly onDown = (e: PointerEvent): void => {
+    if (e.button > 0) return;
+    const box = this.canvas.getBoundingClientRect();
+    const id = pick(this.hots, (e.clientX - box.left) / this.grid.css, (e.clientY - box.top) / this.grid.css);
+    if (!id) return;
+    // keep keyboard focus where it is, so keys still reach the game
+    e.preventDefault();
+    if (!BUTTONS.has(id)) {
+      this.screen?.tap?.(id);
+      return;
+    }
+    this.canvas.setPointerCapture?.(e.pointerId);
+    this.held.set(e.pointerId, id);
+    this.input.setTouch(this.player, id, true);
+  };
+
+  private readonly onUp = (e: PointerEvent): void => {
+    const id = this.held.get(e.pointerId);
+    if (id === undefined) return;
+    this.held.delete(e.pointerId);
+    if (![...this.held.values()].includes(id)) this.input.setTouch(this.player, id, false);
+  };
+
+  private readonly releaseAll = (): void => {
+    for (const id of this.held.values()) this.input.setTouch(this.player, id, false);
+    this.held.clear();
+  };
+}
