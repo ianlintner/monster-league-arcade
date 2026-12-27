@@ -22,11 +22,12 @@ ATLAS_WIDTH = 512
 GAP = 1
 
 # Sheet, columns, rows, then for each cell a name and its height in game pixels at full size.
+# None: painted, but not used; the game draws its fence and its graves by code.
 SHEETS = [
     ("props-0.png", 4, 3, [
-        ("tombstone", 31), ("cross", 37), ("stump", 22), ("grave", 29),
+        ("tombstone", 31), ("cross", 37), ("stump", 22), None,
         ("pumpkin", 21), ("lantern", 27), ("gargoyle", 66), ("firebowl", 60),
-        ("tree", 84), ("crooked-tree", 66), ("fence", 34), ("floodlight", 118)]),
+        ("tree", 84), ("crooked-tree", 66), None, ("floodlight", 118)]),
     ("crowd-0.png", 6, 4, [(f"fan{i // 2}-{'cheer' if i % 2 else 'calm'}", 33) for i in range(24)]),
     ("crypt-0.png", 1, 1, [("crypt", 92)]),
     ("castle-0.png", 4, 2, [
@@ -86,7 +87,10 @@ def main():
     sources = Path(sys.argv[1])
     drawn = {}
     for file, columns, rows, names in SHEETS:
-        for (name, height), cell in zip(names, cells(Image.open(sources / file), columns, rows)):
+        for prop, cell in zip(names, cells(Image.open(sources / file), columns, rows)):
+            if prop is None:
+                continue
+            name, height = prop
             solid = cell[..., 3] > 127
             index, palette = limit_colours(on_grid(cell[..., :3]), solid)
             drawn[name] = [
