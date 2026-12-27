@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_HOCKEY_SETUP,
   HOCKEY_SETUP_STORAGE_KEY,
@@ -25,8 +25,10 @@ function memoryStorage(): Storage {
 }
 
 describe('full match setup', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('defaults to a stranger-friendly Easy single-player match', () => {
-    const setup = loadHockeySetup(null);
+    const setup = loadHockeySetup(memoryStorage());
     expect(setup).toEqual(DEFAULT_HOCKEY_SETUP);
     const config = hockeyConfigFor(setup, 42);
     expect(config.periodSeconds).toBe(60);
@@ -53,5 +55,14 @@ describe('full match setup', () => {
     storage.setItem(SKIP_HOCKEY_SETUP_KEY, '1');
     expect(shouldShowHockeySetup('', storage)).toBe(false);
     expect(shouldShowHockeySetup('?seed=1', memoryStorage())).toBe(false);
+  });
+
+  it('works the way the page calls it when the browser blocks storage', () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    expect(loadHockeySetup()).toEqual(DEFAULT_HOCKEY_SETUP);
+    expect(shouldShowHockeySetup('')).toBe(true);
+    expect(() => saveHockeySetup(DEFAULT_HOCKEY_SETUP)).not.toThrow();
   });
 });

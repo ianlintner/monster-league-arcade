@@ -1,23 +1,11 @@
 import '@monster-league/shared-core/styles.css';
+import { safeStorage } from '@monster-league/shared-core';
 import { setCrtEnabled, isCrtEnabled } from '@monster-league/shared-core/ui';
 
 const CRT_STORAGE_KEY = 'gsn-crt';
 
-function readCrt(): boolean {
-  try {
-    return localStorage.getItem(CRT_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeCrt(on: boolean): void {
-  try {
-    localStorage.setItem(CRT_STORAGE_KEY, on ? '1' : '0');
-  } catch {
-    /* storage unavailable: ignore */
-  }
-}
+const readCrt = (): boolean => safeStorage.getItem(CRT_STORAGE_KEY) === '1';
+const writeCrt = (on: boolean): void => safeStorage.setItem(CRT_STORAGE_KEY, on ? '1' : '0');
 
 /** Paint the visible state (label + LED) on a CRT toggle button. */
 function paintCrtButton(btn: HTMLButtonElement, on: boolean): void {

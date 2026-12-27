@@ -3,7 +3,7 @@
  * two human players. Kept free of DOM/Phaser so it can be unit-tested and so
  * the page entry and the setup screen read exactly the same defaults.
  */
-import type { FactionId } from '@monster-league/shared-core';
+import { safeStorage, type FactionId, type SafeStorage } from '@monster-league/shared-core';
 import type { CpuLevel, MatchConfig } from '../sim/types';
 
 export interface HockeySetup {
@@ -59,22 +59,17 @@ export function normalizeHockeySetup(raw: unknown): HockeySetup {
 /** True when someone arriving at /hockey/ should see the setup screen. */
 export function shouldShowHockeySetup(
   search: string,
-  storage: Pick<Storage, 'getItem'> | null,
+  storage: Pick<SafeStorage, 'getItem'> = safeStorage,
 ): boolean {
   const params = new URLSearchParams(search);
   if (SETUP_PARAMS.some((key) => params.has(key))) return false;
-  try {
-    if (storage?.getItem(SKIP_HOCKEY_SETUP_KEY) === '1') return false;
-  } catch {
-    /* private mode: the setup screen still works */
-  }
-  return true;
+  return storage.getItem(SKIP_HOCKEY_SETUP_KEY) !== '1';
 }
 
-export function loadHockeySetup(storage: Pick<Storage, 'getItem'> | null): HockeySetup {
+export function loadHockeySetup(storage: Pick<SafeStorage, 'getItem'> = safeStorage): HockeySetup {
+  const raw = storage.getItem(HOCKEY_SETUP_STORAGE_KEY);
+  if (!raw) return DEFAULT_HOCKEY_SETUP;
   try {
-    const raw = storage?.getItem(HOCKEY_SETUP_STORAGE_KEY);
-    if (!raw) return DEFAULT_HOCKEY_SETUP;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || (parsed as { v?: unknown }).v !== 1) {
       return DEFAULT_HOCKEY_SETUP;
@@ -85,16 +80,12 @@ export function loadHockeySetup(storage: Pick<Storage, 'getItem'> | null): Hocke
   }
 }
 
-/** Save failures (private mode) never stop the match. */
+/** Remember what the player chose on the setup screen, and nothing else. */
 export function saveHockeySetup(
   setup: HockeySetup,
-  storage: Pick<Storage, 'setItem'> | null,
+  storage: Pick<SafeStorage, 'setItem'> = safeStorage,
 ): void {
-  try {
-    storage?.setItem(HOCKEY_SETUP_STORAGE_KEY, JSON.stringify({ v: 1, ...setup }));
-  } catch {
-    /* private mode */
-  }
+  storage.setItem(HOCKEY_SETUP_STORAGE_KEY, JSON.stringify({ v: 1, ...setup }));
 }
 
 /** Convert the setup into the sim's match config. */
