@@ -55,6 +55,10 @@ describe('statistics', () => {
     );
     expect(rows(punt, missed, stopped).TURNOVERS).toEqual([0, 0]);
     expect(rows(lost, picked).TURNOVERS).toEqual([2, 0]);
+    expect(
+      rows(lost, picked, punt, missed, stopped)['FIRST DOWNS'],
+      'new downs for the others',
+    ).toEqual([0, 0]);
   });
 
   it('counts new downs won by a run and those won by a flag', () => {
@@ -66,7 +70,19 @@ describe('statistics', () => {
     expect(flag.firstDown, 'the engine names only the ones a play has won').toBe(false);
     expect([flag.down, s.possession]).toEqual([1, 'home']);
     const none = down().snap({ force: { yards: 2, fumble: false } });
+    // one by one: a wrong one could stand in for a right one in the sum
+    expect([run, flag, none].map((r) => rows(r)['FIRST DOWNS'])).toEqual([
+      [1, 0],
+      [1, 0],
+      [0, 0],
+    ]);
     expect(rows(run, flag, none)['FIRST DOWNS']).toEqual([2, 0]);
+    // points end the series; the count goes back to one, but nobody has won new downs
+    const near = down();
+    Object.assign(near, { los: 97, yardsToGo: 3 });
+    const scored = near.snap({ force: { yards: 9, fumble: false } });
+    expect([scored.touchdown, scored.firstDown]).toEqual([true, false]);
+    expect(rows(scored)['FIRST DOWNS']).toEqual([0, 0]);
   });
 
   it('keeps the yards of the play that ended the match', () => {

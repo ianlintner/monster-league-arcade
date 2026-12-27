@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from '../errors';
 import { P1, tap } from '../keys';
+import { actions, field, open, view, words } from './workshop';
 
 /**
  * The interface workshop: the screens of the interface kit in a real browser, with the real build,
@@ -45,36 +46,6 @@ const MORE: readonly [string, string][] = [
   ['banner-trick', 'screen=banner&kind=trick&at=1.2'],
 ];
 const FOLDER = process.env.LAB_SHOTS;
-
-interface View {
-  screen: string;
-  ready: boolean;
-  arena: string | null;
-  grid: { w: number; h: number; zoom: number; css: number };
-  hots: { id: string; seen: Box; box: Box }[];
-  cost: number;
-  device: string;
-  choosing: boolean;
-  paused: boolean;
-  phase: string | null;
-}
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-const view = (page: Page): Promise<View> =>
-  page.evaluate(() => (window as unknown as { __ui16: () => View }).__ui16());
-
-async function open(page: Page, query: string): Promise<View> {
-  await page.goto(`/lab/ui.html?${query}`);
-  await page.waitForFunction(
-    () => (window as unknown as { __ui16?: () => { ready: boolean } }).__ui16?.().ready === true,
-  );
-  return view(page);
-}
 
 for (const size of SIZES) {
   test.describe(size.name, () => {
@@ -128,10 +99,6 @@ for (const size of SIZES) {
     }
   });
 }
-
-const words = (page: Page) => page.getByTestId('ui16-live').locator('[role="status"]');
-const actions = (page: Page) => page.getByTestId('ui16-actions');
-const field = (page: Page) => page.getByTestId('field');
 
 test('keyboard: teams and arena, a trick and a play, only the score stays, the next call comes', async ({
   page,
@@ -241,83 +208,6 @@ test('an address nobody expected still opens the title', async ({ page }) => {
   expect(v.screen).toBe('title');
   await expect(words(page)).toContainText('Monster League.');
   expect(errors).toEqual([]);
-});
-
-test.describe('phone', () => {
-  test.use({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
-    hasTouch: true,
-    isMobile: true,
-  });
-
-  const press = async (page: Page, v: View, b: Box): Promise<void> =>
-    page.touchscreen.tap((b.x + b.w / 2) * v.grid.css, (b.y + b.h / 2) * v.grid.css);
-
-  /** Touch something once it stands still, like a person who has seen it. */
-  const touch = async (page: Page, id: string): Promise<void> => {
-    let last = '';
-    await expect(async () => {
-      const v = await view(page);
-      const now = JSON.stringify(v.hots.find((h) => h.id === id)?.seen ?? null);
-      const still = now === last && now !== 'null';
-      last = now;
-      expect(still, `${id} in ${v.hots.map((h) => h.id).join(' ')}`).toBe(true);
-      await press(page, v, v.hots.find((h) => h.id === id)!.seen);
-    }).toPass({ timeout: 10_000, intervals: [60] });
-  };
-
-  test('fingers do everything: teams, arena, a trick, a play, pause', async ({ page }) => {
-    const errors = trackErrors(page);
-    await open(page, 'screen=teams&seed=7');
-    expect((await view(page)).device).toBe('touch');
-    await touch(page, 'team:nightstalkers');
-    await expect(words(page)).toContainText('Transylvania Nightstalkers');
-    await touch(page, 'team:nightstalkers');
-    await expect(words(page)).toContainText('Pick a rival');
-    await touch(page, 'A');
-    await expect(words(page)).toContainText('Pick the arena');
-    await touch(page, 'arena:ectoplasm-swamp');
-    await expect(words(page)).toContainText('Ectoplasm Swamp');
-    await touch(page, 'A');
-    await expect(words(page)).toContainText('Transylvania Nightstalkers against');
-    await touch(page, 'A');
-    await expect(words(page)).toContainText('Call a play. Tap A:');
-    expect((await view(page)).arena).toBe('ectoplasm-swamp');
-    await expect(field(page)).toHaveAttribute('data-picture', 'field-ectoplasm-swamp-tall');
-    await touch(page, 'down');
-    await expect(words(page)).toContainText('Choose a dirty trick');
-    await touch(page, 'A');
-    await expect(words(page)).toContainText('6 left, 1 set for this play');
-    await touch(page, 'START');
-    await expect(words(page)).toContainText('Time out');
-    await touch(page, 'item:0');
-    await expect(words(page)).toContainText('Call a play');
-    await touch(page, 'C');
-    await expect.poll(async () => (await view(page)).phase).toBe('PRE_SNAP');
-    expect(errors).toEqual([]);
-  });
-
-  test('a thumb on the strip never calls a play, however early it comes', async ({ page }) => {
-    // where the strip is once everything stands still
-    const rest = await open(page, 'screen=play&at=2');
-    const strip = rest.hots.find((h) => h.id === 'down')!.seen;
-    for (let n = 0; n < 4; n++) {
-      await open(page, 'screen=play');
-      await page.waitForTimeout(n * 60);
-      await press(page, rest, strip);
-      await expect
-        .poll(async () => {
-          const v = await view(page);
-          return v.phase === 'HUDDLE_PLAYCALL' && v.choosing;
-        })
-        .toBe(true);
-      await page.waitForTimeout(400);
-      expect((await view(page)).phase, `after ${n * 60} ms`).toBe('HUDDLE_PLAYCALL');
-      // it opens the tricks, or did nothing because the strip was not there yet
-      await expect(words(page)).toContainText(/^(Choose a dirty trick|Call a play)/);
-    }
-  });
 });
 
 test('badges change with a new press, not because something is held', async ({ page }) => {

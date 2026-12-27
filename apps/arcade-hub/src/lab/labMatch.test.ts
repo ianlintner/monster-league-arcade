@@ -116,6 +116,10 @@ describe('dirty tricks in a match', () => {
     expect(seat.said).toContain('Dirty trick! Pumpkin Bomb Pass.');
     expect(seat.said).toContain('Dirty trick! Ghoul Gas.');
     expect(seat.said.some((w) => w.startsWith('Fizzled'))).toBe(false);
+    // in the other half they can be called again, but nobody has set them
+    seat.m.session.quarter = 3;
+    seat.run(0.1);
+    expect(seat.words).toContain('dirty tricks, 6 left.');
   });
 
   it('say that they fizzled, and are used up all the same', () => {
@@ -258,6 +262,82 @@ describe('numbers in a match', () => {
     const { end } = whole(7);
     const by = Object.fromEntries(end.rows.map((r) => [r.label, r]));
     expect([by.PASSING!.away, by['TOTAL YARDS']!.away]).toEqual([142, 141]);
+  });
+});
+
+describe('time in a match', () => {
+  it('stands still in the pause menu, and the play clock also after a call', () => {
+    const seat = new Seat();
+    seat.huddle();
+    const { session, hud } = seat.m;
+    const full = session.playClock;
+    seat.run(2);
+    const left = session.playClock;
+    expect(left).toBeCloseTo(full - 2, 0);
+    hud.pause(true);
+    seat.run(5);
+    expect(session.playClock).toBe(left);
+    hud.pause(false);
+    seat.choose('Quick Slants');
+    const called = session.playClock;
+    seat.run(1);
+    expect([session.phase, session.playClock], 'a moment to line up').toEqual(['PRE_SNAP', called]);
+    hud.pause(true);
+    seat.run(5);
+    expect(session.phase, 'nobody snaps in a pause').toBe('PRE_SNAP');
+    hud.pause(false);
+    seat.run(1);
+    expect(session.phase).not.toBe('PRE_SNAP');
+  });
+
+  it('may end a half over the play call: the other team has the ball, and tricks set are off', () => {
+    const onHalfTime = vi.fn((_: ResultState, go: () => void) => go());
+    const seat = new Seat({ onHalfTime });
+    seat.huddle();
+    seat.trick('Pumpkin Bomb Pass');
+    seat.run(1);
+    expect(seat.words).toContain('1 set for this play');
+    const { session } = seat.m;
+    Object.assign(session, { quarter: 2, clock: 0.5, clockRunning: true });
+    session.score.home = 6;
+    seat.until(() => session.quarter === 3);
+    expect(onHalfTime).toHaveBeenCalledTimes(1);
+    expect(onHalfTime.mock.calls[0]![0]).toMatchObject({ winner: 'home', tag: 'IN FRONT' });
+    seat.huddle();
+    expect(session.possession).toBe('away');
+    expect(seat.words).toMatch(/^Call a play/);
+    expect(seat.words).not.toContain('set for this play');
+    seat.play('Bone Crush Base');
+    expect(seat.said.filter((w) => w.startsWith('Refused'))).toEqual([]);
+    expect(session.nastyLog).toEqual([]);
+  });
+
+  it('is named on the bar: kick-off, extra point, or the down', () => {
+    const seat = new Seat();
+    const { m } = seat;
+    expect(m.bar()).toMatchObject({ tab: 'KICKOFF', ball: null, period: '1ST' });
+    seat.huddle();
+    expect(m.bar()).toMatchObject({ tab: '1ST & 10', ball: 'home' });
+    m.session.phase = 'EXTRA_POINT';
+    expect(m.bar()).toMatchObject({ tab: 'EXTRA POINT', ball: 'home' });
+    m.session.phase = 'COIN_TOSS';
+    expect(m.bar()).toMatchObject({ tab: 'KICKOFF', ball: null });
+  });
+});
+
+describe('the result', () => {
+  it('names the winner, who leads at half time, or nobody', () => {
+    const { m } = new Seat();
+    const of = (home: number, away: number): object => {
+      Object.assign(m.session.score, { home, away });
+      return m.result('HALF TIME', 'IN FRONT');
+    };
+    expect(of(7, 3)).toMatchObject({ winner: 'home', tag: 'IN FRONT' });
+    expect(of(3, 7)).toMatchObject({ winner: 'away', tag: 'IN FRONT' });
+    expect(of(7, 7)).toMatchObject({ winner: null, tag: 'TIE GAME' });
+    // who runs out of players loses, whatever the score is
+    Object.assign(m.session, { winner: 'away', endReason: 'FORFEIT_BY_CARNAGE' });
+    expect(of(7, 3)).toMatchObject({ winner: 'away', tag: 'LAST ONES STANDING' });
   });
 });
 

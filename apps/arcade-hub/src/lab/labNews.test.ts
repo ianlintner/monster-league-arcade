@@ -8,7 +8,7 @@ import {
   type SnapOptions,
 } from '@monster-league/football/sim';
 import type { Banner } from '@monster-league/shared-core/ui16';
-import { playNews, refusalNews, yardText } from './labNews';
+import { extraPointNews, playNews, refusalNews, yardText } from './labNews';
 
 const TEAMS = { home: 'reapers', away: 'deadskins' } as const;
 
@@ -46,6 +46,24 @@ describe('how far', () => {
       '0.6 YARDS',
       '12 YARDS',
     ]);
+  });
+});
+
+describe('the kick after a touchdown', () => {
+  it('is good, with the new score, or missed', () => {
+    const score = { home: 7, away: 3 };
+    expect(extraPointNews(true, 'home', score, TEAMS)).toEqual({
+      kind: 'goal',
+      team: 'reapers',
+      words: 'EXTRA POINT!',
+      line: 'BONEYARD REAPERS 7 - 3',
+    });
+    expect(extraPointNews(true, 'away', score, TEAMS).line).toBe('FESTER VALLEY STIFFS 3 - 7');
+    expect(extraPointNews(false, 'away', score, TEAMS)).toMatchObject({
+      team: 'deadskins',
+      words: 'NO GOOD!',
+      line: 'EXTRA POINT MISSED',
+    });
   });
 });
 

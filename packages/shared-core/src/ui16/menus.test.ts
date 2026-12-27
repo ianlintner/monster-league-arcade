@@ -13,6 +13,7 @@ import {
 } from './menus';
 import { testArt, uiFor } from './testKit';
 import { RESULTS } from './testScreens';
+import { TEAM_IDS } from './teams';
 import type { Ui } from './ui';
 
 let art: Art;
@@ -116,14 +117,20 @@ describe('choosing the arena', () => {
 describe('choosing a team', () => {
   it('moves sideways only', () => {
     const s = new TeamSelectScreen({ onDone: vi.fn() });
-    const first = s.state.team;
-    step(s, 0, 1, 1);
-    step(s, 0, -1, 2);
-    expect(s.state.team).toBe(first);
-    step(s, 1, 0, 3);
-    expect(s.state.team).not.toBe(first);
-    step(s, -1, 0, 4);
-    expect(s.state.team).toBe(first);
+    const pushes = [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+    ] as const;
+    // looked at after every push: four wrong moves would end where they began
+    const seen = pushes.map(([x, y], n) => {
+      step(s, x, y, n + 1);
+      return TEAM_IDS.indexOf(s.state.team);
+    });
+    expect(seen).toEqual([0, 0, 1, 2, 1, 1]);
   });
 
   it('starts the entrance of a captain when he comes up, by push, by touch and by step', () => {

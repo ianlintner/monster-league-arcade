@@ -102,6 +102,52 @@ describe('cards', () => {
     rises(frames.slice(frames.findIndex((y) => y !== null) - 1), null);
   });
 
+  it('leave the strip where it is once it has come up, whatever page they show', () => {
+    const strip = (seconds: number): number[] =>
+      Array.from({ length: seconds * 60 }, () => {
+        const hots = hud.draw(ui, 0, 1 / 60);
+        return hots.find((h) => h.id === 'down' || h.id === 'up')?.seen.y ?? ui.h;
+      });
+    hud.callPlay(call);
+    const coming = strip(1);
+    const rest = coming.at(-1)!;
+    expect(coming[0]).toBeGreaterThan(rest);
+    step(1, 0);
+    step(0, 1);
+    expect(new Set(strip(1))).toEqual(new Set([rest]));
+  });
+
+  it('forget that a trick was refused when the page is turned', () => {
+    const four = [0, 1, 2, 3].map((n) => ({ ...trick, id: `gas${n}` }));
+    hud.callPlay({ ...call, tricks: () => four });
+    step(0, 1);
+    watch(0.5);
+    hud.input(press('A'));
+    expect(hud.news()).toBe('Ghoul Gas is refused: not now.');
+    step(1, 0);
+    expect(hud.news()).toBe('');
+    step(-1, 0);
+    expect(hud.words(ui)).toContain('L key: Ghoul Gas');
+    expect(hud.news()).toBe('');
+  });
+
+  it('are missed in words where there are none', () => {
+    const read = (): string[] => {
+      ui.s.notes = [];
+      hud.draw(ui, 0, 0);
+      return ui.s.notes.map((n) => n.text);
+    };
+    hud.callPlay({ ...call, plays: [] });
+    watch(1);
+    expect(read()).toContain('NO PLAY TO CALL');
+    let left = [trick];
+    hud.callPlay({ ...call, tricks: () => left });
+    step(0, 1);
+    watch(1);
+    left = [];
+    expect(read()).toContain('NO DIRTY TRICKS');
+  });
+
   it('come up from the very edge of the window where there is no strip to hide behind', () => {
     hud.callPlay({ ...call, plays: plays(2), tricks: () => [] });
     let first;
