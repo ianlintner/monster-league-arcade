@@ -1,0 +1,210 @@
+/** Every screen of the kit with the longest texts of the game, for the tests that look at all of them. */
+import { ARENAS } from '../factions/index';
+import { drawArenaSelect } from './arenaSelect';
+import { bannerTime, drawBanner, type Banner } from './banner';
+import type { Chalk } from './chalk';
+import { drawMatchUp } from './matchup';
+import { drawPause, type PauseState } from './pause';
+import { drawPlayCall, type PlayCallState } from './playcall';
+import { drawResult, type ResultState } from './result';
+import { drawScoreBar, type BarState } from './scorebar';
+import type { Rect } from './surface';
+import { teamRatings } from './teams';
+import { drawTeamSelect } from './teamSelect';
+import { drawTitleScreen } from './titleScreen';
+import type { Hot, Ui } from './ui';
+
+/** The longest names in the playbook, and the longest sentences about dirty tricks. */
+export const PLAYS = ['DEEP CROSSING COFFIN', 'FLEA-FLICKER FRIGHT', 'BOOTLEG BANSHEE'];
+export const STOPS = ['LINEBACKER HEX BLITZ', 'BANSHEE MAN-EATER', 'TOMBSTONE PLUNGE'];
+export const TRICKS = ['PUMPKIN BOMB PASS', 'BAT-WING JET BOOST', 'HEX OF CONFUSION'];
+export const BLURBS = [
+  'Toxic cloud stuns and poisons tacklers (Button B).',
+  "RB gets 3 jack-o'-lantern grenades (Button B).",
+  'Hunt the Necro-Ref; slay him and the Demon Ref flags you.',
+];
+const chalk: Chalk = {
+  ours: [
+    { x: 0, y: -2 },
+    { x: 20, y: 0 },
+  ],
+  theirs: [{ x: 0, y: 2 }],
+  routes: [],
+};
+/** At rest, but its drawings are not finished: nothing comes from the store of finished cards. */
+export const CALL: PlayCallState = {
+  cards: PLAYS.map((title) => ({ title, tag: 'FIELD GOAL', chalk })),
+  gold: 1,
+  showing: 'plays',
+  more: true,
+  tricksLeft: 6,
+  playClock: 25,
+  since: 0.6,
+  open: 9,
+};
+export const TRICK_PAGE: PlayCallState = {
+  ...CALL,
+  showing: 'tricks',
+  cards: TRICKS.map((title, icon) => ({
+    title,
+    tag: '',
+    trick: { icon, blurb: BLURBS[icon]!, used: icon === 1 },
+  })),
+};
+export const BAR: BarState = {
+  home: { team: 'reapers', score: 42 },
+  away: { team: 'nightstalkers', score: 38 },
+  ball: 'away',
+  period: '4TH',
+  clock: '12:47',
+  tab: '4TH & INCHES',
+};
+const ROWS = ['TOTAL YARDS', 'RUSHING', 'PASSING', 'FIRST DOWNS', 'TURNOVERS', 'CASUALTIES'].map(
+  (label, i) => ({ label, home: 312, away: 9, best: 'high' as const, skull: i === 5 }),
+);
+export const RESULTS: readonly ResultState[] = (
+  [
+    ['home', 'LAST ONES STANDING'],
+    ['away', 'WINNER'],
+    [null, 'TIE GAME'],
+  ] as const
+).map(([winner, tag]) => ({
+  title: 'FINAL SCORE',
+  home: { team: 'nightstalkers', score: 24 },
+  away: { team: 'deadskins', score: winner ? 17 : 24 },
+  rows: ROWS,
+  winner,
+  tag,
+}));
+export const PAUSE: PauseState = {
+  items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'],
+  picked: 1,
+  hints: [
+    { dirs: ['up', 'left', 'down', 'right'], label: 'STEER' },
+    { button: 'A', label: 'DIVE TACKLE' },
+    { button: 'B', label: 'SWITCH' },
+  ],
+};
+export const BANNERS: readonly Banner[] = [
+  { kind: 'touchdown', team: 'nightstalkers', line: 'TRANSYLVANIA NIGHTSTALKERS 21 - 20' },
+  { kind: 'goal', team: 'reapers', words: 'FIELD GOAL!', line: 'FESTER VALLEY STIFFS 21 - 20' },
+  { kind: 'fumble', team: 'ghouls', words: 'INTERCEPTED!', line: 'NIGHTSTALKERS BALL' },
+  { kind: 'firstDown', team: 'ghouls', line: '12 YARDS' },
+  {
+    kind: 'casualty',
+    team: 'reapers',
+    line: 'GRISTLE GUNDERSON',
+    skulls: { lost: 3, limit: 4 },
+  },
+  { kind: 'penalty', team: 'reapers', line: 'BREATHING ON THE ZOMBIE: 5 YARDS' },
+];
+
+export interface Sample {
+  name: string;
+  /** Draws the screen `t` seconds after it opened. */
+  draw: (ui: Ui, t: number) => readonly Hot[];
+  /**
+   * The words nobody can do without: names, numbers, choices and buttons. Small windows may leave
+   * out pictures and explanations, never these.
+   */
+  must: readonly string[];
+}
+
+const plain =
+  (draw: (ui: Ui) => Rect | boolean): Sample['draw'] =>
+  (ui) => {
+    draw(ui);
+    return [];
+  };
+const call =
+  (st: PlayCallState): Sample['draw'] =>
+  (ui, t) =>
+    drawPlayCall(ui, { ...st, open: t, since: Math.min(st.since, t) });
+const NUMBERS = ROWS.map((r) => `${r.label} ${r.home} ${r.away}`);
+
+export const SAMPLES: readonly Sample[] = [
+  {
+    name: 'score bar',
+    draw: plain((ui) => drawScoreBar(ui, BAR)),
+    must: ['42', '38', '4TH', '12:47', '4TH & INCHES'],
+  },
+  {
+    name: 'score bar at the goal line',
+    draw: plain((ui) => drawScoreBar(ui, { ...BAR, tab: '1ST & GOAL' })),
+    must: ['42', '38', '4TH', '12:47', '1ST & GOAL'],
+  },
+  {
+    name: 'score bar of a power play',
+    draw: plain((ui) => drawScoreBar(ui, { ...BAR, ball: null, tab: 'POWER PLAY' })),
+    must: ['42', '38', '4TH', '12:47', 'PLAY'],
+  },
+  {
+    name: 'play call',
+    draw: (ui, t) => {
+      drawScoreBar(ui, BAR);
+      return call(CALL)(ui, t);
+    },
+    must: [...PLAYS, 'FIELD GOAL', 'TRICKS 6', 'MORE', ':25'],
+  },
+  {
+    name: 'defence',
+    draw: call({ ...CALL, cards: STOPS.map((title) => ({ title, tag: 'STOP RUN', chalk })) }),
+    must: [...STOPS, 'STOP RUN'],
+  },
+  { name: 'dirty tricks', draw: call(TRICK_PAGE), must: [...TRICKS, 'USED', 'PLAYS', 'MORE'] },
+  {
+    name: 'no plays',
+    draw: call({ ...CALL, cards: [], gold: null, more: false }),
+    must: ['NO PLAY TO CALL', 'TRICKS 6'],
+  },
+  ...BANNERS.map((b): Sample => ({
+    name: `banner ${b.kind}`,
+    draw: plain((ui) => drawBanner(ui, b, bannerTime(b.kind) - 0.3)),
+    must: [b.line!, ...(b.words ? [b.words] : [])],
+  })),
+  { name: 'title', draw: drawTitleScreen, must: ['START'] },
+  ...(['home', 'away'] as const).map((step): Sample => ({
+    name: `team select, ${step}`,
+    draw: (ui, t) => {
+      const taken = step === 'away' ? 'reapers' : null;
+      return drawTeamSelect(ui, { step, team: 'nightstalkers', taken, moved: t }, t);
+    },
+    must: [
+      step === 'home' ? 'PICK YOUR TEAM' : 'PICK A RIVAL YOU',
+      'TRANSYLVANIA NIGHTSTALKERS',
+      ...teamRatings('nightstalkers').map((r) => r.label),
+      'CHOOSE BACK',
+    ],
+  })),
+  ...ARENAS.map((a): Sample => ({
+    name: `arena ${a.id}`,
+    draw: (ui) => drawArenaSelect(ui, a.id),
+    must: ['PICK THE ARENA', ...ARENAS.map((x) => x.name.toUpperCase()), 'CHOOSE BACK'],
+  })),
+  {
+    name: 'match-up',
+    draw: (ui, t) => drawMatchUp(ui, { home: 'deadskins', away: 'nightstalkers' }, t),
+    must: [
+      'FESTER VALLEY STIFFS TRANSYLVANIA NIGHTSTALKERS',
+      ...teamRatings('ghouls')
+        .slice(0, 3)
+        .map((r) => r.label),
+      'KICK OFF BACK',
+    ],
+  },
+  ...RESULTS.map((st): Sample => ({
+    name: `result, ${st.tag}`,
+    draw: (ui, t) => drawResult(ui, st, t),
+    must: [
+      `FINAL SCORE ${st.home.score} ${st.away.score} ${st.tag}`,
+      ...(st.winner ? [st.winner === 'home' ? 'NIGHTSTALKERS' : 'STIFFS'] : []),
+      ...NUMBERS,
+      'REMATCH NEW TEAMS',
+    ],
+  })),
+  {
+    name: 'pause',
+    draw: (ui, t) => drawPause(ui, PAUSE, t),
+    must: ['TIME OUT', ...PAUSE.items, 'CHOOSE RESUME'],
+  },
+];

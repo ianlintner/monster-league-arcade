@@ -83,7 +83,10 @@ it('there may be no dirty tricks at all', () => {
 it.each([0, 1, 2])('stands %i cards in the middle of the window', (n) => {
   for (const size of [...WINDOWS, ...SWEEP]) {
     const ui = uiFor(size, testArt());
-    const { cards } = layoutPlayCall(ui, ['TOMBSTONE PLUNGE', 'PUNT'].slice(0, n));
+    const { cards } = layoutPlayCall(
+      ui,
+      [{ title: 'TOMBSTONE PLUNGE' }, { title: 'PUNT' }].slice(0, n),
+    );
     expect(cards).toHaveLength(n);
     const left = Math.min(ui.w, ...cards.map((c) => c.x));
     const right = Math.max(0, ...cards.map((c) => c.x + c.w));

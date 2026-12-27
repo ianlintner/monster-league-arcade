@@ -9,6 +9,8 @@ export interface Bitmap {
   readonly h: number;
   /** Row by row, packed colours, 0 = clear. */
   readonly data: Uint32Array;
+  /** What was put on it, when that was asked for. */
+  readonly notes?: Note[] | null;
 }
 
 export interface Rect {
@@ -16,6 +18,15 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+/**
+ * What was put on a picture, in the order it was drawn: a line of text (its capitals), the room for
+ * text inside a frame, a plate or a button, or a picture that text has to keep clear of.
+ */
+export interface Note extends Rect {
+  kind: 'text' | 'room' | 'picture';
+  text: string;
 }
 
 export interface BlitOptions {
@@ -59,6 +70,8 @@ export class Surface implements Bitmap {
   readonly data: Uint32Array;
   /** The same memory as bytes, for `ImageData`. */
   readonly bytes: Uint8ClampedArray<ArrayBuffer>;
+  /** Set to a list to collect notes about everything drawn: only checks ask for them. */
+  notes: Note[] | null = null;
   private clipBox: Rect;
 
   constructor(w: number, h: number) {
@@ -96,6 +109,10 @@ export class Surface implements Bitmap {
     } finally {
       this.clipBox = old;
     }
+  }
+
+  note(kind: Note['kind'], x: number, y: number, w: number, h: number, text = ''): void {
+    this.notes?.push({ kind, x, y, w, h, text });
   }
 
   private inside(x: number, y: number): boolean {
@@ -176,6 +193,8 @@ export class Surface implements Bitmap {
     if (!Number.isInteger(x) || !Number.isInteger(y))
       throw new Error(`Off the pixel grid: ${x}, ${y}`);
     const p = o.part ?? { x: 0, y: 0, w: src.w, h: src.h };
+    if (this.notes)
+      for (const n of src.notes ?? []) this.notes.push({ ...n, x: n.x + x, y: n.y + y });
     this.each(x, y, p.w, p.h, (i, px, py) => {
       const sx = p.x + (o.flipX ? p.w - 1 - (px - x) : px - x);
       const sy = p.y + (o.flipY ? p.h - 1 - (py - y) : py - y);

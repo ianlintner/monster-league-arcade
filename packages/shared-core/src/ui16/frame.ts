@@ -185,6 +185,13 @@ export function drawFrame(
     x - KNOB,
     y - KNOB,
   );
+  if (!s.notes) return;
+  // one room between every two rails, with the black line that ends the metal
+  const cuts = [0, ...(o.cross ?? []), h - RAIL];
+  for (let i = 1; i < cuts.length; i++) {
+    const top = cuts[i - 1]! + RAIL - 1;
+    s.note('room', x + RAIL - 1, y + top, w - RAIL * 2 + 2, cuts[i]! + 1 - top);
+  }
 }
 
 /** Hard shadow on whatever is behind a frame. */
@@ -232,6 +239,8 @@ export function drawPlaque(
     x,
     y,
   );
+  const edge = rim + 1;
+  s.note('room', x + edge, y + edge, w - edge * 2, h - edge * 2);
 }
 
 function plaque(w: number, h: number, metal: Metal, rim: 1 | 2): Bitmap {

@@ -1,25 +1,25 @@
 /** Prompts in the player's own terms: "J KICK OFF", a lit direction cross, or nothing on touch. */
 import type { ArcadeButton } from '../input/InputManager';
-import { BADGE, badgeWidth, drawBadge } from './badge';
+import { badgeSize, badgeWidth, drawBadge } from './badge';
 import { badgeFor, directionKey } from './device';
-import { drawText, textWidth } from './font';
+import { capHeight, drawText, textWidth, type FontName } from './font';
 import { KNOB, RAIL, boneUpright, drawFrame, snap, snapUp } from './frame';
 import { padIcon, type Direction } from './icons';
 import type { Rect } from './surface';
-import { hot, type Hot, type Ui } from './ui';
+import { across, hot, type Hot, type Ui } from './ui';
 
 export function directionWidth(ui: Ui): number {
-  return ui.hands.device === 'touch' ? 0 : ui.hands.device === 'pad' ? 13 : BADGE;
+  return ui.hands.device === 'touch' ? 0 : ui.hands.device === 'pad' ? 13 : badgeSize(ui);
 }
 
 /** Show which way to push. Returns the width used. */
 export function drawDirection(ui: Ui, dir: Direction, x: number, y: number): number {
   if (ui.hands.device === 'touch') return 0;
   if (ui.hands.device === 'pad') {
-    ui.s.blit(padIcon(dir), x, y + 2);
+    ui.s.blit(padIcon(dir), x, y + ((badgeSize(ui) - 14) >> 1));
     return 13;
   }
-  return drawBadge(ui.s, directionKey(dir, ui.hands.player), x, y);
+  return drawBadge(ui, directionKey(dir, ui.hands.player), x, y);
 }
 
 export interface Prompt {
@@ -32,21 +32,20 @@ export interface Prompt {
 /** Height of the strip at the bottom: taller where fingers use it. */
 export const stripHeight = (ui: Ui): number => (ui.touch > 24 ? 32 : 24);
 
-/** The iron strip along the bottom edge. Returns its box. */
-export function drawStrip(ui: Ui, maxW = 640, dy = 0): Rect {
+/** Place of the iron strip along the bottom edge. */
+export function stripBox(ui: Ui): Rect {
   const h = stripHeight(ui);
-  const room = ui.w - ui.safe.left - ui.safe.right - (KNOB + 3) * 2;
-  const w = snap(Math.min(room, maxW));
-  const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  const y = ui.h - ui.safe.bottom - h - KNOB - 1 + dy;
-  drawFrame(ui.s, x, y, w, h, { fill: 'pit' });
-  return { x, y, w, h };
+  const { mid, w: free } = across(ui);
+  const w = snap(Math.min(free - (KNOB + 3) * 2, 640));
+  return { x: mid - w / 2, y: ui.h - ui.safe.bottom - h - KNOB - 1, w, h };
 }
 
-interface Laid {
-  p: Prompt;
-  w: number;
-  badge: number;
+/** The strip, `dy` rows below its place. Returns its box. */
+export function drawStrip(ui: Ui, dy = 0): Rect {
+  const at = stripBox(ui);
+  const box = { ...at, y: at.y + dy };
+  drawFrame(ui.s, box.x, box.y, box.w, box.h, { fill: 'pit' });
+  return box;
 }
 
 /** One cross stands for all directions on a pad; keyboards show a cap for each. */
@@ -55,32 +54,51 @@ const dirsOf = (ui: Ui, p: Prompt): readonly Direction[] =>
 
 /** Width of the badges in front of a prompt. */
 export function badgesWidth(ui: Ui, p: Prompt): number {
-  if (p.button) return badgeWidth(badgeFor(p.button, ui.hands));
+  if (p.button) return badgeWidth(ui, badgeFor(p.button, ui.hands));
   return Math.max(0, dirsOf(ui, p).length * (directionWidth(ui) + 2) - 2);
 }
 
 export function drawBadges(ui: Ui, p: Prompt, x: number, y: number): void {
-  if (p.button) drawBadge(ui.s, badgeFor(p.button, ui.hands), x, y);
+  if (p.button) drawBadge(ui, badgeFor(p.button, ui.hands), x, y);
   else dirsOf(ui, p).forEach((d, i) => drawDirection(ui, d, x + i * (directionWidth(ui) + 2), y));
+}
+
+interface Laid {
+  p: Prompt;
+  w: number;
+  badge: number;
+}
+interface Row {
+  list: Laid[];
+  font: FontName;
+  total: number;
+}
+const TIGHT = 6;
+
+/** Prompts side by side in `room`: in smaller letters when they must, then without the directions. */
+function layPrompts(ui: Ui, prompts: readonly Prompt[], room: number): Row {
+  const lay = (some: readonly Prompt[], font: FontName): Row => {
+    const list = some.map((p) => {
+      const badge = badgesWidth(ui, p);
+      return { p, badge, w: badge + 5 + textWidth(font, p.label) };
+    });
+    return { list, font, total: list.reduce((n, l) => n + l.w, 0) };
+  };
+  const all = prompts.filter((p) => p.button || ui.hands.device !== 'touch');
+  const few = all.filter((p) => p.button);
+  const rows = [lay(all, ui.plain), lay(all, ui.fine), lay(few, ui.plain), lay(few, ui.fine)];
+  return rows.find((r) => r.total + TIGHT * (r.list.length - 1) + RAIL * 2 + 8 <= room) ?? rows[3]!;
 }
 
 /** Bottom strip with button prompts on a raised plate in the middle, split by small bones. */
 export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   const h = stripHeight(ui);
-  const list: Laid[] = prompts
-    .filter((p) => p.button || ui.hands.device !== 'touch')
-    .map((p) => {
-      const badge = badgesWidth(ui, p);
-      return { p, badge, w: badge + 5 + textWidth('text', p.label) };
-    });
-  const total = list.reduce((a, b) => a + b.w, 0);
-  const room = snap(ui.w - ui.safe.left - ui.safe.right - (KNOB + 3) * 2);
-  const gap = Math.max(
-    4,
-    Math.min(30, Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length))),
-  );
+  const { mid, w: free } = across(ui);
+  const room = snap(free - (KNOB + 1) * 2);
+  const { list, font, total } = layPrompts(ui, prompts, room);
+  const spare = Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length));
+  const gap = Math.max(TIGHT, Math.min(30, spare));
   const need = snapUp(total + gap * (list.length - 1) + RAIL * 2 + 22);
-  const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
   const y = ui.h - ui.safe.bottom - h - KNOB - 1;
   // a thinner beam runs out to both sides when there is room for one
   if (room - need > 80) {
@@ -93,8 +111,8 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   const line = y + Math.floor(h / 2);
   const hots: Hot[] = [];
   list.forEach(({ p, w: size, badge }, i) => {
-    drawBadges(ui, p, x, line - 9);
-    drawText(ui.s, p.label, x + badge + 5, line - 5);
+    drawBadges(ui, p, x, line - (badgeSize(ui) >> 1));
+    drawText(ui.s, p.label, x + badge + 5, line - (capHeight(font) >> 1), { font });
     if (p.button) hots.push(...hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
     x += size;
     if (i < list.length - 1 && gap >= 16)

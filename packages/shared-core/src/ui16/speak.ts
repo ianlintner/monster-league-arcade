@@ -6,7 +6,7 @@ import type { PauseState } from './pause';
 import { emptyWords, type PlayCallState } from './playcall';
 import type { ResultState } from './result';
 import type { BarState } from './scorebar';
-import type { TeamSelectState } from './select';
+import type { TeamSelectState } from './teamSelect';
 import { buttonName, directionKey, type Hands } from './device';
 import { teamLook, teamRatings } from './teams';
 

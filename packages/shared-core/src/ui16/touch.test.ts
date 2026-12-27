@@ -1,18 +1,14 @@
 /** What a finger hits: every target answers for itself, where its picture is, while things move too. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ARENAS } from '../factions/index';
 import type { Art } from './art';
 import { HUD_ART } from './hud';
 import { MENU_ART } from './menus';
-import { drawMatchUp } from './matchup';
-import { drawPause } from './pause';
 import { drawPlayCall, type PlayCallState } from './playcall';
-import { drawArenaSelect, drawTeamSelect } from './select';
 import type { Rect } from './surface';
-import { TEAM_IDS } from './teams';
-import { KEYS, SWEEP, TOUCH, WINDOWS, sizeName, testArt, uiFor } from './testKit';
-import { drawTitleScreen, TITLE_ART } from './titleScreen';
-import { hot, pick, type Hot, type Ui } from './ui';
+import { KEYS, SWEEP, TOUCH, WINDOWS, apart, sizeName, testArt, uiFor, unseen } from './testKit';
+import { SAMPLES } from './testScreens';
+import { TITLE_ART } from './titleScreen';
+import { TOUCH_CSS, hot, pick, type Hot, type Ui } from './ui';
 
 let art: Art;
 beforeAll(async () => {
@@ -30,22 +26,12 @@ const CALL: PlayCallState = {
   since: 9,
 };
 
-/** The targets of a screen without the work of painting it. */
-function targets(ui: Ui, draw: (ui: Ui) => readonly Hot[]): readonly Hot[] {
-  let hots: readonly Hot[] = [];
-  ui.s.clip({ x: 0, y: 0, w: 0, h: 0 }, () => (hots = draw(ui)));
-  return hots;
-}
-
 /** Points all over a box, its edges included. */
 function* points({ x, y, w, h }: Rect): Generator<[number, number]> {
   for (const u of [0, 0.25, 0.5, 0.75, 1])
     for (const v of [0, 0.25, 0.5, 0.75, 1])
       yield [x + Math.min(w - 0.01, u * w), y + Math.min(h - 0.01, v * h)];
 }
-const apart = (a: Rect, b: Rect): boolean =>
-  a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-
 /** Nothing in the list hides another target, reaches out of the window or answers for another. */
 function faults(ui: Ui, hots: readonly Hot[]): string[] {
   const out: string[] = [];
@@ -111,8 +97,9 @@ describe('the play call under a finger', () => {
     for (const size of [...WINDOWS, ...SWEEP])
       for (const t of FRAMES) {
         const ui = uiFor(size, art, TOUCH);
-        const hots = targets(ui, () => drawPlayCall(ui, { ...CALL, ...fixed, ...at(t) }));
-        for (const f of faults(ui, hots)) bad.push(`${sizeName(size)} after ${t.toFixed(2)} s: ${f}`);
+        const hots = unseen(ui, () => drawPlayCall(ui, { ...CALL, ...fixed, ...at(t) }));
+        for (const f of faults(ui, hots))
+          bad.push(`${sizeName(size)} after ${t.toFixed(2)} s: ${f}`);
       }
     expect(bad.slice(0, 5)).toEqual([]);
   });
@@ -120,11 +107,11 @@ describe('the play call under a finger', () => {
   it('keeps the strip under the thumb: it answers in every frame of a page turn', () => {
     for (const size of WINDOWS) {
       const ui = uiFor(size, art, TOUCH);
-      const rest = targets(ui, () => drawPlayCall(ui, { ...CALL, open: 5 }));
+      const rest = unseen(ui, () => drawPlayCall(ui, { ...CALL, open: 5 }));
       for (const id of ['down', 'right']) {
         const { seen } = rest.find((h) => h.id === id)!;
         for (const since of FRAMES) {
-          const hots = targets(ui, () => drawPlayCall(ui, { ...CALL, open: 5, since }));
+          const hots = unseen(ui, () => drawPlayCall(ui, { ...CALL, open: 5, since }));
           for (const [x, y] of points(seen)) expect(pick(hots, x, y), sizeName(size)).toBe(id);
         }
       }
@@ -133,10 +120,10 @@ describe('the play call under a finger', () => {
 
   it('shows a card nowhere but above the strip, and only there it can be touched', () => {
     const ui = uiFor([390, 844, 3], art, TOUCH);
-    const hots = targets(ui, () => drawPlayCall(ui, { ...CALL, since: 0, open: 5 }));
+    const hots = unseen(ui, () => drawPlayCall(ui, { ...CALL, since: 0, open: 5 }));
     expect(hots.map((h) => h.id).sort()).toEqual(['down', 'right']);
-    expect(targets(ui, () => drawPlayCall(ui, { ...CALL, since: 0, open: 0 }))).toEqual([]);
-    expect(targets(ui, () => drawPlayCall(ui, { ...CALL, called: 0 }))).toEqual([]);
+    expect(unseen(ui, () => drawPlayCall(ui, { ...CALL, since: 0, open: 0 }))).toEqual([]);
+    expect(unseen(ui, () => drawPlayCall(ui, { ...CALL, called: 0 }))).toEqual([]);
   });
 
   it.each([0.1, 0.16, 0.24, 9])('has solid pixels under every target after %s s', (t) => {
@@ -147,43 +134,34 @@ describe('the play call under a finger', () => {
       for (const { id, seen } of hots) {
         let solid = 0;
         for (let y = seen.y; y < seen.y + seen.h; y++)
-          for (let x = seen.x; x < seen.x + seen.w; x++)
-            if (ui.s.get(x, y) >>> 24 === 255) solid++;
+          for (let x = seen.x; x < seen.x + seen.w; x++) if (ui.s.get(x, y) >>> 24 === 255) solid++;
         expect(solid / (seen.w * seen.h), `${sizeName(size)} ${id}`).toBeGreaterThan(0.95);
       }
     }
   });
 });
 
-describe('the other screens under a finger', () => {
-  const PAUSE = {
-    items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'],
-    picked: 1,
-    hints: [{ button: 'A', label: 'DIVE TACKLE' }],
-  } as const;
-  const screens: [string, (ui: Ui, t: number) => readonly Hot[]][] = [
-    ['title', (ui, t) => drawTitleScreen(ui, t)],
-    ...(['home', 'away'] as const).map(
-      (step): [string, (ui: Ui, t: number) => readonly Hot[]] => [
-        `team select, ${step}`,
-        (ui, t) => drawTeamSelect(ui, { step, team: TEAM_IDS[2]!, taken: null, moved: t }, t),
-      ],
-    ),
-    ['arena select', (ui) => drawArenaSelect(ui, ARENAS[1]!.id)],
-    ['match-up', (ui, t) => drawMatchUp(ui, { home: 'reapers', away: 'ghouls' }, t)],
-    ['pause', (ui, t) => drawPause(ui, PAUSE, t)],
-  ];
+describe('every screen under a finger', () => {
+  const touchable = SAMPLES.filter((s) => !/^(score bar|banner)/.test(s.name));
 
-  it.each(screens)('%s: every target answers for itself', (_, draw) => {
-    const bad: string[] = [];
-    for (const size of [...WINDOWS, ...SWEEP])
-      for (const hands of [KEYS, TOUCH])
-        for (const t of [0, 0.2, 0.5, 3]) {
-          const ui = uiFor(size, art, hands);
-          const hots = targets(ui, () => draw(ui, t));
-          if (!hots.length) bad.push(`${sizeName(size)} has no target`);
-          for (const f of faults(ui, hots)) bad.push(`${sizeName(size)} ${hands.device}: ${f}`);
-        }
-    expect(bad.slice(0, 5)).toEqual([]);
-  });
+  it.each(touchable.map((s) => [s.name, s] as const))(
+    '%s: every target answers for itself and is as large as a finger',
+    (_, { draw }) => {
+      const bad: string[] = [];
+      for (const size of [...WINDOWS, ...SWEEP])
+        for (const hands of [KEYS, TOUCH])
+          for (const t of [0, 0.2, 0.5, 9]) {
+            const ui = uiFor(size, art, hands);
+            const hots = unseen(ui, () => draw(ui, t));
+            const at = `${sizeName(size)} ${hands.device} after ${t} s`;
+            for (const f of faults(ui, hots)) bad.push(`${at}: ${f}`);
+            if (t < 9) continue;
+            if (!hots.length) bad.push(`${at}: no target`);
+            for (const { id, box } of hots)
+              if (Math.min(box.w, box.h) * ui.css < TOUCH_CSS)
+                bad.push(`${at}: ${id} is only ${box.w * ui.css} by ${box.h * ui.css}`);
+          }
+      expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
+    },
+  );
 });

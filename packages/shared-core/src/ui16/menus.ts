@@ -2,9 +2,10 @@
 import { ARENAS, type ArenaId, type FactionId } from '../factions/index';
 import type { InputSnapshot } from '../input/InputManager';
 import type { Screen } from './host';
+import { drawArenaSelect } from './arenaSelect';
 import { drawMatchUp } from './matchup';
 import { drawResult, type ResultState } from './result';
-import { drawArenaSelect, drawTeamSelect, type TeamSelectState } from './select';
+import { drawTeamSelect, type TeamSelectState } from './teamSelect';
 import { arenaWords, matchUpWords, resultWords, teamSelectWords } from './speak';
 import { Steps, turn } from './steps';
 import { TEAM_IDS, teamLook } from './teams';

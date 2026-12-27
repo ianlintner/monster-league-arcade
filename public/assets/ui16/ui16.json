@@ -107,6 +107,12 @@
     "h": 100,
     "colours": 15
   },
+  "title-logo-small": {
+    "file": "title-logo-small.png",
+    "w": 184,
+    "h": 77,
+    "colours": 15
+  },
   "title-reaper": {
     "file": "title-reaper.png",
     "w": 217,

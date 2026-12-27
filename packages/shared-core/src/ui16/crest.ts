@@ -19,6 +19,7 @@ export function drawCrest(
   y: number,
   o: Pick<BlitOptions, 'flipX' | 'flat'> = {},
 ): void {
+  s.note('picture', x, y, size, size);
   const sheet = size === 16 ? null : art.get(`crests-${size}`);
   if (sheet) {
     s.blit(sheet, x, y, { ...o, part: { x: teamLook(team).crest * size, y: 0, w: size, h: size } });

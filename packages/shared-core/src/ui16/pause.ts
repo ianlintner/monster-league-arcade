@@ -1,11 +1,12 @@
 /** The pause menu: a short list and what the buttons do. The caller darkens the match behind it. */
-import { capHeight, drawText, textWidth } from './font';
+import { badgeSize } from './badge';
+import { capHeight, drawText, textWidth, type FontName } from './font';
 import { ink } from './colors';
 import { RAIL, boneBar, drawFrame, snapUp } from './frame';
 import { badgesWidth, drawBadges, drawFooter, stripHeight, type Prompt } from './prompt';
 import { drawTitle } from './scenery';
 import type { Rect } from './surface';
-import { hot, type Hot, type Ui } from './ui';
+import { across, hot, type Hot, type Ui } from './ui';
 
 export interface PauseState {
   title?: string;
@@ -20,47 +21,68 @@ const PROMPTS: readonly Prompt[] = [
   { button: 'A', label: 'CHOOSE' },
   { button: 'START', label: 'RESUME' },
 ];
-const HINT_ROW = 21;
+/** From one hint to the next: a badge and a little air. */
+const hintRow = (ui: Ui): number => badgeSize(ui) + 2;
 
 export interface PauseLayout {
   title: { mid: number; y: number };
   menu: Rect;
-  rowH: number;
+  /** One box for each entry, in one column or in two. */
+  rows: Rect[];
+  /** Large letters with a bone on both sides of the chosen entry, or plain ones without. */
+  large: boolean;
   hints: Rect | null;
 }
 
+const TITLE_H = 32;
+const FRAME = RAIL * 2 + 4;
+
+/** Low windows: first the air goes, then the list stands in two columns. */
 export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
-  const hints = shown(ui, st);
+  const { mid, w: free } = across(ui);
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
-  const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
+  const top = ui.safe.top + 2;
+  const count = Math.max(1, st.items.length);
   const rowH = Math.max(22, ui.touch > 24 ? ui.touch : 0);
-  const menuW = snapUp(Math.max(...st.items.map((i) => textWidth('head', i))) + 64);
-  const menuH = snapUp(st.items.length * rowH + RAIL * 2 + 4);
-  const labels = Math.max(0, ...hints.map((h) => textWidth('text', h.label)));
+  const listH = (columns: number): number => snapUp(Math.ceil(count / columns) * rowH + FRAME);
+  const columns = top + TITLE_H + listH(1) <= footer ? 1 : 2;
+  const menuH = listH(columns);
+  const widest = (font: FontName): number =>
+    Math.max(0, ...st.items.map((i) => textWidth(font, i)));
+  const large = snapUp(columns * (widest('head') + 50) + FRAME) <= free - 8;
+  const menuW = snapUp(columns * (large ? widest('head') + 50 : widest(ui.plain) + 12) + FRAME);
+
+  const hints = shown(ui, st);
+  const labels = Math.max(0, ...hints.map((h) => textWidth(ui.plain, h.label)));
   const hintW = hints.length ? snapUp(badgeColumn(ui, hints) + 8 + labels + 28) : 0;
-  const hintH = hints.length ? snapUp(hints.length * HINT_ROW + RAIL * 2 + 6) : 0;
-  const beside = menuW + 12 + hintW <= ui.w - 16;
-  const h = beside ? Math.max(menuH, hintH) : menuH + (hintH ? hintH + 12 : 0);
-  const y = Math.max(8, Math.floor((footer - h - 40) / 2));
-  const top = y + 40;
-  if (beside && hintW) {
-    const x = mid - Math.floor((menuW + 12 + hintW) / 2);
-    return {
-      title: { mid, y },
-      menu: { x, y: top, w: menuW, h },
-      rowH,
-      hints: { x: x + menuW + 12, y: top, w: hintW, h },
-    };
-  }
-  const menu = { x: mid - Math.floor(menuW / 2), y: top, w: menuW, h: menuH };
-  const fits = hintH > 0 && top + menuH + 12 + hintH <= footer;
+  const hintH = hints.length ? snapUp(hints.length * hintRow(ui) + RAIL * 2 + 6) : 0;
+  const beside = hintW > 0 && menuW + 12 + hintW <= free - 16 && top + TITLE_H + hintH <= footer;
+  const below = hintH > 0 && !beside && top + TITLE_H + menuH + 12 + hintH <= footer;
+  const h = beside ? Math.max(menuH, hintH) : menuH;
+  const all = h + (below ? 12 + hintH : 0);
+  const air = Math.max(0, Math.min(8, footer - top - TITLE_H - all));
+  const y = top + Math.floor((footer - top - TITLE_H - air - all) / 2);
+  const menuY = y + TITLE_H + air;
+  const x = mid - Math.floor((menuW + (beside ? 12 + hintW : 0)) / 2);
+  const menu = { x, y: menuY, w: menuW, h };
+  const inner = Math.floor((menuW - FRAME) / columns);
+  const lines = Math.ceil(count / columns);
+  const first = menuY + Math.floor((h - lines * rowH) / 2);
   return {
     title: { mid, y },
     menu,
-    rowH,
-    hints: fits
-      ? { x: mid - Math.floor(hintW / 2), y: top + menuH + 12, w: hintW, h: hintH }
-      : null,
+    rows: st.items.map((_, i) => ({
+      x: x + FRAME / 2 + Math.floor(i / lines) * inner,
+      y: first + (i % lines) * rowH,
+      w: inner,
+      h: rowH,
+    })),
+    large,
+    hints: beside
+      ? { x: x + menuW + 12, y: menuY, w: hintW, h }
+      : below
+        ? { x: mid - Math.floor(hintW / 2), y: menuY + menuH + 12, w: hintW, h: hintH }
+        : null,
   };
 }
 
@@ -77,25 +99,26 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
   const { menu } = at;
   drawFrame(s, menu.x, menu.y, menu.w, menu.h, { fill: 'pit' });
   drawTitle(ui, st.title ?? 'TIME OUT', { mid: at.title.mid, y: at.title.y, metal: 'gold' });
-  const top = menu.y + Math.floor((menu.h - st.items.length * at.rowH) / 2);
+  const font: FontName = at.large ? 'head' : ui.plain;
   const hots = st.items.flatMap((item, i) => {
-    const y = top + i * at.rowH;
+    const row = at.rows[i]!;
     const on = i === st.picked;
-    const mid = menu.x + Math.floor(menu.w / 2);
     if (on) {
-      s.rect(menu.x + RAIL + 1, y, menu.w - RAIL * 2 - 2, at.rowH, ink('213'));
-      const nudge = ui.calm ? 0 : Math.floor(t * 3) % 2;
-      const bone = boneBar(18, 9);
-      const by = y + Math.floor((at.rowH - 9) / 2);
-      s.blit(bone, menu.x + RAIL + 5 + nudge, by);
-      s.blit(bone, menu.x + menu.w - RAIL - 23 - nudge, by);
+      s.rect(row.x - 1, row.y, row.w + 2, row.h, ink('213'));
+      if (at.large) {
+        const nudge = ui.calm ? 0 : Math.floor(t * 3) % 2;
+        const bone = boneBar(18, 9);
+        const by = row.y + Math.floor((row.h - 9) / 2);
+        for (const bx of [row.x + 3 + nudge, row.x + row.w - 21 - nudge]) {
+          s.blit(bone, bx, by);
+          s.note('picture', bx, by, bone.w, bone.h);
+        }
+      }
     }
-    drawText(s, item, mid, y + Math.floor((at.rowH - capHeight('head')) / 2), {
-      font: 'head',
-      align: 'center',
-      style: on ? 'goldStone' : 'stone',
-    });
-    return hot(ui, `item:${i}`, { x: menu.x, y, w: menu.w, h: at.rowH });
+    const style = at.large ? (on ? 'goldStone' : 'stone') : on ? 'gold' : 'bone';
+    const y = row.y + Math.floor((row.h - capHeight(font)) / 2);
+    drawText(s, item, row.x + Math.floor(row.w / 2), y, { font, align: 'center', style });
+    return hot(ui, `item:${i}`, row);
   });
   if (at.hints) hintList(ui, shown(ui, st), at.hints);
   return [...hots, ...drawFooter(ui, PROMPTS)];
@@ -103,13 +126,16 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
 
 function hintList(ui: Ui, hints: readonly Prompt[], box: Rect): void {
   drawFrame(ui.s, box.x, box.y, box.w, box.h, { fill: 'pit' });
-  const top = box.y + Math.floor((box.h - hints.length * HINT_ROW) / 2);
+  const font = ui.plain;
+  const top = box.y + Math.floor((box.h - hints.length * hintRow(ui)) / 2);
   const col = badgeColumn(ui, hints);
-  const wide = col + 8 + Math.max(...hints.map((h) => textWidth('text', h.label)));
+  const wide = col + 8 + Math.max(...hints.map((h) => textWidth(font, h.label)));
   const x = box.x + Math.floor((box.w - wide) / 2);
   hints.forEach((h, i) => {
-    const y = top + i * HINT_ROW + 2;
+    const y = top + i * hintRow(ui) + 1;
     drawBadges(ui, h, x + Math.floor((col - badgesWidth(ui, h)) / 2), y);
-    drawText(ui.s, h.label, x + col + 8, y + 4);
+    drawText(ui.s, h.label, x + col + 8, y + ((badgeSize(ui) - 1 - capHeight(font)) >> 1), {
+      font,
+    });
   });
 }

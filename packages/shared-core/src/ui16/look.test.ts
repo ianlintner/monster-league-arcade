@@ -10,12 +10,13 @@ import { MENU_ART } from './menus';
 import { HUD_ART } from './hud';
 import { decodePng } from './png';
 import { drawScoreBar } from './scorebar';
-import { drawArenaSelect, drawTeamSelect } from './select';
+import { drawArenaSelect } from './arenaSelect';
+import { drawTeamSelect } from './teamSelect';
 import { drawMatchUp } from './matchup';
 import { Surface } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
 import { TITLE_ART, drawTitleScreen } from './titleScreen';
-import { PICTURES, WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
+import { PICTURES, WINDOWS, everyWindow, handsFor, sizeName, testArt, uiFor } from './testKit';
 
 let art: Art;
 beforeAll(async () => {
@@ -38,16 +39,22 @@ describe('the pixel grid', () => {
     expect(pickGrid(w, h, dpr)).toEqual({ w: gw, h: gh, zoom, css: zoom / dpr });
   });
 
-  it('covers every window and keeps the short side at 240 to 320 game pixels', () => {
-    for (const [w, h, dpr] of WINDOWS) {
+  it('covers every window, with 240 to 320 game pixels on the short side where a zoom allows it', () => {
+    const bad: string[] = [];
+    for (const size of [...WINDOWS, ...everyWindow(12)]) {
+      const [w, h, dpr] = size;
       const g = pickGrid(w, h, dpr);
-      const name = sizeName([w, h, dpr]);
-      expect(Number.isInteger(g.zoom), name).toBe(true);
-      expect(g.w * g.css, name).toBeGreaterThanOrEqual(w - 0.5);
-      expect(g.h * g.css, name).toBeGreaterThanOrEqual(h - 0.5);
-      expect(Math.min(g.w, g.h), name).toBeGreaterThanOrEqual(240);
-      expect(Math.min(g.w, g.h), name).toBeLessThanOrEqual(320);
+      const short = Math.min(g.w, g.h);
+      const device = Math.min(Math.round(w * dpr), Math.round(h * dpr));
+      const zooms = Array.from({ length: 40 }, (_, i) => Math.ceil(device / (i + 1)));
+      const possible = zooms.some((lines) => lines >= 240 && lines <= 320);
+      const covered = g.w * g.css >= w - 0.5 && g.h * g.css >= h - 0.5;
+      // between two zooms, as in windows of 360 to 470 pixels, it is the nearer one
+      const good = possible ? short >= 240 && short <= 320 : short >= 190 && short <= 400;
+      if (!Number.isInteger(g.zoom) || !covered || !good)
+        bad.push(`${sizeName(size)}: ${g.w}x${g.h}`);
     }
+    expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
   });
 
   it('refuses to place a picture between two pixels or stretch a frame', () => {
@@ -174,7 +181,7 @@ describe('score bar', () => {
 describe('banners', () => {
   const kinds: BannerKind[] = ['touchdown', 'goal', 'firstDown', 'fumble', 'casualty', 'penalty'];
   const inked = (kind: BannerKind, t: number, calm = false): number[] => {
-    const ui = uiFor(WINDOWS[0]!, art, undefined, calm);
+    const ui = uiFor(WINDOWS[0]!, art, undefined, { calm });
     const shown = drawBanner(ui, { kind, team: 'ghouls', line: 'SALEM BAYOU GHOULS 21 - 20' }, t);
     const solid: number[] = [];
     ui.s.data.forEach((c, i) => c >>> 24 === 255 && solid.push(i));

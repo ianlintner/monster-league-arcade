@@ -3,11 +3,12 @@ import type { Art } from './art';
 import type { Hands } from './device';
 import { capHeight, type FontName } from './font';
 import type { Grid } from './grid';
+import { LED_ROWS } from './led';
 import { Surface, type Rect } from './surface';
 
 /** The smallest finger target, in CSS pixels. */
 export const TOUCH_CSS = 44;
-/** The smallest text on phones, in CSS pixels. */
+/** The smallest text, in CSS pixels. */
 export const TEXT_CSS = 12;
 
 export interface Insets {
@@ -24,8 +25,12 @@ export interface Ui {
   /** CSS pixels per game pixel. */
   css: number;
   portrait: boolean;
-  /** Font for small print: 8 pixels, or 10 where 8 would be under 12 CSS pixels. */
+  /** Font for small print: the smallest one, 8 pixels or more, that is 12 CSS pixels tall here. */
   fine: FontName;
+  /** Font for everything else that is not a headline: 10 pixels or more, by the same rule. */
+  plain: FontName;
+  /** Rows of the clock's digits, by the same rule. */
+  led: number;
   /** Game pixels that make a 44 CSS pixel target. */
   touch: number;
   /** Notches and rounded corners, in game pixels. */
@@ -35,6 +40,9 @@ export interface Ui {
   /** The player asked for reduced motion: no slides, no shake. */
   calm: boolean;
 }
+
+const legible = (grid: Grid, fonts: readonly FontName[]): FontName =>
+  fonts.find((f) => capHeight(f) * grid.css >= TEXT_CSS) ?? fonts[fonts.length - 1]!;
 
 export function makeUi(
   grid: Grid,
@@ -48,13 +56,22 @@ export function makeUi(
     h: grid.h,
     css: grid.css,
     portrait: grid.h > grid.w,
-    fine: capHeight('small') * grid.css >= TEXT_CSS ? 'small' : 'text',
+    fine: legible(grid, ['small', 'text', 'tall', 'high']),
+    plain: legible(grid, ['text', 'tall', 'high']),
+    led: LED_ROWS * grid.css >= TEXT_CSS ? LED_ROWS : LED_ROWS + 2,
     touch: Math.ceil(TOUCH_CSS / grid.css),
     safe: { top: 0, right: 0, bottom: 0, left: 0, ...o.safe },
     art,
     hands,
     calm: o.calm ?? false,
   };
+}
+
+/** The width that no notch or rounded corner covers: where it begins, its middle, how wide it is. */
+export function across(ui: Ui): { x: number; mid: number; w: number } {
+  const x = ui.safe.left;
+  const w = ui.w - x - ui.safe.right;
+  return { x, mid: x + Math.floor(w / 2), w };
 }
 
 /** Something the player can touch. */

@@ -182,7 +182,9 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
     deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]),
   );
   if (deep.length === 1) deep.push([8, 14]);
-  const back = deep[deep.length - 1]![1];
+  // whoever stands deeper than 8 yards, like a punter, gets two more rows
+  const low = [...chalk.ours, ...chalk.theirs].some((p) => p.y < -8) ? 2 : 0;
+  const back = deep[deep.length - 1]![1] + low;
   const los = box.y + box.h - (small ? 4 : 6) - Math.round(back);
   const room = los - box.y - (small ? 6 : 8);
   const far = Math.max(6, ...chalk.routes.flatMap((r) => r.points.map((p) => p.y)));
@@ -203,7 +205,7 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
       y:
         p.y >= 0
           ? los - Math.round(Math.min(room, along(up, p.y)))
-          : los + Math.round(Math.min(back + 2, along(deep, -p.y))),
+          : los + Math.round(Math.min(back, along(deep, -p.y))),
     }),
   };
 }
@@ -347,6 +349,7 @@ const STEPS: readonly (readonly [number, number])[] = Array.from(
 /** Draw a play. `drawn` from 0 to 1 is how much of the routes the chalk has covered. */
 export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void {
   const { small, ours, theirs, paths } = placeMarks(chalk, box);
+  s.note('picture', box.x, box.y, box.w, box.h);
   ticks(s, box, small);
   s.clip(box, () => {
     const p = small ? 2 : 3;

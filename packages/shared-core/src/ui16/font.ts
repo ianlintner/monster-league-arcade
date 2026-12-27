@@ -5,11 +5,14 @@
 import { BLACK, BONE, GOLD, PLUM, ink, type Ink } from './colors';
 import { bitmap, type Bitmap, type Surface } from './surface';
 import { HEAD_BLOCKS, HEAD_ROWS } from './fonts/head';
-import { LED_DIGITS, LED_LAMPS, LED_ROWS, LED_WIDTH } from './fonts/led';
 import { SMALL_BLOCKS, SMALL_ROWS } from './fonts/small';
 import { TEXT_BLOCKS, TEXT_ROWS } from './fonts/text';
 
-export type FontName = 'small' | 'text' | 'head' | 'mega';
+/**
+ * `small` 8 pixels tall, `text` 10, `head` 16, `mega` 32. `tall` (12) and `high` (14) are the text
+ * letters again for windows where a game pixel is so small that 10 of them are hard to read.
+ */
+export type FontName = 'small' | 'text' | 'tall' | 'high' | 'head' | 'mega';
 
 /** A letter as solid or empty cells. */
 export interface Shape {
@@ -121,6 +124,17 @@ export function grow(s: Shape): Shape {
   return { w, h: s.h * 2, solid };
 }
 
+/** Rows of a text letter that run straight in nearly every sign: doubling them keeps all strokes. */
+const STRAIGHT = { tall: [3, 7], high: [2, 3, 7, 7] } as const;
+
+/** The same letter with some of its rows repeated. */
+function stretch({ w, h, solid }: Shape, rows: readonly number[]): Shape {
+  const order = [...Array.from({ length: h }, (_, y) => y), ...rows].sort((a, b) => a - b);
+  const out = new Uint8Array(w * order.length);
+  order.forEach((from, to) => out.set(solid.subarray(from * w, (from + 1) * w), to * w));
+  return { w, h: order.length, solid: out };
+}
+
 const cache = new Map<FontName, Font>();
 
 export function font(name: FontName): Font {
@@ -131,7 +145,13 @@ export function font(name: FontName): Font {
     made = { rows: SMALL_ROWS, gap: 1, space: 4, bevel: 0, shapes: readBlocks(SMALL_BLOCKS, 8) };
   else if (name === 'text')
     made = { rows: TEXT_ROWS, gap: 1, space: 5, bevel: 0, shapes: readBlocks(TEXT_BLOCKS, 10) };
-  else if (name === 'head')
+  else if (name === 'tall' || name === 'high') {
+    const text = font('text');
+    const shapes = new Map(
+      [...text.shapes].map(([k, v]) => [k, stretch(v, STRAIGHT[name])] as const),
+    );
+    made = { ...text, rows: text.rows + STRAIGHT[name].length, shapes };
+  } else if (name === 'head')
     made = { rows: HEAD_ROWS, gap: 1, space: 7, bevel: 1, shapes: readBlocks(HEAD_BLOCKS, 16) };
   else {
     const small = font('head');
@@ -150,8 +170,14 @@ interface Letter {
   marks: string[];
 }
 
+/** Lines that were split before: the same few are measured and drawn in every frame. */
+const split = new Map<string, readonly (Letter | null)[]>();
+
 /** Split text into letters; accents become marks on the plain letter. Unknown signs show as "?". */
-function letters(name: FontName, text: string): (Letter | null)[] {
+function letters(name: FontName, text: string): readonly (Letter | null)[] {
+  const key = `${name}/${text}`;
+  const known = split.get(key);
+  if (known) return known;
   const f = font(name);
   const out: (Letter | null)[] = [];
   const plain = text
@@ -170,6 +196,8 @@ function letters(name: FontName, text: string): (Letter | null)[] {
       out.push({ shape: shape ?? f.shapes.get('?')!, marks: [] });
     }
   }
+  if (split.size > 2000) split.clear();
+  split.set(key, out);
   return out;
 }
 
@@ -259,6 +287,7 @@ export function drawText(
   const style = typeof o.style === 'object' ? o.style : STYLES[o.style ?? 'bone'];
   const width = textWidth(name, text);
   let cx = o.align === 'center' ? x - Math.floor(width / 2) : o.align === 'right' ? x - width : x;
+  s.note('text', cx, y, width, f.rows, text);
   for (const l of letters(name, text)) {
     if (!l) {
       cx += f.space;
@@ -338,51 +367,6 @@ export function fitText(
   }
   return last!;
 }
-
-export interface LedInk {
-  hot: Ink;
-  lit: Ink;
-}
-export const LED_AMBER: LedInk = { hot: ink('776'), lit: ink('762') };
-export const LED_RED: LedInk = { hot: ink('765'), lit: ink('721') };
-const LED_OFF = ink('100');
-const LED_STEP = LED_WIDTH + 2;
-const LED_COLON = 4;
-
-/** Stadium clock digits. Returns the width drawn; dark lamps stay faintly visible. */
-export function drawLed(
-  s: Surface,
-  text: string,
-  x: number,
-  y: number,
-  c: LedInk = LED_AMBER,
-): number {
-  let cx = x;
-  for (const sign of text) {
-    if (sign === ':') {
-      for (const dy of [2, 7]) {
-        s.rect(cx, y + dy, 2, 2, dy < 5 ? c.hot : c.lit);
-      }
-      cx += LED_COLON;
-      continue;
-    }
-    const lamps = LED_DIGITS[sign] ?? '';
-    LED_LAMPS.forEach((row, py) =>
-      [...row].forEach((lamp, px) => {
-        if (lamp !== '.')
-          s.set(cx + px, y + py, !lamps.includes(lamp) ? LED_OFF : py < 5 ? c.hot : c.lit);
-      }),
-    );
-    cx += LED_STEP;
-  }
-  return cx - x - 2;
-}
-
-export function ledWidth(text: string): number {
-  return [...text].reduce((w, c) => w + (c === ':' ? LED_COLON : LED_STEP), -2);
-}
-
-export { LED_ROWS };
 
 /** Test helper: forget inked letters. */
 export function forgetInk(): void {

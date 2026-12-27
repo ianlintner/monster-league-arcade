@@ -154,7 +154,7 @@ export function layoutBanner(ui: Ui, b: Banner): Plan {
   const word = bannerWord(b);
   const room = ui.w - ui.safe.left - ui.safe.right - (KNOB + 8) * 2;
   const beside = SIGN + 2;
-  const fonts: FontName[] = spec.big ? ['mega', 'head', 'text'] : ['head', 'text'];
+  const fonts: FontName[] = spec.big ? ['mega', 'head', ui.plain] : ['head', ui.plain];
   let font = fonts[fonts.length - 1]!;
   let stacked = false;
   for (const f of fonts) {
@@ -178,7 +178,8 @@ export function layoutBanner(ui: Ui, b: Banner): Plan {
   const textY = top + Math.floor((h - capHeight(font)) / 2);
   const sign = stacked
     ? { x: x + Math.floor((w - SIGN) / 2), y: textY - SIGN - 1 }
-    : { x: x - 2, y: top + Math.floor((h - SIGN) / 2) - 1 };
+    : // it stands on the lower rail, so that it never hides the line below
+      { x: x - 2, y: top + h + 3 - SIGN };
   return {
     plate,
     sign,
@@ -214,6 +215,8 @@ function emblem(ui: Ui, column: number, x: number, y: number, t: number): void {
   const flash = !ui.calm && t > ENTER + 0.05 && t < ENTER + 0.1;
   const part = { x: column * SIGN, y: 0, w: SIGN, h: SIGN };
   ui.s.blit(sheet, x, y - fall, flash ? { part, flat: ink('777') } : { part });
+  // the painting has a clear margin of a few pixels
+  ui.s.note('picture', x + 3, y - fall + 3, SIGN - 6, SIGN - 6);
 }
 
 /** The small plate that hangs below: one line of text and, for casualties, the skull count. */
@@ -222,17 +225,27 @@ function underline(ui: Ui, b: Banner, plate: Rect, dx: number, t: number, spec: 
   const { s } = ui;
   const skulls = b.skulls ? b.skulls.limit * (SKULL.w + 2) - 2 : 0;
   const gap = b.line && skulls ? 8 : 0;
-  const room = ui.w - 40 - skulls - gap;
-  const fit = fitText(b.line ?? '', room, ui.fine === 'small' ? ['text', 'small'] : ['text'], 1);
+  const room = ui.w - ui.safe.left - ui.safe.right - 40 - skulls - gap;
+  const one = fitText(b.line ?? '', room, [ui.plain, ui.fine], 1);
+  // a long name and a score go on two lines where the window is narrow
+  const fit = one.width <= room ? one : fitText(b.line!, room, [ui.fine], 2);
+  const step = capHeight(fit.font) + 3;
+  const high = fit.lines.length * step - 3;
   const w = Math.ceil((fit.width + gap + skulls + 24) / 2) * 2;
-  const h = capHeight(fit.font) + 13;
+  const h = high + 13;
   const drop = ui.calm ? h : Math.min(h, Math.max(0, Math.round((t - ENTER) * 160)));
   if (drop <= 0) return;
   const x = plate.x + Math.floor((plate.w - w) / 2) + dx;
   const y = plate.y + plate.h - h - 3 + drop;
   drawPlaque(s, x, y, w, h, spec.metal);
   const ty = y + 7;
-  if (b.line) drawText(s, fit.lines[0]!, x + 12, ty, { font: fit.font });
+  if (b.line)
+    fit.lines.forEach((l, n) =>
+      drawText(s, l, x + 12 + Math.floor(fit.width / 2), ty + n * step, {
+        font: fit.font,
+        align: 'center',
+      }),
+    );
   for (let n = 0; n < (b.skulls?.limit ?? 0); n++) {
     const at = x + 12 + fit.width + gap + n * (SKULL.w + 2);
     // the newest skull blinks in
@@ -241,7 +254,8 @@ function underline(ui: Ui, b: Banner, plate: Rect, dx: number, t: number, spec: 
     s.blit(
       n < b.skulls!.lost && !fresh ? SKULL : SKULL_EMPTY,
       at,
-      ty + Math.floor((capHeight(fit.font) - SKULL.h) / 2),
+      ty + Math.floor((high - SKULL.h) / 2),
     );
+    s.note('picture', at, ty + Math.floor((high - SKULL.h) / 2), SKULL.w, SKULL.h);
   }
 }

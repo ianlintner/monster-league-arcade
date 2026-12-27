@@ -17,6 +17,7 @@ import { hot, type Hot, type Ui } from './ui';
 export const TITLE_ART: readonly string[] = [
   'title-back',
   'title-logo',
+  'title-logo-small',
   'title-reaper',
   'title-vampire',
   'title-ice',
@@ -41,7 +42,7 @@ interface Spot {
   y: number;
 }
 export interface TitleLayout {
-  logo: Spot;
+  logo: Spot & { name: string };
   reaper: Spot;
   vampire: Spot;
   /** Row of the start line. */
@@ -51,14 +52,16 @@ export interface TitleLayout {
 
 export function layoutTitle(ui: Ui): TitleLayout {
   const size = (name: string): { w: number; h: number } => ui.art.get(name) ?? { w: 0, h: 0 };
-  const [logo, reaper, vampire] = [size('title-logo'), size('title-reaper'), size('title-vampire')];
+  const name = ui.w >= size('title-logo').w + 8 ? 'title-logo' : 'title-logo-small';
+  const [logo, reaper, vampire] = [size(name), size('title-reaper'), size('title-vampire')];
   const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
   const start = ui.h - ui.safe.bottom - (ui.portrait ? 40 : 25);
   if (!ui.portrait) {
     const side = Math.max(0, Math.floor((ui.w - 480) / 2.4));
     const top = ui.safe.top + 3;
+    const logoX = Math.min(mid - Math.floor(logo.w / 2) + 6, ui.w - logo.w - 2);
     return {
-      logo: { x: mid - Math.floor(logo.w / 2) + 6, y: top },
+      logo: { name, x: logoX, y: top },
       reaper: {
         x: side + 8 - Math.max(0, Math.floor((480 - ui.w) / 3)),
         y: Math.max(4, ui.h - reaper.h + 8),
@@ -79,7 +82,7 @@ export function layoutTitle(ui: Ui): TitleLayout {
   const reaperY = top + logo.h - 4 + Math.floor(spare * 0.15);
   const low = reaperY + reaper.h - Math.floor(vampire.h * 0.45) + Math.floor(spare * 0.45);
   return {
-    logo: { x: mid - Math.floor(logo.w / 2), y: top },
+    logo: { name, x: mid - Math.floor(logo.w / 2), y: top },
     reaper: { x: Math.min(4, ui.w - reaper.w - 60), y: reaperY },
     vampire: {
       x: ui.w - vampire.w + (ui.w < 280 ? 10 : -2),
@@ -117,7 +120,7 @@ export function drawTitleScreen(ui: Ui, t: number): Hot[] {
   if (ice && !ui.portrait) ui.s.blit(ice, ui.w - ice.w + from(0.12, ui.w), ui.h - ice.h + 3);
   put('title-reaper', at.reaper.x, at.reaper.y + from(0, ui.h));
   put('title-vampire', at.vampire.x + from(0.12, ui.w), at.vampire.y);
-  put('title-logo', at.logo.x, at.logo.y - from(0.3, 140));
+  put(at.logo.name, at.logo.x, at.logo.y - from(0.3, 140));
   return startLine(ui, at.start, t);
 }
 
@@ -126,12 +129,12 @@ function startLine(ui: Ui, y: number, t: number): Hot[] {
   const words = ui.hands.device === 'touch' ? 'TOUCH TO START' : 'PRESS START';
   const key = ui.hands.device === 'keys' ? badgeFor('START', ui.hands) : null;
   const letters = textWidth('head', words);
-  const w = Math.ceil((letters + (key ? badgeWidth(key) + 9 : 0)) / 2) * 2;
+  const w = Math.ceil((letters + (key ? badgeWidth(ui, key) + 9 : 0)) / 2) * 2;
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
   drawBank(ui.s, Math.floor(x + w / 2), y - 17, ui.portrait ? ui.w : Math.floor(w / 2) + 62);
   if (ui.calm || t % 1.1 < 0.75) {
     drawText(ui.s, words, x, y, { font: 'head', style: 'stone' });
-    if (key) drawBadge(ui.s, key, x + letters + 9, y - 1);
+    if (key) drawBadge(ui, key, x + letters + 9, y - 1);
   }
   return hot(ui, 'START', { x: 0, y: 0, w: ui.w, h: ui.h });
 }

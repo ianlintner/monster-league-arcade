@@ -2,6 +2,7 @@
 import { Art } from './art';
 import type { Hands } from './device';
 import { pickGrid } from './grid';
+import type { Rect } from './surface';
 import { makeUi, type Ui } from './ui';
 
 export const KEYS: Hands = { device: 'keys', brand: 'other', player: 0 };
@@ -25,6 +26,11 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [667, 375, 2],
   [820, 1180, 2],
   [1024, 768, 1],
+  // small windows on a desktop, where the first version did not fit
+  [400, 650, 1],
+  [560, 500, 2],
+  [600, 600, 1],
+  [360, 640, 1],
 ];
 
 /** What browsers report: phones, desktops at every system scale, and pages zoomed in or out. */
@@ -38,7 +44,11 @@ export function everyWindow(step = 4): (readonly [number, number, number])[] {
   const seen = new Map<string, readonly [number, number, number]>();
   for (const dpr of RATIOS)
     for (let short = 360; short <= 2160; short += short < 800 ? step : step * 10)
-      for (let long = short; long <= Math.min(3840, short * 2.4); long += short < 800 ? step * 5 : step * 30)
+      for (
+        let long = short;
+        long <= Math.min(3840, short * 2.4);
+        long += short < 800 ? step * 5 : step * 30
+      )
         for (const [w, h] of [
           [long, short],
           [short, long],
@@ -86,10 +96,25 @@ export function uiFor(
   size: readonly [number, number, number],
   art: Art,
   hands: Hands = KEYS,
-  calm = false,
+  o: Parameters<typeof makeUi>[3] = {},
 ): Ui {
-  return makeUi(pickGrid(...size), art, hands, { calm });
+  return makeUi(pickGrid(...size), art, hands, o);
 }
+
+/** Run a drawing without the work of painting it: for tests that ask where things are. */
+export function unseen<T>(ui: Ui, draw: () => T): T {
+  let got: T;
+  ui.s.clip({ x: 0, y: 0, w: 0, h: 0 }, () => (got = draw()));
+  return got!;
+}
+
+/** True when two boxes share no pixel. */
+export const apart = (a: Rect, b: Rect): boolean =>
+  a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+
+/** True when `b` lies completely in `room`. */
+export const within = (room: Rect, b: Rect): boolean =>
+  b.x >= room.x && b.y >= room.y && b.x + b.w <= room.x + room.w && b.y + b.h <= room.y + room.h;
 
 /** Phones get touch, everything else the keyboard. */
 export const handsFor = ([w, h, dpr]: readonly [number, number, number]): Hands =>

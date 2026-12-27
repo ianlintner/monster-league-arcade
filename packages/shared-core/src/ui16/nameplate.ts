@@ -5,7 +5,7 @@
 import type { FactionId } from '../factions/index';
 import { carve } from './carve';
 import { BLACK, BONE } from './colors';
-import { capHeight, drawText, fitText, type FontName, type StyleName } from './font';
+import { capHeight, drawText, fitText, textWidth, type FontName, type StyleName } from './font';
 import {
   KNOB,
   RAIL,
@@ -16,10 +16,11 @@ import {
   pit,
   railTone,
   snap,
+  snapUp,
   type Metal,
 } from './frame';
 import { Surface, type Bitmap } from './surface';
-import { teamLook } from './teams';
+import { TEAM_IDS, teamLook } from './teams';
 import type { Ui } from './ui';
 
 /** Widest name plate; narrow windows take less. */
@@ -33,6 +34,17 @@ const BONE_H = 20;
 
 /** Width for a plate in a column `room` wide, with its bones inside when there is space. */
 export const plateWidth = (room: number): number => Math.min(PLATE_W, snap(room - 8));
+/** Narrowest plate that holds every team's name in small print. */
+export const plateMin = (ui: Ui): number =>
+  snapUp(
+    (RAIL + BOW) * 2 +
+      2 +
+      Math.max(
+        ...TEAM_IDS.flatMap((id) => [teamLook(id).place, teamLook(id).nick]).map((t) =>
+          textWidth(ui.fine, t),
+        ),
+      ),
+  );
 
 /** The end of a bone. It sticks out to the left, or to the right with `right`. */
 function boneEnd(right: boolean): Bitmap {
@@ -109,6 +121,7 @@ export function drawNamePlate(
       y + Math.floor((h - BONE_H) / 2),
     );
   }
+  s.note('room', x + RAIL + BOW - 1, y + RAIL - 1, w - (RAIL + BOW - 1) * 2, h - RAIL * 2 + 2);
   names(ui, look.place, look.nick, x, y, w, h);
 }
 
@@ -123,9 +136,11 @@ function names(
 ): void {
   const { s } = ui;
   const inner = w - (RAIL + BOW) * 2 - 2;
-  const one = fitText(place, inner, h >= 48 ? ['head', 'text'] : ['text']);
-  const two = fitText(nick, inner, ['head', 'text']);
+  const plain = [ui.plain, ui.fine];
+  const one = fitText(place, inner, h >= 48 ? ['head', ...plain] : plain);
   const gap = one.font === 'head' ? 3 : 4;
+  const high = h - RAIL * 2 - capHeight(one.font) - gap >= capHeight('head');
+  const two = fitText(nick, inner, high ? ['head', ...plain] : plain);
   const total = capHeight(one.font) + gap + capHeight(two.font);
   const top = y + Math.floor((h - total) / 2);
   const mid = x + Math.floor(w / 2);
@@ -139,5 +154,8 @@ function names(
   // two rivets inside each bone, where the names leave room
   if (Math.max(one.width, two.width) > w - (RAIL + 9) * 2) return;
   for (const rx of [x + RAIL + 4, x + w - RAIL - 8])
-    for (const dy of [-6, 2]) s.blit(RIVET, rx, y + h / 2 + dy);
+    for (const dy of [-6, 2]) {
+      s.blit(RIVET, rx, y + h / 2 + dy);
+      s.note('picture', rx, y + h / 2 + dy, RIVET.w, RIVET.h);
+    }
 }

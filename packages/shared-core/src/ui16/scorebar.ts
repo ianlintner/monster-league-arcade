@@ -6,9 +6,10 @@ import type { FactionId } from '../factions/index';
 import { BLACK, BONE, IRON, PLUM } from './colors';
 import { carve, grain } from './carve';
 import { MEDAL, drawCrest, drawMedallion } from './crest';
-import { drawLed, drawText, ledWidth, textWidth, type FontName, type StyleName } from './font';
+import { capHeight, drawText, textWidth, type FontName, type StyleName } from './font';
 import { FINIAL, boneUpright, cached, pit } from './frame';
 import { BALL_MARK } from './icons';
+import { drawLed, ledWidth } from './led';
 import { bitmap, type Bitmap, type Rect } from './surface';
 import { teamLook } from './teams';
 import type { Ui } from './ui';
@@ -95,27 +96,45 @@ function box(ui: Ui, x: number, w: number, y: number): void {
 interface Plan {
   finials: boolean;
   rings: boolean;
-  /** Bones between the parts; thin lines on the smallest phones. */
+  /** Bones between the parts; thin lines in narrow windows. */
   bones: boolean;
-  /** Shorter words, in the smallest letters that are still easy to read on this screen. */
-  brief: boolean;
+  /**
+   * 0 full words; 1 shorter words in the smallest letters that are easy to read on this screen;
+   * 2 also without the air around them, for windows of about 400 pixels.
+   */
+  brief: 0 | 1 | 2;
   pad: number;
 }
 /** From roomy to tight; the first one that fits is taken. */
 const PLANS: readonly Plan[] = [
-  { finials: true, rings: true, bones: true, brief: false, pad: 12 },
-  { finials: true, rings: true, bones: true, brief: false, pad: 6 },
-  { finials: false, rings: true, bones: true, brief: false, pad: 4 },
-  { finials: false, rings: true, bones: true, brief: false, pad: 2 },
-  { finials: false, rings: false, bones: true, brief: false, pad: 2 },
-  { finials: false, rings: false, bones: false, brief: false, pad: 4 },
-  { finials: false, rings: false, bones: false, brief: true, pad: 6 },
-  { finials: false, rings: false, bones: false, brief: true, pad: 2 },
+  { finials: true, rings: true, bones: true, brief: 0, pad: 12 },
+  { finials: true, rings: true, bones: true, brief: 0, pad: 6 },
+  { finials: false, rings: true, bones: true, brief: 0, pad: 4 },
+  { finials: false, rings: true, bones: true, brief: 0, pad: 2 },
+  { finials: false, rings: false, bones: true, brief: 0, pad: 2 },
+  { finials: false, rings: false, bones: false, brief: 0, pad: 4 },
+  { finials: false, rings: false, bones: false, brief: 1, pad: 6 },
+  { finials: false, rings: false, bones: false, brief: 1, pad: 2 },
+  { finials: false, rings: false, bones: false, brief: 2, pad: 3 },
+  { finials: false, rings: false, bones: false, brief: 2, pad: 2 },
+  { finials: false, rings: false, bones: false, brief: 2, pad: 1 },
 ];
-const BRIEF: readonly (readonly [string, string])[] = [
-  ['INCHES', 'IN'],
-  ['POWER PLAY', 'PWR PLAY'],
-];
+const SHORTER: Readonly<Record<Plan['brief'], readonly (readonly [string, string])[]>> = {
+  0: [],
+  1: [
+    ['INCHES', 'IN'],
+    ['POWER PLAY', 'PWR PLAY'],
+    ['EXTRA POINT', 'EXTRA PT'],
+  ],
+  2: [
+    [' & INCHES', '&IN'],
+    [' & GOAL', '&G'],
+    [' & ', '&'],
+    ['POWER PLAY', 'PP'],
+    ['EXTRA POINT', 'PAT'],
+    ['KICKOFF', 'KICK'],
+  ],
+};
 
 const DIVIDER = 9;
 const digits = (n: number): string => String(Math.max(0, Math.floor(n)));
@@ -127,10 +146,13 @@ interface Piece {
 
 function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
   const { s, art } = ui;
-  const textY = y + 8;
+  const slim = plan.brief === 2;
+  const font: FontName = plan.brief ? ui.fine : ui.plain;
+  const textY = y + BAR_H / 2 - (capHeight(font) >> 1);
   const thin: Piece = {
     w: 4,
     draw: (x) => {
+      s.note('picture', x, y + 7, 4, 12);
       s.rect(x, y + 7, 1, 12, BLACK);
       s.rect(x + 1, y + 7, 1, 12, IRON[2]!);
       s.rect(x + 2, y + 7, 1, 12, IRON[5]!);
@@ -138,52 +160,57 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
     },
   };
   const bone: Piece = plan.bones
-    ? { w: DIVIDER, draw: (x) => s.blit(boneUpright(BAR_H, DIVIDER), x, y) }
+    ? {
+        w: DIVIDER,
+        draw: (x) => {
+          s.note('picture', x + 2, y, DIVIDER - 4, BAR_H);
+          s.blit(boneUpright(BAR_H, DIVIDER), x, y);
+        },
+      }
     : thin;
   const side = (who: 'home' | 'away'): Piece[] => {
     const t = st[who];
     const crest: Piece = plan.rings
       ? { w: MEDAL.w, draw: (x) => drawMedallion(s, art, t.team, x, y) }
       : {
-          w: 20,
+          w: slim ? 17 : 20,
           draw: (x) => {
-            s.rect(x, y + 5, 20, 16, teamLook(t.team).ramp[0]);
-            drawCrest(s, art, t.team, 16, x + 2, y + 5);
+            s.rect(x, y + 5, slim ? 16 : 20, 16, teamLook(t.team).ramp[0]);
+            drawCrest(s, art, t.team, 16, x + (slim ? 0 : 2), y + 5);
           },
         };
     const text = digits(t.score);
-    const room = Math.max(textWidth('text', '00'), textWidth('text', text)) + plan.pad;
+    const room = Math.max(textWidth(font, '00'), textWidth(font, text)) + plan.pad;
     const style: StyleName =
       (t.flash ?? 0) > 0 && Math.floor((t.flash ?? 0) * 10) % 2 === 0 ? 'gold' : 'bone';
     const score: Piece = {
       w: room,
       draw: (x) => {
-        drawText(s, text, x + Math.floor(room / 2), textY, { align: 'center', style });
+        drawText(s, text, x + Math.floor(room / 2), textY, { font, align: 'center', style });
         if (st.ball === who) s.blit(BALL_MARK, x - (plan.rings ? 9 : 8), y + BAR_H - 7);
       },
     };
     return [crest, score];
   };
-  const font: FontName = plan.brief ? ui.fine : 'text';
   const words = (text: string): Piece => ({
     w: textWidth(font, text) + plan.pad,
-    draw: (x) =>
-      drawText(s, text, x + Math.floor(plan.pad / 2), textY + (font === 'small' ? 1 : 0), { font }),
+    draw: (x) => drawText(s, text, x + Math.floor(plan.pad / 2), textY, { font }),
   });
+  const lamps = Math.max(slim ? 4 : 6, plan.pad);
   const clock: Piece = {
-    w: Math.max(ledWidth('0:00'), ledWidth(st.clock)) + Math.max(6, plan.pad),
+    w: Math.max(ledWidth('0:00'), ledWidth(st.clock)) + lamps,
     draw: (x) => {
-      const room = Math.max(6, plan.pad);
-      const lamp = ledWidth(st.clock);
-      const at = x + Math.floor(room / 2);
-      s.rect(at - 3, y + 6, lamp + 6, 14, BLACK);
-      drawLed(s, st.clock, at, y + 7);
+      const at = x + Math.floor(lamps / 2);
+      const rim = slim ? 2 : 3;
+      s.rect(at - rim, y + 6, ledWidth(st.clock) + rim * 2, 14, BLACK);
+      drawLed(s, st.clock, at, y + BAR_H / 2 - ((ui.led + 1) >> 1), undefined, ui.led);
     },
   };
   const out = [...side('home'), bone, ...side('away'), bone, words(st.period), thin, clock];
-  const tab = plan.brief
-    ? BRIEF.reduce((t, [long, short]) => t.replace(long, short), st.tab ?? '')
-    : st.tab;
+  const tab = SHORTER[plan.brief].reduce(
+    (t, [long, short]) => t.replace(long, short),
+    st.tab ?? '',
+  );
   if (tab) out.push(bone, words(tab));
   return out;
 }
@@ -191,12 +218,13 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
 /** Draw the bar at the top middle. Returns the box it takes. */
 export function drawScoreBar(ui: Ui, st: BarState, dy = 0): Rect {
   const y = ui.safe.top + 2 + dy;
-  const edge = 5;
   const room = ui.w - ui.safe.left - ui.safe.right - 2;
   let plan = PLANS[0]!;
   let list: Piece[] = [];
   let width = 0;
+  let edge = 5;
   for (plan of PLANS) {
+    edge = plan.brief === 2 ? 4 : 5;
     list = pieces(ui, st, plan, y);
     width = list.reduce((n, p) => n + p.w, 0) + edge * 2;
     if (width + (plan.finials ? 18 : 0) <= room) break;
@@ -207,6 +235,8 @@ export function drawScoreBar(ui: Ui, st: BarState, dy = 0): Rect {
     ui.s.blit(FINIAL, x + width - 1, y + 6, { flipX: true });
   }
   box(ui, x, width, y);
+  // with the dark rows that end the rails
+  ui.s.note('room', x + 3, y + TOP + RAIL_H - 1, width - 6, BOX_H - RAIL_H * 2 + 2);
   let cx = x + edge;
   for (const p of list) {
     p.draw(cx);

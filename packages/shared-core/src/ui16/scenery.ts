@@ -9,7 +9,7 @@ import { capHeight, drawText, textWidth, type FontName } from './font';
 import { KNOB, RIVET, cached, drawFrame, drawPlaque, snap, snapUp, type Metal } from './frame';
 import { Surface, type Bitmap, type Rect } from './surface';
 import { teamLook } from './teams';
-import type { Ui } from './ui';
+import { across, type Ui } from './ui';
 
 /** Rows of the backdrop picture where the grass begins. */
 const HORIZON = 125;
@@ -113,21 +113,23 @@ export interface Columns {
 }
 
 /** Splits a sideways menu in two. The facts get `facts` pixels as long as a captain keeps his room. */
-export function splitColumns(w: number, heroRight: boolean, facts: number): Columns {
+export function splitColumns(ui: Ui, heroRight: boolean, facts: number): Columns {
+  const { x, w } = across(ui);
   const heroW = Math.max(164, Math.min(Math.floor(w / 2), w - facts));
   const hero = Math.floor(heroW / 2);
   const side = heroW + Math.floor((w - heroW) / 2);
   return {
-    hero: heroRight ? w - hero : hero,
+    hero: x + (heroRight ? w - hero : hero),
     heroW,
-    side: heroRight ? w - side : side,
+    side: x + (heroRight ? w - side : side),
     sideW: w - heroW,
   };
 }
 
 const CELLS = 10;
-/** Room a rating's name and its two rivets need. */
-const LABEL_W = 68;
+/** Room a rating's name needs with a rivet on each side of it, and without them. */
+const labelWidth = (ui: Ui, label: string, air = 11): number => textWidth(ui.fine, label) + air * 2;
+const LONGEST = 'DEFENSE';
 /** Height of a rating's plate: the small print and two rims. */
 const meterH = (ui: Ui): number => capHeight(ui.fine) + 8;
 /** From one rating to the next. */
@@ -149,11 +151,15 @@ export function drawMeter(
 ): void {
   const { s } = ui;
   const h = meterH(ui);
-  const cell = Math.max(4, Math.min(13, Math.floor((w - LABEL_W - 11) / CELLS)));
+  const most = Math.floor((w - labelWidth(ui, LONGEST) - 11) / CELLS);
+  const cell = Math.max(4, Math.min(13, most));
   const barW = cell * CELLS + 8;
   const labelW = w - barW - 3;
   drawPlaque(s, x, y, labelW, h);
-  for (const side of [4, labelW - 8]) s.blit(RIVET, x + side, y + h / 2 - 2);
+  for (const side of labelW >= labelWidth(ui, label) ? [4, labelW - 8] : []) {
+    s.blit(RIVET, x + side, y + h / 2 - 2);
+    s.note('picture', x + side, y + h / 2 - 2, RIVET.w, RIVET.h);
+  }
   drawText(s, label, x + Math.floor(labelW / 2), y + 4, { font: ui.fine, align: 'center' });
   const bx = x + labelW + 3;
   drawPlaque(s, bx, y + 1, barW, h - 2);
@@ -274,14 +280,15 @@ export function drawTitle(
   text: string,
   o: { mid?: number; y?: number; room?: number; metal?: Metal } = {},
 ): Rect {
-  const room = o.room ?? ui.w - 16;
-  const font: FontName = textWidth('head', text) + 24 <= room ? 'head' : 'text';
+  const room = o.room ?? across(ui).w - 16;
+  const font: FontName =
+    (['head', ui.plain] as const).find((f) => textWidth(f, text) + 24 <= snap(room)) ?? ui.fine;
   const w = Math.min(snap(room), snapUp(textWidth(font, text) + 28));
-  const mid = o.mid ?? Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
+  const mid = o.mid ?? across(ui).mid;
   const x = mid - Math.floor(w / 2);
   const y = o.y ?? ui.safe.top + KNOB + 1;
   drawFrame(ui.s, x, y, w, 32, { fill: 'pit', metal: o.metal });
-  drawText(ui.s, text, mid, y + (font === 'head' ? 8 : 11), {
+  drawText(ui.s, text, mid, y + 16 - (capHeight(font) >> 1), {
     font,
     style: font === 'head' ? 'stone' : 'bone',
     align: 'center',

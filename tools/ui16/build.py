@@ -176,7 +176,7 @@ EYES = {
 }
 
 
-def title_part(src, name, size):
+def title_part(src, name, size, out=None):
     """The logo or one of the two players of the title screen, as large as fits in `size`."""
     im = trim(load(src, f"title_{name}-0"))
     if name == "reaper":
@@ -193,7 +193,7 @@ def title_part(src, name, size):
         out = np.asarray(made).copy()
         out[lit & face] = (*colour, 255)
         made = Image.fromarray(out)
-    return save(made, f"title-{name}")
+    return save(made, f"title-{out or name}")
 
 
 def ragged(idx, seed):
@@ -246,6 +246,8 @@ def main():
     jobs["fog"] = lambda: fog(src)
     for name, size in (("logo", (240, 200)), ("reaper", (300, 250)), ("vampire", (300, 150)), ("ice", (260, 90))):
         jobs[f"title-{name}"] = lambda n=name, s=size: title_part(src, n, s)
+    # windows of less than 500 pixels at zoom 2 are narrower than the large logo
+    jobs["title-logo-small"] = lambda: title_part(src, "logo", (184, 200), "logo-small")
     jobs["title-back"] = lambda: save(picture(night_grass(load(src, "title_back-0"), 0.62), (512, 288), 31, force=MOON), "title-back")
     index = OUT / "ui16.json"
     data = json.loads(index.read_text()) if index.exists() else {}
