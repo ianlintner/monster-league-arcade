@@ -14,8 +14,8 @@
  */
 
 import {
+  canSprint,
   carrierHeading,
-  defenderNear,
   steeringDownfield,
   type CarrierSteering,
   type Heading,
@@ -203,6 +203,8 @@ export class LivePlay {
 
   private rngState: number;
   private t = 0;
+  /** Downfield yard where the current QB scramble started, if any. */
+  private scrambleStartX: number | null = null;
   private outcome: LivePlayOutcome = { kind: 'RUNNING' };
   private tackler: string | null = null;
   private waypointIndex = 0;
@@ -358,15 +360,13 @@ export class LivePlay {
     const c = this.carrier;
     if (c.downed) return;
 
-    // A dive locks the carrier into a burst for 0.4 s. With a downfield stick
-    // held on a designed run that burst can gain less than simply letting go, so
-    // it is only offered in open field past the last waypoint (where any dive
-    // direction is already forward). Manual-cut dives are unchanged.
-    const downfieldSteer = steeringDownfield(this.steering);
-    const sprintSafe = !downfieldSteer || !defenderNear(this.steering);
-    const diveSafe =
-      !downfieldSteer || (sprintSafe && this.waypointIndex >= this.input.carrierRoute.length);
-    if (dive && diveSafe && c.diveTimer <= 0) {
+    // A held downfield stick follows the play lane (or a QB's short scramble
+    // window). Turbo is kept in open field, but withheld in the tackle corridor
+    // and inside the goal-line buffer where a faster lane can finish behind the
+    // idle route. Manual cuts and an untouched stick keep turbo exactly as before.
+    if (this.input.isPassPlay && steeringDownfield(this.steering)) this.scrambleStartX ??= c.x;
+    else this.scrambleStartX = null;
+    if (dive && !steeringDownfield(this.steering) && c.diveTimer <= 0) {
       c.diveTimer = LIVE_TUNING.diveCommitSeconds;
       c.diving = true;
       const dir = this.carrierHeading();
@@ -389,10 +389,10 @@ export class LivePlay {
 
     // Turbo increases top speed but drains stamina; no stamina = no turbo. The
     // Bat-Wing Jet Boost nasty stacks multiplicatively on top via `this.speedMult`.
-    // A sprint is withheld while a defender is in the immediate tackle corridor:
-    // the player's downfield stick then runs the exact idle path at the exact
-    // idle speed, so holding the controls can never lose yardage to letting go.
-    const canTurbo = turbo && c.stamina > 0 && sprintSafe;
+    // A sprint is withheld while a defender shares the tackle corridor, and
+    // inside the goal-line buffer, so a held downfield stick cannot finish
+    // behind an untouched carrier. Other sticks keep normal turbo behavior.
+    const canTurbo = turbo && c.stamina > 0 && canSprint(this.steering);
     const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult;
     if (canTurbo) c.stamina = clamp(c.stamina - LIVE_TUNING.dt / LIVE_TUNING.turboMaxSeconds, 0, 1);
     else if (!turbo)
@@ -446,6 +446,8 @@ export class LivePlay {
       steerY: this.steerY,
       isPassPlay: this.input.isPassPlay ?? false,
       t: this.t,
+      los: this.input.los,
+      scrambleStartX: this.scrambleStartX,
     };
   }
 

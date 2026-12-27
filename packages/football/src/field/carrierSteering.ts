@@ -26,14 +26,13 @@ export interface CarrierSteering {
   isPassPlay: boolean;
   /** Elapsed down time, used to bound QB scrambles. */
   t: number;
+  /** Snap-time line of scrimmage, used for goal-line pacing. */
+  los: number;
+  /** Downfield yard where a QB scramble began, or null when not scrambling. */
+  scrambleStartX: number | null;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-
-// An unsteered QB is sacked in ~1.9 s. Give the stick a short window to step up
-// out of pressure, then hand the play back to its designed route so holding a
-// direction cannot become a free 75-yard scramble touchdown.
-const PASS_SCRAMBLE_WINDOW_SECONDS = 2.2;
 
 /** Heading toward the current scripted waypoint, advancing waypoint progress. */
 export function routeHeadingForCarrier(s: CarrierSteering, continueDownfield = false): Heading {
@@ -84,6 +83,29 @@ export function defenderNear(s: CarrierSteering): boolean {
   );
 }
 
+// A scramble is an escape hatch, not a design feature: cap it in time and gain.
+const SCRAMBLE_WINDOW_SECONDS = 2.2;
+const SCRAMBLE_YARD_CAP = 10;
+const FIELD_LENGTH_YARDS = 100;
+const GOAL_LINE_TURBO_BUFFER = 12;
+
+/** Inside the limited scramble window (time, gain and distance to the goal). */
+export function scrambleWindowOpen(s: CarrierSteering): boolean {
+  return (
+    s.isPassPlay &&
+    s.scrambleStartX !== null &&
+    s.t <= SCRAMBLE_WINDOW_SECONDS &&
+    s.carrier.x - s.scrambleStartX <= SCRAMBLE_YARD_CAP &&
+    s.carrier.x <= FIELD_LENGTH_YARDS - s.los - SCRAMBLE_YARD_CAP
+  );
+}
+
+/** Turbo parity rule: keep the idle pace in the tackle/red-zone corridor. */
+export function canSprint(s: CarrierSteering): boolean {
+  if (!steeringDownfield(s)) return true;
+  return !defenderNear(s) && s.carrier.x < FIELD_LENGTH_YARDS - s.los - GOAL_LINE_TURBO_BUFFER;
+}
+
 /**
  * Heading for the carrier. A sideways/backward stick is a manual cut and always
  * wins. A stick pointed downfield on a pass is a QB scramble (ignore the
@@ -100,23 +122,20 @@ export function carrierHeading(s: CarrierSteering): Heading {
   const m = Math.hypot(s.steerX, s.steerY);
   const steer = { x: s.steerX / m, y: s.steerY / m };
   if (s.isPassPlay) {
-    // A pass carrier may step up out of pressure, but must not sprint through a
-    // vacant secondary for a free 75-yard touchdown. Scrambling is only allowed
-    // while a defender is close; once the pocket has emptied the play reverts to
-    // its designed route, exactly like letting go of the stick.
-    return defenderNear(s) && s.t <= PASS_SCRAMBLE_WINDOW_SECONDS
-      ? steer
-      : forwardRouteHeading(s, false);
+    // A pass carrier may step up out of pressure only inside a short, capped
+    // scramble window. Anywhere else — and once the window closes — the play
+    // follows its designed route exactly like letting go of the stick, so a
+    // held steer cannot turn a sack into a free touchdown.
+    return scrambleWindowOpen(s) && defenderNear(s) ? steer : forwardRouteHeading(s, false);
   }
 
-  // With a defender near, mirror the idle play's heading and pace exactly; the
-  // sprint governor in LivePlay mirrors the pace. This also avoids an off-by-one
-  // at waypoint arrival: the idle route advances its waypoint index on the same
-  // tick, so the two paths stay in lockstep instead of sprinting past the spot.
-  if (defenderNear(s)) return forwardRouteHeading(s, false);
+  // Mirror the idle path whenever it already makes forward progress; only
+  // replace sideways/backward/zero route headings with a downfield lane. This
+  // keeps a held downfield stick from finishing behind an untouched carrier on
+  // plays whose designed route is already sound.
+  const idleHeading = forwardRouteHeading(s, false);
+  if (defenderNear(s) || idleHeading.x >= 0.35) return idleHeading;
   const lane = forwardRouteHeading(s, true);
-  // A sideways, backward or stationary waypoint can't be "toward the end zone":
-  // keep its lateral bias but insist on real forward progress.
   const lateral = clamp(lane.y * 0.5, -1, 1);
   const norm = Math.hypot(0.85, lateral);
   return { x: 0.85 / norm, y: lateral / norm };

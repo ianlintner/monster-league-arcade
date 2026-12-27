@@ -317,8 +317,10 @@ describe('LivePlay downfield steering', () => {
     cmd?: { steerX: number; steerY: number; turbo: boolean },
     offensePlayId = 'INSIDE_GORE_RUN',
     defensePlayId = 'BONE_CRUSH_BASE',
+    los = 25,
   ) => {
     const session = new GameSession({ seed });
+    session.los = los;
     const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
     const lp = new LivePlay(input);
     if (cmd) lp.command(cmd);
@@ -435,6 +437,52 @@ describe('LivePlay downfield steering', () => {
             diving.finalX,
             `${offensePlayId} vs ${defensePlayId}, seed ${seed}: dive ${diving.finalX} vs idle ${idle.finalX}`,
           ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+        }
+      }
+    }
+  });
+
+  it('never lets a held scramble score from any field position', () => {
+    for (let los = 10; los <= 95; los += 5) {
+      for (const defensePlayId of DEFENSES) {
+        for (const seed of [1, 7, 12345]) {
+          const steered = playWith(
+            seed,
+            { steerX: 1, steerY: 0, turbo: true },
+            'QUICK_SLANTS',
+            defensePlayId,
+            los,
+          );
+          const idle = playWith(seed, undefined, 'QUICK_SLANTS', defensePlayId, los);
+          expect(
+            steered.touchdown,
+            `QUICK_SLANTS vs ${defensePlayId}, los ${los}, seed ${seed}`,
+          ).toBe(false);
+          expect(steered.finalX).toBeLessThanOrEqual(100 - los - 1);
+          expect(steered.finalX).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+        }
+      }
+    }
+  });
+
+  it('never loses yardage to idle with turbo near either goal line', () => {
+    for (const los of [10, 25, 78, 85, 90, 95]) {
+      for (const offensePlayId of ['INSIDE_GORE_RUN', 'COFFIN_SWEEP', 'OPTION_PITCH']) {
+        for (const defensePlayId of DEFENSES) {
+          for (const seed of [1, 7, 12345]) {
+            const steered = playWith(
+              seed,
+              { steerX: 1, steerY: 0, turbo: true },
+              offensePlayId,
+              defensePlayId,
+              los,
+            );
+            const idle = playWith(seed, undefined, offensePlayId, defensePlayId, los);
+            expect(
+              steered.finalX,
+              `${offensePlayId} vs ${defensePlayId}, los ${los}, seed ${seed}: ${steered.finalX} vs idle ${idle.finalX}`,
+            ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+          }
         }
       }
     }
