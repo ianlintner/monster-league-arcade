@@ -69,9 +69,10 @@ function prompts(match: MatchRuntime, touch: boolean): Prompt[] {
       if (match.isKickPlay) return attacking ? [on('C', 'HOLD, LET GO IN THE GREEN')] : [];
       if (!attacking) return [on('B', 'SWITCH'), on('A', 'DIVE')];
       if (!match.isPassPlay) return [on('A', 'DIVE'), on('C', 'TURBO')];
-      return match.windowsOpen
-        ? [on('A', ''), on('B', ''), on('C', 'THROW')]
-        : [on('C', 'FIND RECEIVERS')];
+      if (!match.windowsOpen) return [on('C', 'FIND RECEIVERS')];
+      if (touch) return [on('A', ''), on('B', ''), on('C', 'THROW')];
+      // The letters float over the receivers, so say which key goes with which.
+      return [{ button: '', text: 'THROW' }, on('A', 'TO A'), on('B', 'TO B'), on('C', 'TO C')];
     default:
       return [];
   }
