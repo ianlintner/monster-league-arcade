@@ -21,6 +21,10 @@ export interface Screen {
   tap?(id: string): void;
   /** What a screen reader hears; said again whenever it changes. */
   words?(ui: Ui): string;
+  /** What became of the last press, said at once next to the words. */
+  news?(ui: Ui): string;
+  /** What the buttons do and what there is to choose from; not repeated with every step. */
+  actions?(ui: Ui): string;
   /** The standing score, kept in hidden text without being read out by itself. */
   facts?(): string;
   /** Say the words at once instead of politely (results). */
@@ -170,7 +174,9 @@ export class UiHost {
     if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
+    if (screen.news) this.live.news(screen.news(ui));
     if (screen.words) this.live.say(screen.words(ui), screen.urgent);
+    if (screen.actions) this.live.actions(screen.actions(ui));
   }
 
   /** Input from a game that polls for itself. */

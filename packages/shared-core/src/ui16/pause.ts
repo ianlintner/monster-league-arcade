@@ -16,7 +16,7 @@ export interface PauseState {
   hints: readonly Prompt[];
 }
 
-const PROMPTS: readonly Prompt[] = [
+export const PAUSE_PROMPTS: readonly Prompt[] = [
   { dirs: ['up', 'down'], label: 'MOVE' },
   { button: 'A', label: 'CHOOSE' },
   { button: 'START', label: 'RESUME' },
@@ -121,7 +121,7 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
     return hot(ui, `item:${i}`, row);
   });
   if (at.hints) hintList(ui, shown(ui, st), at.hints);
-  return [...hots, ...drawFooter(ui, PROMPTS)];
+  return [...hots, ...drawFooter(ui, PAUSE_PROMPTS)];
 }
 
 function hintList(ui: Ui, hints: readonly Prompt[], box: Rect): void {

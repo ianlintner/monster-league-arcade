@@ -75,7 +75,7 @@ describe('a trick that waits for the snap', () => {
     toTricks();
     hud.input(press('A'));
     run(0.1);
-    expect(hud.words(ui)).toBe('Pumpkin Bomb Pass is set for this play.');
+    expect(hud.news()).toBe('Pumpkin Bomb Pass is set for this play.');
     run(0.7);
     expect(hud.words(ui)).toMatch(/^Call a play/);
     expect(hud.words(ui)).toContain('dirty tricks, 3 left, 1 set for this play.');
@@ -100,7 +100,7 @@ describe('a trick that waits for the snap', () => {
     toTricks();
     hud.input(press('A'));
     run(0.1);
-    expect(hud.words(ui)).toBe('Pumpkin Bomb Pass is taken back.');
+    expect(hud.news()).toBe('Pumpkin Bomb Pass is taken back.');
     run(0.7);
     expect([...set]).toEqual(['GHOUL_GAS']);
     expect(hud.words(ui)).toContain('1 set for this play');
@@ -108,14 +108,18 @@ describe('a trick that waits for the snap', () => {
 
   it('says why when the game refuses it, stays on the page and lets another one be chosen', () => {
     toTricks();
+    const page = hud.words(ui);
     hud.input(press('C'));
     run(0.2);
     expect(onTrick).toHaveBeenCalledExactlyOnceWith('BRIBE_REF');
     expect(read()).toContain('NO!');
     expect(read().join(' ')).toContain(WHY);
     expect(read().join(' '), 'in place of what it would do').not.toContain('MONEY');
-    expect(hud.words(ui)).toBe('Bribe Ref is refused: the demon ref cannot be bought.');
+    expect(hud.news()).toBe('Bribe Ref is refused: the demon ref cannot be bought.');
+    expect(hud.words(ui), 'the page itself is not read out again').toBe(page);
     run(2.5);
+    expect(hud.news()).toBe('');
+    expect(hud.words(ui)).toBe(page);
     expect(read()).not.toContain('NO!');
     expect(read()).toContain('MONEY');
     expect(hud.words(ui)).toMatch(/^Choose a dirty trick/);
@@ -135,7 +139,7 @@ describe('a trick that waits for the snap', () => {
     expect(hud.words(ui)).toMatch(/^Call a play/);
     toTricks();
     expect(read()).not.toContain('NO!');
-    expect(hud.words(ui)).toMatch(/^Choose a dirty trick/);
+    expect(hud.news()).toBe('');
   });
 
   it('cannot be chosen again once it is used', () => {

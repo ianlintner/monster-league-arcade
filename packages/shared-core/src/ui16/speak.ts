@@ -1,14 +1,16 @@
 /** The sentences behind each screen. Plain functions, so they are easy to test and to translate. */
-import { getArena, getFaction, type ArenaId, type FactionId } from '../factions/index';
+import { ARENAS, getArena, getFaction, type ArenaId, type FactionId } from '../factions/index';
 import { bannerWord, type Banner } from './banner';
 import type { MatchUp } from './matchup';
+import type { Direction } from './icons';
 import type { PauseState } from './pause';
 import { emptyWords, type PlayCallState, type PlayCard } from './playcall';
+import type { Prompt } from './prompt';
 import type { ResultState } from './result';
 import type { BarState } from './scorebar';
 import type { TeamSelectState } from './teamSelect';
 import { buttonName, directionKey, type Hands } from './device';
-import { teamLook, teamRatings } from './teams';
+import { TEAM_IDS, teamLook, teamRatings } from './teams';
 import type { TrickFace } from './trickCard';
 
 /** Capitals are spelled out letter by letter by some voices: BONEYARD becomes Boneyard. */
@@ -49,6 +51,12 @@ export function barWords(st: BarState, periodWord = 'quarter'): string {
   return `${score} ${time} ${sentence(tab)}${ball}.`;
 }
 
+/** As the plate below the score shows them. */
+export function secondsLeft(seconds: number): string {
+  const n = Math.max(0, Math.ceil(seconds));
+  return `${n} ${n === 1 ? 'second' : 'seconds'}`;
+}
+
 function push(dir: 'down' | 'right' | 'up', hands: Hands): string {
   if (hands.device === 'touch') return 'Tap';
   if (hands.device === 'pad') return `Pad ${dir}`;
@@ -62,6 +70,25 @@ function push(dir: 'down' | 'right' | 'up', hands: Hands): string {
   return arrows[label] ?? `${label} key`;
 }
 
+/** "A key, D key: move. J key: choose. K key: back." Touch has no directions: you tap there. */
+export function promptWords(prompts: readonly Prompt[], hands: Hands): string {
+  const steer = (dirs: readonly Direction[]): string =>
+    hands.device !== 'pad'
+      ? dirs.map((d) => push(d, hands)).join(', ')
+      : dirs.length > 2
+        ? 'Pad'
+        : `Pad ${dirs.join(' or ')}`;
+  return prompts
+    .filter((p) => p.button || hands.device !== 'touch')
+    .map((p) => {
+      const how = p.button ? buttonName(p.button, hands) : steer(p.dirs ?? []);
+      return `${how}: ${p.label.toLowerCase()}.`;
+    })
+    .join(' ');
+}
+
+const choices = (list: readonly string[]): string => `Choices: ${list.join(', ')}.`;
+
 /** The three choices with the button for each, then what the strip offers. */
 export function playCallWords(st: PlayCallState, hands: Hands): string {
   const tricks = st.showing === 'tricks';
@@ -73,7 +100,7 @@ export function playCallWords(st: PlayCallState, hands: Hands): string {
   const title = !cards.length
     ? `${sentence(emptyWords(st))}.`
     : tricks
-      ? 'Choose a dirty trick.'
+      ? 'Choose a dirty trick, each once a half.'
       : 'Call a play.';
   const out = [title, ...cards];
   if (tricks) out.push(`${push('up', hands)}: back to the plays.`);
@@ -85,10 +112,9 @@ export function playCallWords(st: PlayCallState, hands: Hands): string {
   return out.join(' ');
 }
 
+const STATES = { free: '', set: ', set for this play', used: ', already used' } as const;
 const aboutTrick = ({ state, blurb }: TrickFace): string =>
-  state === 'used'
-    ? ', already used'
-    : `${state === 'set' ? ', set for this play' : ''}. ${blurb.replace(/\.$/, '')}`;
+  `${STATES[state]}. ${blurb.replace(/\.$/, '')}`;
 
 /** What became of the trick that was just pressed. */
 export function trickWords({ title, trick }: PlayCard): string {
@@ -113,11 +139,32 @@ const ratings = (id: FactionId): string =>
     .map((r) => `${r.label.toLowerCase()} ${r.value}`)
     .join(', ');
 
+const POSITIONS: Readonly<Record<string, string>> = {
+  QB: 'quarterback',
+  RB: 'running back',
+  WR: 'wide receiver',
+  TE: 'tight end',
+  DL: 'defensive lineman',
+  LB: 'linebacker',
+  DB: 'defensive back',
+};
+
 export function teamSelectWords(st: TeamSelectState): string {
   const what = st.step === 'home' ? 'Pick your team' : 'Pick a rival';
   const f = getFaction(st.team);
-  const stars = f.stars.map((p) => p.name).join(', ');
-  return `${what}: ${teamName(st.team)}, ${f.species}. Out of 10: ${ratings(st.team)}. Stars: ${stars}.`;
+  const stars = f.stars.map((p) => `${POSITIONS[p.position] ?? p.position} ${p.name}`).join(', ');
+  const field = getArena(f.homeArena).name;
+  return `${what}: ${teamName(st.team)}, ${f.species}. Out of 10: ${ratings(st.team)}. Stars: ${stars}. Home field: ${field}.`;
+}
+
+export function teamSelectActions(
+  st: TeamSelectState,
+  prompts: readonly Prompt[],
+  hands: Hands,
+): string {
+  const you = st.taken ? `You are ${teamName(st.taken)}. ` : '';
+  const free = TEAM_IDS.filter((id) => id !== st.taken).map(teamName);
+  return `${you}${choices(free)} ${promptWords(prompts, hands)}`;
 }
 
 export function arenaWords(id: ArenaId): string {
@@ -125,16 +172,28 @@ export function arenaWords(id: ArenaId): string {
   return `Pick the arena: ${a.name}. ${a.description} Watch out for: ${a.hazards.join(', ').toLowerCase()}.`;
 }
 
+export const arenaActions = (prompts: readonly Prompt[], hands: Hands): string =>
+  `${choices(ARENAS.map((a) => a.name))} ${promptWords(prompts, hands)}`;
+
 export const matchUpWords = (m: MatchUp): string =>
   `${teamName(m.home)} against ${teamName(m.away)}. ${spoken(teamLook(m.home).nick)}: ${ratings(m.home)}. ${spoken(teamLook(m.away).nick)}: ${ratings(m.away)}.`;
 
 export const pauseWords = (st: PauseState): string =>
   `Time out. ${sentence(st.items[st.picked]!)}, ${st.picked + 1} of ${st.items.length}.`;
 
+export function pauseActions(st: PauseState, prompts: readonly Prompt[], hands: Hands): string {
+  const list = choices(st.items.map((i) => i.toLowerCase()));
+  const hints = promptWords(st.hints, hands);
+  return `${list} ${promptWords(prompts, hands)}${hints && ` In the match: ${hints}`}`;
+}
+
 export function resultWords(st: ResultState): string {
   const end = st.winner
     ? ` ${teamName(st[st.winner].team)}: ${st.tag.toLowerCase()}.`
     : ` ${sentence(st.tag)}.`;
-  const rows = st.rows.map((r) => `${sentence(r.label)}: ${r.home} to ${r.away}.`).join(' ');
+  const number = (n: number): string => (n < 0 ? `minus ${-n}` : `${n}`);
+  const rows = st.rows
+    .map((r) => `${sentence(r.label)}: ${number(r.home)} to ${number(r.away)}.`)
+    .join(' ');
   return `${sentence(st.title)}. ${scoreWords(st.home, st.away)}${end} ${rows}`;
 }

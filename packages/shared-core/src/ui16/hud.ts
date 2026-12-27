@@ -6,11 +6,19 @@ import type { InputSnapshot } from '../input/InputManager';
 import { bannerTime, drawBanner, type Banner } from './banner';
 import type { Choice } from './cards';
 import type { Screen } from './host';
-import { drawPause, type PauseState } from './pause';
+import { PAUSE_PROMPTS, drawPause, type PauseState } from './pause';
 import { drawPlayCall, type PlayCallState } from './playcall';
 import type { Prompt } from './prompt';
 import { drawScoreBar, type BarState } from './scorebar';
-import { bannerWords, barWords, pauseWords, playCallWords, trickWords } from './speak';
+import {
+  bannerWords,
+  barWords,
+  pauseActions,
+  pauseWords,
+  playCallWords,
+  secondsLeft,
+  trickWords,
+} from './speak';
 import { Steps, turn } from './steps';
 import { hot, type Hot, type Ui } from './ui';
 
@@ -82,7 +90,7 @@ export class MatchHud implements Screen {
   private readonly steps = new Steps();
   private clock = 0;
   private open: Open | null = null;
-  private news: { banner: Banner; at: number; done?: () => void } | null = null;
+  private up: { banner: Banner; at: number; done?: () => void } | null = null;
   private readonly waiting: { banner: Banner; done?: () => void }[] = [];
   private menu: { picked: number } | null = null;
 
@@ -100,11 +108,11 @@ export class MatchHud implements Screen {
   }
 
   private get busy(): boolean {
-    return this.news !== null || this.waiting.length > 0;
+    return this.up !== null || this.waiting.length > 0;
   }
 
   get urgent(): boolean {
-    return this.news !== null;
+    return this.up !== null;
   }
 
   /** Bring up the three cards, after any banner that is still to be seen. */
@@ -140,7 +148,7 @@ export class MatchHud implements Screen {
     const hots: Hot[] = hot(ui, 'START', { ...bar, y: 0, h: bar.y + bar.h });
     const open = this.open;
     if (open) hots.push(...drawPlayCall(ui, this.cards(open)));
-    if (this.news) drawBanner(ui, this.news.banner, this.clock - this.news.at);
+    if (this.up) drawBanner(ui, this.up.banner, this.clock - this.up.at);
     if (!this.menu) return hots;
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
@@ -150,18 +158,18 @@ export class MatchHud implements Screen {
 
   private advance(dt: number): void {
     this.clock += dt;
-    const { open, news } = this;
+    const { open, up } = this;
     if (open?.called && this.clock - open.called.at > GONE) this.open = null;
     if (open?.trick && this.clock - open.trick.at > TRICK_SHOWN) {
       open.trick = null;
       this.flip(open, 'plays');
     }
     if (open?.refused && this.clock - open.refused.at > REFUSED_SHOWN) open.refused = null;
-    if (news && this.clock - news.at >= bannerTime(news.banner.kind)) {
-      this.news = null;
-      news.done?.();
+    if (up && this.clock - up.at >= bannerTime(up.banner.kind)) {
+      this.up = null;
+      up.done?.();
     }
-    if (!this.news && this.waiting.length) this.news = { ...this.waiting.shift()!, at: this.clock };
+    if (!this.up && this.waiting.length) this.up = { ...this.waiting.shift()!, at: this.clock };
     if (this.open) this.makeRoom(this.open);
   }
 
@@ -207,15 +215,28 @@ export class MatchHud implements Screen {
 
   words(ui: Ui): string {
     if (this.menu) return pauseWords(this.pauseState());
-    if (this.news) return bannerWords(this.news.banner);
-    if (!this.open || !this.choosing) return '';
-    const state = this.cards(this.open);
-    const news = state.cards.find((c, i) => c.trick?.refused ?? this.open?.trick?.slot === i);
-    return news ? trickWords(news) : playCallWords(state, ui.hands);
+    if (this.up) return bannerWords(this.up.banner);
+    return this.open && this.choosing ? playCallWords(this.cards(this.open), ui.hands) : '';
+  }
+
+  /** What became of the trick that was just pressed. */
+  news(): string {
+    const { open } = this;
+    if (!open || this.menu || !this.choosing) return '';
+    const pressed = this.cards(open).cards.find(
+      (c, i) => c.trick?.refused !== undefined || open.trick?.slot === i,
+    );
+    return pressed ? trickWords(pressed) : '';
+  }
+
+  actions(ui: Ui): string {
+    return this.menu ? pauseActions(this.pauseState(), PAUSE_PROMPTS, ui.hands) : '';
   }
 
   facts(): string {
-    return barWords(this.o.bar(), this.o.periodWord);
+    const line = barWords(this.o.bar(), this.o.periodWord);
+    const left = this.choosing ? this.open?.call.playClock?.() : undefined;
+    return left === undefined ? line : `${line} ${secondsLeft(left)} to call a play.`;
   }
 
   private list(open: Open): readonly Choice[] {

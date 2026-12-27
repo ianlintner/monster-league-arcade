@@ -131,7 +131,9 @@ describe('over the match', () => {
   it('spends a dirty trick, shows it as used and returns to the plays', () => {
     hud.callPlay(call);
     hud.input(push(0, 1));
-    expect(hud.words(ui)).toMatch(/^Choose a dirty trick\. J key: Pumpkin_bomb_pass\. Boom/i);
+    expect(hud.words(ui)).toMatch(
+      /^Choose a dirty trick, each once a half\. J key: Pumpkin_bomb_pass\. Boom/i,
+    );
     hud.input(press('A'));
     expect(call.onTrick).toHaveBeenCalledExactlyOnceWith('PUMPKIN_BOMB_PASS');
     run(0.6);

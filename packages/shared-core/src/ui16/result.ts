@@ -38,11 +38,12 @@ export interface ResultState {
   prompts?: readonly Prompt[];
 }
 
-const PROMPTS: readonly Prompt[] = [
+export const RESULT_PROMPTS: readonly Prompt[] = [
   { button: 'A', label: 'REMATCH' },
   { button: 'B', label: 'NEW TEAMS' },
 ];
-const digits = (n: number): string => String(Math.max(0, Math.round(n)));
+/** Yards can be negative: sacks count against passing. Adding 0 turns -0 into 0. */
+const digits = (n: number): string => String(Math.round(n) + 0);
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 /** Numbers count up while the screen opens. */
 const rolling = (ui: Ui, n: number, t: number): number =>
@@ -57,7 +58,7 @@ export function drawResult(ui: Ui, st: ResultState, t: number): Hot[] {
   else scores(ui, st, at.score, t);
   if (at.tag !== null) tagPlate(ui, st.tag, at.score.x + at.score.w / 2, at.tag, at.score.w);
   table(ui, st, at, t);
-  return drawFooter(ui, st.prompts ?? PROMPTS);
+  return drawFooter(ui, st.prompts ?? RESULT_PROMPTS);
 }
 
 /** WINNER on a golden plate between two stars, or without them where it is narrow. */

@@ -116,13 +116,17 @@ export function layoutArenaSelect(ui: Ui): ArenaSelectLayout {
   };
 }
 
-export function drawArenaSelect(ui: Ui, arena: ArenaId): Hot[] {
+export function drawArenaSelect(
+  ui: Ui,
+  arena: ArenaId,
+  prompts: readonly Prompt[] = ARENA_PROMPTS,
+): Hot[] {
   const at = layoutArenaSelect(ui);
   drawBackdrop(ui, Math.round(ui.h * 0.295), 2);
   drawTitle(ui, 'PICK THE ARENA');
   const hots = ARENAS.flatMap((a, i) => arenaCard(ui, a.id, at, at.cards[i]!, a.id === arena));
   if (at.note) note(ui, arena, at.note);
-  return [...hots, ...drawFooter(ui, ARENA_PROMPTS)];
+  return [...hots, ...drawFooter(ui, prompts)];
 }
 
 function arenaCard(ui: Ui, id: ArenaId, at: ArenaSelectLayout, box: Rect, on: boolean): Hot[] {

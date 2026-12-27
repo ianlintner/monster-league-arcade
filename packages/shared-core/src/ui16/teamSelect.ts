@@ -178,11 +178,16 @@ export function tightTeamSelect(ui: Ui): TightTeamSelect | null {
 
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
-export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
+export function drawTeamSelect(
+  ui: Ui,
+  st: TeamSelectState,
+  t: number,
+  prompts: readonly Prompt[] = TEAM_PROMPTS,
+): Hot[] {
   const tight = tightTeamSelect(ui);
   drawBackdrop(ui, Math.round(ui.h * 0.295), 1);
   const hots = tight ? small(ui, st, tight) : large(ui, st, t);
-  return [...hots, ...drawFooter(ui, TEAM_PROMPTS)];
+  return [...hots, ...drawFooter(ui, prompts)];
 }
 
 function small(ui: Ui, st: TeamSelectState, at: TightTeamSelect): Hot[] {

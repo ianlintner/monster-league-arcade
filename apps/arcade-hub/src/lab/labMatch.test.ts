@@ -113,6 +113,14 @@ class Seat {
     return this.m.hud.words(this.ui);
   }
 
+  get actions(): string {
+    return this.m.hud.actions(this.ui);
+  }
+
+  get news(): string {
+    return this.m.hud.news();
+  }
+
   run(seconds: number): void {
     for (let f = 0; f < seconds * 30; f++) {
       this.m.tick(1 / 30);
@@ -206,7 +214,7 @@ describe('dirty tricks in a match', () => {
     seat.huddle();
     for (const end of ['set for this play', 'taken back']) {
       seat.trick('Ghoul Gas');
-      expect(seat.words).toBe(`Ghoul Gas is ${end}.`);
+      expect(seat.news).toBe(`Ghoul Gas is ${end}.`);
       seat.run(1);
     }
     expect(seat.play('Quick Slants').effects.active).toEqual([]);
@@ -218,7 +226,7 @@ describe('dirty tricks in a match', () => {
     seat.m.session.ref.kind = 'DEMON_REF';
     seat.huddle();
     seat.trick('Bribe Ref');
-    expect(seat.words).toBe('Bribe Ref is refused: the demon ref cannot be bought.');
+    expect(seat.news).toBe('Bribe Ref is refused: the demon ref cannot be bought.');
     seat.run(3);
     seat.push(0, -1);
     expect(seat.words, 'neither trick on the ref can be called').toContain('dirty tricks, 4 left.');
@@ -349,6 +357,8 @@ describe('the pause menu', () => {
     const seat = new Seat();
     seat.huddle();
     seat.m.hud.pause(true);
-    expect(seat.words).not.toMatch(/show off/i);
+    expect(seat.actions).toContain(
+      'In the match: W key, A key, S key, D key: run. J key: dive. K key: use trick. L key: turbo.',
+    );
   });
 });

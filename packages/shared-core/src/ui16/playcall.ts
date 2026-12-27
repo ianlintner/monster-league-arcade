@@ -213,7 +213,7 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
       const b = plan.cards[i]!;
       const up = { ...b, y: b.y - (st.gold === i && !plan.stacked ? LIFT : 0) };
       const at = { ...up, y: up.y + cardDrop(ui, up, i, st, edge) };
-      if (at.y < edge + KNOB) drawCard(ui, st, plan, i, at);
+      if (at.y < Math.min(edge, ui.h) + KNOB) drawCard(ui, st, plan, i, at);
       hots.push(...hot(ui, SLOTS[i]!, at, { x: 0, y: 0, w: ui.w, h: edge }));
     }
   });

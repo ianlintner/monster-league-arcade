@@ -24,7 +24,7 @@ export interface MatchUp {
   prompts?: readonly Prompt[];
 }
 
-const PROMPTS: readonly Prompt[] = [
+export const MATCHUP_PROMPTS: readonly Prompt[] = [
   { button: 'A', label: 'KICK OFF' },
   { button: 'B', label: 'BACK' },
 ];
@@ -160,7 +160,7 @@ function drawTight(ui: Ui, m: MatchUp, at: TightMatchUp, t: number): Hot[] {
     ui.s.blit(vs, midX - Math.floor(vs.w / 2), at.vs);
     ui.s.note('picture', midX - Math.floor(vs.w / 2), at.vs, vs.w, vs.h);
   } else drawText(ui.s, 'VS', midX, at.vs, { font: 'head', style: 'goldStone', align: 'center' });
-  return drawFooter(ui, m.prompts ?? PROMPTS);
+  return drawFooter(ui, m.prompts ?? MATCHUP_PROMPTS);
 }
 
 export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
@@ -214,5 +214,5 @@ export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
     ui.s.blit(vs, midX - Math.floor(vs.w / 2), at.vs - knock);
     ui.s.note('picture', midX - Math.floor(vs.w / 2), at.vs - knock, vs.w, vs.h);
   }
-  return drawFooter(ui, m.prompts ?? PROMPTS);
+  return drawFooter(ui, m.prompts ?? MATCHUP_PROMPTS);
 }

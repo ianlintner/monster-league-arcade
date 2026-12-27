@@ -2,11 +2,20 @@
 import { ARENAS, type ArenaId, type FactionId } from '../factions/index';
 import type { InputSnapshot } from '../input/InputManager';
 import type { Screen } from './host';
-import { drawArenaSelect } from './arenaSelect';
-import { drawMatchUp } from './matchup';
-import { drawResult, type ResultState } from './result';
-import { drawTeamSelect, type TeamSelectState } from './teamSelect';
-import { arenaWords, matchUpWords, resultWords, teamSelectWords } from './speak';
+import { ARENA_PROMPTS, drawArenaSelect } from './arenaSelect';
+import { MATCHUP_PROMPTS, drawMatchUp } from './matchup';
+import type { Prompt } from './prompt';
+import { RESULT_PROMPTS, drawResult, type ResultState } from './result';
+import { TEAM_PROMPTS, drawTeamSelect, type TeamSelectState } from './teamSelect';
+import {
+  arenaActions,
+  arenaWords,
+  matchUpWords,
+  promptWords,
+  resultWords,
+  teamSelectActions,
+  teamSelectWords,
+} from './speak';
 import { Steps, turn } from './steps';
 import { TEAM_IDS, teamLook } from './teams';
 import type { Hot, Ui } from './ui';
@@ -22,6 +31,10 @@ export const MENU_ART: readonly string[] = [
   ...TEAM_IDS.map((id) => teamLook(id).captain),
   ...ARENAS.map((a) => `arena-${a.id}`),
 ];
+
+/** Button B is offered only where it leads somewhere. */
+const offered = (prompts: readonly Prompt[], other: unknown): readonly Prompt[] =>
+  other ? prompts : prompts.filter((p) => p.button !== 'B');
 
 export interface TeamSelectOptions {
   home?: FactionId;
@@ -57,7 +70,7 @@ export class TeamSelectScreen implements Screen {
 
   draw(ui: Ui, t: number): readonly Hot[] {
     this.now = t;
-    return drawTeamSelect(ui, this.state, t);
+    return drawTeamSelect(ui, this.state, t, this.prompts);
   }
 
   input(snap: InputSnapshot, t: number): void {
@@ -78,6 +91,14 @@ export class TeamSelectScreen implements Screen {
 
   words(): string {
     return teamSelectWords(this.state);
+  }
+
+  actions(ui: Ui): string {
+    return teamSelectActions(this.state, this.prompts, ui.hands);
+  }
+
+  private get prompts(): readonly Prompt[] {
+    return offered(TEAM_PROMPTS, this.step === 'away' || this.o.onBack);
   }
 
   private show(team: FactionId): void {
@@ -129,7 +150,7 @@ export class ArenaSelectScreen implements Screen {
   }
 
   draw(ui: Ui): readonly Hot[] {
-    return drawArenaSelect(ui, this.arena);
+    return drawArenaSelect(ui, this.arena, offered(ARENA_PROMPTS, this.o.onBack));
   }
 
   input(snap: InputSnapshot, t: number): void {
@@ -155,6 +176,10 @@ export class ArenaSelectScreen implements Screen {
   words(): string {
     return arenaWords(this.arena);
   }
+
+  actions(ui: Ui): string {
+    return arenaActions(offered(ARENA_PROMPTS, this.o.onBack), ui.hands);
+  }
 }
 
 export interface MatchUpOptions {
@@ -172,7 +197,7 @@ export class MatchUpScreen implements Screen {
   }
 
   draw(ui: Ui, t: number): readonly Hot[] {
-    return drawMatchUp(ui, this.o, t);
+    return drawMatchUp(ui, { ...this.o, prompts: this.prompts }, t);
   }
 
   input(snap: InputSnapshot): void {
@@ -182,6 +207,14 @@ export class MatchUpScreen implements Screen {
 
   words(): string {
     return matchUpWords(this.o);
+  }
+
+  actions(ui: Ui): string {
+    return promptWords(this.prompts, ui.hands);
+  }
+
+  private get prompts(): readonly Prompt[] {
+    return offered(MATCHUP_PROMPTS, this.o.onBack);
   }
 }
 
@@ -202,7 +235,7 @@ export class ResultScreen implements Screen {
   }
 
   draw(ui: Ui, t: number): readonly Hot[] {
-    return drawResult(ui, this.o.state, t);
+    return drawResult(ui, { ...this.o.state, prompts: this.prompts }, t);
   }
 
   input(snap: InputSnapshot, t: number): void {
@@ -214,5 +247,13 @@ export class ResultScreen implements Screen {
 
   words(): string {
     return resultWords(this.o.state);
+  }
+
+  actions(ui: Ui): string {
+    return promptWords(this.prompts, ui.hands);
+  }
+
+  private get prompts(): readonly Prompt[] {
+    return this.o.state.prompts ?? offered(RESULT_PROMPTS, this.o.onOther);
   }
 }
