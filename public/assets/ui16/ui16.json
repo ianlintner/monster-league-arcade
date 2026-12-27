@@ -1,134 +1,134 @@
 {
-  "arena-brimstone-hellfire-pit": {
-    "file": "arena-brimstone-hellfire-pit.png",
-    "w": 144,
-    "h": 88,
-    "colours": 24
-  },
-  "arena-cursed-graveyard": {
-    "file": "arena-cursed-graveyard.png",
-    "w": 144,
-    "h": 88,
-    "colours": 24
-  },
-  "arena-ectoplasm-swamp": {
-    "file": "arena-ectoplasm-swamp.png",
-    "w": 144,
-    "h": 88,
-    "colours": 24
-  },
-  "backdrop": {
-    "file": "backdrop.png",
-    "w": 640,
-    "h": 344,
-    "colours": 31
-  },
-  "captain-ghouls": {
-    "file": "captain-ghouls.png",
-    "w": 193,
-    "h": 150,
-    "colours": 15
-  },
-  "captain-nightstalkers": {
-    "file": "captain-nightstalkers.png",
-    "w": 195,
-    "h": 150,
-    "colours": 15
-  },
-  "captain-reapers": {
-    "file": "captain-reapers.png",
-    "w": 210,
-    "h": 150,
-    "colours": 15
-  },
-  "captain-stiffs": {
-    "file": "captain-stiffs.png",
-    "w": 200,
-    "h": 150,
-    "colours": 15
-  },
-  "crests-16": {
-    "file": "crests-16.png",
-    "w": 64,
-    "h": 16,
-    "colours": 19
-  },
-  "crests-32": {
-    "file": "crests-32.png",
-    "w": 128,
-    "h": 32,
-    "colours": 35
-  },
-  "crests-64": {
-    "file": "crests-64.png",
-    "w": 256,
-    "h": 64,
-    "colours": 37
-  },
-  "crowd": {
-    "file": "crowd.png",
-    "w": 260,
-    "h": 64,
-    "colours": 15
-  },
-  "floodlight": {
-    "file": "floodlight.png",
-    "w": 50,
-    "h": 92,
-    "colours": 11
-  },
-  "fog": {
-    "file": "fog.png",
-    "w": 280,
-    "h": 120,
-    "colours": 5
-  },
-  "signs": {
-    "file": "signs.png",
-    "w": 336,
-    "h": 56,
-    "colours": 42
-  },
-  "title-back": {
-    "file": "title-back.png",
-    "w": 512,
-    "h": 288,
-    "colours": 28
-  },
-  "title-ice": {
-    "file": "title-ice.png",
-    "w": 260,
-    "h": 61,
-    "colours": 15
-  },
-  "title-logo": {
-    "file": "title-logo.png",
-    "w": 240,
-    "h": 100,
-    "colours": 15
-  },
-  "title-reaper": {
-    "file": "title-reaper.png",
-    "w": 217,
-    "h": 250,
-    "colours": 15
-  },
-  "title-vampire": {
-    "file": "title-vampire.png",
-    "w": 198,
-    "h": 150,
-    "colours": 15
-  },
-  "tricks": {
-    "file": "tricks.png",
-    "w": 360,
-    "h": 40,
-    "colours": 67
-  },
-  "vs": {
-    "file": "vs.png",
-    "w": 103,
-    "h": 66,
-    "colours": 11
-  }
+ "arena-brimstone-hellfire-pit": {
+  "file": "arena-brimstone-hellfire-pit.png",
+  "w": 144,
+  "h": 88,
+  "colours": 24
+ },
+ "arena-cursed-graveyard": {
+  "file": "arena-cursed-graveyard.png",
+  "w": 144,
+  "h": 88,
+  "colours": 24
+ },
+ "arena-ectoplasm-swamp": {
+  "file": "arena-ectoplasm-swamp.png",
+  "w": 144,
+  "h": 88,
+  "colours": 24
+ },
+ "backdrop": {
+  "file": "backdrop.png",
+  "w": 640,
+  "h": 344,
+  "colours": 31
+ },
+ "captain-ghouls": {
+  "file": "captain-ghouls.png",
+  "w": 193,
+  "h": 150,
+  "colours": 15
+ },
+ "captain-nightstalkers": {
+  "file": "captain-nightstalkers.png",
+  "w": 195,
+  "h": 150,
+  "colours": 15
+ },
+ "captain-reapers": {
+  "file": "captain-reapers.png",
+  "w": 210,
+  "h": 150,
+  "colours": 15
+ },
+ "captain-stiffs": {
+  "file": "captain-stiffs.png",
+  "w": 200,
+  "h": 150,
+  "colours": 15
+ },
+ "crests-16": {
+  "file": "crests-16.png",
+  "w": 64,
+  "h": 16,
+  "colours": 19
+ },
+ "crests-32": {
+  "file": "crests-32.png",
+  "w": 128,
+  "h": 32,
+  "colours": 35
+ },
+ "crests-64": {
+  "file": "crests-64.png",
+  "w": 256,
+  "h": 64,
+  "colours": 37
+ },
+ "crowd": {
+  "file": "crowd.png",
+  "w": 260,
+  "h": 64,
+  "colours": 15
+ },
+ "floodlight": {
+  "file": "floodlight.png",
+  "w": 50,
+  "h": 92,
+  "colours": 11
+ },
+ "fog": {
+  "file": "fog.png",
+  "w": 280,
+  "h": 120,
+  "colours": 5
+ },
+ "signs": {
+  "file": "signs.png",
+  "w": 336,
+  "h": 56,
+  "colours": 42
+ },
+ "title-back": {
+  "file": "title-back.png",
+  "w": 512,
+  "h": 288,
+  "colours": 28
+ },
+ "title-ice": {
+  "file": "title-ice.png",
+  "w": 260,
+  "h": 61,
+  "colours": 15
+ },
+ "title-logo": {
+  "file": "title-logo.png",
+  "w": 240,
+  "h": 100,
+  "colours": 15
+ },
+ "title-reaper": {
+  "file": "title-reaper.png",
+  "w": 217,
+  "h": 250,
+  "colours": 15
+ },
+ "title-vampire": {
+  "file": "title-vampire.png",
+  "w": 198,
+  "h": 150,
+  "colours": 15
+ },
+ "tricks": {
+  "file": "tricks.png",
+  "w": 360,
+  "h": 40,
+  "colours": 67
+ },
+ "vs": {
+  "file": "vs.png",
+  "w": 103,
+  "h": 66,
+  "colours": 11
+ }
 }

@@ -69,6 +69,17 @@ def night_grass(im, foot):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 
 
+def cooler_violet(im):
+    """The painter's violet is close to magenta; bring it to the violet of the target pictures."""
+    a = np.asarray(im.convert("RGBA")).astype(np.float64)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    part = np.clip((np.minimum(r * 1.05, b) - g - 15) / 40, 0, 1) * (b > 40)
+    a[..., 0] = r * (1 - 0.08 * part)
+    a[..., 1] = g + (r + g + b) / 3 * 0.28 * part
+    a[..., 2] = b * (1 + 0.03 * part)
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def fit(im, w, h):
     k = min(w / im.width, h / im.height)
     return max(1, round(im.width * k)), max(1, round(im.height * k))
@@ -104,6 +115,8 @@ def captain(src, team):
     name, part = CAPTAINS[team]
     im = trim(load(src, name))
     im = im.crop((0, 0, im.width, round(im.height * part)))
+    if team == "reapers":
+        im = cooler_violet(im)
     return save(cutout(im, (round(im.width * 150 / im.height), 150), 15), f"captain-{team}")
 
 
@@ -166,6 +179,8 @@ EYES = {
 def title_part(src, name, size):
     """The logo or one of the two players of the title screen, as large as fits in `size`."""
     im = trim(load(src, f"title_{name}-0"))
+    if name == "reaper":
+        im = cooler_violet(im)
     w, h = fit(im, *size)
     made = cutout(im, (w, h), 14 if name in EYES else 15)
     if name in EYES:
