@@ -43,6 +43,7 @@ import {
   PAUSE_LONG,
   PLAYS,
   RESULTS,
+  SCORE_ONLY,
   STOPS,
   TRICKS,
   bannerName,
@@ -143,8 +144,8 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
     ]),
   ),
   ...Object.fromEntries(
-    RESULTS.map((st) => [
-      `result, ${st.tag}`,
+    [...RESULTS, SCORE_ONLY].map((st) => [
+      `result, ${st.rows.length ? st.tag : 'only the score'}`,
       (ui: Ui): Parts => {
         const at = layoutResult(ui, st);
         const parts = framed(at.score, at.table);
@@ -158,9 +159,9 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
             }),
           );
         if (at.hero && st.winner) {
-          const { mid, w, plateY } = at.hero;
+          const { mid, w, plateY, plateH } = at.hero;
           // the plate with his name, and the tag below it
-          const h = (ui.portrait ? 40 : 48) + 4 + tagRows(ui);
+          const h = plateH + 4 + tagRows(ui);
           parts.push(...flat({ x: mid - w / 2, y: plateY, w, h }));
         } else if (at.hero && at.pair) {
           // two captains in frames, their plate hangs over the lower edge

@@ -23,7 +23,14 @@ const TABLE_W = 168;
 
 export interface ResultLayout {
   /** The winner; null in small windows. */
-  hero: { mid: number; w: number; room: number; plateY: number; captainY: number } | null;
+  hero: {
+    mid: number;
+    w: number;
+    room: number;
+    plateY: number;
+    plateH: 40 | 48;
+    captainY: number;
+  } | null;
   /** Two captains in frames when nobody is ahead: top and height of the frames, row of the plate. */
   pair: { y: number; h: number; w: number; tag: number } | null;
   title: { mid: number; y: number; room: number } | null;
@@ -35,7 +42,8 @@ export interface ResultLayout {
   line: string[] | null;
   /** Row of the tag that hangs below the score when there is no hero to carry it. */
   tag: number | null;
-  table: Rect;
+  /** Null where the game counts nothing but the score. */
+  table: Rect | null;
   rowH: number;
   /** Height of the row with the crests; 0 where the numbers need the room. */
   head: number;
@@ -69,9 +77,10 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
   const top = ui.safe.top + KNOB + 1;
   const { mid: half, w: free } = across(ui);
-  const least = snapUp(rows * (capHeight(ui.fine) + 2) + RAIL * 2 + 2);
+  const least = rows ? snapUp(rows * (capHeight(ui.fine) + 2) + RAIL * 2 + 2) : 0;
   /** The numbers in the height that is left for them. */
   const numbers = (free: number): Pick<ResultLayout, 'head' | 'rowH'> & { h: number } => {
+    if (!rows) return { head: 0, rowH: 0, h: 0 };
     const room = free - RAIL * 2 - 2;
     const head = room - 22 >= rows * 15 + HEAD_H ? HEAD_H : 0;
     const rowH = Math.max(
@@ -96,13 +105,20 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
     const captainY = Math.max(1, plateY + 14 - 150);
     const middle = Math.floor((top + scoreY + scoreH + gap + h) / 2);
     return {
-      hero: { mid: cols.hero, w: plateWidth(cols.heroW), room: cols.heroW, plateY, captainY },
+      hero: {
+        mid: cols.hero,
+        w: plateWidth(cols.heroW),
+        room: cols.heroW,
+        plateY,
+        plateH: 48,
+        captainY,
+      },
       pair: layoutPair(plateY, captainY, cols.heroW, low ? undefined : middle),
       title: low ? null : { mid, y: top, room: cols.sideW - 12 },
       score: { x, y: scoreY, w, h: scoreH },
       line: low ? [] : null,
       tag: null,
-      table: { x, y: scoreY + scoreH + gap, w, h },
+      table: h ? { x, y: scoreY + scoreH + gap, w, h } : null,
       rowH,
       head,
     };
@@ -119,13 +135,20 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
     const plateY = top + TITLE_H + gap + seen;
     const scoreY = plateY + 40 + under + gap;
     return {
-      hero: { mid: half, w: plateWidth(free), room: free, plateY, captainY: plateY - seen },
+      hero: {
+        mid: half,
+        w: plateWidth(free),
+        room: free,
+        plateY,
+        plateH: 40,
+        captainY: plateY - seen,
+      },
       pair: layoutPair(plateY, plateY - seen, free),
       title: { mid: half, y: top, room: free - 16 },
       score: { x, y: scoreY, w, h: SCORE_H },
       line: null,
       tag: null,
-      table: { x, y: scoreY + SCORE_H + gap, w, h },
+      table: h ? { x, y: scoreY + SCORE_H + gap, w, h } : null,
       rowH,
       head,
     };
@@ -152,7 +175,7 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
     score: { x, y: scoreY, w, h: high ? SCORE_H : lineH },
     line: high ? null : line,
     tag: high ? scoreY + SCORE_H - 6 : null,
-    table: { x, y: tableY, w, h },
+    table: h ? { x, y: tableY, w, h } : null,
     rowH,
     head,
   };

@@ -34,6 +34,7 @@ export interface ResultState {
   winner: 'home' | 'away' | null;
   /** Word on the tag below the name plate: WINNER, LEADS, TIE GAME. */
   tag: string;
+  /** The numbers, any that the game counts or none. Six rows fit every window. */
   rows: readonly StatRow[];
   prompts?: readonly Prompt[];
 }
@@ -57,7 +58,7 @@ export function drawResult(ui: Ui, st: ResultState, t: number): Hot[] {
   if (at.line) scoreLine(ui, st, at.score, at.line, t);
   else scores(ui, st, at.score, t);
   if (at.tag !== null) tagPlate(ui, st.tag, at.score.x + at.score.w / 2, at.tag, at.score.w);
-  table(ui, st, at, t);
+  if (at.table) table(ui, st, at, at.table, t);
   return drawFooter(ui, st.prompts ?? RESULT_PROMPTS);
 }
 
@@ -81,7 +82,7 @@ function tagPlate(ui: Ui, tag: string, mid: number, y: number, room: number): vo
 function hero(
   ui: Ui,
   st: ResultState,
-  { mid, w: plateW, room, plateY, captainY }: NonNullable<ResultLayout['hero']>,
+  { mid, w: plateW, room, plateY, plateH, captainY }: NonNullable<ResultLayout['hero']>,
   pair: NonNullable<ResultLayout['pair']>,
   t: number,
 ): void {
@@ -95,13 +96,12 @@ function hero(
     drawTitle(ui, st.tag, { mid, y: tag, room: plateW, metal: 'gold' });
     return;
   }
-  const h = ui.portrait ? 40 : 48;
   const { team } = st[st.winner];
   const x = mid - Math.floor(captainWidth(ui, team) / 2) + slide;
   drawCaptain(ui, team, x, captainY, plateY + 24, right);
   drawFog(ui, plateY - 6, 40, t);
-  drawNamePlate(ui, team, mid - plateW / 2, plateY, h, 'gold', plateW);
-  tagPlate(ui, st.tag, mid, plateY + h + 4, room - 4);
+  drawNamePlate(ui, team, mid - plateW / 2, plateY, plateH, 'gold', plateW);
+  tagPlate(ui, st.tag, mid, plateY + plateH + 4, room - 4);
 }
 
 /** A captain's head and shoulders in a frame, with a light in the team's colour behind him. */
@@ -194,9 +194,8 @@ function scoreLine(ui: Ui, st: ResultState, box: Rect, under: readonly string[],
   );
 }
 
-function table(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
+function table(ui: Ui, st: ResultState, at: ResultLayout, box: Rect, t: number): void {
   const { s } = ui;
-  const box = at.table;
   drawFrame(s, box.x, box.y, box.w, box.h, { fill: 'pit' });
   const x0 = box.x + RAIL;
   const x1 = box.x + box.w - RAIL;

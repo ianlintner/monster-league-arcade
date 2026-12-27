@@ -192,8 +192,6 @@ export function resultWords(st: ResultState): string {
     ? ` ${teamName(st[st.winner].team)}: ${st.tag.toLowerCase()}.`
     : ` ${sentence(st.tag)}.`;
   const number = (n: number): string => (n < 0 ? `minus ${-n}` : `${n}`);
-  const rows = st.rows
-    .map((r) => `${sentence(r.label)}: ${number(r.home)} to ${number(r.away)}.`)
-    .join(' ');
-  return `${sentence(st.title)}. ${scoreWords(st.home, st.away)}${end} ${rows}`;
+  const rows = st.rows.map((r) => ` ${sentence(r.label)}: ${number(r.home)} to ${number(r.away)}.`);
+  return `${sentence(st.title)}. ${scoreWords(st.home, st.away)}${end}${rows.join('')}`;
 }

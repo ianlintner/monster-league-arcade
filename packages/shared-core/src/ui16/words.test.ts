@@ -16,7 +16,7 @@ import {
 } from './menus';
 import type { Hands } from './device';
 import { KEYS, TOUCH, apart, testArt, uiFor, unseen } from './testKit';
-import { BANNERS, BAR, CALL, PAUSE, RESULTS, TRICK_PAGE } from './testScreens';
+import { BANNERS, BAR, CALL, PAUSE, RESULTS, SCORE_ONLY, TRICK_PAGE } from './testScreens';
 import { TITLE_ART, TitleScreen } from './titleScreen';
 
 let art: Art;
@@ -72,9 +72,9 @@ const SCREENS: readonly (readonly [string, () => Screen])[] = [
     'match-up',
     () => new MatchUpScreen({ home: 'reapers', away: 'ghouls', onDone: nothing, onBack: nothing }),
   ],
-  ...RESULTS.map((state) => {
+  ...[...RESULTS, SCORE_ONLY].map((state) => {
     const make = (): Screen => new ResultScreen({ state, onDone: nothing, onOther: nothing });
-    return [`result, ${state.tag}`, make] as const;
+    return [`result, ${state.rows.length ? state.tag : 'only the score'}`, make] as const;
   }),
   ['play call', () => hudWith(nothing)],
   ['no plays', () => hudWith(nothing, { plays: [], tricks: () => [] })],

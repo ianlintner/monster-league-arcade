@@ -90,6 +90,8 @@ export const RESULTS: readonly ResultState[] = (
   winner,
   tag,
 }));
+/** A game that counts nothing else. */
+export const SCORE_ONLY: ResultState = { ...RESULTS[0]!, rows: [] };
 export const PAUSE: PauseState = {
   items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'],
   picked: 1,
@@ -269,13 +271,13 @@ export const SAMPLES: readonly Sample[] = [
       'KICK OFF BACK',
     ],
   },
-  ...RESULTS.map((st): Sample => ({
-    name: `result, ${st.tag}`,
+  ...[...RESULTS, SCORE_ONLY].map((st): Sample => ({
+    name: `result, ${st.rows.length ? st.tag : 'only the score'}`,
     draw: (ui, t) => drawResult(ui, st, t),
     must: [
       `FINAL SCORE ${st.home.score} ${st.away.score} ${st.tag}`,
       ...(st.winner ? [st.winner === 'home' ? 'NIGHTSTALKERS' : 'STIFFS'] : []),
-      ...NUMBERS,
+      ...(st.rows.length ? NUMBERS : []),
       'REMATCH NEW TEAMS',
     ],
   })),
