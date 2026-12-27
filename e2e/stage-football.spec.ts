@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { trackErrors } from './errors';
 import { expect, test } from './fixtures';
 import { P1, tap } from './keys';
-import { WINDOWS, measureGrid, type Grid } from './stage-grid';
+import { WINDOWS, measureGrid, stageCodeOf, type Grid } from './stage-grid';
 
 interface Seen {
   mode: string;
@@ -180,16 +180,17 @@ test('turning the phone fits the picture again and keeps the match', async ({ pa
   expect(players).toHaveLength(14);
 });
 
-test('without ?look=new nothing of the stage is loaded or linked', async ({ page }) => {
+test('without ?look=new nothing of the stage is loaded or linked', async ({ page, context }) => {
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await page.goto('/football/');
-  await expect(page.locator('#game canvas')).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(asked.filter((path) => /stage/i.test(path))).toEqual([]);
+  expect(await stageCodeOf(page, '/football/', '#game canvas')).toEqual([]);
+  expect(asked.filter((path) => path.includes('/assets/stage/'))).toEqual([]);
   await expect(page.getByTestId('stage')).toHaveCount(0);
   for (const path of ['/', '/football/', '/hockey/']) {
     await page.goto(path);
     expect(await page.locator('a[href*="look="]').count(), path).toBe(0);
   }
+  // The same question finds the code where it is.
+  const other = await context.newPage();
+  expect(await stageCodeOf(other, '/football/?look=new', '[data-testid="stage"]')).not.toEqual([]);
 });

@@ -52,6 +52,7 @@ const then =
 
 /** The way to each moment in which the buttons mean something of their own. */
 const MOMENTS: Record<string, Way> = {
+  'a face-off': wait(0.2),
   'you have the puck': playing({ carrier: 'home-1' }),
   'you have the puck and nobody to pass to': (match) => {
     playing({ carrier: 'home-1' })(match);
@@ -68,7 +69,6 @@ const MOMENTS: Record<string, Way> = {
 
 /** Moments in which no button counts. */
 const QUIET: Record<string, Way> = {
-  'a face-off': wait(0.2),
   'the first moment of a break': endOfPeriod(1),
   'the first moment of the result': result,
   'a goal': (match) => {
@@ -131,6 +131,10 @@ describe('the prompts of a hockey match', () => {
     match = startGame({}, { onChangeTeams: () => {} });
     way(match);
     expect(match.game.words.prompts).toEqual([]);
+    match.end();
+    const without = outcome(way);
+    for (const button of ['A', 'B', 'C'] as const)
+      expect(outcome(way, button), button).toBe(without);
   });
 
   it('offer to change teams only where there is a setup screen to go back to', () => {
@@ -256,7 +260,8 @@ describe('the other controls that How to Play names', () => {
   it('switches with its own key too, and holds turbo without a check', () => {
     match = startGame();
     playing({ carrier: 'away-1' })(match);
-    const steered = () => (window as unknown as { __stage: { steered: string } }).__stage.steered;
+    const steered = () =>
+      (window as unknown as { __stage: { steered: string[] } }).__stage.steered[0]!;
     const before = steered();
     match.tap('SWITCH');
     expect(steered()).not.toBe(before);

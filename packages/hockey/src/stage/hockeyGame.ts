@@ -249,8 +249,9 @@ export class HockeyGame {
       get puck() {
         return game().show.puckSpot;
       },
+      /** The skater of each player. */
       get steered() {
-        return game().steered;
+        return game().humans.map(({ selected }) => selected);
       },
       get words() {
         return game().words;

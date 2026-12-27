@@ -5,12 +5,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
 import { P1, P2, tap } from './keys';
-import { WINDOWS, measureGrid, readGrid } from './stage-grid';
+import { WINDOWS, measureGrid, readGrid, stageCodeOf } from './stage-grid';
 
 interface Seen {
   match: { phase: string; period: number; clock: number; carrier: string | null };
   puck: { u: number; w: number };
-  steered: string | null;
+  /** The skater of each player. */
+  steered: string[];
   camera: { u: number; w: number };
   players: { id: string; u: number; w: number; facing: number; move: string }[];
 }
@@ -33,7 +34,29 @@ async function open(page: Page, query = ''): Promise<void> {
 const playing = (page: Page): Promise<void> =>
   expect.poll(async () => (await see(page)).match.phase, { timeout: 15_000 }).toBe('PLAY');
 
-const steered = ({ players, steered: id }: Seen) => players.find((p) => p.id === id)!;
+/** Measure from now on how far up the screen each player has steered: `gained` tells it, in feet. */
+const measure = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const view = window as unknown as { __gained: number[]; __stage: Seen };
+    const gained = view.__stage.steered.map(() => 0);
+    view.__gained = gained;
+    let last = new Map<string, number>();
+    const look = (): void => {
+      const { steered, players } = view.__stage;
+      const now = new Map(players.map(({ id, w }) => [id, w]));
+      // Who is steered may change. Only what a skater does while he is counts: nobody else is
+      // moved by a key, and the computer moves all the others.
+      steered.forEach((id, player) => {
+        const [was, is] = [last.get(id), now.get(id)];
+        if (was !== undefined && is !== undefined) gained[player]! += is - was;
+      });
+      last = now;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const gained = (page: Page, player: 0 | 1): Promise<number> =>
+  page.evaluate((i) => (window as unknown as { __gained: number[] }).__gained[i]!, player);
 
 for (const { name, dpr, ...viewport } of WINDOWS) {
   test.describe(`on ${name}`, () => {
@@ -55,20 +78,26 @@ for (const { name, dpr, ...viewport } of WINDOWS) {
   });
 }
 
+test('keeps clear of a notch and of the bar at the lower edge', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const devtools = await page.context().newCDPSession(page);
+  const insets = { top: 0, right: 47, bottom: 21, left: 47 };
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await open(page);
+  const picture = await page.getByTestId('stage').boundingBox();
+  expect(picture).toEqual({ x: 47, y: 0, width: 844 - 2 * 47, height: 390 - 21 });
+});
+
 for (const team of ['home', 'away'] as const) {
   test(`up skates up the screen for the ${team} team`, async ({ page }) => {
     const errors = trackErrors(page);
     await open(page, `&humans=${team}`);
     await playing(page);
-    const before = await see(page);
-    expect(before.steered).toMatch(new RegExp(`^${team}-`));
-    // Wait for the distance, not for a time: a busy machine draws fewer frames.
-    const gained = async (): Promise<number> => {
-      const same = (await see(page)).players.find((p) => p.id === before.steered);
-      return same ? same.w - steered(before).w : 0;
-    };
+    expect((await see(page)).steered).toEqual([expect.stringMatching(`^${team}-`)]);
+    await measure(page);
     await page.keyboard.down(P1.up);
-    await expect.poll(gained, { timeout: 8_000 }).toBeGreaterThan(8);
+    // Wait for the distance, not for a time: a busy machine draws fewer frames.
+    await expect.poll(() => gained(page, 0), { timeout: 8_000 }).toBeGreaterThan(8);
     await page.keyboard.up(P1.up);
     expect(errors).toEqual([]);
   });
@@ -92,7 +121,7 @@ test('B switches the skater you steer, START holds the match and lets it go on',
         const before = await see(page);
         await tap(page, P1.B);
         await page.waitForTimeout(80);
-        return (await see(page)).steered !== before.steered;
+        return (await see(page)).steered[0] !== before.steered[0];
       },
       { timeout: 15_000 },
     )
@@ -126,25 +155,27 @@ test('the setup screen comes first, and its choices reach the ice', async ({ pag
 
   // Nothing of the page is left that could take the keys of either player.
   await playing(page);
-  const before = await see(page);
-  await page.keyboard.down(P1.up);
-  await page.keyboard.down(P2.up);
-  const moved = async (team: string): Promise<number> => {
-    const now = (await see(page)).players.filter(({ id }) => id.startsWith(team));
-    const ways = now.map((p) => p.w - before.players.find(({ id }) => id === p.id)!.w);
-    return Math.max(...ways.map(Math.abs));
-  };
-  await expect.poll(() => moved('home'), { timeout: 8_000 }).toBeGreaterThan(5);
-  await expect.poll(() => moved('away'), { timeout: 8_000 }).toBeGreaterThan(5);
+  await measure(page);
+  for (const [player, { up }] of [P1, P2].entries()) {
+    await page.keyboard.down(up);
+    await expect.poll(() => gained(page, player as 0 | 1), { timeout: 8_000 }).toBeGreaterThan(8);
+    await page.keyboard.up(up);
+  }
   expect(errors).toEqual([]);
 });
 
-test('without ?look=new the page is as before and loads nothing of the stage', async ({ page }) => {
+test('without ?look=new the page is as before and loads nothing of the stage', async ({
+  page,
+  context,
+}) => {
+  await context.addInitScript(() => localStorage.setItem('mla.hockey.skipSetup', '1'));
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await page.goto('/hockey/');
-  await expect(page.locator('#game canvas')).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(asked.filter((path) => /stage/i.test(path))).toEqual([]);
+  expect(await stageCodeOf(page, '/hockey/', '#game canvas')).toEqual([]);
+  expect(asked.filter((path) => path.includes('/assets/stage/'))).toEqual([]);
   await expect(page.getByTestId('stage')).toHaveCount(0);
+  await expect(page.getByTestId('gsn-chrome')).toBeVisible();
+  // The same question finds the code where it is.
+  const other = await context.newPage();
+  expect(await stageCodeOf(other, '/hockey/?look=new', '[data-testid="stage"]')).not.toEqual([]);
 });

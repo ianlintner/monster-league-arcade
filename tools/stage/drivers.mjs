@@ -148,7 +148,7 @@ class HockeyPlayer {
     const state = await page.evaluate(() => {
       const { match, puck, steered, players } = window.__stage;
       const filmed = window.__film?.done === true;
-      const mine = players.find((p) => p.id === steered);
+      const mine = players.find((p) => p.id === steered[0]);
       return { ...match, puck, mine, players: players.map((p) => ({ ...p })), filmed };
     });
     if (state.phase !== this.phase) {

@@ -1,5 +1,5 @@
 /** What the browser tests of the new stage share. */
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
 
 /** Windows the stage must look right in: real screens, both ways up, and an odd pixel ratio. */
@@ -49,4 +49,25 @@ export async function measureGrid(
     }
   }
   return { broken, steps };
+}
+
+/**
+ * Open a page and tell which of its scripts hold code of the stage. They are known by a file name
+ * that only the stage asks for: whatever the build calls a script and how small it makes it, the
+ * name stays in it.
+ */
+export async function stageCodeOf(page: Page, address: string, shows: string): Promise<string[]> {
+  const scripts: Promise<{ path: string; code: string }>[] = [];
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path.endsWith('.js')) scripts.push(response.text().then((code) => ({ path, code })));
+  });
+  await page.goto(address);
+  await expect(page.locator(shows)).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const loaded = await Promise.all(scripts);
+  expect(loaded.length).toBeGreaterThan(0);
+  return loaded
+    .filter(({ code }) => code.includes('assets/stage/props.json'))
+    .map(({ path }) => path);
 }
