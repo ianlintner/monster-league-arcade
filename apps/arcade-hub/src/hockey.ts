@@ -221,6 +221,9 @@ wireTouchPads();
 function togglePause(): void {
   const s = scene();
   if (!s || document.body.dataset.hockeyMatch !== 'on') return;
+  // Only live play (overlay closed) or an already-paused match can toggle:
+  // a results / setup / How-to screen is never replaced by the pause dialog.
+  if (overlay.kind !== null && overlay.kind !== 'pause') return;
   if (s.isPaused()) {
     s.pause(false);
     overlay.close();
@@ -235,6 +238,9 @@ document
 window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyP' && !event.repeat && document.body.dataset.hockeyMatch) {
     event.preventDefault();
+    // The page owns the keyboard P pause: stop it here so the scene's
+    // InputManager never latches KeyP as a gamepad START edge and toggles twice.
+    event.stopImmediatePropagation();
     togglePause();
   }
 });

@@ -67,3 +67,75 @@ describe('hockey overlay keyboard scoping', () => {
     expect(key('Space').defaultPrevented).toBe(false);
   });
 });
+
+/**
+ * Pause is only ever shown from live play: a stray gamepad Start (or P key)
+ * while a results, setup or How-to screen is visible must never replace it
+ * with the pause dialog (and freeze the match behind the results screen).
+ */
+describe('hockey overlay pause screen does not clobber other screens', () => {
+  let host: HTMLElement;
+  let overlay: HockeyOverlayHandle;
+  const result = {
+    home: 2,
+    away: 1,
+    winner: 'home' as const,
+    reason: 'SCORE',
+    shootout: null,
+    homeName: 'REAPERS',
+    awayName: 'GHOULS',
+  };
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    host = document.createElement('div');
+    host.hidden = true;
+    document.body.append(host);
+    overlay = mountHockeyOverlay({ host, onFaceoff: () => undefined });
+  });
+
+  afterEach(() => {
+    overlay.close();
+    document.body.replaceChildren();
+  });
+
+  const screen = () => host.querySelector<HTMLElement>('[data-testid="hockey-overlay"]')!;
+
+  it('opens pause from live play and keeps it open if asked again', () => {
+    overlay.showPause();
+    expect(overlay.kind).toBe('pause');
+    expect(screen().dataset.screen).toBe('pause');
+    overlay.showPause();
+    expect(overlay.kind).toBe('pause');
+  });
+
+  it('never replaces the results screen with the pause dialog', () => {
+    overlay.showResults(result);
+    expect(overlay.kind).toBe('results');
+    overlay.showPause();
+    expect(overlay.kind).toBe('results');
+    expect(screen().dataset.screen).toBe('results');
+    expect(host.querySelector('[data-testid="hockey-result"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="hockey-resume"]')).toBeNull();
+  });
+
+  it('never replaces the setup or How-to screen with the pause dialog', () => {
+    overlay.showSetup();
+    overlay.showPause();
+    expect(overlay.kind).toBe('setup');
+    expect(screen().dataset.screen).toBe('setup');
+    overlay.showHowTo('setup');
+    overlay.showPause();
+    expect(overlay.kind).toBe('howto');
+    expect(screen().dataset.screen).toBe('howto');
+  });
+
+  it('pauses again once the match is back in live play (overlay closed)', () => {
+    overlay.showResults(result);
+    overlay.showPause();
+    expect(overlay.kind).toBe('results');
+    overlay.close();
+    overlay.showPause();
+    expect(overlay.kind).toBe('pause');
+  });
+});

@@ -97,8 +97,72 @@ test('gamepad A shoots a carried puck and Start asks the page to pause', async (
   expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
     true,
   );
-  await page.getByTestId('hockey-resume').click();
+  // A second Start resumes (no overlay navigation key grabs it).
+  await padTap(page, 'START');
+  await expect(page.getByTestId('hockey-overlay')).toBeHidden();
   expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
     false,
   );
+});
+
+test('P key pauses and resumes exactly once, and never fights the Start edge', async ({ page }) => {
+  await bootWithPad(page);
+  await page.locator('#game').focus();
+  await page.keyboard.press('KeyP');
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'pause');
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    true,
+  );
+  // Let several frames pass: if KeyP had also latched as a gamepad START edge
+  // the match would have toggled back to live play by now.
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'pause');
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    true,
+  );
+  await page.keyboard.press('KeyP');
+  await expect(page.getByTestId('hockey-overlay')).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    false,
+  );
+});
+
+test('gamepad Start and P never clobber the results screen', async ({ page }) => {
+  await bootWithPad(page);
+  // Fast-forward the clock to the final horn; the results overlay opens.
+  await page.evaluate(async () => {
+    const mlh = (window as unknown as { __mlh: Mlh }).__mlh;
+    for (let i = 0; i < 40 && mlh.state().phase !== 'MATCH_END'; i++) {
+      mlh.advance(600);
+      await new Promise((done) => setTimeout(done, 0));
+    }
+  });
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'results', {
+    timeout: 15000,
+  });
+  // A stray controller Start must leave the results screen and the frozen
+  // match exactly as they are — no pause dialog, no frozen clock behind it.
+  await padTap(page, 'START');
+  await page.waitForTimeout(120);
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'results');
+  await expect(page.getByTestId('hockey-result')).toBeVisible();
+  await expect(page.getByTestId('hockey-resume')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    false,
+  );
+  // Same for the keyboard P key on the results screen.
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(120);
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'results');
+  expect(await page.evaluate(() => (window as unknown as { __mlh: Mlh }).__mlh.isPaused())).toBe(
+    false,
+  );
+  // CHANGE SETUP shows the setup screen; Start/P there must not replace it.
+  await page.getByTestId('hockey-change-setup').click();
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'setup');
+  await padTap(page, 'START');
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(120);
+  await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'setup');
+  await expect(page.getByTestId('hockey-faceoff')).toBeVisible();
 });

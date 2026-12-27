@@ -12,7 +12,7 @@
  * held; the page's touch pads send the same orders through the debug handle.
  */
 import * as Phaser from 'phaser';
-import { assetUrl, GAMEPAD_BUTTONS, InputManager } from '@monster-league/shared-core';
+import { assetUrl, InputManager } from '@monster-league/shared-core';
 import type { FactionId } from '@monster-league/shared-core';
 import { createMatch, step } from '../sim/sim';
 import { awardGoal, shoot } from '../sim/actions';
@@ -93,8 +93,6 @@ export class RinkScene extends Phaser.Scene {
   private keys?: RinkKeyWiring;
   /** Shared InputManager: the gamepad half of the same arcade model the keyboard uses. */
   private pad?: InputManager;
-  /** Previous poll's raw gamepad START level, for a pad-only pause edge. */
-  private padStartHeld = false;
   private readonly frames = new FrameRecorder();
   private paused = false;
   private ended = false;
@@ -489,17 +487,16 @@ export class RinkScene extends Phaser.Scene {
    * passes, C checks and holds turbo, START asks the page to pause. The pad is
    * read even while paused so START can resume; gameplay orders are dropped
    * while paused so nothing queues behind the pause screen.
+   *
+   * START comes from the InputManager's own edge latch (`snap.pressed.START`),
+   * never from a second raw `navigator.getGamepads()` read: the page's P-key
+   * handler stops KeyP before it reaches this manager, so the latch is the
+   * controller's START alone (and is consumed by this poll).
    */
   private pumpGamepad(): void {
     if (!this.pad) return;
     const snap = this.pad.poll(0);
-    // The page owns the keyboard P pause; only a *controller* START edge asks
-    // the page to toggle, so a P keypress never toggles pause twice.
-    const pad =
-      typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads()[0] : null;
-    const startHeld = Boolean(pad?.buttons?.[GAMEPAD_BUTTONS.START]?.pressed);
-    if (startHeld && !this.padStartHeld) this.options.onPauseToggle?.();
-    this.padStartHeld = startHeld;
+    if (snap.pressed.START) this.options.onPauseToggle?.();
     if (this.paused) {
       this.inputState.pad = null;
       return;

@@ -285,6 +285,16 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     open('howto');
   }
 
+  /**
+   * Pause is only reachable from live play: a results, setup or How-to screen
+   * is never replaced by the pause dialog (the gamepad Start edge and the P
+   * key both arrive here, and a stray Start must not clobber a visible screen).
+   */
+  function showPause(): void {
+    if (kind !== null && kind !== 'pause') return;
+    open('pause');
+  }
+
   function render(focus: boolean): void {
     screen.dataset.home = setup.home;
     screen.dataset.away = setup.away;
@@ -407,7 +417,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     },
     showSetup: () => open('setup'),
     showHowTo,
-    showPause: () => open('pause'),
+    showPause,
     showResults,
     close,
   };
