@@ -204,7 +204,10 @@ async function turnOverToAwayByKeyboard(page: Page): Promise<void> {
       await tap(page, P1.A); // Punt
       await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
       await tap(page, P1.C); // snap into the kick meter
-      await expect.poll(async () => (await snap(page)).mode, { timeout: 5_000 }).toBe('LIVE');
+      // The punt's LIVE meter state is transient: a fast machine can sweep and
+      // lock the kick before a poll samples it. Hold C straight after the snap
+      // press instead of waiting to observe LIVE, then wait for the *result*
+      // state, which is what the possession-flip check actually needs.
       await page.keyboard.down(P1.C);
       await page.waitForTimeout(350);
       await page.keyboard.up(P1.C);
