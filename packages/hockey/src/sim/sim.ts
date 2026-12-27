@@ -4,6 +4,7 @@ import { advancePuck, checkBody, endMatch, passPuck, shoot } from './actions';
 import { DEFAULT_CONFIG } from './config';
 import { cpuInput, defendSign } from './cpu';
 import { SPEED, TURBO_MULT, emit, findSkater, roll } from './internal';
+import { clockWait, stoppageSeconds } from './pace';
 import { BOX_X, BOX_Y, confineSkater, length, separate, unit } from './rink';
 import type { CpuLevel, InputFrame, MatchConfig, MatchState, Skater, TeamId, Vec } from './types';
 import { otherTeam } from './types';
@@ -12,7 +13,6 @@ import {
   EMPTY_INPUT,
   FACEOFF_SECONDS,
   PERIOD_BREAK_SECONDS,
-  MATCH_MIN_SECONDS,
   PERIODS,
   RINK,
   SHOOTOUT_ROUNDS,
@@ -82,6 +82,8 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
       carrier: null,
       shotActive: false,
       postCooldown: 0,
+      releasedBy: null,
+      releaseCooldown: 0,
       shotId: 0,
       lastTouch: null,
     },
@@ -145,6 +147,7 @@ function placeFaceoff(state: MatchState): void {
   state.puck.carrier = null;
   state.puck.shotActive = false;
   state.puck.postCooldown = 0;
+  state.puck.releaseCooldown = 0;
   state.puck.lastTouch = state.faceoffTeam;
   emit(state, { kind: 'faceoff', team: state.faceoffTeam, detail: `period ${state.period}` });
 }
@@ -164,8 +167,6 @@ function faceoffWinner(state: MatchState): void {
     state.puck.state = 'CARRIED';
     state.puck.carrier = winner.id;
     state.puck.lastTouch = winner.team;
-    state.puck.x = winner.x;
-    state.puck.y = winner.y;
   }
   setPhase(state, 'PLAY', 0);
   state.sinceAction = 0;
@@ -299,19 +300,11 @@ function applyOrders(state: MatchState, frame: InputFrame): void {
  *  a stoppage with one tick left still gets that last tick of hockey. */
 function resumeOrBreak(state: MatchState): void {
   if (state.clock <= 0) {
-    setPhase(state, 'PERIOD_END', breakSeconds(state));
+    setPhase(state, 'PERIOD_END', PERIOD_BREAK_SECONDS);
     return;
   }
-  setPhase(state, 'FACEOFF', FACEOFF_SECONDS);
+  setPhase(state, 'FACEOFF', stoppageSeconds(state, FACEOFF_SECONDS));
   placeFaceoff(state);
-}
-
-/** Banner time between periods. The final banner stretches only as far as needed so a
- *  quiet 3 x 60s match still reaches the 4-minute floor; it never adds time to a match
- *  that already has enough stoppages, which keeps the 6-minute ceiling intact. */
-function breakSeconds(state: MatchState): number {
-  if (state.period < state.cfg.periods) return PERIOD_BREAK_SECONDS;
-  return Math.max(PERIOD_BREAK_SECONDS, MATCH_MIN_SECONDS - state.time);
 }
 
 /** Sudden-death rounds before the last one is forced to produce a winner. */
@@ -320,9 +313,9 @@ const SUDDEN_DEATH_LIMIT = 12;
 /**
  * Short tie-breaker: three penalty shots each, alternating, over as soon as one
  * team cannot catch up; then sudden death, where both teams always shoot before
- * a round counts. No extra period and no extra wall-clock time — it resolves
- * inside the final horn's stoppage so a full match stays in the 4-6 minute
- * envelope. A shootout always has a winner.
+ * a round counts. It is decided on the tick the final horn ends, so it adds no
+ * time to a match, and it always has a winner. Its goals stay in its own tally:
+ * the score and the shots remain those of the three periods.
  */
 function resolveShootout(state: MatchState): void {
   const rounds: Array<{ team: TeamId; scored: boolean }> = [];
@@ -358,10 +351,6 @@ function resolveShootout(state: MatchState): void {
     attempt(order[1], reply);
   }
   state.shootout = { ...scores, rounds };
-  // The shootout goals are real goals on the scoreboard, including in the DOM
-  // scorebug and the post-match report.
-  state.stats.goals.home += scores.home;
-  state.stats.goals.away += scores.away;
 }
 
 function endPeriod(state: MatchState): void {
@@ -394,7 +383,7 @@ function advanceStoppage(state: MatchState): void {
   } else if (state.phase === 'GOAL' || state.phase === 'PENALTY') {
     if (state.afterStoppage === 'PERIOD_END') {
       state.clock = Math.max(0, state.clock);
-      setPhase(state, 'PERIOD_END', breakSeconds(state));
+      setPhase(state, 'PERIOD_END', PERIOD_BREAK_SECONDS);
     } else {
       resumeOrBreak(state);
     }
@@ -418,14 +407,17 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
   // goal, penalty or stall turns into a stoppage still spends exactly one tick of
   // clock and exactly one PLAY tick of period stats.
   const frame = mergedInput(state, input);
-  // Count whole ticks, not fractional seconds: 3600 debits of 1/60 s leave a tiny
-  // positive residue in binary floating point, which would buy a 3601st play tick.
-  state.playTicks += 1;
-  state.clock = Math.max(0, (periodTicks(state.cfg.periodSeconds) - state.playTicks) * TICK);
   state.stats.playTicks.home += 1;
   state.stats.playTicks.away += 1;
-  state.stats.periodPlayTicks[state.period - 1] =
-    (state.stats.periodPlayTicks[state.period - 1] ?? 0) + 1;
+  // In an opening rush play is live but the clock still waits.
+  if (clockWait(state) === 0) {
+    // Count whole ticks, not fractional seconds: 3600 debits of 1/60 s leave a tiny
+    // positive residue in binary floating point, which would buy a 3601st play tick.
+    state.playTicks += 1;
+    state.clock = Math.max(0, (periodTicks(state.cfg.periodSeconds) - state.playTicks) * TICK);
+    state.stats.periodPlayTicks[state.period - 1] =
+      (state.stats.periodPlayTicks[state.period - 1] ?? 0) + 1;
+  }
 
   moveSkaters(state, frame);
   applyOrders(state, frame);
@@ -439,13 +431,9 @@ export function step(state: MatchState, input: InputFrame = EMPTY_INPUT): MatchS
   // play. The clock above has already been debited for this tick.
   if (state.sinceAction >= STALL_LIMIT_SECONDS) {
     state.sinceAction = 0;
-    if (state.clock <= 0) setPhase(state, 'PERIOD_END', breakSeconds(state));
-    else {
-      setPhase(state, 'FACEOFF', FACEOFF_SECONDS);
-      placeFaceoff(state);
-    }
+    resumeOrBreak(state);
     return state;
   }
-  if (state.clock <= 0) setPhase(state, 'PERIOD_END', breakSeconds(state));
+  if (state.clock <= 0) setPhase(state, 'PERIOD_END', PERIOD_BREAK_SECONDS);
   return state;
 }

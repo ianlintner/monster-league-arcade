@@ -3,9 +3,11 @@ import { defendSign } from './cpu';
 import {
   CHECK_RADIUS,
   FRICTION,
+  HANDLING_SPEED,
   PASS_SPEED,
   PICKUP_DISTANCE,
   PUCK_SPEED,
+  RELEASE_SECONDS,
   SAVE_RADIUS,
   emit,
   findSkater,
@@ -14,7 +16,6 @@ import {
 import {
   BOX_X,
   BOX_Y,
-  GOAL_LINE_X,
   boardsBounce,
   clamp,
   confineSkater,
@@ -25,7 +26,8 @@ import {
   length,
   unit,
 } from './rink';
-import type { MatchState, Skater, TeamId } from './types';
+import { stoppageSeconds } from './pace';
+import type { MatchState, Puck, Skater, TeamId, Vec } from './types';
 import {
   CARNAGE_LIMIT,
   CELEBRATION_SECONDS,
@@ -67,6 +69,9 @@ export function endMatch(
 /** Award a goal: stop the clock, hold the celebration, hand the face-off to the victim. */
 export function awardGoal(state: MatchState, scorer: TeamId, player?: string): void {
   state.stats.goals[scorer] += 1;
+  // A goal is a shot on goal too, also when the puck was carried or knocked in.
+  const counted = state.puck.shotActive && state.puck.lastTouch === scorer;
+  if (!counted) state.stats.shots[scorer] += 1;
   state.faceoffTeam = otherTeam(scorer);
   state.puck.state = 'LOOSE';
   state.puck.carrier = null;
@@ -76,45 +81,41 @@ export function awardGoal(state: MatchState, scorer: TeamId, player?: string): v
   // A goal that lands right on the horn ends the period after the celebration.
   state.afterStoppage = state.clock <= 0 ? 'PERIOD_END' : 'FACEOFF';
   state.phase = 'GOAL';
-  state.phaseDelay = CELEBRATION_SECONDS;
+  state.phaseDelay = stoppageSeconds(state, CELEBRATION_SECONDS);
   state.sinceAction = 0;
   emit(state, { kind: 'goal', team: scorer, player, detail: `period ${state.period}` });
 }
 
-/** Clamp a launch point to the rink: inside the boards and in front of both goal lines. */
-function launchPoint(x: number, y: number): { x: number; y: number } {
-  const maxY = RINK.width / 2 - RINK.puckRadius;
-  return {
-    x: x < -GOAL_LINE_X ? -GOAL_LINE_X : x > GOAL_LINE_X ? GOAL_LINE_X : x,
-    y: y < -maxY ? -maxY : y > maxY ? maxY : y,
-  };
+/** Send the puck off. It leaves from where it is, so letting go of it is never a jump. */
+function release(puck: Puck, by: Skater, aim: Vec, speed: number): void {
+  puck.state = 'LOOSE';
+  puck.carrier = null;
+  puck.vx = aim.x * speed;
+  puck.vy = aim.y * speed;
+  puck.lastTouch = by.team;
+  puck.releasedBy = by.id;
+  puck.releaseCooldown = RELEASE_SECONDS;
 }
 
 export function shoot(state: MatchState, shooter: Skater, powered: boolean): void {
+  const puck = state.puck;
   const dir = defendSign(shooter.team) * -1;
   // The shooter picks a spot in the mouth; accuracy is the shooter's own lateral
   // error (a CPU tier's aim jitter or a human's zero), so a skilled CPU picks corners.
   const half = RINK.netHalfWidth - RINK.puckRadius - 1.1;
   const targetY = clamp((roll(state) - 0.5) * 2 * half + shooter.aimOffset, -half, half);
-  const aim = unit(dir * (RINK.length / 2 - shooter.x * dir), targetY - shooter.y);
-  const speed = PUCK_SPEED * (powered ? 1.18 : 1);
-  const p = launchPoint(shooter.x + aim.x * 3, shooter.y + aim.y * 3);
-  state.puck.state = 'LOOSE';
-  state.puck.carrier = null;
-  state.puck.x = p.x;
-  state.puck.y = p.y;
-  state.puck.vx = aim.x * speed;
-  state.puck.vy = aim.y * speed;
-  state.puck.lastTouch = shooter.team;
-  state.puck.shotActive = true;
-  state.puck.postCooldown = 0;
-  state.puck.shotId = ++state.shotSerial;
+  const aim = unit(dir * (RINK.length / 2) - puck.x, targetY - puck.y);
+  release(puck, shooter, aim, PUCK_SPEED * (powered ? 1.18 : 1));
+  puck.shotActive = true;
+  puck.postCooldown = 0;
+  puck.shotId = ++state.shotSerial;
   state.stats.shots[shooter.team] += 1;
   state.sinceAction = 0;
   emit(state, { kind: 'shot', team: shooter.team, player: shooter.id });
 }
 
 export function passPuck(state: MatchState, passer: Skater): void {
+  const puck = state.puck;
   const dir = defendSign(passer.team) * -1;
   const mates = state.players.filter(
     (p) => p.team === passer.team && p.role < 3 && p.id !== passer.id && p.penaltyBox <= 0,
@@ -123,16 +124,9 @@ export function passPuck(state: MatchState, passer: Skater): void {
   // Farthest teammate up-ice from the passer is the target.
   const mate = mates.sort((a, b) => b.x * dir - a.x * dir)[0]!;
   const lead = 0.38;
-  const aim = unit(mate.x + mate.vx * lead - passer.x, mate.y + mate.vy * lead - passer.y);
-  const p = launchPoint(passer.x + aim.x * 3, passer.y + aim.y * 3);
-  state.puck.state = 'LOOSE';
-  state.puck.carrier = null;
-  state.puck.x = p.x;
-  state.puck.y = p.y;
-  state.puck.vx = aim.x * PASS_SPEED;
-  state.puck.vy = aim.y * PASS_SPEED;
-  state.puck.lastTouch = passer.team;
-  state.puck.shotActive = false;
+  const aim = unit(mate.x + mate.vx * lead - puck.x, mate.y + mate.vy * lead - puck.y);
+  release(puck, passer, aim, PASS_SPEED);
+  puck.shotActive = false;
   state.sinceAction = 0;
   emit(state, { kind: 'pass', team: passer.team, player: passer.id });
 }
@@ -208,7 +202,7 @@ export function checkBody(state: MatchState, checker: Skater): Skater | undefine
       state.faceoffTeam = boxed.team;
       state.afterStoppage = state.clock <= 0 ? 'PERIOD_END' : 'FACEOFF';
       state.phase = 'PENALTY';
-      state.phaseDelay = PENALTY_STOP_SECONDS;
+      state.phaseDelay = stoppageSeconds(state, PENALTY_STOP_SECONDS);
       state.sinceAction = 0;
     }
     if (state.stats.penalties[checker.team] >= CARNAGE_LIMIT) {
@@ -247,6 +241,7 @@ export function goalieSave(state: MatchState, g: Skater): boolean {
   puck.vx = out * 20;
   puck.vy = (roll(state) - 0.5) * 18;
   puck.lastTouch = g.team;
+  puck.releaseCooldown = 0; // the shooter may go for the rebound
   state.stats.saves[g.team] += 1;
   state.lastSavedShot = puck.shotId;
   puck.shotActive = false;
@@ -270,37 +265,29 @@ function resolveCarried(state: MatchState): void {
     puck.carrier = null;
     return;
   }
-  const ahead = defendSign(carrier.team) * -1;
-  // The puck rides in front of the carrier. It scores only when the carry point moves
-  // across the goal line from the front, inside the mouth: a carrier already behind
-  // the net who skates sideways or back into the mouth has not carried it in. The
-  // carried puck is clamped to the end wall (not the goal line) so its previous
-  // position stays honest: a puck sitting beyond the line is behind the net.
-  const nx = carrier.x + ahead * 2.6;
-  const ny = carrier.y;
   const prev = { x: puck.x, y: puck.y };
-  const scored = goalScorer(prev.x, nx, ny);
-  if (scored) {
-    puck.x = nx;
-    puck.y = ny;
-    puck.lastTouch = carrier.team;
-    state.stats.possessionTicks[carrier.team] += 1;
-    awardGoal(state, scored, carrier.id);
-    return;
-  }
-  const maxX = RINK.length / 2 - RINK.puckRadius;
-  puck.x = nx < -maxX ? -maxX : nx > maxX ? maxX : nx;
-  puck.y =
-    ny < -(RINK.width / 2 - RINK.puckRadius)
-      ? -(RINK.width / 2 - RINK.puckRadius)
-      : ny > RINK.width / 2 - RINK.puckRadius
-        ? RINK.width / 2 - RINK.puckRadius
-        : ny;
+  pullToStick(puck, carrier);
   puck.vx = carrier.vx;
   puck.vy = carrier.vy;
   puck.lastTouch = carrier.team;
   state.stats.possessionTicks[carrier.team] += 1;
   if (moved(prev, puck)) state.sinceAction = 0;
+  // It scores only when the puck itself crosses the goal line from the front, inside the
+  // mouth: a carrier behind the net who skates sideways or back into the mouth has not
+  // carried it in.
+  const scored = goalScorer(prev.x, puck.x, puck.y);
+  if (scored) awardGoal(state, scored, carrier.id);
+}
+
+/** The puck rides on the stick, in front of the carrier; one just taken is on its way there. */
+function pullToStick(puck: Puck, carrier: Skater): void {
+  const maxX = RINK.length / 2 - RINK.puckRadius;
+  const maxY = RINK.width / 2 - RINK.puckRadius;
+  const dx = clamp(carrier.x - defendSign(carrier.team) * 2.6, -maxX, maxX) - puck.x;
+  const dy = clamp(carrier.y, -maxY, maxY) - puck.y;
+  const share = Math.min(1, (HANDLING_SPEED * TICK) / Math.max(length(dx, dy), 1e-9));
+  puck.x += dx * share;
+  puck.y += dy * share;
 }
 
 /** One tick of puck physics: integrate, then resolve save / goal mouth / post / boards. */
@@ -309,6 +296,7 @@ export function advancePuck(state: MatchState): void {
   // The post cooldown is wall-clock sim time: it must expire on its own, whether the
   // puck is loose or carried, or every post contact after the first is ignored.
   puck.postCooldown = Math.max(0, puck.postCooldown - TICK);
+  puck.releaseCooldown = Math.max(0, puck.releaseCooldown - TICK);
   if (puck.state === 'CARRIED') {
     resolveCarried(state);
     return;
@@ -340,8 +328,12 @@ export function advancePuck(state: MatchState): void {
     emit(state, { kind: 'post', detail: puck.lastTouch ?? undefined });
     return;
   }
-  const bounced = boardsBounce(puck, puck, RINK.puckRadius);
-  const endBounced = endWallBounce(puck, puck, RINK.puckRadius);
+  // The boards turn the speed around, never the position: the puck keeps vx/vy, they take x/y.
+  const speedVec = { x: puck.vx, y: puck.vy };
+  const bounced = boardsBounce(puck, speedVec, RINK.puckRadius);
+  const endBounced = endWallBounce(puck, speedVec, RINK.puckRadius);
+  puck.vx = speedVec.x;
+  puck.vy = speedVec.y;
   if (bounced || endBounced) {
     emit(state, { kind: 'board_rebound', detail: puck.lastTouch ?? undefined });
   }
@@ -350,6 +342,7 @@ export function advancePuck(state: MatchState): void {
   const speed = length(puck.vx, puck.vy);
   const pickable = state.players
     .filter((p) => p.role < 3 && p.penaltyBox <= 0 && p.cooldown <= 0)
+    .filter((p) => puck.releaseCooldown <= 0 || p.id !== puck.releasedBy)
     .filter((p) => {
       if (length(p.x - puck.x, p.y - puck.y) < PICKUP_DISTANCE) return true;
       if (speed < PASS_SPEED * 0.8) return false;
@@ -363,8 +356,6 @@ export function advancePuck(state: MatchState): void {
     puck.carrier = taker.id;
     puck.shotActive = false;
     puck.lastTouch = taker.team;
-    puck.x = taker.x;
-    puck.y = taker.y;
     state.sinceAction = 0;
   } else if (speed > 1) {
     state.sinceAction = 0;

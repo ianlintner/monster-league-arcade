@@ -7,6 +7,10 @@ export const TURBO_MULT = 1.55;
 export const PUCK_SPEED = 58;
 export const PASS_SPEED = 48;
 export const FRICTION = 0.985;
+/** How fast a skater pulls the puck onto the stick: like a shot, so taking it is never a jump. */
+export const HANDLING_SPEED = PUCK_SPEED;
+/** A pass backwards leaves through the passer's own reach; this long they let it go. */
+export const RELEASE_SECONDS = 0.25;
 export const PICKUP_DISTANCE = 3.2;
 /** Separation pushes overlapping skaters out to exactly 2 * playerRadius = 4.4 ft, so a
  *  check must reach a full body width beyond contact or rounding decides the hit. */

@@ -25,11 +25,12 @@ export function periodTicks(seconds: number): number {
 }
 export const DEFAULT_PERIOD_SECONDS = 60;
 export const PERIODS = 3;
-/** Full match: 3 x 60s clock plus stoppages, face-offs and banners ≈ 4-6 minutes. */
+/** Full match: 3 x 60s clock plus stoppages, face-offs and banners, 4-6 minutes (see `pace.ts`). */
 export const FACEOFF_SECONDS = 5;
 export const CELEBRATION_SECONDS = 4.5;
-/** Between-period banner; the final banner stretches to the floor (see `breakSeconds`). */
+/** Banner between periods and at the final horn. SHOOT can end it once the guard is over. */
 export const PERIOD_BREAK_SECONDS = 11;
+export const BREAK_GUARD_SECONDS = 2;
 export const PENALTY_STOP_SECONDS = 3;
 export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
@@ -71,6 +72,9 @@ export interface Puck extends Vec {
   shotActive: boolean;
   /** Seconds before another post ricochet can fire (prevents 60 Hz post spam). */
   postCooldown: number;
+  /** Who passed or shot it last, and for how many seconds they cannot take it back. */
+  releasedBy: string | null;
+  releaseCooldown: number;
   /** Team that last touched the puck; used for possession stats. */
   lastTouch: TeamId | null;
   /** Increments once per shot; prevents multiple saves from one shot. */
@@ -130,7 +134,9 @@ export interface InputFrame {
 }
 
 export interface Stats {
+  /** Goals in the three periods. A shootout has its own tally: `MatchState.shootout`. */
   goals: Record<TeamId, number>;
+  /** Shots in the three periods. Every goal is one, also when the puck was carried in. */
   shots: Record<TeamId, number>;
   saves: Record<TeamId, number>;
   /** Ticks of puck possession by team (loose time excluded). */
@@ -142,7 +148,7 @@ export interface Stats {
   penalties: Record<TeamId, number>;
   /** Configured seconds of play per completed period. */
   periodLengths: number[];
-  /** Actual PLAY-mode ticks per period; catches clock/stoppage regressions. */
+  /** PLAY ticks on the clock per period (an opening rush is off it); catches clock regressions. */
   periodPlayTicks: number[];
 }
 
@@ -154,7 +160,7 @@ export interface MatchState {
   period: number;
   /** Seconds left in the current period (counts down while PLAY). */
   clock: number;
-  /** PLAY ticks spent in the current period; the clock is derived from this. */
+  /** PLAY ticks on the clock in the current period; the clock is derived from this. */
   playTicks: number;
   players: Skater[];
   puck: Puck;
@@ -177,7 +183,7 @@ export interface MatchState {
   lastSavedShot: number;
   /** Team that ran out of penalty rope last (carnage), set when the match ends. */
   fatigueTeam: TeamId | null;
-  /** Short tie-breaker played immediately after the final horn. */
+  /** Short tie-breaker, decided on the tick the final horn ends. Never part of `stats`. */
   shootout: {
     home: number;
     away: number;
