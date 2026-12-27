@@ -1,12 +1,20 @@
 /** Half time and final result: the winner with a golden name plate, the score and the numbers. */
 import type { FactionId } from '../factions/index';
 import { drawCrest } from './crest';
-import { capHeight, drawText, textWidth } from './font';
+import { capHeight, drawText, fitText, textWidth } from './font';
 import { ink } from './colors';
-import { KNOB, RAIL, drawFrame, drawPlaque } from './frame';
+import { KNOB, RAIL, drawFrame, drawPlaque, snap } from './frame';
 import { SKULL, STAR } from './icons';
+import { drawNamePlate, plateWidth } from './nameplate';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
-import { PLATE_W, captainWidth, drawBackdrop, drawCaptain, drawFog, drawNamePlate, drawTitle } from './scenery';
+import {
+  captainWidth,
+  drawBackdrop,
+  drawCaptain,
+  drawFog,
+  drawTitle,
+  splitColumns,
+} from './scenery';
 import type { Rect } from './surface';
 import { teamLook } from './teams';
 import type { Hot, Ui } from './ui';
@@ -44,7 +52,7 @@ const SCORE_H = 80;
 const FACE_OFF = 232;
 
 export interface ResultLayout {
-  hero: { mid: number; plateY: number; captainY: number };
+  hero: { mid: number; w: number; plateY: number; captainY: number };
   title: { mid: number; y: number; room: number };
   score: Rect;
   table: Rect;
@@ -55,11 +63,13 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
   const top = ui.safe.top + KNOB + 1;
   const half = Math.floor(ui.w / 2);
-  const right = winner === 'away';
   const wide = !ui.portrait;
-  const mid = wide ? (right ? Math.floor(half / 2) + 2 : ui.w - Math.floor(half / 2) - 2) : half;
-  const heroMid = wide ? (right ? ui.w - Math.floor(half / 2) : Math.floor(half / 2)) : half;
-  const x = mid - BOX_W / 2;
+  const cols = wide
+    ? splitColumns(ui.w, winner === 'away', BOX_W + 12)
+    : { hero: half, heroW: ui.w, side: half, sideW: ui.w };
+  const mid = cols.side;
+  const w = Math.min(BOX_W, snap(cols.sideW - 8));
+  const x = mid - w / 2;
   const free = footer - top - 32 - SCORE_H - (wide ? 0 : 40 + 24 + 100);
   const rowH = Math.max(12, Math.min(20, Math.floor((free - 34) / rows)));
   const tableH = Math.ceil((rows * rowH + RAIL * 2 + 2) / 8) * 8;
@@ -68,10 +78,10 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
     const plateY = footer - 48 - 27;
     const scoreY = top + 32 + gap;
     return {
-      hero: { mid: heroMid, plateY, captainY: Math.max(1, plateY + 14 - 150) },
-      title: { mid, y: top, room: half - 14 },
-      score: { x, y: scoreY, w: BOX_W, h: SCORE_H },
-      table: { x, y: scoreY + SCORE_H + gap, w: BOX_W, h: tableH },
+      hero: { mid: cols.hero, w: plateWidth(cols.heroW), plateY, captainY: Math.max(1, plateY + 14 - 150) },
+      title: { mid, y: top, room: cols.sideW - 12 },
+      score: { x, y: scoreY, w, h: SCORE_H },
+      table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
       rowH,
     };
   }
@@ -81,10 +91,10 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
   const plateY = top + 32 + gap + seen;
   const scoreY = plateY + 40 + 22 + gap;
   return {
-    hero: { mid: heroMid, plateY, captainY: plateY - seen },
+    hero: { mid, w: plateWidth(ui.w), plateY, captainY: plateY - seen },
     title: { mid, y: top, room: ui.w - 16 },
-    score: { x, y: scoreY, w: BOX_W, h: SCORE_H },
-    table: { x, y: scoreY + SCORE_H + gap, w: BOX_W, h: tableH },
+    score: { x, y: scoreY, w, h: SCORE_H },
+    table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
     rowH,
   };
 }
@@ -104,7 +114,7 @@ export function drawResult(ui: Ui, st: ResultState, t: number): Hot[] {
 }
 
 function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
-  const { mid, plateY, captainY } = at.hero;
+  const { mid, w: plateW, plateY, captainY } = at.hero;
   const right = st.winner === 'away';
   const h = ui.portrait ? 40 : 48;
   const slide = ui.calm ? 0 : Math.round((1 - ease(t / 0.35)) * ui.w * 0.5) * (right ? 1 : -1);
@@ -112,17 +122,18 @@ function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
     const { team } = st[st.winner];
     drawCaptain(ui, team, mid - Math.floor(captainWidth(ui, team) / 2) + slide, captainY, plateY + 24, right);
     drawFog(ui, plateY - 6, 40, t);
-    drawNamePlate(ui, team, mid - PLATE_W / 2, plateY, h, 'gold');
+    drawNamePlate(ui, team, mid - plateW / 2, plateY, h, 'gold', plateW);
   } else {
     // nobody won: both captains nose to nose on a shared plate
-    const box = { x: mid - FACE_OFF / 2, y: 0, w: FACE_OFF, h: ui.h };
+    const faces = Math.min(FACE_OFF, plateW + 32);
+    const box = { x: mid - faces / 2, y: 0, w: faces, h: ui.h };
     ui.s.clip(box, () => {
       const wide = captainWidth(ui, st.away.team);
-      drawCaptain(ui, st.away.team, box.x + FACE_OFF + 52 - wide - slide, captainY, plateY + 24, true);
+      drawCaptain(ui, st.away.team, box.x + faces + 52 - wide - slide, captainY, plateY + 24, true);
       drawCaptain(ui, st.home.team, box.x - 52 + slide, captainY, plateY + 24);
     });
     drawFog(ui, plateY - 6, 40, t);
-    drawTitle(ui, st.tag, { mid, y: plateY + 2, room: PLATE_W, metal: 'gold' });
+    drawTitle(ui, st.tag, { mid, y: plateY + 2, room: plateW, metal: 'gold' });
     return;
   }
   const w = textWidth('text', st.tag) + 60;
@@ -144,8 +155,11 @@ function scores(ui: Ui, st: ResultState, box: Rect, t: number): void {
     const ahead = st.winner === who;
     drawCrest(s, ui.art, team, 32, box.x + 9, y + 1);
     const nick = teamLook(team).nick;
-    const font = textWidth('head', nick) <= 96 ? 'head' : 'text';
-    drawText(s, nick, box.x + 47, y + Math.floor((35 - capHeight(font)) / 2), { font, style: font === 'head' ? 'stone' : 'bone' });
+    const room = box.w - 47 - 13 - textWidth('mega', '00') - 4;
+    const { font, width } = fitText(nick, room, ['head', 'text', 'small']);
+    // very narrow windows: the crest says who it is
+    if (width <= room)
+      drawText(s, nick, box.x + 47, y + Math.floor((35 - capHeight(font)) / 2), { font, style: font === 'head' ? 'stone' : 'bone' });
     drawText(s, String(rolling(ui, score, t)), box.x + box.w - 13, y + 2, {
       font: 'mega',
       align: 'right',

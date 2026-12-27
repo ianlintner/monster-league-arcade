@@ -6,7 +6,7 @@ import type { FactionId } from '../factions/index';
 import { BLACK, BONE, IRON, PLUM } from './colors';
 import { carve, grain } from './carve';
 import { MEDAL, drawCrest, drawMedallion } from './crest';
-import { drawLed, drawText, ledWidth, textWidth, type StyleName } from './font';
+import { drawLed, drawText, ledWidth, textWidth, type FontName, type StyleName } from './font';
 import { FINIAL, boneUpright, cached, pit } from './frame';
 import { BALL_MARK } from './icons';
 import { bitmap, type Bitmap, type Rect } from './surface';
@@ -92,14 +92,19 @@ function box(ui: Ui, x: number, w: number, y: number): void {
 interface Plan {
   finials: boolean;
   rings: boolean;
+  /** Bones between the parts and large letters; thin lines and small letters on the smallest phones. */
+  bones: boolean;
   pad: number;
 }
+/** From roomy to tight; the first one that fits is taken. */
 const PLANS: readonly Plan[] = [
-  { finials: true, rings: true, pad: 12 },
-  { finials: true, rings: true, pad: 6 },
-  { finials: false, rings: true, pad: 4 },
-  { finials: false, rings: true, pad: 2 },
-  { finials: false, rings: false, pad: 2 },
+  { finials: true, rings: true, bones: true, pad: 12 },
+  { finials: true, rings: true, bones: true, pad: 6 },
+  { finials: false, rings: true, bones: true, pad: 4 },
+  { finials: false, rings: true, bones: true, pad: 2 },
+  { finials: false, rings: false, bones: true, pad: 2 },
+  { finials: false, rings: false, bones: false, pad: 6 },
+  { finials: false, rings: false, bones: false, pad: 2 },
 ];
 
 const DIVIDER = 9;
@@ -113,10 +118,18 @@ interface Piece {
 function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
   const { s, art } = ui;
   const textY = y + 8;
-  const bone: Piece = {
-    w: DIVIDER,
-    draw: (x) => s.blit(boneUpright(BAR_H, DIVIDER), x, y),
+  const thin: Piece = {
+    w: 4,
+    draw: (x) => {
+      s.rect(x, y + 7, 1, 12, BLACK);
+      s.rect(x + 1, y + 7, 1, 12, IRON[2]!);
+      s.rect(x + 2, y + 7, 1, 12, IRON[5]!);
+      s.rect(x + 3, y + 7, 1, 12, PLUM);
+    },
   };
+  const bone: Piece = plan.bones
+    ? { w: DIVIDER, draw: (x) => s.blit(boneUpright(BAR_H, DIVIDER), x, y) }
+    : thin;
   const side = (who: 'home' | 'away'): Piece[] => {
     const t = st[who];
     const crest: Piece = plan.rings
@@ -140,19 +153,11 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
     };
     return [crest, score];
   };
-  const period: Piece = {
-    w: textWidth('text', st.period) + plan.pad,
-    draw: (x) => drawText(s, st.period, x + Math.floor(plan.pad / 2), textY),
-  };
-  const thin: Piece = {
-    w: 4,
-    draw: (x) => {
-      s.rect(x, y + 7, 1, 12, BLACK);
-      s.rect(x + 1, y + 7, 1, 12, IRON[2]!);
-      s.rect(x + 2, y + 7, 1, 12, IRON[5]!);
-      s.rect(x + 3, y + 7, 1, 12, PLUM);
-    },
-  };
+  const font: FontName = plan.bones ? 'text' : 'small';
+  const words = (text: string): Piece => ({
+    w: textWidth(font, text) + plan.pad,
+    draw: (x) => drawText(s, text, x + Math.floor(plan.pad / 2), textY + (plan.bones ? 0 : 1), { font }),
+  });
   const clock: Piece = {
     w: Math.max(ledWidth('0:00'), ledWidth(st.clock)) + Math.max(6, plan.pad),
     draw: (x) => {
@@ -163,12 +168,8 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
       drawLed(s, st.clock, at, y + 7);
     },
   };
-  const out = [...side('home'), bone, ...side('away'), bone, period, thin, clock];
-  if (st.tab) {
-    const tab = st.tab;
-    const w = textWidth('text', tab) + plan.pad;
-    out.push(bone, { w, draw: (x) => drawText(s, tab, x + Math.floor(plan.pad / 2), textY) });
-  }
+  const out = [...side('home'), bone, ...side('away'), bone, words(st.period), thin, clock];
+  if (st.tab) out.push(bone, words(st.tab));
   return out;
 }
 

@@ -77,7 +77,10 @@ export function defenseChalk(play: Pick<PlayShape, 'assignments'>, ours: Formati
 }
 
 const ring = (c: Ink): Bitmap =>
-  fromRows(['..####..', '.######.', '##....##', '##....##', '##....##', '##....##', '.######.', '..####..'], { '#': c });
+  fromRows(
+    ['..#####..', '.##...##.', '##.....##', '#.......#', '#.......#', '#.......#', '##.....##', '.##...##.', '..#####..'],
+    { '#': c },
+  );
 const ringSmall = (c: Ink): Bitmap => fromRows(['.####.', '##..##', '#....#', '#....#', '##..##', '.####.'], { '#': c });
 const plus = (c: Ink): Bitmap => fromRows(['..##..', '..##..', '######', '######', '..##..', '..##..'], { '#': c });
 const plusSmall = (c: Ink): Bitmap => fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': c });
@@ -201,7 +204,7 @@ export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void 
     for (const u of chalk.ours) {
       const at = map.at(u);
       s.blit(us(shadow), at.x - o + 1, at.y - o + 1);
-      s.rect(at.x - o + 2, at.y - o + 2, o * 2 - 4, o * 2 - 4, BOARD[2]!);
+      s.rect(at.x - o + 2, at.y - o + 2, o * 2 - 3, o * 2 - 3, BOARD[2]!);
       s.blit(us(BONE[1]!), at.x - o, at.y - o);
     }
     // the coloured paths run in front of everyone, cut out with a dark edge

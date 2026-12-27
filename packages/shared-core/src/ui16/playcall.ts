@@ -5,7 +5,6 @@
  */
 import { drawBadge, badgeWidth, BADGE } from './badge';
 import { drawChalk, type Chalk } from './chalk';
-import { GOLD } from './colors';
 import { badgeFor } from './device';
 import {
   LED_RED,
@@ -43,7 +42,7 @@ export interface PlayCallState {
   tricksLeft: number;
   /** Seconds left to call the play. */
   playClock?: number;
-  /** The card the coach would call; named in the strip when there is room. */
+  /** The card the coach would call, for the spoken words; on the picture gold says it. */
   coach?: 0 | 1 | 2 | null;
   /** Seconds since the cards came up. */
   since: number;
@@ -78,7 +77,7 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
   const room = stacked ? Math.floor((bottom - top - GAP * 2) / 3) : bottom - top;
   const h = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
   const names: FontName[] = ui.fine === 'small' ? ['text', 'small'] : ['text'];
-  const textRoom = w - RAIL * 2 - BADGE - 12;
+  const textRoom = w - RAIL * 2 - BADGE - 7;
   const fitted = titles.map((t) => {
     const one = fitText(t, textRoom, names, 1);
     return one.width <= textRoom ? one : fitText(t, textRoom, names.slice(-1), 3);
@@ -236,24 +235,18 @@ function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
   drawText(s, pair[1], r, mid - 5);
   r -= 5 + textWidth('text', '→');
   drawText(s, '→', r, mid - 5, { style: 'gold' });
-  middle(ui, st, leftEnd + 8, r - 8, mid);
+  // the one rule about tricks, where it fits between the two ends
+  const rule = 'EACH ONCE A HALF';
+  if (tricks && r - leftEnd >= textWidth(ui.fine, rule) + 24)
+    drawText(s, rule, Math.floor((leftEnd + r) / 2), mid - Math.ceil(capHeight(ui.fine) / 2), {
+      font: ui.fine,
+      align: 'center',
+      style: 'gold',
+    });
   return [
     hot(ui, tricks ? 'up' : 'down', { x: box.x, y: box.y, w: leftEnd - box.x, h: box.h }),
     hot(ui, 'right', { x: r - 4, y: box.y, w: box.x + box.w - r + 4, h: box.h }),
   ];
-}
-
-/** The coach's tip, or the rule for tricks, only where it fits between the two ends. */
-function middle(ui: Ui, st: PlayCallState, x0: number, x1: number, mid: number): void {
-  if (ui.fine !== 'small') return;
-  const look = st.showing === 'plays' && st.coach !== undefined && st.coach !== null ? badgeFor(SLOTS[st.coach]!, ui.hands) : null;
-  if (st.showing === 'plays' && !look) return;
-  const words = look ? 'COACH LIKES' : 'EACH ONCE A HALF';
-  const w = textWidth('small', words) + (look ? 6 + badgeWidth(look) : 0);
-  if (x1 - x0 < w + 8) return;
-  const x = Math.floor((x0 + x1 - w) / 2);
-  drawText(ui.s, words, x, mid - 4, { font: 'small', style: { face: [GOLD[2]!, GOLD[2]!, GOLD[3]!] } });
-  if (look) drawBadge(ui.s, look, x + w - badgeWidth(look), mid - 9);
 }
 
 /** Seconds left to call a play, on a small plate that hangs from the score bar. */

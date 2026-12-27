@@ -1,16 +1,16 @@
 /** The match-up screen: two captains, lightning, names and three ratings each. */
 import type { FactionId } from '../factions/index';
+import { snap } from './frame';
+import { PLATE_W, drawNamePlate } from './nameplate';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
 import {
-  METER_STEP,
-  PLATE_W,
   captainWidth,
   drawBackdrop,
   drawBolt,
   drawCaptain,
   drawFog,
   drawMeter,
-  drawNamePlate,
+  meterStep,
 } from './scenery';
 import { teamRatings } from './teams';
 import type { Hot, Ui } from './ui';
@@ -36,8 +36,8 @@ export interface Half {
   /** Captain's top left. */
   cx: number;
   cy: number;
-  plate: { x: number; y: number; h: 40 | 48 };
-  bars: { x: number; y: number };
+  plate: { x: number; y: number; w: number; h: 40 | 48 };
+  bars: { x: number; y: number; w: number };
 }
 
 export interface MatchUpLayout {
@@ -56,20 +56,21 @@ export function layoutMatchUp(ui: Ui, home: FactionId, away: FactionId): MatchUp
 function sideways(ui: Ui, home: FactionId, away: FactionId, footer: number): MatchUpLayout {
   const half = Math.floor(ui.w / 2);
   const h: 40 | 48 = ui.h >= 264 ? 48 : 40;
-  const barsY = footer - SHOWN * METER_STEP;
+  const barsY = footer - SHOWN * meterStep(ui);
   const plateY = barsY - h - 4;
   const cy = Math.max(1, plateY + TUCK - CAPTAIN_H);
   // plates sit in the middle of their half but never under the lightning
-  const inset = Math.max(14, Math.floor((half - 10 - PLATE_W) / 2));
+  const w = Math.min(PLATE_W, snap(half - 18));
+  const inset = Math.max(10, Math.floor((half - 10 - w) / 2));
   const place = (team: FactionId, right: boolean): Half => {
-    const px = right ? ui.w - inset - PLATE_W : inset;
+    const px = right ? ui.w - inset - w : inset;
     const cw = captainWidth(ui, team);
     const cx = Math.max(-6, Math.floor((half - 24 - cw) / 2));
     return {
       cx: right ? ui.w - cw - cx : cx,
       cy,
-      plate: { x: px, y: plateY, h },
-      bars: { x: px, y: barsY },
+      plate: { x: px, y: plateY, w, h },
+      bars: { x: px, y: barsY, w },
     };
   };
   return { home: place(home, false), away: place(away, true), vs: plateY - VS_H - 1 };
@@ -77,21 +78,23 @@ function sideways(ui: Ui, home: FactionId, away: FactionId, footer: number): Mat
 
 function upright(ui: Ui, home: FactionId, away: FactionId, footer: number): MatchUpLayout {
   const top = ui.safe.top + 4;
-  const under = 40 + 5 + SHOWN * METER_STEP;
+  const bars = SHOWN * meterStep(ui);
+  const under = 40 + 5 + bars;
   const full = CAPTAIN_H - TUCK;
   const spare = footer - top - 2 * (under + full);
   // the letters get their own row; captains give up rows only when the screen is short
   const row = Math.max(46, Math.min(VS_H + 6, spare));
   const seen = Math.min(full, Math.floor((footer - top - row) / 2) - under);
   const rest = Math.max(0, footer - top - row - 2 * (under + seen));
+  const at = { x: Math.floor((ui.w - PLATE_W) / 2), w: PLATE_W };
   const place = (team: FactionId, y: number, low: boolean): Half => ({
     cx: low ? ui.w - captainWidth(ui, team) - 4 : 4,
     cy: y,
-    plate: { x: Math.floor((ui.w - PLATE_W) / 2), y: y + seen, h: 40 },
-    bars: { x: Math.floor((ui.w - PLATE_W) / 2), y: y + seen + 45 },
+    plate: { ...at, y: y + seen, h: 40 },
+    bars: { ...at, y: y + seen + 45 },
   });
   const first = place(home, top + Math.floor(rest / 2), false);
-  const end = first.bars.y + SHOWN * METER_STEP;
+  const end = first.bars.y + bars;
   return { home: first, away: place(away, end + row + Math.ceil(rest / 2), true), vs: end + 3 + Math.floor(rest / 4) };
 }
 
@@ -119,13 +122,14 @@ export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
   // one above the other: the lightning runs across, between the two
   if (strike && ui.portrait) drawBolt(ui, at.vs + Math.floor(VS_H / 2), 0, ui.w, shape, true);
   for (const { team, half, right } of sides) {
-    drawNamePlate(ui, team, half.plate.x + slide(right, 0.12, 0.3), half.plate.y, half.plate.h);
+    const { x: px, y: py, w, h } = half.plate;
+    drawNamePlate(ui, team, px + slide(right, 0.12, 0.3), py, h, 'steel', w);
     teamRatings(team)
       .slice(0, SHOWN)
       .forEach((r, i) => {
         const x = half.bars.x + slide(right, 0.2 + i * 0.05, 0.3);
         const fill = ui.calm ? 1 : ease((t - 0.5 - i * 0.08) / 0.5);
-        drawMeter(ui, team, r.label, r.value, x, half.bars.y + i * METER_STEP, PLATE_W, fill);
+        drawMeter(ui, team, r.label, r.value, x, half.bars.y + i * meterStep(ui), half.bars.w, fill);
       });
   }
   const vs = ui.art.get('vs');

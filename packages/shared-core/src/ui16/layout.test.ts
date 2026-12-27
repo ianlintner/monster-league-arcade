@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Art } from './art';
+import { BADGE } from './badge';
 import { layoutBanner } from './banner';
 import { capHeight, textWidth } from './font';
 import { KNOB, TILE } from './frame';
 import { layoutMatchUp } from './matchup';
-import { METER_STEP, METER_W, PLATE_W } from './scenery';
+import { meterStep } from './scenery';
 import { MENU_ART } from './menus';
 import { HUD_ART } from './hud';
 import { drawPause, layoutPause } from './pause';
@@ -68,7 +69,7 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
     for (const c of at.cards) expect(c.y).toBeGreaterThanOrEqual(28 + 6);
     for (const c of at.cards) expect([c.w % TILE, c.h % TILE]).toEqual([0, 0]);
     // every title fits between its badge and the frame
-    for (const t of at.titles) expect(t.width).toBeLessThanOrEqual(at.cards[0]!.w - 10 - 17 - 4);
+    for (const t of at.titles) expect(t.width).toBeLessThanOrEqual(at.cards[0]!.w - 10 - BADGE - 4);
     fingers(ui, drawPlayCall(ui, call));
   });
 
@@ -94,18 +95,16 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
     for (const home of TEAM_IDS)
       for (const away of TEAM_IDS) {
         const m = layoutMatchUp(ui, home, away);
-        const bars = (h: typeof m.home): Rect => ({ x: h.bars.x, y: h.bars.y, w: PLATE_W, h: 3 * METER_STEP });
-        const plate = (h: typeof m.home): Rect => ({ ...h.plate, w: PLATE_W });
-        const parts = [plate(m.home), bars(m.home), plate(m.away), bars(m.away)];
+        const bars = (h: typeof m.home): Rect => ({ ...h.bars, h: 3 * meterStep(ui) });
+        const parts = [m.home.plate, bars(m.home), m.away.plate, bars(m.away)];
         for (const b of parts) expect(inside(ui, b) && b.y + b.h <= foot, `${home} ${away}`).toBe(true);
         parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
       }
     fingers(ui, drawMatchUp(ui, { home: 'ghouls', away: 'nightstalkers' }, 9));
-    expect(METER_W).toBeLessThan(PLATE_W);
 
     for (const step of ['home', 'away'] as const) {
       const at = layoutTeamSelect(ui, step, 'nightstalkers');
-      const boxes: Rect[] = [...at.cards, { ...at.bars, w: PLATE_W, h: 4 * METER_STEP }, at.stars, { ...at.plate, w: PLATE_W }];
+      const boxes: Rect[] = [...at.cards, { ...at.bars, h: 4 * meterStep(ui) }, at.stars, at.plate];
       if (at.home) boxes.push(at.home);
       for (const b of boxes) expect(inside(ui, b, 1) && b.y + b.h <= foot, step).toBe(true);
       boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b), step).toBe(true)));

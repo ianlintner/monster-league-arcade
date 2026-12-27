@@ -29,8 +29,8 @@ export interface TextStyle {
 }
 
 export const STYLES = {
-  bone: { face: [BONE[0]!, BONE[0]!, BONE[1]!, BONE[1]!, ink('665')], outline: BLACK, drop: BLACK },
-  dim: { face: [ink('555'), ink('544'), ink('544')], outline: BLACK, drop: BLACK },
+  bone: { face: [BONE[1]!, BONE[1]!, ink('766'), ink('766'), BONE[2]!], outline: BLACK, drop: BLACK },
+  dim: { face: [ink('665'), ink('655'), ink('554')], outline: BLACK, drop: BLACK },
   gold: { face: [GOLD[1]!, GOLD[2]!, GOLD[3]!, GOLD[4]!], outline: BLACK, drop: BLACK },
   blood: { face: [ink('766'), ink('733'), ink('711'), ink('600')], outline: PLUM, drop: BLACK },
   chalk: { face: [ink('676'), ink('565')] },
@@ -267,13 +267,20 @@ function drawMark(s: Surface, mark: string, x: number, y: number, on: Shape, st:
   );
 }
 
-/** Break a line at spaces so each part fits `width`; words that are too long stay whole. */
+/**
+ * Break a line at spaces so each part fits `width`. A word that is too long on its own breaks after
+ * its hyphens; without one it stays whole.
+ */
 export function wrap(name: FontName, text: string, width: number): string[] {
   const out: string[] = [];
-  for (const word of text.trim().split(/\s+/)) {
-    const joined = out.length ? `${out[out.length - 1]} ${word}` : word;
+  const add = (part: string, glue: string): void => {
+    const joined = out.length ? out[out.length - 1] + glue + part : part;
     if (out.length && textWidth(name, joined) <= width) out[out.length - 1] = joined;
-    else out.push(word);
+    else out.push(part);
+  };
+  for (const word of text.trim().split(/\s+/)) {
+    const parts = textWidth(name, word) > width ? word.split(/(?<=-)(?=.)/) : [word];
+    parts.forEach((part, i) => add(part, i ? '' : ' '));
   }
   return out;
 }

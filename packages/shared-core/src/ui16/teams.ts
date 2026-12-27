@@ -27,8 +27,8 @@ export interface TeamLook {
 }
 
 const LOOK: Record<FactionId, { ramp: [string, string, string, string]; spark: string; art: string }> = {
-  reapers: { ramp: ['102', '304', '506', '737'], spark: '077', art: 'reapers' },
-  deadskins: { ramp: ['200', '400', '610', '730'], spark: '760', art: 'stiffs' },
+  reapers: { ramp: ['102', '304', '406', '627'], spark: '077', art: 'reapers' },
+  deadskins: { ramp: ['200', '400', '611', '742'], spark: '760', art: 'stiffs' },
   nightstalkers: { ramp: ['201', '401', '602', '734'], spark: '763', art: 'nightstalkers' },
   ghouls: { ramp: ['010', '130', '250', '471'], spark: '740', art: 'ghouls' },
 };

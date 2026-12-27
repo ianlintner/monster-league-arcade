@@ -7,7 +7,8 @@ import type { BadgeLook, Sign } from './device';
 import { drawText, textWidth, type TextStyle } from './font';
 import { bitmap, fromRows, type Bitmap, type Surface } from './surface';
 
-export const BADGE = 17;
+/** Size of a round badge with its black edge; the ring itself is 17 pixels like on the target pictures. */
+export const BADGE = 19;
 
 const SIGNS: Record<Sign, readonly string[]> = {
   cross: ['##...##', '###.###', '.#####.', '..###..', '.#####.', '###.###', '##...##'],
@@ -25,35 +26,36 @@ function faceStyle(c: Ink): TextStyle {
   return st;
 }
 
-/** A filled disc with a coloured ring: 17 pixels, two-pixel ring, black edge. */
+/** Middle of the ring; a 10-pixel letter from row 4 sits exactly in it. */
+const HUB = { x: BADGE / 2, y: 9 } as const;
+
+/** A filled disc with a coloured ring and a black edge. */
 function disc(look: BadgeLook): Bitmap {
   const out = bitmap(BADGE, BADGE);
-  const m = BADGE / 2;
   for (let y = 0; y < BADGE; y++)
     for (let x = 0; x < BADGE; x++) {
-      const d = Math.hypot(x + 0.5 - m, y + 0.5 - m);
+      const d = Math.hypot(x + 0.5 - HUB.x, y + 0.5 - HUB.y);
       let c: Ink = 0;
-      if (d <= 6.2) c = look.shape === 'tap' ? look.dark : PIT;
-      else if (d <= 7.6) c = x + y < BADGE - 6 ? shift(look.ring, 1) : x + y > BADGE + 5 ? shift(look.ring, -1) : look.ring;
-      else if (d <= 8.6) c = BLACK;
+      if (d <= 6.6) c = look.shape === 'tap' ? look.dark : PIT;
+      else if (d <= 8.3) c = x + y < BADGE - 7 ? shift(look.ring, 1) : x + y > BADGE + 6 ? shift(look.ring, -1) : look.ring;
+      else if (d <= 9.3) c = BLACK;
       out.data[y * BADGE + x] = c;
     }
   return out;
 }
 
-/** A round key seen slightly from the front: the same ring, a pixel smaller, standing on a dark lip. */
+/** A round typewriter key seen slightly from the front: the ring stands on a dark lip. */
 function typeKey(look: BadgeLook): Bitmap {
   const out = bitmap(BADGE, BADGE + 1);
-  const m = BADGE / 2;
   for (let y = 0; y < BADGE + 1; y++)
     for (let x = 0; x < BADGE; x++) {
-      const face = Math.hypot(x + 0.5 - m, y + 0.5 - 7.5);
-      const low = Math.hypot(x + 0.5 - m, y + 0.5 - 9.8);
+      const face = Math.hypot(x + 0.5 - HUB.x, y + 0.5 - HUB.y);
+      const low = Math.hypot(x + 0.5 - HUB.x, y + 0.5 - HUB.y - 1.8);
       let c: Ink = 0;
-      if (face <= 5.9) c = PIT;
-      else if (face <= 7) c = y < 4 ? shift(look.ring, 1) : look.ring;
-      else if (low <= 7) c = look.dark;
-      else if (Math.min(face, low) <= 8.1 || (Math.abs(x + 0.5 - m) < 8.4 && y > 7 && y < 11)) c = BLACK;
+      if (face <= 6.6) c = PIT;
+      else if (face <= 8.2) c = y < 4 ? shift(look.ring, 1) : look.ring;
+      else if (low <= 8.2) c = look.dark;
+      else if (Math.min(face, low) <= 9.2) c = BLACK;
       out.data[y * BADGE + x] = c;
     }
   return out;
@@ -90,13 +92,13 @@ export function drawBadge(s: Surface, look: BadgeLook, x: number, y: number, dow
   const wide = w > BADGE;
   const keyed = look.shape === 'key' && !wide;
   s.blit(wide ? key(look, w) : keyed ? typeKey(look) : disc(look), x, y + dy);
-  const top = y + dy + (wide || keyed ? 3 : 4);
   if (look.sign) {
     const pic = fromRows(SIGNS[look.sign], { '#': look.ring, o: shift(look.ring, -3) });
-    s.blit(pic, x + 5, y + dy + 5);
+    s.blit(pic, x + 6, y + dy + 5);
   } else {
     const style = faceStyle(look.shape === 'tap' ? ink('777') : look.ring);
-    drawText(s, look.label, x + Math.floor((w - textWidth('small', look.label)) / 2), top, { font: 'small', style });
+    const font = wide ? 'small' : 'text';
+    drawText(s, look.label, x + Math.floor((w - textWidth(font, look.label)) / 2), y + dy + 4, { font, style });
   }
   return w;
 }

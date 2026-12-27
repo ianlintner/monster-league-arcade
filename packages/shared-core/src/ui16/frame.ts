@@ -12,7 +12,8 @@ export const RAIL = 5;
 /** How far the joints stand out beyond the rails. */
 export const KNOB = 3;
 
-export type Metal = 'iron' | 'gold';
+/** `iron` with bone joints for cards and bars, plain `steel` for name plates, `gold` for the winner. */
+export type Metal = 'iron' | 'steel' | 'gold';
 
 /** Largest whole-tile size that fits. */
 export const snap = (n: number): number => Math.floor(n / TILE) * TILE;
@@ -21,6 +22,7 @@ export const snapUp = (n: number): number => Math.ceil(n / TILE) * TILE;
 
 const RAMPS: Record<Metal, { rail: readonly Ink[]; joint: readonly Ink[] }> = {
   iron: { rail: IRON, joint: BONE },
+  steel: { rail: IRON, joint: IRON },
   gold: { rail: GOLD, joint: GOLD },
 };
 
@@ -36,19 +38,28 @@ export function cached(key: string, make: () => Bitmap): Bitmap {
   return b;
 }
 
+/** Steps on the ramp for the three visible rows of a rail: highlight, face, underside. */
+function railSteps(metal: Metal, g: number, nick: boolean): readonly [number, number, number] {
+  if (metal === 'gold') return [g > 0.72 ? 0 : g < 0.15 ? 2 : 1, nick ? 5 : g > 0.55 ? 2 : 3, g < 0.3 ? 6 : 5];
+  if (metal === 'steel') return [nick ? 3 : g > 0.7 ? 0 : 1, nick ? 5 : g > 0.75 ? 3 : 4, g < 0.4 ? 6 : 5];
+  return [nick ? 4 : g > 0.85 ? 2 : 3, nick ? 5 : g > 0.72 ? 3 : 4, g < 0.35 ? 6 : 5];
+}
+
+/** Colour of a rail of any shape: `row` 1 to 3 from the light to the shade, `along` its length. */
+export function railTone(metal: Metal, row: number, along: number): Ink {
+  const r = RAMPS[metal].rail;
+  const steps = railSteps(metal, grain(along >> 1, 7, 3), grain(along, 9, 3) > 0.97);
+  return r[Math.min(r.length - 1, steps[row - 1]!)]!;
+}
+
 /** One tile of rail; four versions with different scratches so long rails do not look stamped. */
 function railTile(metal: Metal, across: boolean, version: number): Bitmap {
   return cached(`rail/${metal}/${across}/${version}`, () => {
     const r = RAMPS[metal].rail;
     const out = bitmap(across ? TILE : RAIL, across ? RAIL : TILE);
     for (let along = 0; along < TILE; along++) {
-      const g = grain(along, version, 3);
-      const nick = version % 2 === 1 && along === 5;
-      // thin broken highlight, dull face, dark underside
-      const steps =
-        metal === 'gold'
-          ? [g > 0.72 ? 0 : g < 0.2 ? 2 : 1, nick ? 5 : g > 0.55 ? 2 : 3, g < 0.3 ? 6 : 5]
-          : [nick ? 4 : g > 0.68 ? 0 : g < 0.2 ? 3 : 1, nick ? 5 : g > 0.7 ? 3 : 4, g < 0.4 ? 6 : 5];
+      // scratches run along the metal, two pixels and more at a time
+      const steps = railSteps(metal, grain(along >> 1, version, 3), version === 3 && along === 5);
       for (let t = 0; t < RAIL; t++) {
         const c = t === 0 || t === RAIL - 1 ? BLACK : r[Math.min(r.length - 1, steps[t - 1]!)]!;
         out.data[across ? t * TILE + along : along * RAIL + t] = c;
@@ -68,17 +79,20 @@ function rail(s: Surface, x: number, y: number, length: number, across: boolean,
 
 const JOINT = 13;
 
-/** A corner: the ends of two bones meeting. `right` and `low` say which corner it is. */
-function corner(metal: Metal, right: boolean, low: boolean): Bitmap {
+/** A corner: two bone ends of two lumps each beside the point where the rails meet. */
+export function corner(metal: Metal, right: boolean, low: boolean): Bitmap {
   return cached(`corner/${metal}/${right}/${low}`, () => {
     const fx = (v: number): number => (right ? JOINT - v : v);
     const fy = (v: number): number => (low ? JOINT - v : v);
     const joint = RAMPS[metal].joint;
     const parts: Part[] = [
-      { kind: 'knob', x: fx(8.1), y: fy(4.4), rx: 4, ry: 3.4, z: 1.6 },
-      { kind: 'knob', x: fx(4.4), y: fy(8.1), rx: 3.4, ry: 4, z: 2 },
+      { kind: 'knob', x: fx(8), y: fy(3.6), rx: 2.6, ry: 2.8, z: 1.4 },
+      { kind: 'knob', x: fx(10.4), y: fy(5), rx: 2.2, ry: 2.2, z: 0.4 },
+      { kind: 'knob', x: fx(3.6), y: fy(8), rx: 2.8, ry: 2.6, z: 1.4 },
+      { kind: 'knob', x: fx(5.6), y: fy(10.2), rx: 2.4, ry: 2.2, z: 0.4 },
+      { kind: 'knob', x: fx(7), y: fy(7.2), rx: 2.6, ry: 2.4, z: 0.5 },
     ];
-    return carve(JOINT, JOINT, parts, { ramp: joint, seed: (right ? 1 : 0) + (low ? 2 : 0) });
+    return carve(JOINT, JOINT, parts, { ramp: joint, seed: (right ? 1 : 0) + (low ? 2 : 0), wear: 0.08, soft: true });
   });
 }
 
@@ -114,14 +128,13 @@ export function pit(s: Surface, x: number, y: number, w: number, h: number): voi
     for (let px = 0; px < w; px++) s.set(x + px, y + py, py === 0 || px === 0 ? BLACK : worn(x + px, y + py));
 }
 
-/** Chalk board: calm dark green with a few flecks of old chalk, darker along the edges. */
+/** Chalk board: calm dark green with a few flecks of old chalk, dark at the edges. */
 export function board(s: Surface, x: number, y: number, w: number, h: number): void {
   for (let py = 0; py < h; py++)
     for (let px = 0; px < w; px++) {
-      const g = grain(x + px, y + py, 29);
       const edge = Math.min(px, py, w - 1 - px, h - 1 - py);
-      const c = edge === 0 || (edge === 1 && g < 0.5) ? BLACK : g > 0.985 ? BOARD[1]! : BOARD[2]!;
-      s.set(x + px, y + py, c);
+      const g = grain(x + px, y + py, 29);
+      s.set(x + px, y + py, edge === 0 ? BLACK : g > 0.994 ? BOARD[1]! : BOARD[2]!);
     }
 }
 
@@ -201,21 +214,31 @@ function plaque(w: number, h: number, metal: Metal, rim: 1 | 2): Bitmap {
   for (let row = 0; row < h; row++) {
     const d = inset(row);
     for (let col = d; col < w - d; col++) {
-      const edge = Math.min(row, h - 1 - row, col - d, w - 1 - d - col);
-      const near = Math.min(row, col - d);
-      const far = Math.min(h - 1 - row, w - 1 - d - col);
-      const g = grain(col, row, 31);
+      const fromTop = Math.min(row, col - d);
+      const fromEnd = Math.min(h - 1 - row, w - 1 - d - col);
+      const edge = Math.min(fromTop, fromEnd);
+      const g = grain(col >> 1, row, 31);
       let c: Ink;
-      if (edge === 0) c = BLACK;
-      else if (edge === 1) c = near < far ? r[g > 0.8 ? 0 : 1]! : r[g > 0.7 ? 4 : 5]!;
-      else if (edge === 2 && rim === 2) c = near < far ? r[g > 0.6 ? 3 : 4]! : r[g > 0.6 ? 5 : 6]!;
-      else if (edge === rim + 1) c = BLACK;
-      else c = worn(col, row);
+      if (edge === 0 || edge === rim + 1) c = BLACK;
+      else if (edge > rim) c = worn(col, row);
+      // a round bar all the way: its upper left row is lit, the other one lies in its own shadow
+      else if (rim === 1) c = r[fromTop < fromEnd ? (g > 0.75 ? 0 : 1) : g > 0.7 ? 4 : 5]!;
+      else if ((edge === 1) === fromTop < fromEnd) c = r[g > 0.75 ? 0 : 1]!;
+      else c = r[g > 0.6 ? 4 : 5]!;
       out.data[row * w + col] = c;
     }
   }
   return out;
 }
+
+/** A round nail head on a plate. */
+export const RIVET = fromRows(['.L#.', 'L#md', 'kmdk', '.kk.'], {
+  k: BLACK,
+  '#': BONE[0]!,
+  L: BONE[2]!,
+  m: BONE[4]!,
+  d: BONE[6]!,
+});
 
 /** A bone lying behind a plate; only the two knuckles at each end usually show. */
 export function boneBar(w: number, h = 13): Bitmap {

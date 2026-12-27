@@ -5,8 +5,8 @@
 import type { FactionId } from '../factions/index';
 import { grain } from './carve';
 import { BLACK, IRON, PIT, PLUM, ink, shift, type Ink } from './colors';
-import { capHeight, drawText, fitText, textWidth, type FontName, type StyleName } from './font';
-import { KNOB, RAIL, boneBar, cached, drawFrame, drawPlaque, snap, snapUp, type Metal } from './frame';
+import { capHeight, drawText, textWidth, type FontName } from './font';
+import { KNOB, RIVET, cached, drawFrame, drawPlaque, snap, snapUp, type Metal } from './frame';
 import { Surface, type Bitmap, type Rect } from './surface';
 import { teamLook } from './teams';
 import type { Ui } from './ui';
@@ -77,55 +77,59 @@ export function drawCaptain(ui: Ui, team: FactionId, x: number, y: number, floor
 
 export const captainWidth = (ui: Ui, team: FactionId): number => ui.art.get(teamLook(team).captain)?.w ?? 190;
 
-export const PLATE_W = 200;
-
-/** Name plate with two lines and bones sticking out at the sides. */
-export function drawNamePlate(ui: Ui, team: FactionId, x: number, y: number, h: 40 | 48, metal: Metal = 'iron', w = PLATE_W): void {
-  const { s } = ui;
-  const look = teamLook(team);
-  s.blit(boneBar(w + 24, 19), x - 12, y + Math.floor(h / 2) - 10);
-  drawFrame(s, x, y, w, h, { fill: 'pit', metal });
-  const inner = w - RAIL * 2 - 6;
-  const place = fitText(look.place, inner, h === 48 ? ['head', 'text'] : ['text']);
-  const nick = fitText(look.nick, inner, ['head', 'text']);
-  const gap = place.font === 'head' ? 3 : 4;
-  const total = capHeight(place.font) + gap + capHeight(nick.font);
-  const top = y + Math.floor((h - total) / 2);
-  const mid = x + Math.floor(w / 2);
-  const styleOf = (f: FontName): StyleName => (f === 'head' ? 'stone' : 'bone');
-  drawText(s, look.place, mid, top, { font: place.font, style: styleOf(place.font), align: 'center' });
-  drawText(s, look.nick, mid, top + capHeight(place.font) + gap, { font: nick.font, style: styleOf(nick.font), align: 'center' });
+export interface Columns {
+  /** Middle and width of the captain's column. */
+  hero: number;
+  heroW: number;
+  /** Middle and width of the column with the facts. */
+  side: number;
+  sideW: number;
 }
 
-const SEGMENT = 11;
-const SEGMENTS = 10;
-export const METER_W = SEGMENT * SEGMENTS + 6;
-export const METER_H = 16;
-/** From one rating to the next. */
-export const METER_STEP = METER_H + 1;
+/** Splits a sideways menu in two. The facts get `facts` pixels as long as a captain keeps his room. */
+export function splitColumns(w: number, heroRight: boolean, facts: number): Columns {
+  const heroW = Math.max(164, Math.min(Math.floor(w / 2), w - facts));
+  const hero = Math.floor(heroW / 2);
+  const side = heroW + Math.floor((w - heroW) / 2);
+  return { hero: heroRight ? w - hero : hero, heroW, side: heroRight ? w - side : side, sideW: w - heroW };
+}
 
-/** One rating: a small plate with the name and a bar of ten slanted cells. `fill` runs from 0 to 1. */
+const CELLS = 10;
+/** Room a rating's name and its two rivets need. */
+const LABEL_W = 68;
+/** Height of a rating's plate: the small print and two rims. */
+const meterH = (ui: Ui): number => capHeight(ui.fine) + 8;
+/** From one rating to the next. */
+export const meterStep = (ui: Ui): number => (ui.fine === 'small' ? meterH(ui) + 1 : meterH(ui));
+
+/**
+ * One rating: a riveted plate with the name, and next to it a slimmer bar of ten slanted cells.
+ * `fill` runs from 0 to 1.
+ */
 export function drawMeter(ui: Ui, team: FactionId, label: string, value: number, x: number, y: number, w: number, fill = 1): void {
   const { s } = ui;
-  const labelW = w - METER_W + 1;
-  drawPlaque(s, x, y, labelW, METER_H, 'iron', 1);
-  drawText(s, label, x + Math.floor(labelW / 2), y + 3, { align: 'center' });
-  const mx = x + labelW - 1;
-  drawPlaque(s, mx, y, METER_W, METER_H, 'iron', 1);
+  const h = meterH(ui);
+  const cell = Math.max(4, Math.min(13, Math.floor((w - LABEL_W - 11) / CELLS)));
+  const barW = cell * CELLS + 8;
+  const labelW = w - barW - 3;
+  drawPlaque(s, x, y, labelW, h);
+  for (const side of [4, labelW - 8]) s.blit(RIVET, x + side, y + h / 2 - 2);
+  drawText(s, label, x + Math.floor(labelW / 2), y + 4, { font: ui.fine, align: 'center' });
+  const bx = x + labelW + 3;
+  drawPlaque(s, bx, y + 1, barW, h - 2);
   const { ramp, spark } = teamLook(team);
-  const end = Math.round(value * SEGMENT * Math.max(0, Math.min(1, fill)));
-  const rows = METER_H - 6;
-  s.clip({ x: mx + 3, y: y + 3, w: METER_W - 6, h: rows }, () => {
+  const end = Math.round(value * cell * Math.max(0, Math.min(1, fill)));
+  const rows = h - 10;
+  s.clip({ x: bx + 4, y: y + 5, w: barW - 8, h: rows }, () => {
     for (let row = 0; row < rows; row++) {
       // cells lean to the right, like speed
       const lean = Math.floor((rows - 1 - row) / 2);
-      for (let c = -6; c < SEGMENT * SEGMENTS + 6; c++) {
-        const line = ((c % SEGMENT) + SEGMENT) % SEGMENT === SEGMENT - 1;
-        const edge = row === 0 || row === rows - 1;
-        let color = line || edge ? BLACK : PIT;
-        if (!line && !edge && c < end - 3) color = row < 3 ? ramp[3] : row < rows - 3 ? ramp[2] : ramp[1];
-        else if (!edge && c >= end - 3 && c < end && end > 0) color = row < rows - 3 ? spark : shift(spark, -2);
-        s.set(mx + 3 + c + lean - 2, y + 3 + row, color);
+      for (let c = -6; c < cell * CELLS + 6; c++) {
+        const line = ((c % cell) + cell) % cell === cell - 1;
+        let color = line ? BLACK : PIT;
+        if (!line && c < end - 3) color = ramp[row === 0 ? 3 : row < rows - 1 ? 2 : 1]!;
+        else if (c >= end - 3 && c < end && end > 0) color = row < rows - 2 ? spark : shift(spark, -2);
+        s.set(bx + 4 + c + lean - 2, y + 5 + row, color);
       }
     }
   });

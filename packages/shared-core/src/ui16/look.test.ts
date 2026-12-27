@@ -111,6 +111,7 @@ describe('letters', () => {
     const lines = wrap('small', text, 120);
     expect(lines.join(' ')).toBe(text);
     for (const l of lines) expect(textWidth('small', l)).toBeLessThanOrEqual(120);
+    expect(wrap('small', 'FLEA-FLICKER FRIGHT', 63)).toEqual(['FLEA-', 'FLICKER', 'FRIGHT']);
   });
 
   it('shows the zombie team under its new name', () => {

@@ -6,8 +6,18 @@ import { ARENAS, getArena, getFaction, type ArenaId, type FactionId } from '../f
 import { drawCrest } from './crest';
 import { capHeight, drawText, fitText, textWidth, wrap, type FontName, type StyleName } from './font';
 import { KNOB, RAIL, drawFrame, drawPlaque, pit, snap } from './frame';
+import { drawNamePlate, plateWidth } from './nameplate';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
-import { METER_STEP, PLATE_W, captainWidth, drawBackdrop, drawCaptain, drawFog, drawMeter, drawNamePlate, drawTitle } from './scenery';
+import {
+  captainWidth,
+  drawBackdrop,
+  drawCaptain,
+  drawFog,
+  drawMeter,
+  drawTitle,
+  meterStep,
+  splitColumns,
+} from './scenery';
 import { drawGlow } from './playcall';
 import type { Rect } from './surface';
 import { TEAM_IDS, teamRatings } from './teams';
@@ -30,15 +40,14 @@ const PICK: readonly Prompt[] = [
   { button: 'B', label: 'BACK' },
 ];
 const TITLES = { home: 'PICK YOUR TEAM', away: 'PICK A RIVAL' } as const;
-const CARD = 48;
 const GAP = 8;
 
 export interface TeamSelectLayout {
   hero: { x: number; y: number; right: boolean };
-  plate: { x: number; y: number; h: 40 | 48 };
+  plate: { x: number; y: number; w: number; h: 40 | 48 };
   title: { mid: number; y: number; w: number };
   cards: Rect[];
-  bars: { x: number; y: number };
+  bars: { x: number; y: number; w: number };
   stars: Rect;
   /** The home field, where a tall screen has room for it. */
   home: Rect | null;
@@ -46,54 +55,59 @@ export interface TeamSelectLayout {
 
 const STARS_H = 48;
 
+/** Four crest cards around `mid`: six tiles large, five where the column is narrow or low. */
+function crestRow(mid: number, y: number, room: number, low = false): Rect[] {
+  const [size, gap] = !low && room >= 48 * 4 + GAP * 3 + 6 ? [48, GAP] : [40, 4];
+  const x = mid - Math.floor((size * 4 + gap * 3) / 2);
+  return TEAM_IDS.map((_, i) => ({ x: x + i * (size + gap), y, w: size, h: size }));
+}
+
 /** Places for the hero, the four crests, the ratings and the star players. */
 export function layoutTeamSelect(ui: Ui, step: 'home' | 'away', team: FactionId): TeamSelectLayout {
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
   const top = ui.safe.top + KNOB + 1;
   const right = step === 'away';
   const cw = captainWidth(ui, team);
-  const row = CARD * 4 + GAP * 3;
-  const cardRow = (mid: number, y: number): Rect[] =>
-    TEAM_IDS.map((_, i) => ({ x: mid - Math.floor(row / 2) + i * (CARD + GAP), y, w: CARD, h: CARD }));
-  const bars = 4 * METER_STEP;
-  const px = (mid: number): number => mid - Math.floor(PLATE_W / 2);
+  const bars = 4 * meterStep(ui);
   if (!ui.portrait) {
-    const half = Math.floor(ui.w / 2);
-    const heroMid = right ? ui.w - Math.floor(half / 2) : Math.floor(half / 2);
-    const mid = right ? Math.floor(half / 2) + 2 : ui.w - Math.floor(half / 2) - 2;
+    const { hero, heroW, side, sideW } = splitColumns(ui.w, right, 224);
+    const [plateW, barsW] = [plateWidth(heroW), plateWidth(sideW)];
     const plateY = footer - 48 - 27;
-    const spare = Math.max(0, footer - top - 32 - CARD - bars - STARS_H - 4);
-    const gap = Math.min(14, Math.floor(spare / 4));
-    const cards = cardRow(mid, top + 32 + gap + 4);
-    const barsY = cards[0]!.y + CARD + gap;
+    const spare = footer - top - 32 - bars - STARS_H - 4;
+    const low = spare < 48;
+    const gap = Math.max(0, Math.min(14, Math.floor((spare - (low ? 40 : 48)) / 4)));
+    const cards = crestRow(side, top + 32 + gap + 4, sideW, low);
+    const barsY = cards[0]!.y + cards[0]!.h + gap;
+    const x = side - barsW / 2;
     return {
-      hero: { x: heroMid - Math.floor(cw / 2), y: Math.max(1, plateY + 14 - 150), right },
-      plate: { x: px(heroMid), y: plateY, h: 48 },
-      title: { mid, y: top, w: half - 14 },
+      hero: { x: hero - Math.floor(cw / 2), y: Math.max(1, plateY + 14 - 150), right },
+      plate: { x: hero - plateW / 2, y: plateY, w: plateW, h: 48 },
+      title: { mid: side, y: top, w: sideW - 12 },
       cards,
-      bars: { x: px(mid), y: barsY },
-      stars: { x: px(mid), y: barsY + bars + gap, w: PLATE_W, h: STARS_H },
+      bars: { x, y: barsY, w: barsW },
+      stars: { x, y: barsY + bars + gap, w: barsW, h: STARS_H },
       home: null,
     };
   }
   const mid = Math.floor(ui.w / 2);
-  const fixed = 32 + 48 + CARD + bars + STARS_H;
+  const w = plateWidth(ui.w);
+  const fixed = 32 + 48 + 48 + bars + STARS_H;
   const seen = Math.min(136, footer - top - fixed - 30);
   let spare = footer - top - fixed - seen;
   const homeH = spare >= 120 ? Math.min(96, snap(spare - 60)) : 0;
   spare -= homeH;
   const gap = Math.max(6, Math.min(24, Math.floor(spare / (homeH ? 6 : 5))));
   const plateY = top + 32 + gap + seen;
-  const cards = cardRow(mid, plateY + 40 + gap + 4);
-  const barsY = cards[0]!.y + CARD + gap;
+  const cards = crestRow(mid, plateY + 40 + gap + 4, ui.w);
+  const barsY = cards[0]!.y + 48 + gap;
   const starsY = barsY + bars + gap - 4;
   return {
     hero: { x: mid - Math.floor(cw / 2), y: plateY - seen, right },
-    plate: { x: px(mid), y: plateY, h: 40 },
+    plate: { x: mid - w / 2, y: plateY, w, h: 40 },
     title: { mid, y: top, w: ui.w - 16 },
     cards,
-    bars: { x: px(mid), y: barsY },
-    stars: { x: px(mid), y: starsY, w: PLATE_W, h: STARS_H },
+    bars: { x: mid - w / 2, y: barsY, w },
+    stars: { x: mid - w / 2, y: starsY, w, h: STARS_H },
     home: homeH ? { x: mid - 76, y: starsY + STARS_H + gap, w: 152, h: homeH } : null,
   };
 }
@@ -107,38 +121,40 @@ export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
   const slide = ui.calm ? 0 : Math.round((1 - ease(st.moved / 0.22)) * ui.w * 0.5) * (at.hero.right ? 1 : -1);
   drawCaptain(ui, st.team, at.hero.x + slide, at.hero.y, at.plate.y + 24, at.hero.right);
   drawFog(ui, at.plate.y - 6, 40, t);
-  drawNamePlate(ui, st.team, at.plate.x + Math.round(slide / 3), at.plate.y, at.plate.h);
+  drawNamePlate(ui, st.team, at.plate.x + Math.round(slide / 3), at.plate.y, at.plate.h, 'steel', at.plate.w);
   if (!ui.portrait) {
     const kind = faction.species.toUpperCase();
     const w = textWidth('text', kind) + 26;
-    const x = at.plate.x + Math.floor((PLATE_W - w) / 2);
+    const x = at.plate.x + Math.floor((at.plate.w - w) / 2);
     drawPlaque(ui.s, x, at.plate.y + at.plate.h + 4, w, 20);
     drawText(ui.s, kind, x + 13, at.plate.y + at.plate.h + 9, { style: 'gold' });
   }
   drawTitle(ui, TITLES[st.step], { mid: at.title.mid, y: at.title.y, room: at.title.w });
-  const hots = at.cards.map((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box));
+  const hots = at.cards.map((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, at.bars.y));
   teamRatings(st.team).forEach((r, i) => {
     const fill = ui.calm ? 1 : ease((st.moved - i * 0.04) / 0.3);
-    drawMeter(ui, st.team, r.label, r.value, at.bars.x, at.bars.y + i * METER_STEP, PLATE_W, fill);
+    drawMeter(ui, st.team, r.label, r.value, at.bars.x, at.bars.y + i * meterStep(ui), at.bars.w, fill);
   });
   stars(ui, st.team, at.stars);
   if (at.home) homeField(ui, faction.homeArena, at.home);
   return [...hots, ...drawFooter(ui, PICK)];
 }
 
-function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect): Hot {
+function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect, below: number): Hot {
   const { s } = ui;
   const on = id === st.team;
   const taken = id === st.taken;
   const y = box.y - (on ? 4 : 0);
   if (on) drawGlow(ui, { ...box, y });
   drawFrame(s, box.x, y, box.w, box.h, { metal: on ? 'gold' : 'iron', fill: 'pit' });
-  drawCrest(s, ui.art, id, 32, box.x + 8, y + 7);
+  const inset = Math.floor((box.w - 32) / 2);
+  drawCrest(s, ui.art, id, 32, box.x + inset, y + inset - 1);
   if (!on) s.shade(box.x + RAIL, y + RAIL, box.w - RAIL * 2, box.h - RAIL * 2, taken ? 3 : 1);
   if (taken) {
-    // a tag that hangs below the card, clear of the face
-    drawPlaque(s, box.x + 5, y + box.h - 7, box.w - 10, 18);
-    drawText(s, 'YOU', box.x + Math.floor(box.w / 2) + 1, y + box.h - 3, { align: 'center', style: 'gold' });
+    // a tag that hangs below the card, clear of the face and of the ratings
+    const tag = Math.min(y + box.h - 7, below - 19);
+    drawPlaque(s, box.x + 5, tag, box.w - 10, 18);
+    drawText(s, 'YOU', box.x + Math.floor(box.w / 2) + 1, tag + 4, { align: 'center', style: 'gold' });
   }
   return hot(ui, `team:${id}`, box);
 }
@@ -148,8 +164,10 @@ function stars(ui: Ui, id: FactionId, box: Rect): void {
   const step = capHeight('text') + 3;
   const top = box.y + Math.floor((box.h - step * 3 + 3) / 2);
   getFaction(id).stars.forEach((p, i) => {
-    drawText(ui.s, p.position, box.x + 12, top + i * step, { style: 'gold' });
-    drawText(ui.s, p.name, box.x + 36, top + i * step);
+    const { font } = fitText(p.name, box.w - 46, ['text', 'small']);
+    const y = top + i * step;
+    drawText(ui.s, p.position, box.x + 12, y, { style: 'gold' });
+    drawText(ui.s, p.name, box.x + 36, y + (font === 'small' ? 1 : 0), { font });
   });
 }
 

@@ -77,6 +77,8 @@ export interface CarveOptions {
   seed?: number;
   /** Share of pixels that are nicked one step darker or polished one step lighter. */
   wear?: number;
+  /** Lumps that belong together: a soft shadow between them instead of a black line. */
+  soft?: boolean;
 }
 
 /** Render parts into a w by h picture. Pixel centres are at .5, so a knob at 4, 4 is symmetric. */
@@ -122,7 +124,8 @@ export function carve(w: number, h: number, parts: readonly Part[], o: CarveOpti
           n < 0 || n === me ? 0 : depth[i + [-1, -w, 1, w][k]!]! - depth[i]!,
         ),
       );
-      if (drop > 0.9) out.data[i] = line;
+      if (drop > 0.9 && !o.soft) out.data[i] = line;
+      else if (o.soft) out.data[i] = ramp[Math.max(0, Math.min(last, step + (drop > 0.7 ? 3 : drop > 0.35 ? 1 : 0)))]!;
       else out.data[i] = ramp[drop > 0.3 ? last : Math.max(0, Math.min(last, step))]!;
     }
   return out;
