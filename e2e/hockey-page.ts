@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
 
+interface Point {
+  x: number;
+  y: number;
+}
+export type Team = 'home' | 'away';
+
 /** The slice of the hockey debug handle (window.__mlh) the full-match specs read. */
 export interface HockeyHandle {
   state(): {
@@ -7,26 +13,30 @@ export interface HockeyHandle {
     phase: string;
     period: number;
     clock: number;
-    score: { home: number; away: number };
+    score: Record<Team, number>;
     paused: boolean;
     rinkFocused: boolean;
-    controlled: { id: string; x: number; y: number; steer: { x: number; y: number } | null };
+    /** `screen` is in canvas pixels, 960 across. */
+    controlled: Point & { id: string; screen: Point };
     /** Every human-driven skater: one in a solo match, two in a two-player match. */
-    humans: Array<{ team: 'home' | 'away'; id: string; x: number; y: number }>;
-    puck: { x: number; y: number; state: string; carrier: string | null };
+    humans: Array<Point & { team: Team; id: string }>;
+    puck: Point & { state: string; carrier: string | null };
   };
+  skaters(): Array<Point & { id: string; team: Team; role: number; penaltyBox: number }>;
+  /** Everything that happened in the match, or everything since entry `from`. */
+  events(from?: number): Array<{ kind: string; at: number; team?: Team; player?: string }>;
   advance(ticks: number): void;
   isPaused(): boolean;
   matchResult(): {
     home: number;
     away: number;
-    winner: 'home' | 'away' | null;
+    winner: Team | null;
     reason: string;
     shootout: { home: number; away: number } | null;
   };
 }
 
-type HockeyWindow = Window & { __mlh?: HockeyHandle };
+export type HockeyWindow = Window & { __mlh?: HockeyHandle };
 
 /** Wait until a live match (not a torn-down one) is on the page and in `phase`/`period`. */
 export async function waitForMatch(page: Page): Promise<void> {
@@ -39,7 +49,7 @@ export async function waitForMatch(page: Page): Promise<void> {
 export const hockeyState = (page: Page): Promise<ReturnType<HockeyHandle['state']>> =>
   page.evaluate(() => (window as HockeyWindow).__mlh!.state());
 
-/** Skip sim time through the scene's own fixed-tick seam. */
+/** Run the clock faster through the scene's own fixed-tick seam. */
 export const advance = (page: Page, ticks: number): Promise<void> =>
   page.evaluate((n) => (window as HockeyWindow).__mlh!.advance(n), ticks);
 
@@ -64,18 +74,30 @@ export async function playOut(page: Page): Promise<void> {
 }
 
 /**
- * Hold a key and return how far up the ice human `i` skated. Control can hop to
- * a team-mate who picks up the puck, so only a stretch by one skater counts.
+ * How far human `i`'s skater gets in `ticks`, whatever is held right now. Control can hop to a
+ * team-mate who picks up the puck, so only a stretch by one skater counts.
  */
-export async function skateUp(page: Page, key = 'ArrowUp', i: 0 | 1 = 0): Promise<number> {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const before = (await hockeyState(page)).humans[i]!;
-    await page.keyboard.down(key);
-    await page.waitForTimeout(300);
-    await page.keyboard.up(key);
-    const after = (await hockeyState(page)).humans[i]!;
-    if (after.id === before.id && before.y > -30) return before.y - after.y;
-    await advance(page, 30);
+export async function drift(page: Page, ticks = 12, i: 0 | 1 = 0): Promise<Point> {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const [before, after] = await page.evaluate(
+      ([n, who]) => {
+        const h = (window as HockeyWindow).__mlh!;
+        const start = h.state().humans[who!]!;
+        h.advance(n!);
+        return [start, h.state().humans[who!]!] as const;
+      },
+      [ticks, i],
+    );
+    if (after.id === before.id) return { x: after.x - before.x, y: after.y - before.y };
   }
-  return Number.NaN;
+  throw new Error('control never stayed with one skater');
+}
+
+/** Hold a key and return how far up the ice human `i` skated. */
+export async function skateUp(page: Page, key = 'ArrowUp', i: 0 | 1 = 0): Promise<number> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(100);
+  const { y } = await drift(page, 12, i);
+  await page.keyboard.up(key);
+  return -y;
 }

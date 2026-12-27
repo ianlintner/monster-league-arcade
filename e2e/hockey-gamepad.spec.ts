@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeGamepad, padStick, padTap } from './gamepad';
+import { expectEveryOrderToWork, onGamepad, playTheFirstPeriod } from './hockey-hands';
 import { hockeyState, playOut, skipFaceoff, waitForMatch } from './hockey-page';
 
 /**
- * The full hockey match routes every order through the shared `InputManager`:
- * keyboard (rink key wiring), touch (the page's pads) and gamepad (this file).
+ * Keys, touch and gamepad all reach the hockey match through one shared
+ * `InputManager`. This file is about the gamepad.
  * Playwright can't attach real hardware, so `installFakeGamepad` puts a mocked
  * standard-mapping controller at index 0 and the scene polls it through
  * `InputManager.poll()` — the same path a real controller takes.
@@ -179,6 +180,7 @@ async function padFlick(page: Page, x: number, y: number): Promise<void> {
 test('a controller alone plays setup, How to Play, pause, results and a rematch', async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await installFakeGamepad(page);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/hockey/');
@@ -192,6 +194,9 @@ test('a controller alone plays setup, How to Play, pause, results and a rematch'
   await toRow('cpu');
   await padFlick(page, 1, 0);
   await expect(overlay).toHaveAttribute('data-cpu', 'normal');
+  // Back to Easy: against the others a period without a single shot does happen.
+  await padFlick(page, -1, 0);
+  await expect(overlay).toHaveAttribute('data-cpu', 'easy');
   await toRow('howto');
   await padTap(page, 'A');
   await expect(overlay).toHaveAttribute('data-screen', 'howto');
@@ -212,6 +217,17 @@ test('a controller alone plays setup, How to Play, pause, results and a rematch'
   await expect(overlay).toBeHidden();
   expect((await hockeyState(page)).paused).toBe(false);
 
+  const hands = onGamepad(page);
+  await expectEveryOrderToWork(page, hands);
+
+  // Start over from the pause menu and play that match.
+  await padTap(page, 'START');
+  await expect(overlay).toHaveAttribute('data-screen', 'pause');
+  await padFlick(page, 0, 1);
+  await expect(page.getByTestId('hockey-pause-restart')).toBeFocused();
+  await padTap(page, 'A');
+  await expect(overlay).toBeHidden();
+  await playTheFirstPeriod(page, hands);
   await playOut(page);
   await expect(overlay).toHaveAttribute('data-screen', 'results');
   await page.waitForTimeout(800);

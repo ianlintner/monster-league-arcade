@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { advance, drift } from './hockey-page';
 import { screenshotDir } from './screenshot-path';
 
 /**
@@ -37,13 +38,7 @@ interface MlhHandle {
     puck: { x: number; y: number; carrier: string | null };
     puckScreen: { x: number; y: number };
     puckDiameterPx: number;
-    controlled: {
-      id: string;
-      x: number;
-      y: number;
-      screen: { x: number; y: number };
-      steer: { x: number; y: number } | null;
-    };
+    controlled: { id: string; x: number; y: number; screen: { x: number; y: number } };
     frame: { x: number; y: number; viewWidth: number };
     rinkFocused: boolean;
     reducedMotion: boolean;
@@ -55,9 +50,9 @@ interface MlhHandle {
   demoShot(): void;
   demoGoal(): void;
   resetFrameStats(): void;
+  events(): Array<{ kind: string; team?: string; player?: string }>;
   flashAlpha(): { fill: number; alpha: number };
   setReducedMotion(on: boolean): void;
-  key(code: string, down: boolean): void;
 }
 
 const read = {
@@ -301,40 +296,36 @@ test.describe('hockey rink', () => {
     expect(yFocused).toBeLessThan(yUnfocused - 0.5);
   });
 
-  test('a released pointer never steers; the keyboard rules', async ({ page }) => {
+  test('a held pointer leads the skater, a released one never does; the keyboard rules', async ({
+    page,
+  }) => {
     await boot(page);
     await page.evaluate(() => (window as unknown as { __mlh: MlhHandle }).__mlh.advance(320));
     await page.locator('#game').focus();
-    const box = await page.locator('#game canvas').boundingBox();
-    // Press and release in the lower-right: the drag target must not survive.
-    await page.mouse.move(box!.x + box!.width * 0.85, box!.y + box!.height * 0.85);
+    const box = (await page.locator('#game canvas').boundingBox())!;
+    // Press in the lower-right and hold: the skater comes.
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.95);
     await page.mouse.down();
-    await page.waitForTimeout(120);
-    const held = await page.evaluate(() => {
-      const s = (window as unknown as { __mlh: MlhHandle }).__mlh.state();
-      return { steer: s.controlled.steer, screen: s.controlled.screen };
-    });
-    // While held, the pointer steers toward the press target (to its right).
-    expect(held.steer).not.toBeNull();
+    await advance(page, 10);
+    const held = await drift(page);
+    expect(held.y, 'down the ice while the button is held').toBeGreaterThan(1);
+    // Release: nothing is held, so the skater glides to a stop.
     await page.mouse.up();
-    await page.waitForTimeout(80);
-    const released = await page.evaluate(() => {
-      const s = (window as unknown as { __mlh: MlhHandle }).__mlh.state();
-      return { steer: s.controlled.steer, y: s.controlled.y, screen: s.controlled.screen };
-    });
-    // Release clears the steering target.
-    expect(released.steer).toBeNull();
-    // With ArrowUp held the controlled skater moves up, not down-right toward
-    // where the released pointer sat.
+    await advance(page, 40);
+    const released = await drift(page);
+    expect(Math.hypot(released.x, released.y), 'after the release').toBeLessThan(0.5);
+    // Up on the keyboard goes up, not back to where the pointer was let go.
     await page.keyboard.down('ArrowUp');
-    await page.waitForTimeout(350);
-    const after = await page.evaluate(() => {
-      const s = (window as unknown as { __mlh: MlhHandle }).__mlh.state();
-      return { y: s.controlled.y, steer: s.controlled.steer };
-    });
+    await advance(page, 10);
+    const up = await drift(page);
+    expect(up.y).toBeLessThan(-1);
+    expect(Math.abs(up.x)).toBeLessThan(0.5);
+    // And it comes first while both are held.
+    await page.mouse.down();
+    await advance(page, 10);
+    expect((await drift(page)).y, 'keyboard over pointer').toBeLessThan(-1);
+    await page.mouse.up();
     await page.keyboard.up('ArrowUp');
-    expect(after.y).toBeLessThan(released.y - 0.5);
-    expect(after.steer).toBeNull();
   });
 
   test('the goal flash paints a visible rectangle and honours reduced motion', async ({ page }) => {
@@ -454,8 +445,8 @@ test.describe('hockey acceptance evidence', () => {
 
   test('a scripted minute of real browser frames has no frame above 33 ms', async ({ browser }) => {
     // 60 s of wall time with the scene running its own Phaser rAF loop (sim on
-    // its 60 Hz accumulator + real canvas renders), while a page script feeds
-    // scripted keys. The scene's FrameRecorder samples every real rAF interval.
+    // its 60 Hz accumulator + real canvas renders), while a page script holds
+    // and taps keys. The scene's FrameRecorder samples every real rAF interval.
     test.setTimeout(120_000);
     const page = await openViewport(browser, VIEWPORTS[0]);
     const result = await page.evaluate(
@@ -469,10 +460,21 @@ test.describe('hockey acceptance evidence', () => {
           over33: number;
           simTime: number;
           score: { home: number; away: number };
+          orders: number;
         }>((resolve) => {
           const h = (window as unknown as { __mlh: MlhHandle }).__mlh;
           // The rink slot must own focus for scripted keys to be gameplay.
-          (document.getElementById('game') as HTMLElement).focus();
+          const rink = document.getElementById('game') as HTMLElement;
+          rink.focus();
+          const down = new Set<string>();
+          const key = (code: string, on: boolean): void => {
+            if (on === down.has(code)) return;
+            if (on) down.add(code);
+            else down.delete(code);
+            rink.dispatchEvent(
+              new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true }),
+            );
+          };
           h.resetFrameStats();
           const start = performance.now();
           let n = 0;
@@ -480,11 +482,11 @@ test.describe('hockey acceptance evidence', () => {
             const now = performance.now();
             n++;
             // Scripted hands: skate right, pass, shoot, check, turbo bursts.
-            h.key('ArrowRight', n % 240 < 120);
-            h.key('ArrowUp', n % 180 < 60);
-            h.key('KeyE', n % 47 === 0);
-            h.key('Space', n % 71 === 0);
-            h.key('ShiftLeft', n % 200 < 30);
+            key('ArrowRight', n % 240 < 120);
+            key('ArrowUp', n % 180 < 60);
+            key('KeyE', n % 47 === 0);
+            key('Space', n % 71 === 0);
+            key('ShiftLeft', n % 200 < 30);
             if (now - start < 60_000) {
               requestAnimationFrame(drive);
             } else {
@@ -504,6 +506,7 @@ test.describe('hockey acceptance evidence', () => {
                 over33,
                 simTime: performance.now() - start,
                 score: s.score,
+                orders: h.events().filter((e) => e.player === 'home-0' || e.team === 'home').length,
               });
             }
           };
@@ -514,6 +517,8 @@ test.describe('hockey acceptance evidence', () => {
     // ~60 s at 60 Hz ≈ 3600 frames; allow a little scheduler loss.
     expect(result.frames).toBeGreaterThanOrEqual(3000);
     expect(result.simTime).toBeGreaterThanOrEqual(59_000);
+    // The minute was played, not watched.
+    expect(result.orders).toBeGreaterThan(10);
     // A 60 Hz vsync grid means one skipped vsync is a 33.3 ms interval on a
     // healthy page, so counting frames strictly over 33 ms measures host
     // noise (6 to 73 of ~3600 in repeated runs on the same host) rather than

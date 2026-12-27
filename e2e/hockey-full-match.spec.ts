@@ -2,13 +2,30 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { trackErrors } from './errors';
-import { advance, hockeyState, playOut, skateUp, skipFaceoff, waitForMatch } from './hockey-page';
+import {
+  expectEveryOrderToWork,
+  onKeyboard,
+  onTouchScreen,
+  playTheFirstPeriod,
+} from './hockey-hands';
+import {
+  advance,
+  drift,
+  hockeyState,
+  playOut,
+  skateUp,
+  skipFaceoff,
+  waitForMatch,
+  type HockeyWindow,
+} from './hockey-page';
 import { screenshotDir } from './screenshot-path';
 
 /**
  * A whole hockey match from the front door and back, once per way of playing:
  * keyboard only on a laptop, touch only on a phone held upright and sideways.
- * (The controller-only run lives in hockey-gamepad.spec.ts.)
+ * (The controller-only run lives in hockey-gamepad.spec.ts.) In each of them
+ * every order is checked for what it does, and then a whole first period is
+ * played with those controls; only the clock runs faster.
  *
  * Captures go to the gitignored test-results/ dir so a run never dirties the
  * tree; set E2E_SCREENSHOT_DIR to refresh the committed copies on purpose.
@@ -29,6 +46,14 @@ async function openPhone(browser: Browser, width: number, height: number): Promi
     deviceScaleFactor: 1,
   });
   return context.newPage();
+}
+
+/** All of How to Play is on screen: on a phone nothing would say that there is more below. */
+async function expectWholeHowTo(page: Page): Promise<void> {
+  const hidden = await page
+    .getByTestId('hockey-howto')
+    .evaluate(({ parentElement: body }) => body!.scrollHeight - body!.clientHeight);
+  expect(hidden, 'pixels of How to Play below the fold').toBeLessThanOrEqual(0);
 }
 
 /** The control is completely on screen, big enough for a thumb and not under anything. */
@@ -59,6 +84,7 @@ async function expectTappable(page: Page, testId: string, minHeight = 32): Promi
 
 test('front door to results by keyboard on desktop', async ({ page }) => {
   // No mouse and no touch anywhere in this test.
+  test.setTimeout(180_000);
   const errors = trackErrors(page);
   await page.setViewportSize({ width: 1366, height: 768 });
   // Settled, so leaving the front door does not cancel its own images.
@@ -81,6 +107,7 @@ test('front door to results by keyboard on desktop', async ({ page }) => {
   }
   await page.keyboard.press('Space');
   await expect(overlay(page)).toHaveAttribute('data-screen', 'howto');
+  await expectWholeHowTo(page);
   await shot(page, 'desktop-howto');
   await page.keyboard.press('Space');
   await expect(overlay(page)).toHaveAttribute('data-screen', 'setup');
@@ -117,17 +144,23 @@ test('front door to results by keyboard on desktop', async ({ page }) => {
     expect((await hockeyState(page)).rinkFocused, `rink focus after ${out}`).toBe(true);
   }
 
-  for (const key of ['KeyQ', 'Space', 'KeyE', 'ShiftLeft', 'Space']) {
-    await page.keyboard.press(key);
-    await page.waitForTimeout(60);
-  }
+  const hands = onKeyboard(page);
+  await expectEveryOrderToWork(page, hands);
+
+  // Start over from the pause menu and play that match.
+  const chooseFromPause = async (button: string): Promise<void> => {
+    await page.keyboard.press('KeyP');
+    await expect(overlay(page)).toHaveAttribute('data-screen', 'pause');
+    while ((await page.locator(':focus').getAttribute('data-testid')) !== button)
+      await page.keyboard.press('KeyS');
+  };
+  await chooseFromPause('hockey-pause-restart');
+  await page.keyboard.press('Space');
+  await expect(overlay(page)).toBeHidden();
+  await playTheFirstPeriod(page, hands);
   await playOut(page);
   await expect(overlay(page)).toHaveAttribute('data-screen', 'results');
-  const result = await page.evaluate(() =>
-    (
-      window as unknown as { __mlh: { matchResult(): { winner: string | null } } }
-    ).__mlh.matchResult(),
-  );
+  const result = await page.evaluate(() => (window as HockeyWindow).__mlh!.matchResult());
   expect(result.winner).not.toBeNull();
   await expect(page.getByTestId('hockey-result')).toContainText(/ WIN!/);
   await shot(page, 'desktop-results');
@@ -145,10 +178,7 @@ test('front door to results by keyboard on desktop', async ({ page }) => {
   expect(await skateUp(page)).toBeGreaterThan(0.5);
 
   // Pause, walk down to ARCADE HUB and leave.
-  await page.keyboard.press('KeyP');
-  await expect(overlay(page)).toHaveAttribute('data-screen', 'pause');
-  while ((await page.locator(':focus').getAttribute('data-testid')) !== 'hockey-pause-hub')
-    await page.keyboard.press('KeyS');
+  await chooseFromPause('hockey-pause-hub');
   expect(errors).toEqual([]);
   await page.keyboard.press('Space');
   await expect(page.getByTestId('card-hockey')).toBeVisible();
@@ -159,6 +189,7 @@ for (const phone of [
   { name: 'phone-landscape', width: 844, height: 390 },
 ]) {
   test(`front door to results by touch on a phone (${phone.name})`, async ({ browser }) => {
+    test.setTimeout(180_000);
     const page = await openPhone(browser, phone.width, phone.height);
     const errors = trackErrors(page);
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -172,6 +203,7 @@ for (const phone of [
     await page.getByTestId('hockey-howto-open').tap();
     await expect(page.getByTestId('hockey-howto')).toBeVisible();
     await expectTappable(page, 'hockey-howto-back', 40);
+    await expectWholeHowTo(page);
     await shot(page, `${phone.name}-howto`);
     await page.getByTestId('hockey-howto-back').tap();
     await page.getByTestId('hockey-faceoff').tap();
@@ -187,10 +219,20 @@ for (const phone of [
     );
     expect(overflow).toBeLessThanOrEqual(0);
     await shot(page, `${phone.name}-play`);
-    for (const id of ['pad-switch', 'pad-shoot', 'pad-pass', 'pad-check']) {
-      await page.getByTestId(id).tap();
-      await page.waitForTimeout(60);
+
+    // A finger on the ice: the skater goes where it points, and stops when it is lifted.
+    const hands = await onTouchScreen(page);
+    for (const way of [
+      { x: 0, y: -1 },
+      { x: 0, y: 1 },
+    ]) {
+      await hands.skate(way);
+      expect((await drift(page)).y * way.y, 'the skater follows the finger').toBeGreaterThan(1);
     }
+    await hands.skate({ x: 0, y: 0 });
+    await advance(page, 40);
+    expect(Math.abs((await drift(page)).y), 'and stands without one').toBeLessThan(0.5);
+    await expectEveryOrderToWork(page, hands);
 
     await page.getByTestId('hockey-pause').tap();
     await expect(overlay(page)).toHaveAttribute('data-screen', 'pause');
@@ -203,6 +245,11 @@ for (const phone of [
     await page.getByTestId('hockey-resume').tap();
     await expect(overlay(page)).toBeHidden();
 
+    // Start over from the pause menu and play that match.
+    await page.getByTestId('hockey-pause').tap();
+    await page.getByTestId('hockey-pause-restart').tap();
+    await expect(overlay(page)).toBeHidden();
+    await playTheFirstPeriod(page, hands);
     await playOut(page);
     await expect(overlay(page)).toHaveAttribute('data-screen', 'results');
     for (const id of ['hockey-play-again', 'hockey-change-setup', 'hockey-results-hub'])
@@ -226,39 +273,109 @@ test('one finger steers while another works the order pads, in either order', as
   const page = await openPhone(browser, 390, 844);
   await page.goto('/hockey/?seed=666');
   await skipFaceoff(page);
+  const { touch } = await onTouchScreen(page);
   const canvas = (await page.locator('#game canvas').boundingBox())!;
-  const middle = async (testId: string, id: number) => {
+  const top = { x: canvas.x + canvas.width / 2, y: canvas.y + 6 };
+  const pad = async (testId: string) => {
     const box = (await page.getByTestId(testId).boundingBox())!;
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2, id };
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
-  const steer = { x: canvas.x + canvas.width / 2, y: canvas.y + 8, id: 1 };
-  const shoot = await middle('pad-shoot', 2);
-  const turbo = await middle('pad-turbo', 3);
-  const cdp = await page.context().newCDPSession(page);
-  const touch = async (type: 'touchStart' | 'touchEnd', touchPoints: (typeof steer)[]) => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-    await page.waitForTimeout(80);
+  const [shoot, turbo] = [await pad('pad-shoot'), await pad('pad-turbo')];
+  /** Feet up the ice in 6 ticks. The rink scrolls sideways only, so up stays up. */
+  const climb = async (): Promise<number> => -(await drift(page, 6)).y;
+  /** Back to the lower boards, so there is always room to climb. */
+  const goDown = async (): Promise<void> => {
+    await touch.put(1, { x: top.x, y: canvas.y + canvas.height - 6 });
+    await advance(page, 90);
+    await touch.lift(1);
+    await advance(page, 30);
   };
-  const steering = async () => (await hockeyState(page)).controlled.steer !== null;
 
-  await touch('touchStart', [steer]);
-  expect(await steering()).toBe(true);
-  await touch('touchStart', [steer, shoot]);
-  expect(await steering(), 'while SHOOT is down').toBe(true);
-  // One finger leaves: CDP takes that as a touchEnd naming only the finger that left.
-  await touch('touchEnd', [shoot]);
-  expect(await steering(), 'after SHOOT was let go').toBe(true);
-  await touch('touchEnd', [steer]);
-  expect(await steering(), 'after the steering finger left').toBe(false);
+  await goDown();
+  await touch.put(1, top);
+  await advance(page, 10);
+  expect(await climb()).toBeGreaterThan(1);
+  await touch.put(2, shoot);
+  expect(await climb(), 'while SHOOT is down').toBeGreaterThan(1);
+  await touch.lift(2);
+  expect(await climb(), 'after SHOOT was let go').toBeGreaterThan(1);
+  await touch.lift(1);
+  await advance(page, 30);
+  expect(Math.abs(await climb()), 'after the steering finger left').toBeLessThan(0.5);
 
   // Holding TURBO first must leave a finger for the ice.
-  await touch('touchStart', [turbo]);
+  await goDown();
+  await touch.put(3, turbo);
   await expect(page.getByTestId('pad-turbo')).toHaveAttribute('data-pressed', 'true');
-  await touch('touchStart', [turbo, steer]);
-  expect(await steering(), 'with TURBO held first').toBe(true);
-  await touch('touchEnd', [turbo]);
-  expect(await steering(), 'after TURBO was let go').toBe(true);
+  await touch.put(1, top);
+  await advance(page, 10);
+  const fast = await climb();
+  expect(fast, 'with TURBO held first').toBeGreaterThan(2.5);
+  await touch.lift(3);
+  await advance(page, 10);
+  const slow = await climb();
+  expect(slow, 'after TURBO was let go').toBeGreaterThan(1);
+  expect(slow).toBeLessThan(fast - 0.5);
   await page.context().close();
+});
+
+test('one press is one order, and turbo lasts while anything holds it', async ({ page }) => {
+  await page.setViewportSize({ width: 880, height: 768 });
+  await page.goto('/hockey/?seed=666');
+  await skipFaceoff(page);
+  await page.locator('#game').focus();
+
+  // A key that repeats while it is held: Playwright marks every further `down` as a repeat.
+  const others = async (): Promise<string> => {
+    for (let i = 0; i < 400; i++) {
+      const { phase, puck, controlled } = await hockeyState(page);
+      if (phase === 'PLAY' && !puck.carrier?.startsWith('home')) return controlled.id;
+      await advance(page, 5);
+    }
+    throw new Error('the other team never had the puck');
+  };
+  await expect(async () => {
+    const before = await others();
+    await page.keyboard.down('KeyQ');
+    await advance(page, 1);
+    const after = await hockeyState(page);
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.down('KeyQ');
+      await advance(page, 1);
+    }
+    const later = await hockeyState(page);
+    await page.keyboard.up('KeyQ');
+    // Only a stretch in which my team never got the puck says anything about Q.
+    expect(`${after.puck.carrier} ${later.puck.carrier}`).not.toContain('home');
+    expect(after.controlled.id).not.toBe(before);
+    expect(later.controlled.id).toBe(after.controlled.id);
+  }).toPass({ timeout: 15_000 });
+
+  const speed = async (): Promise<number> => {
+    const { x, y } = await drift(page, 6);
+    return Math.hypot(x, y) * 10;
+  };
+  const pad = (await page.getByTestId('pad-turbo').boundingBox())!;
+  await page.keyboard.down('ArrowDown');
+  await advance(page, 90);
+  await page.keyboard.up('ArrowDown');
+  await page.keyboard.down('ArrowUp');
+  await page.keyboard.down('ShiftLeft');
+  await page.mouse.move(pad.x + 10, pad.y + 10);
+  await page.mouse.down();
+  await advance(page, 12);
+  expect(await speed()).toBeGreaterThan(28);
+  await page.mouse.up();
+  await advance(page, 12);
+  expect(await speed(), 'Shift is still down').toBeGreaterThan(28);
+  await page.mouse.down();
+  await page.keyboard.up('ShiftLeft');
+  await advance(page, 12);
+  expect(await speed(), 'TURBO is still down').toBeGreaterThan(28);
+  await page.mouse.up();
+  await advance(page, 20);
+  expect(await speed(), 'nobody holds it').toBeLessThan(25);
+  await page.keyboard.up('ArrowUp');
 });
 
 test('clicking an order pad keeps the keyboard on the rink', async ({ page }) => {
@@ -291,6 +408,68 @@ test('?players=2 starts a two-player match', async ({ page }) => {
   await page.goto('/hockey/?players=2');
   await waitForMatch(page);
   expect((await hockeyState(page)).humans).toHaveLength(2);
+});
+
+const SETUP_KEY = 'monster-league:hockey-setup:v1';
+
+test('a match link plays its own match and leaves the saved choices alone', async ({ page }) => {
+  await page.goto('/hockey/');
+  await page.getByTestId('hockey-row-cpu').getByRole('button', { name: 'Nasty' }).click();
+  await page.getByTestId('hockey-row-players').getByRole('button', { name: '2 Players' }).click();
+  await page.getByTestId('hockey-faceoff').click();
+  await waitForMatch(page);
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), SETUP_KEY);
+  const mine = await saved();
+  expect(mine).toContain('nasty');
+  for (const link of ['?seed=5', '?home=reapers&away=deadskins&cpu=normal']) {
+    await page.goto(`/hockey/${link}`);
+    await waitForMatch(page);
+    expect(await saved(), link).toBe(mine);
+  }
+});
+
+test('the score bar shows the teams of the match, the results the match that was played', async ({
+  page,
+}) => {
+  await page.goto('/hockey/');
+  const bar = page.getByTestId('scorebug');
+  await expect(bar).toContainText(/nightstalkers/i);
+  await page
+    .getByTestId('hockey-row-home')
+    .getByRole('button', { name: /Reapers/ })
+    .click();
+  await page
+    .getByTestId('hockey-row-away')
+    .getByRole('button', { name: /Deadskins/ })
+    .click();
+  await page.getByTestId('hockey-faceoff').click();
+  await waitForMatch(page);
+  // Read once, and during the opening face-off: score and clock are still what they were behind
+  // the setup screen. An assertion that waits would see the running clock repaint the bar.
+  const { phase, clock, shown } = await page.evaluate(() => {
+    const state = (window as HockeyWindow).__mlh!.state();
+    const shown = document.querySelector('[data-testid="scorebug"]')!.textContent;
+    return { phase: state.phase, clock: state.clock, shown };
+  });
+  expect({ phase, clock }).toEqual({ phase: 'FACEOFF', clock: 60 });
+  expect(shown).toMatch(/reapers/i);
+  expect(shown).toMatch(/deadskins/i);
+  expect(shown).not.toMatch(/nightstalkers|ghouls/i);
+
+  await playOut(page);
+  await expect(overlay(page)).toHaveAttribute('data-screen', 'results');
+  const results = () => page.locator('.gsn-hockey-overlay__panel').innerText();
+  const played = await results();
+  expect(played).toMatch(/YOU (WIN|LOSE)/);
+  await page.getByTestId('hockey-change-setup').click();
+  await page.getByTestId('hockey-row-players').getByRole('button', { name: '2 Players' }).click();
+  await page
+    .getByTestId('hockey-row-home')
+    .getByRole('button', { name: /Ghouls/ })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(overlay(page)).toHaveAttribute('data-screen', 'results');
+  expect(await results()).toBe(played);
 });
 
 test('a returning player is asked again, with the last choices kept', async ({ page }) => {
@@ -331,7 +510,7 @@ test('SHOOT skips the wait between periods', async ({ page }) => {
     ).__mlh;
     for (let i = 0; i < 20_000 && h.state().phase !== 'PERIOD_END'; i++) h.advance(1);
     // Past the short guard that ignores a shot already on its way at the horn.
-    h.advance(120);
+    h.advance(130);
   });
   expect((await hockeyState(page)).phase).toBe('PERIOD_END');
   await page.keyboard.press('Space');
@@ -339,25 +518,64 @@ test('SHOOT skips the wait between periods', async ({ page }) => {
   await expect.poll(async () => (await hockeyState(page)).period, { timeout: 3000 }).toBe(2);
 });
 
-test('rematches do not pile up listeners or leave the old match on the page', async ({ page }) => {
+/** Counts the listeners alive on everything that outlives a match, by target and type. */
+async function countListeners(page: Page): Promise<() => Promise<Record<string, number>>> {
   await page.addInitScript(() => {
-    const w = window as unknown as { __keydowns: number };
-    w.__keydowns = 0;
-    const add = window.addEventListener.bind(window);
-    const remove = window.removeEventListener.bind(window);
-    window.addEventListener = ((type: string, ...rest: unknown[]) => {
-      if (type === 'keydown') w.__keydowns += 1;
-      return (add as (...a: unknown[]) => void)(type, ...rest);
-    }) as typeof window.addEventListener;
-    window.removeEventListener = ((type: string, ...rest: unknown[]) => {
-      if (type === 'keydown') w.__keydowns -= 1;
-      return (remove as (...a: unknown[]) => void)(type, ...rest);
-    }) as typeof window.removeEventListener;
+    const live = new Map<string, Set<string>>();
+    const ids = new WeakMap<object, number>();
+    let next = 0;
+    const id = (thing: object): number => {
+      if (!ids.has(thing)) ids.set(thing, ++next);
+      return ids.get(thing)!;
+    };
+    const nameOf = (target: EventTarget): string | null => {
+      if (target === window) return 'window';
+      if (target === document) return 'document';
+      if (target instanceof MediaQueryList) return `media ${target.media}`;
+      if (target instanceof Element) return target.id === 'game' ? 'rink' : null;
+      return target === window.visualViewport ? 'visualViewport' : null;
+    };
+    const { addEventListener: add, removeEventListener: remove } = EventTarget.prototype;
+    type Options = boolean | AddEventListenerOptions | undefined;
+    const slot = (target: EventTarget, type: string, listener: object, options: Options) => {
+      const capture = typeof options === 'object' ? Boolean(options.capture) : Boolean(options);
+      const name = nameOf(target);
+      if (name === null) return null;
+      const list = live.get(`${name} ${type}`) ?? new Set<string>();
+      live.set(`${name} ${type}`, list);
+      return { list, key: `${id(target)}/${id(listener)}/${capture}`, capture };
+    };
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      const target = this ?? window;
+      const mine = listener && slot(target, type, listener, options);
+      if (mine) {
+        mine.list.add(mine.key);
+        const done = (): void => void mine.list.delete(mine.key);
+        if (typeof options === 'object' && options.once)
+          add.call(target, type, done, { once: true, capture: mine.capture });
+        if (typeof options === 'object') options.signal?.addEventListener('abort', done);
+      }
+      return add.call(target, type, listener, options);
+    };
+    EventTarget.prototype.removeEventListener = function (type, listener, options) {
+      const target = this ?? window;
+      const theirs = listener && slot(target, type, listener, options);
+      if (theirs) theirs.list.delete(theirs.key);
+      return remove.call(target, type, listener, options);
+    };
+    (window as unknown as { __listeners: unknown }).__listeners = () =>
+      Object.fromEntries([...live].filter(([, l]) => l.size).map(([name, l]) => [name, l.size]));
   });
+  return () =>
+    page.evaluate(() =>
+      (window as unknown as { __listeners: () => Record<string, number> }).__listeners(),
+    );
+}
+
+test('rematches do not pile up listeners or leave the old match on the page', async ({ page }) => {
+  const count = await countListeners(page);
   await page.goto('/hockey/?seed=666');
   await waitForMatch(page);
-  const count = () =>
-    page.evaluate(() => (window as unknown as { __keydowns: Set<unknown> }).__keydowns.size);
   const rematch = async (): Promise<void> => {
     await page.evaluate(() => {
       const w = window as unknown as { __mlh: unknown; __previous: unknown };
@@ -375,9 +593,27 @@ test('rematches do not pile up listeners or leave the old match on the page', as
   // The first click also retires the page's one-time audio unlock listener.
   await rematch();
   const settled = await count();
-  for (let i = 0; i < 3; i++) await rematch();
+  // The scene's own listeners are among the counted ones...
+  expect(settled).toMatchObject({
+    'window keydown': expect.any(Number),
+    'rink focusout': 1,
+    'media (prefers-reduced-motion: reduce) change': 1,
+  });
+  const rematches = 3;
+  for (let i = 0; i < rematches; i++) await rematch();
   await expect(page.locator('#game canvas')).toHaveCount(1);
-  expect(await count()).toBe(settled);
+  // Phaser itself leaves one behind per game (core/VisibilityHandler.js); not one more may stay.
+  const phasers = 'document visibilitychange';
+  const expected = { ...settled, [phasers]: settled[phasers]! + rematches };
+  expect(await count()).toEqual(expected);
+  // ...and one that a match forgot would show: this is the way the old one got lost.
+  await page.evaluate(() => {
+    const motion = () => matchMedia('(prefers-reduced-motion: reduce)');
+    const forgotten = (): void => {};
+    motion().addEventListener('change', forgotten);
+    motion().removeEventListener('change', forgotten);
+  });
+  expect(await count()).not.toEqual(expected);
   // A script still holding the last match's handle reads it without a crash.
   const stale = await page.evaluate(() => {
     const h = (window as unknown as { __previous: { state(): { puckRadiusPx: number } } })
