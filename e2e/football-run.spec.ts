@@ -53,14 +53,11 @@ test('pick → snap → live down ends and the GameSession commits the result', 
   // deliverable `football-presnap.png` is written solely by screenshots.spec.ts.
   await page.screenshot({ path: join(screenshotDir, 'football-presnap-run.png') });
 
-  // Snap into the live down with a real 30 ms C (L) tap.
+  // Snap into the live down with a real 30 ms C (L) tap. Keyboard edges are
+  // latched between polls, so one tap is enough — poll for the mode transition
+  // rather than tapping twice and misattributing a dropped edge to polling.
   await tap(page, P1.C);
-  if ((await mlf(page)).mode !== 'LIVE') {
-    // A 30 ms edge can land between input polls on a busy CI host. Retry once
-    // before failing so a dropped snap latch isn't mistaken for a sim defect.
-    await tap(page, P1.C);
-  }
-  expect((await mlf(page)).mode).toBe('LIVE');
+  await expect.poll(async () => (await mlf(page)).mode, { timeout: 5_000 }).toBe('LIVE');
 
   // Steer the carrier downfield (P1 right = D) and let the down play out.
   await page.keyboard.down(P1.right);

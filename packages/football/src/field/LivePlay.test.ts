@@ -300,10 +300,26 @@ describe('LivePlay determinism', () => {
 });
 
 describe('LivePlay downfield steering', () => {
+  const RUN_PLAYS = [
+    'INSIDE_GORE_RUN',
+    'COFFIN_SWEEP',
+    'OPTION_PITCH',
+    'DRAW_OF_DOOM',
+    'SPECTER_SNEAK',
+    'TOMBSTONE_PLUNGE',
+  ] as const;
+  const DEFENSES = ['BONE_CRUSH_BASE', 'CRYPT_ZONE_2', 'COFFIN_COVER_3', 'LB_BLITZ_HEX'] as const;
+  const SEEDS = [1, 7, 12345, 0x9e3779b9, 0xdeadbeef];
+
   /** Run a down to the whistle with a held command (advance keeps turbo armed). */
-  const playWith = (seed: number, cmd?: { steerX: number; steerY: number; turbo: boolean }) => {
+  const playWith = (
+    seed: number,
+    cmd?: { steerX: number; steerY: number; turbo: boolean },
+    offensePlayId = 'INSIDE_GORE_RUN',
+    defensePlayId = 'BONE_CRUSH_BASE',
+  ) => {
     const session = new GameSession();
-    const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', seed);
+    const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
     const lp = new LivePlay(input);
     if (cmd) lp.command(cmd);
     let ticks = 0;
@@ -311,8 +327,28 @@ describe('LivePlay downfield steering', () => {
     return lp.result();
   };
 
-  it('straight + turbo never gains less than no steering across several seeds', () => {
-    for (const seed of [1, 7, 12345, 0x9e3779b9, 0xdeadbeef]) {
+  it('straight + turbo never loses committed yardage across plays, seeds and defenses', () => {
+    for (const offensePlayId of RUN_PLAYS) {
+      for (const defensePlayId of DEFENSES) {
+        for (const seed of SEEDS) {
+          const steered = playWith(
+            seed,
+            { steerX: 1, steerY: 0, turbo: true },
+            offensePlayId,
+            defensePlayId,
+          );
+          const idle = playWith(seed, undefined, offensePlayId, defensePlayId);
+          expect(
+            steered.finalX,
+            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: straight+turbo ${steered.finalX} vs idle ${idle.finalX}`,
+          ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+        }
+      }
+    }
+  });
+
+  it('straight + turbo on INSIDE_GORE_RUN gains at least as much as letting go', () => {
+    for (const seed of SEEDS) {
       const steered = playWith(seed, { steerX: 1, steerY: 0, turbo: true });
       const idle = playWith(seed);
       expect(
@@ -329,5 +365,33 @@ describe('LivePlay downfield steering', () => {
     const steered = playWith(12345, { steerX: 1, steerY: 0, turbo: true });
     expect(steered.finalY).toBeGreaterThan(0);
     expect(steered.finalX).toBeGreaterThan(3);
+  });
+
+  it('keeps driving forward past the final waypoint to a whistle', () => {
+    const session = new GameSession();
+    const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
+    const lastWaypoint = input.carrierRoute[input.carrierRoute.length - 1]!;
+    // Clear the pursuit out of the way: the carrier must still finish the down.
+    for (const a of input.actors) if (a.side === 'DEFENSE') a.x = 200;
+    const lp = new LivePlay(input);
+    lp.command({ steerX: 1, steerY: 0, turbo: true });
+    for (let i = 0; i < 60 * 20 && lp.snapshot().outcome.kind === 'RUNNING'; i++) lp.advance();
+    const res = lp.result();
+    expect(res.finalX).toBeGreaterThan(lastWaypoint.x + 5);
+    expect(res.outcome.kind).toBe('WHISTLE');
+    if (res.outcome.kind === 'WHISTLE') {
+      expect(['SCORE', 'OUT_OF_BOUNDS']).toContain(res.outcome.reason);
+    }
+  });
+
+  it('a downfield stick on a pass play scrambles forward instead of following the dropback', () => {
+    const session = new GameSession();
+    const input = buildLivePlayInput(session, 'QUICK_SLANTS', 'BONE_CRUSH_BASE', 12345);
+    expect(input.isPassPlay).toBe(true);
+    const lp = new LivePlay(input);
+    lp.command({ steerX: 1, steerY: 0, turbo: true });
+    const startX = lp.carrier.x;
+    lp.advance();
+    expect(lp.carrier.x).toBeGreaterThan(startX);
   });
 });

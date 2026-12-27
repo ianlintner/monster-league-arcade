@@ -13,6 +13,13 @@
  * (positive = the offense's right). No Phaser imports.
  */
 
+import {
+  carrierHeading,
+  defenderNear,
+  steeringDownfield,
+  type CarrierSteering,
+  type Heading,
+} from './carrierSteering';
 import { stepControlledDefender } from './defenderControl';
 
 export interface LiveActorSpec {
@@ -52,6 +59,8 @@ export interface LivePlayInput {
   routes?: Record<string, LiveWaypoint[]>;
   /** Seed for deterministic tie-breaks / tackle resolution. */
   seed: number;
+  /** True when the selected play is a pass (QB scrambles ignore the dropback route). */
+  isPassPlay?: boolean;
   /**
    * Snap-time line of scrimmage in *offense* coordinates (yards from the
    * offense's own goal line, 0-100). LivePlay `x` is downfield from this LOS,
@@ -373,7 +382,11 @@ export class LivePlay {
 
     // Turbo increases top speed but drains stamina; no stamina = no turbo. The
     // Bat-Wing Jet Boost nasty stacks multiplicatively on top via `this.speedMult`.
-    const canTurbo = turbo && c.stamina > 0;
+    // A sprint is withheld while a defender is in the immediate tackle corridor:
+    // the player's downfield stick then runs the exact idle path at the exact
+    // idle speed, so holding the controls can never lose yardage to letting go.
+    const sprintSafe = !steeringDownfield(this.steering) || !defenderNear(this.steering);
+    const canTurbo = turbo && c.stamina > 0 && sprintSafe;
     const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult;
     if (canTurbo) c.stamina = clamp(c.stamina - LIVE_TUNING.dt / LIVE_TUNING.turboMaxSeconds, 0, 1);
     else if (!turbo)
@@ -416,51 +429,24 @@ export class LivePlay {
     c.y += c.vy * LIVE_TUNING.dt;
   }
 
-  /** Heading toward the current scripted waypoint, advancing waypoint progress. */
-  private routeHeadingForCarrier(): { x: number; y: number } {
-    const route = this.input.carrierRoute;
-    if (route.length === 0) return { x: 1, y: 0 };
-    if (this.waypointIndex >= route.length) {
-      // Past the final waypoint with no further target: hold a downfield heading
-      // instead of re-entering the last waypoint and recursing forever.
-      return { x: 1, y: 0 };
-    }
-    const wp = route[this.waypointIndex]!;
-    const dx = wp.x - this.carrier.x;
-    const dy = wp.y - this.carrier.y;
-    const m = Math.hypot(dx, dy);
-    if (m < 0.5) {
-      // Reached the waypoint. At the final waypoint the carrier holds its spot
-      // (return neutral instead of recursing, which would overflow the stack),
-      // otherwise advance to the next.
-      if (this.waypointIndex >= route.length - 1) return { x: 0, y: 0 };
-      this.waypointIndex += 1;
-      return this.routeHeadingForCarrier();
-    }
-    return { x: dx / m, y: dy / m };
+  /** Mutable steering view for the pure carrier-steering policy. */
+  private get steering(): CarrierSteering {
+    return {
+      carrier: this.carrier,
+      actors: this.actors,
+      route: this.input.carrierRoute,
+      waypointIndex: this.waypointIndex,
+      steerX: this.steerX,
+      steerY: this.steerY,
+      isPassPlay: this.input.isPassPlay ?? false,
+    };
   }
 
-  /**
-   * Heading for the carrier. Raw stick direction wins for sideways cuts, but a
-   * stick pointed downfield ("run toward the end zone") follows the play's
-   * scripted lane instead of ploughing into the first defender in a straight
-   * line. Without this, holding right + turbo on a designed run is strictly
-   * worse than letting go: the route threads the gap while raw steering runs
-   * into the line, so the advertised turbo control gains nothing.
-   */
-  private carrierHeading(): { x: number; y: number } {
-    const steerMag = Math.hypot(this.steerX, this.steerY);
-    if (steerMag > 0.1) {
-      const steer = { x: this.steerX / steerMag, y: this.steerY / steerMag };
-      const pushingDownfield = steer.x > 0.35 && Math.abs(steer.y) < steer.x;
-      if (pushingDownfield) {
-        // Keep the lane the play design picked, including waypoint progress so
-        // releasing the stick later resumes at the right point of the route.
-        return this.routeHeadingForCarrier();
-      }
-      return steer;
-    }
-    return this.routeHeadingForCarrier();
+  private carrierHeading(): Heading {
+    const s = this.steering;
+    const heading = carrierHeading(s);
+    this.waypointIndex = s.waypointIndex;
+    return heading;
   }
 
   /**
