@@ -3,6 +3,8 @@ import { NO_COVER, type Cover, type StagePlace } from '@monster-league/shared-co
 import './stagePage.css';
 
 export interface StagePage extends StagePlace {
+  /** The match is there: take the word away that filled the wait. */
+  ready(): void;
   /** Give the window back to the page. */
   close(): void;
 }
@@ -27,11 +29,17 @@ function coverOf(pad: HTMLElement): Cover {
 export function openStagePage(pad: HTMLElement): StagePage {
   const host = document.createElement('div');
   host.className = 'stage-host';
+  const wait = document.createElement('p');
+  wait.className = 'stage-host__wait';
+  wait.setAttribute('role', 'status');
+  wait.textContent = 'LOADING';
+  host.append(wait);
   document.body.append(host);
   document.body.classList.add('stage-live');
   return {
     host,
     covered: () => coverOf(pad),
+    ready: () => wait.remove(),
     close: () => {
       host.remove();
       document.body.classList.remove('stage-live');

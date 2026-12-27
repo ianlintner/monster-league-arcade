@@ -1,5 +1,10 @@
 import { initChrome } from './chrome';
-import { AudioManager, getFaction, type InputManager } from '@monster-league/shared-core';
+import {
+  AudioManager,
+  getFaction,
+  mountTouchControls,
+  type InputManager,
+} from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
 import {
@@ -19,6 +24,7 @@ import { asCpu, asFaction, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
 import { wireOrderPads } from './hockeyPads';
 import { mountScorebug } from './hockeyScorebug';
+import { showOnStage, wantsNewLook } from './newLook';
 
 initChrome();
 document.body.classList.add('gsn-hockey-live');
@@ -56,12 +62,11 @@ unlockOnFirstGesture(audio);
 audio.attachAutoUnlock();
 wireMuteControls(audio);
 
-/** `?look=new` shows the match on the new stage instead. Nothing links to it yet. */
-const newLook = params.get('look') === 'new';
-if (newLook) void import('./hockeyOnStage').then(({ startOnStage }) => startOnStage(audio));
-const host = newLook ? null : document.getElementById('game');
+const host = document.getElementById('game');
 const stage = (host?.closest('.gsn-stage') as HTMLElement | null) ?? host;
 let game: ReturnType<typeof bootHockey> | null = null;
+/** Leaves a match on the new stage and gives the window back; null in the ordinary look. */
+let leaveStage: (() => void) | null = null;
 const scene = (): HockeyDebugHandle | undefined =>
   (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
 
@@ -135,6 +140,14 @@ const PROMPTS: Record<HockeySetup['players'], ReadonlyArray<readonly [string, st
   ],
 };
 
+/** What the arcade pad does on the ice, for players who hear the buttons instead of seeing them. */
+const STAGE_PAD = {
+  A: 'A — shoot, or go on',
+  B: 'B — pass, or switch skater',
+  C: 'C — turbo, or body check',
+  START: 'START — pause',
+};
+
 /** The control bar lists only the keys this match listens to. */
 function renderPrompt(players: HockeySetup['players']): void {
   const prompt = document.querySelector('.gsn-control-bar__prompt');
@@ -177,11 +190,25 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   delete (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
   game?.destroy?.(true);
   game = null;
+  leaveStage?.();
+  leaveStage = null;
   if (!host) return;
   controls = createHockeyInput(setup.players);
-  game = bootHockey(host, {
-    config: hockeyConfigFor(setup, matchSeed(playerStarted)),
-    input: controls,
+  const seed = matchSeed(playerStarted);
+  if (wantsNewLook(location.search)) startOnStage(setup, seed, controls, playerStarted);
+  else startInPage(host, setup, seed, controls, playerStarted);
+}
+
+function startInPage(
+  rink: HTMLElement,
+  setup: HockeySetup,
+  seed: number,
+  input: InputManager,
+  playerStarted: boolean,
+): void {
+  game = bootHockey(rink, {
+    config: hockeyConfigFor(setup, seed),
+    input,
     audioSink: audio,
     reducedMotion: reduced,
     onScore: (snap) => renderScorebug(setup, snap),
@@ -200,6 +227,47 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   game.scale?.on?.('resize', relayout);
   setTimeout(relayout, 0);
   if (playerStarted) focusRink();
+}
+
+/** The same match behind `?look=new`. `humans=away` has a single player play the away team. */
+function startOnStage(
+  setup: HockeySetup,
+  seed: number,
+  input: InputManager,
+  playerStarted: boolean,
+): void {
+  const pad = mountTouchControls({ input, labels: STAGE_PAD });
+  const config = hockeyConfigFor(setup, seed);
+  if (setup.players === 1 && params.get('humans') === 'away') config.humans = ['away'];
+  const leave = showOnStage({
+    pad,
+    load: () => import('@monster-league/hockey/stage'),
+    start: async ({ bootHockeyStage }, place) => {
+      const started = await bootHockeyStage(place, {
+        config,
+        input,
+        audio,
+        touch: () => pad.offsetHeight > 0,
+        onScore: (snap) => renderScorebug(setup, snap),
+        onChangeTeams: () => {
+          leaveStage?.();
+          leaveStage = null;
+          document.body.dataset.hockeyMatch = 'over';
+          overlay.showSetup();
+        },
+      });
+      return () => started.stop();
+    },
+    // The ordinary rink has order pads of its own.
+    instead: () => {
+      pad.remove();
+      if (host) startInPage(host, setup, seed, input, playerStarted);
+    },
+  });
+  leaveStage = () => {
+    leave();
+    pad.remove();
+  };
 }
 
 function resumeMatch(): void {

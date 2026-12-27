@@ -6,6 +6,7 @@ import {
 } from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
+import { showOnStage, wantsNewLook } from './newLook';
 import {
   bootFootball,
   buildScorebug,
@@ -69,10 +70,8 @@ let activeScreen: { close(): void } | null = null;
 let stopWatchingHud: (() => void) | null = null;
 const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
-/** `?look=new` shows the match on the new stage. Nothing links to it yet. */
-const newLook = new URLSearchParams(window.location.search).get('look') === 'new';
-/** Gives the window back when a match on the new stage ends. */
-let closeStage: (() => void) | null = null;
+/** Leaves a match on the new stage and gives the window back; null in the ordinary look. */
+let leaveStage: (() => void) | null = null;
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
@@ -82,8 +81,8 @@ function stopMatch(): void {
   stopWatchingHud = null;
   game?.destroy(true);
   game = null;
-  closeStage?.();
-  closeStage = null;
+  leaveStage?.();
+  leaveStage = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
   document.getElementById('banner')?.replaceChildren();
   if (host) {
@@ -108,41 +107,26 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   const input = new InputManager();
   const pad = mountTouchControls({ input });
   const options = { production: import.meta.env.PROD, audio, input, setup, bowl: bowl ?? null };
-  if (newLook) {
-    void startOnStage(options, pad);
-    return;
-  }
-  game = bootFootball(host, options);
-  // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
-  requestAnimationFrame(() => {
-    refitForWindow();
-    window.addEventListener('resize', refitForWindow);
-    stopWatchingHud?.();
-    stopWatchingHud = watchLiveHud();
-  });
-}
-
-/** Show the match on the new stage, which fills the window. Its code loads only here. */
-async function startOnStage(
-  options: NonNullable<Parameters<typeof bootFootball>[1]>,
-  pad: HTMLElement,
-): Promise<void> {
-  let left = false;
-  closeStage = () => (left = true);
-  const [{ openStagePage }, { bootFootballStage }] = await Promise.all([
-    import('./stagePage'),
-    import('@monster-league/football/stage'),
-  ]);
-  if (left) return;
-  const page = openStagePage(pad);
-  closeStage = () => {
-    left = true;
-    page.close();
+  const startInPage = (): void => {
+    game = bootFootball(host, options);
+    // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
+    requestAnimationFrame(() => {
+      refitForWindow();
+      window.addEventListener('resize', refitForWindow);
+      stopWatchingHud?.();
+      stopWatchingHud = watchLiveHud();
+    });
   };
-  const started = await bootFootballStage(page, options);
-  // Left while the pictures were loading: do not play on unseen.
-  if (left) started.destroy(true);
-  else game = started;
+  if (!wantsNewLook(window.location.search)) return startInPage();
+  leaveStage = showOnStage({
+    pad,
+    load: () => import('@monster-league/football/stage'),
+    start: async ({ bootFootballStage }, place) => {
+      const started = await bootFootballStage(place, options);
+      return () => started.destroy(true);
+    },
+    instead: startInPage,
+  });
 }
 
 /** Display the setup screen, including the L6 Monster Bowl mode switch. */

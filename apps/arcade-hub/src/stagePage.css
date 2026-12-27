@@ -13,6 +13,25 @@ body.stage-live {
   touch-action: none;
 }
 
+/* Only a slow connection gets to see it. */
+.stage-host__wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #ffffdb;
+  font-family: var(--gsn-font-pixel);
+  visibility: hidden;
+  animation: stage-wait 0s 0.5s forwards;
+}
+
+@keyframes stage-wait {
+  to {
+    visibility: visible;
+  }
+}
+
 /* The page's own score, result and play cards stay in the document for screen readers. */
 body.stage-live .gsn-chrome {
   position: absolute;
@@ -23,7 +42,8 @@ body.stage-live .gsn-chrome {
   white-space: nowrap;
 }
 
-body.stage-live .gsn-chrome :is(a, button) {
+/* Nobody should get the focus onto something that cannot be seen. */
+body.stage-live .gsn-chrome :is(a, button, [tabindex]) {
   visibility: hidden;
 }
 
