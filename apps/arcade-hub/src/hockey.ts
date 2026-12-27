@@ -79,8 +79,9 @@ let game: ReturnType<typeof bootHockey> | null = null;
 /** Height the controls below the rink need to stay on screen at this viewport. */
 function reserveBelow(): number {
   // Measured, not guessed: whatever the control bar / touch pads actually take
-  // below the bezel plus the page's bottom padding. A hidden element reports a
-  // zero rect, so display:none costs nothing here.
+  // below the bezel plus the page's bottom padding. display:none costs nothing
+  // here — pads visibility is gated in CSS by [data-hockey-pads='on'] (set by
+  // padsWanted()), so a desktop viewport reserves no touch-pad height.
   const padsEl = document.querySelector<HTMLElement>('[data-testid="touch-pads"]');
   const barEl = document.querySelector<HTMLElement>('[data-testid="control-bar"]');
   const padsH =

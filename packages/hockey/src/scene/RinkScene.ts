@@ -24,7 +24,7 @@ import { HockeyEffects } from './hockeyEffects';
 import { HockeyAudio } from './hockeyAudio';
 import type { HockeyAudioSink } from './hockeyAudio';
 import { runBench } from './bench';
-import { clearHeld, emptyHumanInput, moveVector, applyHumanKey } from './inputModel';
+import { clearHeld, emptyHumanInput, moveVector, applyHumanKey, ownsRinkKey } from './inputModel';
 import type { HumanInputState } from './inputModel';
 import { wireRinkInput } from './rinkInputWiring';
 import type { RinkKeyWiring } from './rinkInputWiring';
@@ -290,6 +290,14 @@ export class RinkScene extends Phaser.Scene {
       },
       cycleSkater: () => this.cycleSkater(),
       key: (code, down) => {
+        // Parity with the page wiring: a press is owned only while the rink
+        // slot has focus and the target is not a control. A release is always
+        // honoured for a key the rink latched (see rinkInputWiring.ts).
+        if (down) {
+          if (!ownsRinkKey(code, this.keys?.isFocused() ?? false, document.activeElement)) return;
+        } else if (!this.inputState.keys.has(code)) {
+          return;
+        }
         applyHumanKey(this.inputState, code, down);
       },
       score: () => scoreSnapshot(this.match),
