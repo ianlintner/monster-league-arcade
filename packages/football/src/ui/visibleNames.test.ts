@@ -83,6 +83,9 @@ describe('retired team names never appear in player-facing text', () => {
       onPrimary: () => {},
       onSecondary: () => {},
     });
+    // The same production translation the match uses: sim enum -> registry name.
+    const homeName = displayTeamName('REAPERS');
+    const awayName = displayTeamName('DEADSKINS');
     const banners = (
       [
         'TOUCHDOWN',
@@ -97,18 +100,19 @@ describe('retired team names never appear in player-facing text', () => {
         'QUARTER_END',
         'NEUTRAL',
       ] as const satisfies readonly BannerKind[]
-    ).map((kind) => buildBroadcastBanner(kind, 'FESTER VALLEY STIFFS 21 — 14 BONEYARD REAPERS'));
+    ).map((kind) => buildBroadcastBanner(kind, `${homeName} 21 — 14 ${awayName}`));
+    const result = buildResultCard({
+      winner: 'away',
+      homeScore: 21,
+      awayScore: 14,
+      homeName,
+      awayName,
+      reason: 'SCORE',
+      forfeitLoser: null,
+    });
     const screens: Element[] = [
       buildScorebug(state),
-      buildResultCard({
-        winner: 'away',
-        homeScore: 21,
-        awayScore: 14,
-        homeName: factionName('reapers'),
-        awayName: factionName('deadskins'),
-        reason: 'SCORE',
-        forfeitLoser: null,
-      }),
+      result,
       buildControlsCard(document, { opponent: 'deadskins' }),
       bracket.element,
       ...banners,
@@ -118,11 +122,12 @@ describe('retired team names never appear in player-facing text', () => {
       expect(RETIRED.test(visibleStrings(screen).join(' '))).toBe(false);
     }
 
-    // The renamed team is actually on screen in the scorebar and bracket.
+    // The renamed team is actually on screen in the scorebar, result and bracket.
     const scoreNames = [...buildScorebug(state).querySelectorAll('.gsn-scorebug__name')].map(
       (n) => n.textContent,
     );
     expect(scoreNames).toEqual(['BONEYARD REAPERS', 'FESTER VALLEY STIFFS']);
+    expect(result.textContent).toContain('BONEYARD REAPERS 21 — 14 FESTER VALLEY STIFFS');
     expect(bracket.element.textContent).toContain('Fester Valley Stiffs');
     bracket.close();
     setup.close();
