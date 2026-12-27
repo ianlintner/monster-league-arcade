@@ -106,15 +106,21 @@ class Rig:
         out["jaw"] = frame(hrot @ rx(-head.get("jaw", 0)), neck + hrot @ (lift + jaw))
 
         for name, s in SIDES:
-            self._arm(out, pose, name, s, waist, chest)
+            self._arm(out, pose, name, s, waist, chest, pos)
             self._leg(out, pose, name, s, pos, rot)
         return out
 
-    def _arm(self, out, pose, name, s, waist, chest):
+    def _arm(self, out, pose, name, s, waist, chest, hips):
         b, a = self.b, pose["arm" + name]
         shrug = a.get("shrug", 0)
         joint = waist + chest @ np.array([s * b["shoulderX"], b["shoulderY"], b["shoulderZ"] + shrug])
-        if "reach" in a:
+        if "plant" in a:  # palm on the ground, measured from below the hips
+            x, y = a["plant"]
+            level = rz(pose["pelvis"].get("yaw", 0)) @ np.array([s * x, y, 0]) * self.arm
+            goal = np.array([hips[0], hips[1], 0]) + level + [0, 0, a.get("high", 0.12) * self.arm]
+            pole = np.array([s * a.get("poleX", 0.7), a.get("poleY", -0.4), a.get("poleZ", 0.8)])
+            up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
+        elif "reach" in a:
             goal = waist + chest @ (np.array(a["reach"]) * [s, 1, 1] * self.arm + [0, 0, b["shoulderZ"]])
             pole = chest @ np.array([s * a.get("poleX", 0.6), a.get("poleY", -0.6), a.get("poleZ", -0.6)])
             up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
@@ -124,6 +130,9 @@ class Rig:
             elbow = joint + up @ np.array([0, 0, -b["upperArm"]])
             wrist = elbow + low @ np.array([0, 0, -b["forearm"]])
         hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
+        if "plant" in a and a.get("high", 0.12) < 0.2:  # the hand lies flat, fingers the way the forearm points
+            along = _unit(np.array([*(wrist - elbow)[:2], 0.0]) + [s * 1e-3, 0, 0])
+            hand = np.stack([np.cross([0, 0, -1.0], -along), [0, 0, -1.0], -along], axis=1)
         out["arm" + name] = frame(up, joint)
         out["fore" + name] = frame(low, elbow)
         out["hand" + name] = frame(hand, wrist)

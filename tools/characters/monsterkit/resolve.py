@@ -21,8 +21,8 @@ FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth")
 
 
 def weights(extra=None, size=1.0):
-    """How loud each label votes. A line of width w wins one pixel across, never two and never none,
-    when it needs a share of w / 2, so thin lines stay whole wherever they fall on the pixel grid.
+    """How loud each label votes. A line of width w that needs a share of w / 2 always wins one pixel
+    (two only when it sits right on a border), so thin lines never break, wherever they fall.
     """
     w = np.ones(len(LABELS))
     line = 2 / (0.7 * size) - 1

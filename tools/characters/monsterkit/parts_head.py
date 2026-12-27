@@ -21,7 +21,8 @@ def helmet(h):
     k = h["helmet"]
     cx, cy, cz = k["centre"]
     r = np.array(k["size"], float)
-    shell = ellipsoid(r, "kit", (2.35, 2.25), (120, 72)).move(cx, cy, cz)
+    square = k.get("square", (2.35, 2.25))
+    shell = ellipsoid(r, "kit", square, (120, 72)).move(cx, cy, cz)
     brow, open_x, open_y, chin = k["brow"], k["openX"], k["openY"], k["chin"]
 
     def face_hole(x, y, z):
@@ -46,7 +47,7 @@ def helmet(h):
         _cracks(shell, dent)
     for x, y, z, rx_, rz_, label in k.get("marks", []):
         shell.paint(label, lambda a, b, c, x=x, y=y, z=z, u=rx_, v=rz_: ((a - x) / u) ** 2 + ((b - y) / u) ** 2 + ((c - z) / v) ** 2 < 1)
-    inner = ellipsoid(r * 0.9, "dark", (2.35, 2.25), (48, 28)).move(cx, cy, cz)
+    inner = ellipsoid(r * 0.9, "dark", square, (48, 28)).move(cx, cy, cz)
     inner.cut(face_hole).cut(below)
     rim = _rim(k, r, (cx, cy, cz))
     parts = [("head", "helmet", shell), ("head", "helmetIn", inner)]

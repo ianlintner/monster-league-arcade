@@ -77,9 +77,9 @@ class Cast:
         return a[f % len(a), meta["dirs"].index(d)], pal, view.cell(st, size)["anchor"]
 
 
-def hand_at(cid, move, f, d, size, at, side="R"):
+def hand_at(cid, move, f, d, size, at, side="R", st=None):
     """Picture position of a hand when the sprite's feet stand on ``at``, and whether it is in front."""
-    st = preview.settings(cid)
+    st = st or preview.settings(cid)
     joints = Rig(st["body"]).solve(moves.seen_from(moves.clip(move, st)[f]["pose"], view.HEADINGS[d]))
     cell, basis = view.cell(st, size), view.basis(d, st["camera"])
     m = joints["hand" + side]

@@ -44,8 +44,8 @@ def run(style):
                           "yaw": yaw, "roll": 5 * side * [0.4, 1, 0.5, -0.2][h] * s["sway"]}
         pose["chest"] = {"lean": s["lean"] * 0.75 + [0, 3, 1, -2][h], "yaw": -yaw * 2.1,
                          "roll": -6 * side * [0.4, 1, 0.6, 0][h] * s["sway"]}
-        pose["head"] = {"lean": s["look"] + [0, 5, 0, -3][h], "yaw": -yaw * 0.25, "roll": 0,
-                        "jaw": 6 + 10 * max(hang, 0), "up": -0.5 * max(hang, 0)}
+        # The head only bobs. Held still otherwise, the helmet is the same drawing in every frame.
+        pose["head"] = {"lean": s["look"], "yaw": 0, "jaw": 6 + 10 * max(hang, 0), "up": -0.5 * max(hang, 0)}
         pose["pads"] = {"rock": 7 * _wave(i, 8, 1.3) * s["pads"], "flap": 7 * hang * s["pads"], "lift": 0.7 * hang * s["pads"]}
         pose["side"] = {"footR": {"x": -0.45 * s["width"], "turn": -6}, "footL": {"x": -0.45 * s["width"], "turn": -6},
                         "armR": {"out": -0.4 * s["armOut"]}, "armL": {"out": -0.4 * s["armOut"]}}
@@ -61,7 +61,7 @@ PASSER = {  # left shoulder downfield, ball hand by the ear, eyes scanning
     "footR": {"x": 0.84, "y": -0.32, "turn": 34, "knee": 38}, "footL": {"x": 0.84, "y": 0.30, "turn": 20, "knee": 32},
     "pads": {},
     "side": {"footR": {"x": -0.46, "y": -0.20, "turn": -14, "knee": -20}, "footL": {"x": -0.46, "y": 0.22, "turn": -8, "knee": -18},
-             "armR": {"reach": [0, -0.32, 0.04]}, "armL": {"reach": [-0.16, 0.24, -0.04]}},
+             "armR": {"reach": [0, -0.22, 0.04]}, "armL": {"reach": [-0.26, 0.30, 0.0]}},
 }
 LINEMAN = {  # weight low and forward, fists ready to strike
     "pelvis": {"z": -0.36, "lean": 20, "y": -0.16}, "chest": {"lean": 22}, "head": {"lean": -6, "jaw": 8},
@@ -92,7 +92,7 @@ def stance(style):
               "chest": {"lean": base["chest"]["lean"] + 2.0 * a * depth},
               "head": {"yaw": base["head"].get("yaw", 0) + look * SCAN[i], "jaw": base["head"].get("jaw", 0) + 5 * late * depth},
               "pads": {"flap": 4 * late * depth, "lift": 0.5 * late * depth}}
-        out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130)})
+        out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130), "hands": style.get("hands")})
     return out
 
 
@@ -128,7 +128,10 @@ def clip(move, settings):
     style = merge({k: v for k, v in settings["moves"].items() if not isinstance(v, dict)}, settings["moves"].get(move))
     if move not in BOOK:
         from . import moves_action  # noqa: F401  (registers the action moves)
-    return BOOK[move](style)
+    out = BOOK[move](style)
+    for shot in out:  # heavy bodies take longer over everything
+        shot["ms"] = round(shot["ms"] * style.get("tempo", 1.0))
+    return out
 
 
 def seen_from(pose, heading):
@@ -137,7 +140,7 @@ def seen_from(pose, heading):
     Seen from the side, a wide stance puts one boot far above the other and hides an arm behind the
     head. ``pose["side"]`` holds small changes that fade in as the body turns sideways.
     """
-    change, share = pose.get("side"), abs(np.sin(np.radians(heading)))
+    change, share = pose.get("side"), float(np.sin(np.radians(heading)) ** 2)
     if not change or share < 0.05:
         return pose
     out = {k: v for k, v in pose.items() if k != "side"}

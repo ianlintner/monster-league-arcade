@@ -190,7 +190,43 @@ def repaint(frames, pal, names, prompt, style_images, out, call=None):
     return done
 
 
-def load_frames(cid, move, dirs, size=1.0):
+SEEN = {
+    "N": "seen from behind, running away from us", "S": "seen from the front, running towards us",
+    "E": "seen from the side, running to the right", "W": "seen from the side, running to the left",
+    "NE": "seen from behind at an angle, running away to the right", "SE": "seen from the front at an angle, running to the lower right",
+    "NW": "seen from behind at an angle, running away to the left", "SW": "seen from the front at an angle, running to the lower left",
+}
+
+
+def order(st, move, first, count, total, heading):
+    """The painter's brief for up to four frames of one move."""
+    return (
+        "Image 1 is our target art: a 16-bit style football game picture. Image 2 is the approved model sheet of one character. "
+        f"Image 3 is a pose guide made from a 3D dummy: a 2 by 2 grid with {count} consecutive frames (frames {first + 1} to {first + count} "
+        f"of {total}, reading order) of the character's {move}, {SEEN[heading]}. "
+        "Repaint the frames of image 3 as finished hand-made pixel art of the character of image 2, in the style of image 1: one figure per cell, "
+        "exactly the same pose, limb positions, size and place in the cell as in image 3, same viewing direction in all of them. "
+        f"CHARACTER (identical in every frame): {st['paint']['who']}. RULES: {st['paint']['rules']} "
+        "Animation frames: helmet, pads, trims and stripes keep the same shape, size, colours and shading in all frames, only the pose changes. "
+        "Near-black outlines and gaps, chunky hand-placed square pixels, 4 or 5 clear tones per material, small bright highlights on the upper left "
+        f"of every form, no gradients, no blur. Jersey number {st['number']} where the chest or the back is visible. "
+        "Fully transparent background, no ground, no shadow, no motion lines, no grid lines, no text."
+    )
+
+
+def repaint_move(cid, move, headings, style_picture, model_picture, out, call=None):
+    """Route 2 for one move at full size: paint four frames at a time, then bring them to the grid."""
     st = preview.settings(cid)
-    a, meta = preview.finished(cid, move, size, st, dirs)
-    return a, meta, preview.colours(st)
+    pal, names = preview.colours(st), st["palette"]["slots"]
+    a, meta = preview.finished(cid, move, 1.0, st, headings)
+    done = np.zeros_like(a)
+    for d, heading in enumerate(headings):
+        for first in range(0, len(a), 4):
+            frames = [a[i, d] for i in range(first, min(first + 4, len(a)))]
+            got = repaint(frames, pal, names, order(st, move, first, len(frames), len(a), heading), [style_picture, model_picture],
+                          Path(out) / f"{move}-{heading}-{first // 4}.png", call)
+            for i, (slots, overlap) in enumerate(got):
+                done[first + i, d] = slots
+            print(heading, first // 4, "overlap with the guide", [o for _, o in got], flush=True)
+    np.savez_compressed(Path(out) / f"{move}.npz", slots=done, dirs=headings)
+    return done

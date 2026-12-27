@@ -42,7 +42,7 @@ class Marker:
 
     def dot(self, x, y, slot, allowed):
         h, w = self.out.shape
-        if 0 <= x < w and 0 <= y < h and self.out[y, x] and self.parts[self.part[y, x]] in allowed:
+        if 0 <= x < w and 0 <= y < h and self.cover[y, x] > 110 and self.out[y, x] and self.parts[self.part[y, x]] in allowed:
             self.out[y, x] = slot
 
     def spot(self, d, flip):
@@ -56,6 +56,9 @@ class Marker:
         wide = max(1, round(w * self.size * min(1.0, face * d.get("wrap", 1.25))))
         tall = max(1, round(h * self.size))
         px, py, _ = self.place(d["joint"], at)
+        if d.get("pair"):  # two eyes stay on one row unless the head clearly tilts
+            twin = self.place(d["joint"], at * [-1, 1, 1])[1]
+            py = (py + twin) / 2 if abs(py - twin) < 1.6 * self.size else py
         x0, y0 = int(np.floor(px - wide / 2 + 0.5)), int(np.floor(py - tall / 2 + 0.5))
         for y in range(y0, y0 + tall):
             for x in range(x0, x0 + wide):

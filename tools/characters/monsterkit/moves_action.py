@@ -20,12 +20,17 @@ def hand(x, y, z, pole=(0.7, -0.5, -0.7), **k):
     return {"reach": [x, y, z], "poleX": pole[0], "poleY": pole[1], "poleZ": pole[2], **k}
 
 
+def plant(x, y, high=0.12, **k):
+    """A hand on the ground."""
+    return {"plant": [x, y], "high": high, **k}
+
+
 def leg(hip, knee, toe=-20, splay=9, turn=10):
     return {"hip": hip, "knee": knee, "toe": toe, "splay": splay, "turn": turn}
 
 
-def foot(x, y, z=0.0, toe=0, heel=0, turn=16, knee=18):
-    return {"x": x, "y": y, "z": z, "toe": toe, "heel": heel, "turn": turn, "knee": knee}
+def foot(x, y, z=0.0, toe=0, heel=0, turn=16, knee=18, **k):
+    return {"x": x, "y": y, "z": z, "toe": toe, "heel": heel, "turn": turn, "knee": knee, **k}
 
 
 def body(z, lean, yaw=0, roll=0, x=0.0, y=0.0):
@@ -42,6 +47,13 @@ def pose(pelvis, chest, head, arm_r, arm_l, right, left, pads=None):
     for side, limb in (("R", right), ("L", left)):
         out[("foot" if "heel" in limb else "leg") + side] = limb
     return out
+
+
+ARMS_IN = {"armR": {"plant": [-0.55, 0.0]}, "armL": {"plant": [-0.55, 0.0]}}  # seen from the side they lie along the body
+
+
+def lying(p, side=ARMS_IN):
+    return {**p, "side": side}
 
 
 def frame(p, ms, event=None, hands=None):
@@ -71,15 +83,16 @@ def dive(style):
     ahead = lambda s, o, e: arm(s, o, e, 0, wrist=-8)
     flat = {"lift": 0.8, "rock": -8}
     rest = stance_pose(style)
+    slide = {"armR": {"plant": [-0.30, 0.1]}, "armL": {"plant": [-0.30, 0.1]}}
     return [
         frame(pose(body(-0.42, 30), turn(24), turn(4), arm(-52, 26, 46), arm(-52, 26, 46), foot(0.44, -0.36, heel=24), foot(0.44, 0.26)), 70),
         frame(pose(body(-0.14, 54, y=0.10), turn(12), turn(16), ahead(118, 22, 34), ahead(118, 22, 34), foot(0.36, -0.74, heel=62), leg(34, 74)), 60, "launch", OPEN),
-        frame(pose(body(-0.12, 76, y=0.08), turn(2), turn(34), ahead(164, 20, 12), ahead(158, 24, 14), leg(-12, 24, -46), leg(4, 40, -46), flat), 70, None, OPEN),
-        frame(pose(body(-0.40, 86, y=0.06), turn(-6), turn(44), ahead(168, 16, 8), ahead(166, 18, 8), leg(-14, 14, -52), leg(-8, 22, -52), flat), 70, "contact", OPEN),
-        frame(pose(body(-0.84, 90, y=0.04), turn(-14), turn(48), ahead(158, 24, 16), ahead(154, 28, 18), leg(-20, 52, -50), leg(-14, 66, -50), {"lift": 1.6, "flap": 10}), 70, "land", OPEN),
-        frame(pose(body(-0.90, 90), turn(-4), turn(62), ahead(162, 30, 14), ahead(156, 34, 18), leg(-2, 10, -52, 14), leg(2, 18, -52, 14), {"lift": -0.6}), 110, None, OPEN),
-        frame(pose(body(-0.89, 88), turn(-8), turn(56), arm(62, 58, 112), arm(62, 58, 112), leg(4, 14, -48, 14), leg(18, 50, -40, 16)), 110, None, OPEN),
-        frame(pose(body(-0.62, 62), turn(4), turn(34), arm(74, 24, 18), arm(74, 24, 18), leg(58, 104, -36, 14), leg(66, 96, -30, 16)), 90, None, OPEN),
+        frame(pose(body(-0.12, 76, y=0.08), turn(2), turn(34), ahead(164, 20, 12), ahead(158, 24, 14), leg(-16, 10, -46), leg(12, 56, -46), flat), 70, None, OPEN),
+        frame(pose(body(-0.40, 86, y=0.06), turn(-6), turn(44), ahead(168, 16, 8), ahead(166, 18, 8), leg(-18, 6, -52), leg(2, 34, -52), flat), 70, "contact", OPEN),
+        frame(pose(body(-0.84, 90, y=0.04), turn(-14), turn(48), ahead(158, 24, 16), ahead(154, 28, 18), leg(-20, 34, -50), leg(-12, 62, -50), {"lift": 1.6, "flap": 10}), 70, "land", OPEN),
+        frame(lying(pose(body(-0.90, 90), turn(-4), turn(62), plant(0.80, 2.00, poleZ=0.3), plant(0.90, 1.90, poleZ=0.3), leg(-2, 6, -52, 14), leg(4, 22, -52, 14), {"lift": -0.6}), slide), 110, None, OPEN),
+        frame(lying(pose(body(-0.89, 88), turn(-10), turn(56), plant(1.05, 0.95), plant(1.05, 1.05), leg(4, 14, -48, 14), leg(18, 50, -40, 16)), slide), 110, None, OPEN),
+        frame(lying(pose(body(-0.66, 60), turn(4), turn(34), plant(0.86, 1.02), plant(0.86, 1.12), leg(52, 98, -36, 14), leg(64, 100, -30, 16)), slide), 90, None, OPEN),
         frame(pose(body(-0.46, 40), turn(18), turn(14), arm(50, 24, 30), arm(26, 26, 60), foot(0.52, -0.40, heel=34), foot(0.50, 0.26)), 90),
         frame(merge(rest, {"pelvis": {"z": -0.32, "lean": 22}, "chest": {"lean": 18}}), 90),
     ]
@@ -87,30 +100,30 @@ def dive(style):
 
 def fall(style):
     """Struck from the front: head snaps, feet leave the ground, back slams down, one bounce, stillness."""
+    beside = {"armR": {"out": -40}, "armL": {"out": -46}}
     return [
-        frame(pose(body(-0.12, -14, y=-0.04), turn(-22, 8), turn(-34, 6, jaw=26), arm(66, 34, 30), arm(76, 40, 38), foot(0.40, -0.10), foot(0.42, 0.26, toe=16), {"lift": 1.4, "flap": 12}), 90, "hit", OPEN),
-        frame(pose(body(0.14, -38), turn(-14, 10), turn(-22, 8, jaw=30), arm(84, 70, 20), arm(70, 84, 26), leg(46, 34, 6), leg(62, 48, 4), {"lift": 1.8, "flap": 14}), 70, None, OPEN),
-        frame(pose(body(0.02, -66), turn(-10, 6), turn(-46, 4, jaw=22), arm(104, 76, 18), arm(96, 88, 22), leg(44, 22, 8), leg(60, 36, 4), {"lift": 1.4}), 70, None, OPEN),
-        frame(pose(body(-0.78, -84), turn(-4), turn(-78, 0, jaw=30), arm(30, 92, 24), arm(26, 98, 28), leg(74, 30, 0), leg(92, 44, 0), {"lift": -1.2, "flap": -8}), 80, "land", OPEN),
-        frame(pose(body(-0.62, -80), turn(10), turn(-52, 4, jaw=14), arm(52, 72, 34), arm(48, 80, 40), leg(52, 62, -10), leg(66, 80, -10), {"lift": 1.4, "flap": 10}), 80, None, OPEN),
-        frame(pose(body(-0.88, -90), turn(-2), turn(-86, 6, jaw=20), arm(14, 84, 26), arm(8, 90, 24), leg(30, 40, -8, 14), leg(44, 62, -8, 14), {"lift": -0.8}), 90, None, OPEN),
-        frame(pose(body(-0.89, -90), turn(-2), turn(-88, 16, jaw=12), arm(8, 74, 20), arm(4, 82, 20), leg(8, 12, -26, 16, 24), leg(16, 30, -20, 16, 24)), 110, None, OPEN),
-        frame(pose(body(-0.90, -90), turn(-2), turn(-88, 26, jaw=8), arm(6, 70, 18), arm(2, 78, 18), leg(4, 8, -30, 18, 28), leg(10, 22, -24, 18, 28)), 360, "down", OPEN),
+        frame(pose(body(-0.12, -14, y=-0.04), turn(-22, 8), turn(-34, 6, jaw=26), arm(58, 34, 30), arm(68, 40, 38), foot(0.40, -0.10), foot(0.42, 0.26, toe=16), {"lift": 1.4, "flap": 12}), 90, "hit", OPEN),
+        frame(lying(pose(body(0.14, -38), turn(-14, 10), turn(-22, 8, jaw=30), arm(66, 62, 22), arm(56, 74, 28), leg(46, 34, 6), leg(62, 48, 4), {"lift": 1.8, "flap": 14}), beside), 70, None, OPEN),
+        frame(lying(pose(body(0.02, -66), turn(-10, 6), turn(-46, 4, jaw=22), arm(72, 66, 20), arm(62, 78, 24), leg(44, 22, 8), leg(60, 36, 4), {"lift": 1.4}), beside), 70, None, OPEN),
+        frame(lying(pose(body(-0.78, -84), turn(-4), turn(-78, 0, jaw=30), plant(1.42, -0.86), plant(1.36, -1.10), leg(74, 30, 0), leg(92, 44, 0), {"lift": -1.2, "flap": -8})), 80, "land", OPEN),
+        frame(lying(pose(body(-0.66, -78), turn(8), turn(-52, 4, jaw=14), plant(1.40, -0.80, 0.42), plant(1.34, -1.04, 0.42), leg(52, 62, -10), leg(66, 80, -10), {"lift": 1.4, "flap": 10})), 80, None, OPEN),
+        frame(lying(pose(body(-0.88, -90), turn(-2), turn(-86, 6, jaw=20), plant(1.44, -0.76), plant(1.38, -1.12), leg(30, 40, -8, 14), leg(44, 62, -8, 14), {"lift": -0.8})), 90, None, OPEN),
+        frame(lying(pose(body(-0.89, -90), turn(-2), turn(-88, 16, jaw=12), plant(1.44, -0.72), plant(1.38, -1.14), leg(8, 12, -26, 16, 24), leg(16, 30, -20, 16, 24))), 110, None, OPEN),
+        frame(lying(pose(body(-0.90, -90), turn(-2), turn(-88, 26, jaw=8), plant(1.44, -0.70), plant(1.38, -1.16), leg(4, 8, -30, 18, 28), leg(10, 22, -24, 18, 28))), 360, "down", OPEN),
     ]
 
 
 def getup(style):
-    """Sit up, plant a foot, push off the knee, stand, shake it off."""
+    """Sit up, tuck the feet, rise over one knee, stand, shake it off."""
     rest = stance_pose(style)
-    prop = arm(-46, 30, 22)
-    wide = lambda y: foot(0.50, y)
+    up = {"poleZ": 1.6}
     return [
-        frame(pose(body(-0.89, -84), turn(10), turn(-62, 14), arm(4, 54, 30), arm(2, 60, 30), leg(14, 24, -20, 14), leg(28, 58, -10, 14)), 110, None, OPEN),
-        frame(pose(body(-0.86, -46, y=-0.10), turn(26), turn(-10, 6), prop, arm(-30, 34, 40), leg(56, 74, 0, 14), leg(66, 104, 0, 14), {"lift": 0.8}), 90, None, OPEN),
-        frame(pose(body(-0.80, -12, y=-0.12), turn(34), turn(8), arm(-34, 30, 24), arm(52, 24, 40), leg(84, 128, 0, 16), leg(92, 116, 0, 16)), 90, None, OPEN),
+        frame(lying(pose(body(-0.89, -80), turn(12), turn(-58, 14), plant(1.24, -0.66), plant(1.20, -0.80), foot(0.42, 1.10, turn=10, **up), foot(0.42, 0.86, turn=10, **up))), 110, None, OPEN),
+        frame(lying(pose(body(-0.86, -40, y=-0.10), turn(28), turn(-8, 6), plant(0.98, -0.66), arm(-20, 34, 40), foot(0.44, 0.78, turn=12, **up), foot(0.44, 0.56, turn=12, **up), {"lift": 0.8}), {"armR": {"plant": [-0.30, 0.0]}}), 90, None, OPEN),
+        frame(pose(body(-0.76, 4, y=-0.12), turn(34), turn(8), plant(0.92, -0.30), arm(56, 24, 40), foot(0.50, 0.26, turn=16, **up), foot(0.50, 0.48, turn=16, **up)), 90, None, OPEN),
         frame(pose(body(-0.62, 26, y=-0.06), turn(24), turn(18), arm(26, 24, 40), arm(54, 24, 46), leg(24, 112, -40, 12), foot(0.42, 0.34)), 90),
         frame(pose(body(-0.46, 36), turn(20), turn(22), arm(10, 26, 50), arm(46, 24, 52), foot(0.44, -0.42, heel=40), foot(0.46, 0.30)), 90),
-        frame(pose(body(-0.30, 24), turn(18), turn(26, 0, jaw=10), arm(8, 26, 40), arm(8, 26, 40), wide(-0.24), wide(0.20), {"lift": -0.8}), 100),
+        frame(pose(body(-0.30, 24), turn(18), turn(26, 0, jaw=10), arm(8, 26, 40), arm(8, 26, 40), foot(0.54, -0.24), foot(0.54, 0.22), {"lift": -0.8}), 100),
         frame(merge(rest, {"pelvis": {"z": -0.24}, "chest": {"lean": 12}, "head": {"lean": 6, "yaw": 30, "roll": 8}, "pads": {"rock": 6}}), 80),
         frame(merge(rest, {"pelvis": {"z": -0.22}, "head": {"lean": 2, "yaw": -28, "roll": -8}, "pads": {"rock": -6}}), 80),
         frame(merge(rest, {"pelvis": {"z": -0.22}}), 90),

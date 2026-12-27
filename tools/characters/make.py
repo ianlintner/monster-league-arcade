@@ -4,6 +4,8 @@
   make.py guide  skeleton-qb                              # the open pose from eight sides
   make.py sample skeleton-qb --moves run --dirs N,S,E     # Blender, on the host in BLENDER_HOST
   make.py look   skeleton-qb --moves run --dirs N,S,E     # finished frames as a picture to judge
+  make.py pack   skeleton-qb                              # trimmed frames, four sheets and one JSON for the game
+  make.py repaint skeleton-qb --moves run --dirs N,S,E --style TARGET.png --model SHEET.png   # route 2, for comparison
 """
 
 from __future__ import annotations
@@ -60,9 +62,30 @@ def look(a):
                   Path(a.out) if a.out else BUILD / a.id / "look.png", a.scale, a.back)
 
 
+def pack(a):
+    from monsterkit import pack as packer
+
+    packer.pack(a.id, Path(a.out) if a.out else packer.PUBLIC)
+
+
+def repaint(a):
+    from PIL import Image
+
+    from monsterkit import repaint as painter
+
+    def plain(path):
+        im = Image.open(path).convert("RGBA")
+        out = Image.new("RGB", im.size, (255, 255, 255))
+        out.paste(im, (0, 0), im)
+        return out
+
+    for move in a.moves.split(","):
+        painter.repaint_move(a.id, move, a.dirs.split(","), plain(a.style), plain(a.model), Path(a.out) if a.out else BUILD / a.id / "painted")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("cmd", choices=["guide", "sample", "look"])
+    p.add_argument("cmd", choices=["guide", "sample", "look", "pack", "repaint"])
     p.add_argument("id")
     p.add_argument("--moves", default="all")
     p.add_argument("--dirs", default="all")
@@ -71,8 +94,10 @@ def main():
     p.add_argument("--scale", type=int, default=6)
     p.add_argument("--out")
     p.add_argument("--back", default="grass")
+    p.add_argument("--style", help="repaint: a picture in the wanted style")
+    p.add_argument("--model", help="repaint: a painted model sheet of the character")
     a = p.parse_args()
-    {"guide": sample, "sample": sample, "look": look}[a.cmd](a)
+    {"guide": sample, "sample": sample, "look": look, "pack": pack, "repaint": repaint}[a.cmd](a)
 
 
 if __name__ == "__main__":
