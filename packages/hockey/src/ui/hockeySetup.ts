@@ -1,0 +1,101 @@
+/**
+ * Pure setup contract for a full hockey match: team picks, CPU tier and one or
+ * two human players. Kept free of DOM/Phaser so it can be unit-tested and so
+ * the page entry and the setup screen read exactly the same defaults.
+ */
+import type { FactionId } from '@monster-league/shared-core';
+import type { CpuLevel, MatchConfig } from '../sim/types';
+
+export interface HockeySetup {
+  home: FactionId;
+  away: FactionId;
+  /** Number of local human players: 1 (home) or 2 (home and away). */
+  players: 1 | 2;
+  cpu: CpuLevel;
+}
+
+export const FACTION_IDS: readonly FactionId[] = [
+  'reapers',
+  'deadskins',
+  'nightstalkers',
+  'ghouls',
+];
+export const CPU_IDS: readonly CpuLevel[] = ['easy', 'normal', 'nasty'];
+export const DEFAULT_HOCKEY_SETUP: HockeySetup = {
+  home: 'nightstalkers',
+  away: 'ghouls',
+  players: 1,
+  cpu: 'easy',
+};
+export const HOCKEY_SETUP_STORAGE_KEY = 'monster-league:hockey-setup:v1';
+/** E2E/page seam: direct ?home=&away= URLs boot straight into the rink. */
+export const SKIP_HOCKEY_SETUP_KEY = 'mla.hockey.skipSetup';
+export const SETUP_PARAMS = ['home', 'away', 'cpu', 'players', 'seed'];
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (options as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+/** Never let an invalid save or URL turn into a broken match. */
+export function normalizeHockeySetup(raw: unknown): HockeySetup {
+  const data = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const home = oneOf(data.home, FACTION_IDS, DEFAULT_HOCKEY_SETUP.home);
+  const away = oneOf(data.away, FACTION_IDS, DEFAULT_HOCKEY_SETUP.away);
+  return {
+    home,
+    away: away === home ? FACTION_IDS.find((id) => id !== home)! : away,
+    players: data.players === 2 ? 2 : 1,
+    cpu: oneOf(data.cpu, CPU_IDS, DEFAULT_HOCKEY_SETUP.cpu),
+  };
+}
+
+/** True when a stranger arriving at /hockey/ should see the setup screen. */
+export function shouldShowHockeySetup(search: string, storage: Pick<Storage, 'getItem'> | null): boolean {
+  const params = new URLSearchParams(search);
+  if (SETUP_PARAMS.some((key) => params.has(key))) return false;
+  try {
+    if (storage?.getItem(SKIP_HOCKEY_SETUP_KEY) === '1') return false;
+  } catch {
+    /* private mode: the setup screen still works */
+  }
+  return true;
+}
+
+export function loadHockeySetup(storage: Pick<Storage, 'getItem'> | null): HockeySetup {
+  try {
+    const raw = storage?.getItem(HOCKEY_SETUP_STORAGE_KEY);
+    if (!raw) return DEFAULT_HOCKEY_SETUP;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || (parsed as { v?: unknown }).v !== 1) {
+      return DEFAULT_HOCKEY_SETUP;
+    }
+    return normalizeHockeySetup(parsed);
+  } catch {
+    return DEFAULT_HOCKEY_SETUP;
+  }
+}
+
+/** Save failures (private mode) never stop the match. */
+export function saveHockeySetup(setup: HockeySetup, storage: Pick<Storage, 'setItem'> | null): void {
+  try {
+    storage?.setItem(HOCKEY_SETUP_STORAGE_KEY, JSON.stringify({ v: 1, ...setup }));
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Convert the setup into the sim's match config. */
+export function hockeyConfigFor(setup: HockeySetup, seed: number): MatchConfig {
+  return {
+    seed,
+    periodSeconds: 60,
+    periods: 3,
+    homeFaction: setup.home,
+    awayFaction: setup.away,
+    humans: setup.players === 2 ? ['home', 'away'] : ['home'],
+    homeCpu: setup.cpu,
+    awayCpu: setup.cpu,
+  };
+}

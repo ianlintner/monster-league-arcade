@@ -20,9 +20,21 @@ export interface HockeyDebugHandle {
     puckRadiusPx: number;
     frame: CameraFrame;
     frameMs: number[];
+    paused: boolean;
   };
   /** Advance N sim ticks deterministically (for scripted screenshots/tests). */
   advance(ticks: number): void;
+  /** Freeze or resume the match clock and puck (the pause screen owns this). */
+  pause(on: boolean): void;
+  isPaused(): boolean;
+  /** Final scoreboard data for the results screen. */
+  matchResult(): {
+    home: number;
+    away: number;
+    winner: 'home' | 'away' | null;
+    reason: string;
+    shootout: { home: number; away: number } | null;
+  };
   /** Force a shot from the controlled skater and render it. */
   demoShot(): void;
   /** Force a goal into the right net and render it. */

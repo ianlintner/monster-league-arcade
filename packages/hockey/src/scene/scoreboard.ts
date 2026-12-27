@@ -39,6 +39,8 @@ export function finalBanner(m: MatchState): string {
   const score = `${m.stats.goals.home} - ${m.stats.goals.away}`;
   const who = (t: 'home' | 'away'): string => (t === 'home' ? 'HOME WINS' : 'AWAY WINS');
   if (m.endReason === 'CARNAGE' && m.winner) return `FINAL  ${score}\n${who(m.winner)} ON CARNAGE`;
+  if (m.endReason === 'SHOOTOUT' && m.shootout && m.winner)
+    return `FINAL  ${score}\n${who(m.winner)} IN A SHOOTOUT`;
   if (m.winner === null) return `FINAL  ${score}\nTIE GAME`;
   return `FINAL  ${score}\n${who(m.winner)}`;
 }

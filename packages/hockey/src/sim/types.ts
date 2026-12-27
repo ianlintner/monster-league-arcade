@@ -35,6 +35,7 @@ export const PENALTY_SECONDS = 4;
 export const STALL_LIMIT_SECONDS = 10;
 export const CARNAGE_LIMIT = 6;
 export const PENALTY_BOX_SECONDS = 20;
+export const SHOOTOUT_ROUNDS = 3;
 /** Simulated seconds (clock + every stoppage) a 3 x 60s match must land inside. */
 export const MATCH_MIN_SECONDS = 240;
 export const MATCH_MAX_SECONDS = 360;
@@ -88,6 +89,7 @@ export type EventKind =
   | 'period_end'
   | 'match_end'
   | 'board_rebound'
+  | 'shootout'
   | 'turbo';
 
 export interface SimEvent {
@@ -159,7 +161,7 @@ export interface MatchState {
   stats: Stats;
   events: SimEvent[];
   winner: TeamId | null;
-  endReason: 'SCORE' | 'TIE' | 'CARNAGE' | null;
+  endReason: 'SCORE' | 'TIE' | 'CARNAGE' | 'SHOOTOUT' | null;
   /** Seconds of live play since the puck last moved, was carried, shot, checked or stripped. */
   sinceAction: number;
   /** Countdown for FACEOFF / GOAL / PENALTY / PERIOD_END stoppages. */
@@ -175,6 +177,12 @@ export interface MatchState {
   lastSavedShot: number;
   /** Team that ran out of penalty rope last (carnage), set when the match ends. */
   fatigueTeam: TeamId | null;
+  /** Short tie-breaker played immediately after the final horn. */
+  shootout: {
+    home: number;
+    away: number;
+    rounds: Array<{ team: TeamId; scored: boolean }>;
+  } | null;
 }
 
 export function otherTeam(team: TeamId): TeamId {

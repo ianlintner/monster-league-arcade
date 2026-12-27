@@ -3,25 +3,36 @@ import { buildScorebug } from '@monster-league/shared-core/ui';
 import { AudioManager } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
+import {
+  DEFAULT_HOCKEY_SETUP,
+  hockeyConfigFor,
+  loadHockeySetup,
+  mountHockeyOverlay,
+  normalizeHockeySetup,
+  saveHockeySetup,
+  shouldShowHockeySetup,
+  type HockeySetup,
+} from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
 import { asCpu, asFaction, parseClockText, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
+import { SKIP_HOCKEY_SETUP_KEY } from '@monster-league/hockey';
 
 initChrome();
 document.body.classList.add('gsn-hockey-live');
 
 const params = new URLSearchParams(location.search);
-const home = asFaction(params.get('home'), 'nightstalkers');
-const away = asFaction(params.get('away'), 'ghouls');
-const humans = params.get('humans') === 'away' ? (['away'] as const) : (['home'] as const);
-const cfg = {
-  seed: parseSeed(params.get('seed')),
-  homeFaction: home,
-  awayFaction: away,
-  humans: [...humans],
-  homeCpu: asCpu(params.get('cpu'), 'easy'),
-  awayCpu: asCpu(params.get('cpu'), 'normal'),
-};
+const directConfig = params.has('home') || params.has('away') || params.has('cpu') || params.has('seed');
+const urlSetup: HockeySetup = normalizeHockeySetup({
+  home: asFaction(params.get('home'), DEFAULT_HOCKEY_SETUP.home),
+  away: asFaction(params.get('away'), DEFAULT_HOCKEY_SETUP.away),
+  cpu: asCpu(params.get('cpu'), DEFAULT_HOCKEY_SETUP.cpu),
+  players: params.get('players') === '2' ? 2 : 1,
+});
+const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup(window.localStorage);
+
+let home = initialSetup.home;
+let away = initialSetup.away;
 
 const scorebug = document.getElementById('scorebug');
 
@@ -38,11 +49,7 @@ function scorebugRow(snap: ScoreSnapshot): HTMLElement {
   return row;
 }
 
-/**
- * The DOM scorebug mirrors the canvas HUD from one snapshot: both read the
- * scene's `scoreSnapshot`, and this replaces the row only when a displayed
- * value actually changed, never once per tick.
- */
+/** The DOM scorebug only re-renders when a displayed value changed. */
 function mountScorebug(host: HTMLElement | null): (snap: ScoreSnapshot) => void {
   let shown = '';
   let current: HTMLElement | null = null;
@@ -75,13 +82,11 @@ wireMuteControls(audio);
 const host = document.getElementById('game');
 const stage = (host?.closest('.gsn-stage') as HTMLElement | null) ?? host;
 let game: ReturnType<typeof bootHockey> | null = null;
+const scene = (): HockeyDebugHandle | undefined =>
+  (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
 
 /** Height the controls below the rink need to stay on screen at this viewport. */
 function reserveBelow(): number {
-  // Measured, not guessed: whatever the control bar / touch pads actually take
-  // below the bezel plus the page's bottom padding. display:none costs nothing
-  // here — pads visibility is gated in CSS by [data-hockey-pads='on'] (set by
-  // padsWanted()), so a desktop viewport reserves no touch-pad height.
   const padsEl = document.querySelector<HTMLElement>('[data-testid="touch-pads"]');
   const barEl = document.querySelector<HTMLElement>('[data-testid="control-bar"]');
   const padsH =
@@ -92,10 +97,10 @@ function reserveBelow(): number {
     barEl && getComputedStyle(barEl).display !== 'none' ? barEl.getBoundingClientRect().height : 0;
   const chromeEl = document.querySelector('.gsn-chrome');
   const bottomPad = chromeEl ? parseFloat(getComputedStyle(chromeEl).paddingBottom) || 0 : 0;
-  // Small margins between stage, banner and pads.
   return padsH + barH + bottomPad + 12;
 }
 
+let refreshing = false;
 /** Size the canvas to one 16:9 box from the space left in the viewport. */
 function relayout(): void {
   if (!host) return;
@@ -115,11 +120,6 @@ function relayout(): void {
     devicePixelRatio: window.devicePixelRatio || 1,
   });
   applyCanvasBox(canvas, box);
-  // Phaser FIT (re)reads the parent box and the canvas bounds on refresh(), and
-  // also rewrites the canvas style to the parent's size; put our 16:9 box back
-  // and refresh once more so pointer coordinates use the box actually drawn.
-  // Guarded: Phaser can emit `resize` from inside refresh, so we do not
-  // re-enter relayout from our own call.
   if (refreshing) return;
   refreshing = true;
   try {
@@ -130,39 +130,68 @@ function relayout(): void {
     refreshing = false;
   }
 }
-let refreshing = false;
 
-if (host) {
-  const render = mountScorebug(scorebug);
-  render({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
-  // The rink slot (the bezel around the canvas) is the page's gameplay focus
-  // target. Wire it before boot so Phaser's parent element is already the
-  // focusable slot; clicking or tapping the rink focuses it, and gameplay keys
-  // apply only while it has focus (buttons keep their own Space/Enter/Tab).
+const renderScorebug = mountScorebug(scorebug);
+
+/** Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. */
+function startMatch(setup: HockeySetup): void {
+  saveHockeySetup(setup, window.localStorage);
+  try {
+    window.localStorage.setItem(SKIP_HOCKEY_SETUP_KEY, '1');
+  } catch {
+    /* private mode */
+  }
+  home = setup.home;
+  away = setup.away;
+  document.body.dataset.hockeyMatch = 'on';
+  renderScorebug({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
+  game?.destroy?.(true);
+  game = null;
+  if (!host) return;
   host.setAttribute('tabindex', '0');
   host.dataset.hockeyFocus = 'rink';
   host.addEventListener('pointerdown', () => host.focus({ preventScroll: true }));
   game = bootHockey(host, {
-    config: cfg,
+    config: hockeyConfigFor(setup, parseSeed(params.get('seed'))),
     audioSink: audio,
     reducedMotion: reduced,
-    onScore: render,
+    onScore: renderScorebug,
+    onMatchEnd: (result) => {
+      document.body.dataset.hockeyMatch = 'over';
+      overlay.showResults({
+        ...result,
+        homeName: factionName(home),
+        awayName: factionName(away),
+      });
+    },
   });
-  // Phaser creates the canvas right after boot; size it once it exists. Any
-  // later Phaser resize (rotations, zoom, dpr) re-applies the same box so the
-  // canvas style and pointer coordinates never drift apart.
   game.events.once('ready', relayout);
   game.scale?.on?.('resize', relayout);
   setTimeout(relayout, 0);
+  window.requestAnimationFrame(() => host.focus({ preventScroll: true }));
 }
 
-/**
- * Wire the touch pads to the scene's input model: every order the keyboard can
- * give (switch skater, pass, check, turbo hold, shoot) is a button here.
- */
+function factionName(id: HockeySetup['home']): string {
+  return id.toUpperCase().replace(/S$/, '');
+}
+
+const overlay = mountHockeyOverlay({
+  host: document.getElementById('hockey-overlay') ?? document.body,
+  initial: initialSetup,
+  onFaceoff: (setup) => startMatch(setup),
+  onResume: () => scene()?.pause(false),
+  onRestart: () => startMatch(initialSetupFromStorage()),
+  onBack: () => {
+    window.location.href = '/';
+  },
+});
+
+function initialSetupFromStorage(): HockeySetup {
+  return loadHockeySetup(window.localStorage);
+}
+
+/** Wire the touch pads to the scene's input model. */
 function wireTouchPads(): void {
-  const scene = (): HockeyDebugHandle | undefined =>
-    (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
   document.querySelectorAll<HTMLElement>('[data-hockey-order]').forEach((pad) => {
     const order = pad.dataset.hockeyOrder as 'pass' | 'shoot' | 'check' | 'turbo' | 'switch';
     const down = (e: Event): void => {
@@ -185,6 +214,35 @@ function wireTouchPads(): void {
   });
 }
 wireTouchPads();
+
+/** Pause control: the toolbar button and the P key share one path. */
+function togglePause(): void {
+  const s = scene();
+  if (!s || !document.body.dataset.hockeyMatch) return;
+  if (s.isPaused()) {
+    s.pause(false);
+    overlay.close();
+  } else {
+    s.pause(true);
+    overlay.showPause();
+  }
+}
+document
+  .querySelectorAll<HTMLElement>('[data-testid="hockey-pause"]')
+  .forEach((button) => button.addEventListener('click', togglePause));
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'KeyP' && !event.repeat && document.body.dataset.hockeyMatch) {
+    event.preventDefault();
+    togglePause();
+  }
+});
+
+if (!shouldShowHockeySetup(location.search, window.localStorage)) {
+  startMatch(initialSetup);
+} else {
+  overlay.showSetup();
+  renderScorebug({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
+}
 
 relayout();
 window.addEventListener('resize', relayout);

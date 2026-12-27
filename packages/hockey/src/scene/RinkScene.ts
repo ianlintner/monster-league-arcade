@@ -51,6 +51,14 @@ export interface HockeySceneOptions {
   /** Called whenever the displayed score, clock, period or phase changes. */
   onScore?: (score: ScoreSnapshot) => void;
   reducedMotion?: () => boolean;
+  /** Fired once when the clock and any shootout have settled. */
+  onMatchEnd?: (result: {
+    home: number;
+    away: number;
+    winner: 'home' | 'away' | null;
+    reason: string;
+    shootout: { home: number; away: number } | null;
+  }) => void;
 }
 
 export type { HumanInputState, ScoreSnapshot };
@@ -81,6 +89,8 @@ export class RinkScene extends Phaser.Scene {
   private selectedRole = 0;
   private keys?: RinkKeyWiring;
   private readonly frames = new FrameRecorder();
+  private paused = false;
+  private ended = false;
 
   constructor(options: HockeySceneOptions = {}) {
     super('frozen-crypt-rink');
@@ -192,6 +202,25 @@ export class RinkScene extends Phaser.Scene {
     this.render(0);
   }
 
+  /** Final scoreboard data, shared by the debug handle and onMatchEnd. */
+  private finalResult(): {
+    home: number;
+    away: number;
+    winner: 'home' | 'away' | null;
+    reason: string;
+    shootout: { home: number; away: number } | null;
+  } {
+    return {
+      home: this.match.stats.goals.home,
+      away: this.match.stats.goals.away,
+      winner: this.match.winner,
+      reason: this.match.endReason ?? 'SCORE',
+      shootout: this.match.shootout
+        ? { home: this.match.shootout.home, away: this.match.shootout.away }
+        : null,
+    };
+  }
+
   /** The debug handle exposed on window.__mlh for scripted screenshots/tests. */
   private makeDebug(): HockeyDebugHandle {
     return {
@@ -228,12 +257,21 @@ export class RinkScene extends Phaser.Scene {
         pageFrames: this.frames.snapshot().frames,
         pageFrameMs: this.frames.snapshot().intervals,
         rinkFocused: this.keys?.isFocused() ?? false,
+        paused: this.paused,
         reducedMotion: this.reduced,
       }),
       advance: (ticks: number) => {
+        if (this.paused) return;
         for (let i = 0; i < ticks; i++) this.tickSim();
         this.render(0);
       },
+      pause: (on: boolean) => {
+        this.paused = on;
+        this.accumulator = 0;
+        clearHeld(this.inputState);
+      },
+      isPaused: () => this.paused,
+      matchResult: () => this.finalResult(),
       demoShot: () => {
         if (this.match.phase !== 'PLAY') {
           this.match.phase = 'PLAY';
@@ -402,7 +440,12 @@ export class RinkScene extends Phaser.Scene {
   }
 
   private tickSim(): void {
+    if (this.paused) return;
     this.stepSim(this.buildFrame());
+    if (this.match.phase === 'MATCH_END' && !this.ended) {
+      this.ended = true;
+      this.options.onMatchEnd?.(this.finalResult());
+    }
   }
 
   /** Push the displayed score/clock to the page only when a displayed value changed. */

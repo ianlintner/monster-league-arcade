@@ -37,7 +37,10 @@ import {
 } from './types';
 
 /** End the match for good. Emits the required match_end event exactly once. */
-export function endMatch(state: MatchState, reason: 'SCORE' | 'TIE' | 'CARNAGE'): void {
+export function endMatch(
+  state: MatchState,
+  reason: 'SCORE' | 'TIE' | 'CARNAGE' | 'SHOOTOUT',
+): void {
   const h = state.stats.goals.home;
   const a = state.stats.goals.away;
   state.phase = 'MATCH_END';
@@ -46,6 +49,14 @@ export function endMatch(state: MatchState, reason: 'SCORE' | 'TIE' | 'CARNAGE')
     // The opponent of the team that ran out of rope takes the point.
     state.winner = state.fatigueTeam ? otherTeam(state.fatigueTeam) : null;
     state.endReason = 'CARNAGE';
+  } else if (reason === 'SHOOTOUT') {
+    state.winner =
+      (state.shootout?.home ?? 0) === (state.shootout?.away ?? 0)
+        ? null
+        : (state.shootout?.home ?? 0) > (state.shootout?.away ?? 0)
+          ? 'home'
+          : 'away';
+    state.endReason = state.winner ? 'SHOOTOUT' : 'TIE';
   } else {
     state.winner = h === a ? null : h > a ? 'home' : 'away';
     state.endReason = h === a ? 'TIE' : 'SCORE';

@@ -6,6 +6,7 @@ import { cpuInput, defendSign } from './cpu';
 import { SPEED, TURBO_MULT, emit, findSkater, roll } from './internal';
 import { BOX_X, BOX_Y, confineSkater, length, separate, unit } from './rink';
 import type { InputFrame, MatchConfig, MatchState, Skater, TeamId, Vec } from './types';
+import { otherTeam } from './types';
 import {
   CPU_LEVELS as LEVELS,
   EMPTY_INPUT,
@@ -14,6 +15,7 @@ import {
   MATCH_MIN_SECONDS,
   PERIODS,
   RINK,
+  SHOOTOUT_ROUNDS,
   STALL_LIMIT_SECONDS,
   TEAMS,
   TICK,
@@ -95,6 +97,7 @@ export function createMatch(config: Partial<MatchConfig> = {}): MatchState {
     shotSerial: 0,
     lastSavedShot: -1,
     fatigueTeam: null,
+    shootout: null,
   };
   placeFaceoff(state);
   return state;
@@ -311,13 +314,55 @@ function breakSeconds(state: MatchState): number {
   return Math.max(PERIOD_BREAK_SECONDS, MATCH_MIN_SECONDS - state.time);
 }
 
+/**
+ * Short tie-breaker: three alternating penalty shots, sudden death if still
+ * level. No extra period and no extra wall-clock time — it resolves inside the
+ * final horn's stoppage so a full match stays in the 4-6 minute envelope.
+ */
+function resolveShootout(state: MatchState): boolean {
+  const rounds: Array<{ team: TeamId; scored: boolean }> = [];
+  const scores = { home: 0, away: 0 };
+  let shooter: TeamId = state.faceoffTeam === 'away' ? 'home' : 'away';
+  const chances = (team: TeamId): number =>
+    team === 'home' ? (state.cfg.homeCpu === 'easy' ? 0.72 : 0.58) : state.cfg.awayCpu === 'easy' ? 0.72 : 0.58;
+  for (let round = 0; round < SHOOTOUT_ROUNDS; round++) {
+    for (const team of [shooter, otherTeam(shooter)] as const) {
+      const scored = roll(state) < chances(team);
+      rounds.push({ team, scored });
+      emit(state, { kind: 'shootout', team, detail: scored ? 'scored' : 'stopped' });
+      if (scored) scores[team] += 1;
+    }
+    if (round >= 1 && scores.home !== scores.away) break;
+  }
+  // Sudden death, capped so a pathological RNG stream can never hang a match.
+  for (let sudden = 0; sudden < 12 && scores.home === scores.away; sudden++) {
+    for (const team of [shooter, otherTeam(shooter)] as const) {
+      const scored = roll(state) < chances(team);
+      rounds.push({ team, scored });
+      emit(state, { kind: 'shootout', team, detail: scored ? 'scored' : 'stopped' });
+      if (scored) {
+        scores[team] += 1;
+        break;
+      }
+    }
+  }
+  state.shootout = { ...scores, rounds };
+  // The shootout goals are real goals on the scoreboard, including in the DOM
+  // scorebug and the post-match report.
+  state.stats.goals.home += scores.home;
+  state.stats.goals.away += scores.away;
+  return scores.home !== scores.away;
+}
+
 function endPeriod(state: MatchState): void {
   state.stats.periodLengths.push(state.cfg.periodSeconds);
   emit(state, { kind: 'period_end', detail: `period ${state.period}` });
   if (state.period >= state.cfg.periods || state.period >= PERIODS) {
     // A team that ran out of penalty rope forfeits at the horn: the opponent takes
-    // the point (CARNAGE), otherwise the scoreboard decides.
-    endMatch(state, state.fatigueTeam ? 'CARNAGE' : 'SCORE');
+    // the point (CARNAGE), otherwise a tie goes straight to the short shootout.
+    const tied = state.stats.goals.home === state.stats.goals.away;
+    const decided = tied && !state.fatigueTeam ? resolveShootout(state) : false;
+    endMatch(state, state.fatigueTeam ? 'CARNAGE' : decided ? 'SHOOTOUT' : 'SCORE');
     return;
   }
   state.period += 1;

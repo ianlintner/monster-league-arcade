@@ -4,6 +4,8 @@ export * from './scene/hockeyAudio';
 export * from './scene/hockeyEffects';
 export * from './scene/rinkArt';
 export * from './scene/RinkScene';
+export * from './ui/hockeySetup';
+export * from './ui/hockeyScreens';
 
 export const GAME_TITLE = 'Monster League Hockey';
 /** Kept for older callers; the scene now renders at VIEW (960x540) and fits. */
