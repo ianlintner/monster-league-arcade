@@ -201,9 +201,16 @@ class HockeyPlayer {
   }
 }
 
-/** Run in the page: let the time of a football quarter run out in the huddle. */
-const runOut = (quarter) =>
-  `Object.assign(window.__mlf.session, { quarter: ${quarter}, clock: 0.1, clockRunning: true })`;
+/** Run in the page: in the next huddle, let the time of a football quarter run out. */
+const runOut = (quarter) => `new Promise((done) => {
+  const look = () => {
+    const { mode, session } = window.__mlf;
+    if (mode !== 'PICK') return requestAnimationFrame(look);
+    Object.assign(session, { quarter: ${quarter}, clock: 0.1, clockRunning: true });
+    done();
+  };
+  look();
+})`;
 
 /** Run in the page: play hockey on until the match is in a phase, and a little longer. */
 const playTo = (phase, more = 150) => `(() => {
