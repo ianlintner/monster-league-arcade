@@ -1,6 +1,6 @@
 import { initChrome } from './chrome';
 import { buildScorebug } from '@monster-league/shared-core/ui';
-import { AudioManager, InputManager, mountTouchControls } from '@monster-league/shared-core';
+import { AudioManager } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
@@ -22,9 +22,6 @@ const cfg = {
   homeCpu: asCpu(params.get('cpu'), 'easy'),
   awayCpu: asCpu(params.get('cpu'), 'normal'),
 };
-
-/** `?look=new` shows the match on the new stage. Nothing links to it yet. */
-const newLook = params.get('look') === 'new';
 
 const scorebug = document.getElementById('scorebug');
 
@@ -75,7 +72,10 @@ unlockOnFirstGesture(audio);
 audio.attachAutoUnlock();
 wireMuteControls(audio);
 
-const host = document.getElementById('game');
+/** `?look=new` shows the match on the new stage instead. Nothing links to it yet. */
+const newLook = params.get('look') === 'new';
+if (newLook) void import('./hockeyOnStage').then(({ startOnStage }) => startOnStage(audio));
+const host = newLook ? null : document.getElementById('game');
 const stage = (host?.closest('.gsn-stage') as HTMLElement | null) ?? host;
 let game: ReturnType<typeof bootHockey> | null = null;
 
@@ -135,21 +135,7 @@ function relayout(): void {
 }
 let refreshing = false;
 
-/** Show the match on the new stage, which fills the window. Its code loads only here. */
-async function startOnStage(): Promise<void> {
-  const input = new InputManager();
-  const pad = mountTouchControls({ input });
-  const [{ openStagePage }, { bootHockeyStage }] = await Promise.all([
-    import('./stagePage'),
-    import('@monster-league/hockey/stage'),
-  ]);
-  const touch = (): boolean => pad.offsetHeight > 0;
-  await bootHockeyStage(openStagePage(pad), { config: cfg, input, audio, touch });
-}
-
-if (newLook) {
-  void startOnStage();
-} else if (host) {
+if (host) {
   const render = mountScorebug(scorebug);
   render({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
   // The rink slot (the bezel around the canvas) is the page's gameplay focus
