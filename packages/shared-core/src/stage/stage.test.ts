@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BADGE_COLOURS } from './badges';
 import { toPicture } from './colour9';
 import { groundLevel } from './groundPicture';
 import { LightMap } from './lightMap';
@@ -99,16 +100,28 @@ describe('Stage', () => {
     expect(count(show([me, ...crowd]), 0, 50).above).toBeGreaterThan(8);
   });
 
+  /** The pixel right next to a body that stands on 0, 50. */
+  const beside = (bodies: readonly Upright[]): number | undefined => {
+    const { stage, picture } = show(bodies);
+    const foot = stage.floor.stand(0, 50, stage.camera);
+    return picture.pixels[(foot.y - 20) * picture.width + foot.x - block.footX - 1];
+  };
+
   it('shows his outline through the bodies that hide him, and only then', () => {
     const me = body('me', 0, 50, { ring: RING });
     const crowd = [body('a', -1.2, 48.4), body('b', 1.3, 48.6)];
-    const beside = (bodies: readonly Upright[]): number | undefined => {
-      const { stage, picture } = show(bodies);
-      const foot = stage.floor.stand(0, 50, stage.camera);
-      return picture.pixels[(foot.y - 20) * picture.width + foot.x - block.footX - 1];
-    };
     expect(beside([me, ...crowd])).toBe(RING);
     expect(beside([me])).toBe(GROUND);
+  });
+
+  it('shows a covered receiver as an outline in the colour of his letter', () => {
+    const crowd = [body('a', -1.2, 48.4), body('b', 1.3, 48.6)];
+    for (const badge of ['A', 'B', 'C'] as const) {
+      const receiver = body('receiver', 0, 50, { badge });
+      expect(beside([receiver, ...crowd]), badge).toBe(BADGE_COLOURS[badge]);
+      expect(beside([receiver]), badge).toBe(GROUND);
+    }
+    expect(new Set(Object.values(BADGE_COLOURS)).size).toBe(3);
   });
 
   it('does not point when others are only behind or beside him', () => {

@@ -12,7 +12,7 @@
 /* global window, requestAnimationFrame */
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
-import { cpus } from 'node:os';
+import { cpus, loadavg } from 'node:os';
 import { join } from 'node:path';
 import { createGzip } from 'node:zlib';
 import { chromium } from '@playwright/test';
@@ -88,6 +88,28 @@ async function pictures() {
   }
 }
 
+/**
+ * Reads how long the page's scripts were on the processor and how many frames it showed. Unlike
+ * the clock on the wall this does not count the time in which other programs had the processor.
+ */
+async function processorMeter(page) {
+  const inspector = await page.context().newCDPSession(page);
+  await inspector.send('Performance.enable', { timeDomain: 'threadTicks' });
+  await page.evaluate(() => {
+    window.__frames = 0;
+    const count = () => {
+      window.__frames++;
+      requestAnimationFrame(count);
+    };
+    requestAnimationFrame(count);
+  });
+  return async () => {
+    const { metrics } = await inspector.send('Performance.getMetrics');
+    const script = metrics.find(({ name }) => name === 'ScriptDuration').value * 1000;
+    return { script, frames: await page.evaluate(() => window.__frames) };
+  };
+}
+
 async function speed() {
   const page = await open(WINDOWS[1]);
   const player = driver.create();
@@ -100,7 +122,11 @@ async function speed() {
       return false;
     });
   };
+  const read = await processorMeter(page);
+  const before = await read();
   await playFor(12);
+  const after = await read();
+  const onProcessor = (after.script - before.script) / (after.frames - before.frames);
   const { times, bodies, grid } = await page.evaluate(() => ({
     times: [...window.__stage.frameTimes],
     bodies: window.__stage.players.length,
@@ -117,6 +143,9 @@ async function speed() {
     particles,
     frames: times.length,
     milliseconds: { median: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1) },
+    // All scripts of the page on average, the ones that play and watch it included.
+    processorMilliseconds: Number(onProcessor.toFixed(2)),
+    machineLoad: Number(loadavg()[0].toFixed(1)),
   };
   writeFileSync(join(out, `${sport}-speed.json`), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify(result));

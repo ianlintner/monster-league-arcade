@@ -4,7 +4,7 @@
  * It knows nothing about a sport. An arena brings the ground, its paint, its light and the things
  * that stand around; the match brings its players on every frame.
  */
-import { ARROW, BADGES, type BadgeLetter } from './badges';
+import { ARROW, BADGES, BADGE_COLOURS, type BadgeLetter } from './badges';
 import { Bursts, type BurstPlace } from './burst';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
@@ -124,6 +124,10 @@ function hidden(placed: readonly Placed[], i: number): boolean {
   return covered.size > reach * 0.9;
 }
 
+/** The colour that marks a body: its ring, or that of its letter. */
+const markOf = ({ ring, badge }: Upright): number | undefined =>
+  ring ?? (badge && BADGE_COLOURS[badge]);
+
 /** Rings on the ground: under you, and under whoever has the ball or the puck when it is not you. */
 export const RINGS = { you: toPicture(0x24ffff), carrier: toPicture(0xffdb00) } as const;
 export const RING_EDGE = toPicture(0x002449);
@@ -241,10 +245,10 @@ export class Stage {
       item.infront?.(picture, x, y, size);
     };
     for (const one of placed) if (!one.item.onTop) body(one);
-    // Whoever has a ring and is buried in a pile shows through the others as an outline.
-    const buried = placed.map(({ item }, i) => item.ring !== undefined && hidden(placed, i));
+    // Whoever has a ring or a letter and is buried in a pile shows through it as an outline.
+    const buried = placed.map(({ item }, i) => markOf(item) !== undefined && hidden(placed, i));
     placed.forEach(({ item, drawing, x, y }, i) => {
-      if (buried[i]) picture.outline(drawing.frame, x, y, item.ring!, drawing.flip);
+      if (buried[i]) picture.outline(drawing.frame, x, y, markOf(item)!, drawing.flip);
     });
     for (const one of placed) if (one.item.onTop) body(one);
     this.particles.draw(picture, view, camera);

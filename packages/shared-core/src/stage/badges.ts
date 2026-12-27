@@ -1,4 +1,5 @@
 /** The round A, B and C badges that float over the players a button would pick, and an arrow. */
+import { toPicture } from './colour9';
 import { letterRows } from './smallText';
 import { drawnFrame, makeKit, type Kit, type SpriteFrame } from './sprites';
 
@@ -48,6 +49,13 @@ export const BADGES: Readonly<Record<BadgeLetter, { frame: SpriteFrame; kit: Kit
   A: { frame: drawBadge('A'), kit: makeKit([OUTLINE, 0x49b624, 0x92ff49, FACE_COLOUR, 0x92ff49]) },
   B: { frame: drawBadge('B'), kit: makeKit([OUTLINE, 0xdb2424, 0xff6d49, FACE_COLOUR, 0xff6d49]) },
   C: { frame: drawBadge('C'), kit: makeKit([OUTLINE, 0x9249db, 0xdb92ff, FACE_COLOUR, 0xffdb49]) },
+};
+
+/** The bright colour of each letter, as a picture colour, for whatever else marks its player. */
+export const BADGE_COLOURS: Readonly<Record<BadgeLetter, number>> = {
+  A: toPicture(0x92ff49),
+  B: toPicture(0xff6d49),
+  C: toPicture(0xdb92ff),
 };
 
 /** Points down at the player you control when the ring under him is hidden: 1 edge, 2 ring. */
