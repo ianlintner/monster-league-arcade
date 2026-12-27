@@ -148,9 +148,11 @@ class Marker:
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
 
         A beaded column runs down the middle: the spine from behind and from the side, the breastbone
-        from the front. Ribs fall away from it on every second row, lit on the left. Rows count from
-        the chest's own pixel, so the pattern rides along and never crawls.
+        from the front. Ribs fall away from it, lit on the left: a bright row, a shaded row, a gap, or
+        on small drawings a row and a gap. Rows count from the chest's own pixel, so the pattern rides
+        along and never crawls.
         """
+        pitch = 3 if self.size > d.get("thin", 0.7) else 2
         on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
         other = (self.out > 0) & ~on
         near = np.zeros_like(on)  # one dark pixel stays next to the cloth
@@ -171,13 +173,13 @@ class Marker:
             for x in np.nonzero(on[y])[0]:
                 u = x - axis
                 far = max(-u, u - 1, 0)
-                beat = (y - y0 + int(far * d["fall"])) % 2
+                beat = (y - y0 + int(far * far * d["fall"])) % pitch
                 if far == 0:
-                    tone = (4, 3)[beat] - u * (1 + beat)
-                elif near[y, x] or beat or not (inside or far == 1):
+                    tone = (4, 4, 3)[beat] - u
+                elif near[y, x] or beat == pitch - 1 or not (inside or far == 1):
                     tone = -9
                 else:
-                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)
+                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1) - beat
                 self.out[y, x] = tones.INK if tone < 0 else bone[max(tone - dim, 0)]
 
 

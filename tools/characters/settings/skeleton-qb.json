@@ -75,19 +75,19 @@
       "type": "ribs",
       "ribs": {
         "hollow": [
-          [-1.2, 2.6, 2.2],
-          [1.5, 4.2, 3.4],
-          [6.0, 4.9, 3.9],
-          [12.5, 4.4, 3.5]
+          [-1.2, 2.7, 2.3],
+          [1.5, 4.5, 3.5],
+          [6.0, 5.4, 4.0],
+          [12.5, 4.8, 3.6]
         ],
         "spineY": -2.9,
         "spineW": 2.2,
         "vertebrae": 7,
         "step": 2.4,
         "rows": [
-          [8.4, 5.2, 4.3],
-          [6.0, 5.2, 4.3],
-          [3.6, 4.6, 3.9]
+          [8.4, 5.9, 4.5],
+          [6.0, 5.8, 4.5],
+          [3.6, 5.0, 4.0]
         ],
         "droop": 0.9,
         "thick": 0.62,
@@ -103,14 +103,14 @@
           [13.0, 6.6, 4.4],
           [14.6, 3.4, 3.0]
         ],
-        "hem": 5.0,
-        "ragged": 1.7,
+        "hem": 8.0,
+        "ragged": 1.3,
         "teeth": 9,
         "back": null,
         "front": null,
         "collar": [14.0, 3.5, 3.1, 0.6],
-        "archBack": [2.6, 4.9],
-        "archFront": [1.8, 4.7],
+        "archBack": [0.6, 5.2],
+        "archFront": [5.2, 4.2],
         "folds": [
           [[-6.6, 11.5], [-3.4, 7.4], 0.42, -1],
           [[6.6, 11.5], [3.4, 7.6], 0.42, -1],
@@ -156,10 +156,10 @@
     },
     "arms": {
       "type": "bone",
-      "upper": [8.2, 1.55, 2.15],
-      "fore": [8.0, 1.35, 1.9, 0.8, 1.0],
+      "upper": [8.2, 1.85, 2.45],
+      "fore": [8.0, 1.6, 2.15, 0.8, 1.15],
       "bands": [],
-      "elbow": 1.85
+      "elbow": 2.15
     },
     "hands": {
       "label": "bone",
@@ -180,8 +180,8 @@
       ],
       "stripe": 0.5,
       "cuff": [-5.8, 4.15, 1.7],
-      "shin": [9.8, 1.4, 2.15, 0.9, 1.0],
-      "knee": [0.2, -7.6, [2.0, 2.0, 2.0], "bone"]
+      "shin": [9.8, 1.7, 2.45, 0.9, 1.15],
+      "knee": [0.2, -7.6, [2.35, 2.35, 2.35], "bone"]
     },
     "boots": {
       "size": [5.6, 10.0, 4.3],
@@ -189,8 +189,8 @@
       "forward": 1.7,
       "sole": 0.95,
       "cap": 2.6,
-      "collar": [-0.2, 2.8, 2.2],
-      "collarLabel": "boot"
+      "collar": [0.5, 2.9, 2.4],
+      "collarLabel": "trim"
     }
   },
   "moves": {
@@ -249,10 +249,11 @@
     "lite": { "ramp": [4, 5, 6], "steps": [0.39, 0.78] },
     "cream": { "ramp": [12] },
     "seam": { "ramp": [1, 1, 2, 3], "steps": [0.29, 0.55, 0.86] },
-    "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.27, 0.41, 0.8, 0.97], "edge": 2 }
+    "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.27, 0.41, 0.8, 0.97], "edge": 2 },
+    "sole": { "ramp": [1, 7, 8], "steps": [0.12, 0.62] }
   },
   "paint": {
-    "who": "a skeleton quarterback. Royal purple football helmet, round and glossy, with a ridge of five separate pointed bone spikes from forehead to nape (never side horns), no face cage. Ivory skull face: deep black eye sockets with one tiny cyan spark each, black nose hole, row of square teeth, separate jaw. Two huge rounded purple shoulder pads, scuffed, each with a pale lavender-white hem. Short torn purple jersey, torn open in the middle of the back and of the belly so that the ivory rib cage and spine show against black. Waist that is nothing but spine. Thin pale belt. Tight purple pants with one thin pale side stripe and rolled cuffs above the knee. Bare arms and shins: each upper arm one bone, each forearm and each shin a pair of bones with a black gap, round knobby elbows and knees. Big bony fists. Big dark purple cleats with black soles",
+    "who": "a skeleton quarterback. Royal purple football helmet, round and glossy, with a ridge of five separate pointed bone spikes from forehead to nape (never side horns), no face cage. Ivory skull face: deep black eye sockets with one tiny cyan spark each, black nose hole, row of square teeth, separate jaw. Two huge rounded purple shoulder pads, scuffed, each with a pale lavender-white hem. Very short purple jersey, torn off in a ragged edge just under the number on the back and open in front, so that the whole ivory rib cage shows against black: a bright spine, thin curved ribs that droop at their ends. Waist that is nothing but spine. Thin pale belt. Tight purple pants with one thin pale side stripe and rolled cuffs above the knee. Bare arms and shins: each upper arm one bone, each forearm and each shin a pair of bones with a black gap, round knobby elbows and knees. Big bony fists. Pale lavender socks, big dark purple cleats with pale soles",
     "rules": "Bones are bright warm ivory with brown shadows, never brown skin. The jersey, pads, helmet, pants and boots use only purples. The pale trim is lavender white, clearly different from the bone."
   },
   "marks": [
@@ -263,7 +264,7 @@
       "ramp": ["bone0", "bone1", "bone2", "bone3", "bone4"],
       "back": [-2.9, 0.6],
       "front": [4.4, 1.0],
-      "fall": 0.34,
+      "fall": 0.09,
       "round": 3
     },
     {
@@ -286,7 +287,6 @@
       "least": 0.5
     },
     { "kind": "number", "at": [0, -5.0, 11.4], "out": [0, -1, 0.3] },
-    { "kind": "number", "at": [0, 5.2, 10.6], "out": [0, 1, 0] },
     {
       "kind": "rivets",
       "joint": "padR",

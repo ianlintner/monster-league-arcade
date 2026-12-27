@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from monsterkit import moves, preview, resolve, view  # noqa: E402
+from monsterkit import moves, parts_limbs, preview, resolve, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
 CAST = ("skeleton-qb", "zombie-lineman")
@@ -48,6 +48,23 @@ class Bones(unittest.TestCase):
                         self.assertGreater(z, -4.0, f"{cid} {move} frame {i + 1}: {part} is under the ground")
 
 
+class Cloth(unittest.TestCase):
+    def test_torn_trousers_end_in_a_zigzag_and_show_the_knee(self):
+        look = preview.settings("zombie-lineman")["look"]["legs"]
+        hem, ragged, _ = look["torn"]
+        parts = {name: m for _, name, m in parts_limbs.legs(look, "R", 1)}
+        thigh = parts["thighR"]
+        z = thigh.centres()[:, 2]
+        self.assertGreater(z.min(), hem)
+        round_the_hem = [
+            z[np.abs(np.degrees(np.arctan2(*thigh.centres()[:, 1::-1].T)) - a) < 6].min() for a in range(-170, 171, 10)
+        ]
+        self.assertGreater(max(round_the_hem) - min(round_the_hem), 0.6 * ragged)
+        self.assertEqual(
+            {str(n) for n in np.unique(parts["kneeR"].label)}, {str(parts_limbs.ellipsoid([1] * 3, "skin").label[0])}
+        )
+
+
 class Clips(unittest.TestCase):
     def test_every_move_has_eight_to_twelve_frames(self):
         for cid in CAST:
@@ -62,6 +79,36 @@ class Clips(unittest.TestCase):
             self.assertEqual(a["footR"], b["footL"])
             self.assertAlmostEqual(a["pelvis"]["yaw"], -b["pelvis"]["yaw"])
 
+    def test_moves_that_end_on_their_feet_end_in_the_own_stance(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            rig, stands = Rig(st["body"]), moves.clip("stance", st)[0]["pose"]
+            for move in ("throw", "dive", "getup"):
+                last, own = rig.solve(moves.clip(move, st)[-1]["pose"]), rig.solve(stands)
+                for joint in ("handR", "handL", "footR", "footL"):
+                    way = np.linalg.norm(last[joint][:3, 3] - own[joint][:3, 3])
+                    self.assertLess(way, 0.3 * rig.leg, f"{cid} {move}: {joint} jumps when he stands again")
+
+    def test_a_standing_body_shows_its_broad_side_on_every_diagonal(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            rig, shot = Rig(st["body"]), moves.clip("stance", st)[0]
+            faces = {}
+            for d in ("SE", "SW", "NE", "NW"):
+                chest = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))["chest"]
+                ahead, viewer = chest[:2, :2] @ [0, 1], view.basis(d, st["camera"])[2][:2]
+                faces[d] = float(ahead @ viewer / np.linalg.norm(ahead) / np.linalg.norm(viewer))
+            self.assertGreater(min(faces["SE"], faces["SW"]), 0.7, f"{cid} hides his chest: {faces}")
+            self.assertLess(max(faces["NE"], faces["NW"]), -0.7, f"{cid} hides his back: {faces}")
+
+    def test_ground_per_run_cycle_is_what_a_planted_foot_covers(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            rig, clip = Rig(st["body"]), moves.clip("run", st)
+            back = [rig.solve(shot["pose"])["footR"][1, 3] for shot in clip[:3]]
+            per_frame = moves.ground_per_cycle(st) / len(clip)
+            self.assertLess(abs((back[0] - back[2]) / 2 - per_frame), 0.05 * rig.leg, f"{cid} would slide")
+
     def test_helmet_does_not_turn_while_running(self):
         for cid in CAST:
             st = preview.settings(cid)
@@ -71,7 +118,7 @@ class Clips(unittest.TestCase):
 
     def test_side_view_changes_fade_out_from_behind(self):
         pose = moves.stance_pose({"stance": "passer"})
-        self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k != "side"})
+        self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k not in ("side", "other")})
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
 
     def test_boots_stay_apart_when_running_at_us_at_an_angle(self):

@@ -116,6 +116,8 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
                 "ms": [s["ms"] for s in moves.clip(move, st)],
                 "events": {str(i): e for i, e in enumerate(meta["events"]) if e},
             }
+            if move == "run":
+                note["moves"][move]["ground"] = round(moves.ground_per_cycle(st))
             for d, facing in enumerate(FACINGS):
                 for f in range(len(a)):
                     flat.append(trim(a[f, d], foot))

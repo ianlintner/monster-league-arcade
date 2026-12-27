@@ -106,7 +106,7 @@
       }
     },
     "pads": {
-      "size": [8.4, 8.5, 5.6],
+      "size": [8.4, 9.0, 5.6],
       "cut": 0.44,
       "slope": 17,
       "offset": [2.2, 0, 0.8],
@@ -114,7 +114,7 @@
       "edgeLabel": "metal",
       "rivets": [],
       "L": {
-        "size": [7.9, 8.2, 5.3],
+        "size": [7.9, 8.7, 5.3],
         "ragged": 2.6,
         "teeth": 5,
         "edge": 0,
@@ -168,22 +168,13 @@
         "sleeve": {
           "rings": [
             [2.0, 4.8, 4.8],
-            [-2.0, 5.6, 5.4],
-            [-10.4, 4.9, 4.8]
+            [-2.0, 5.7, 5.5],
+            [-7.6, 5.5, 5.3]
           ],
-          "hem": -20,
+          "hem": -7.6,
           "ragged": 0,
-          "teeth": 6
-        },
-        "cuffed": {
-          "rings": [
-            [1.6, 4.6, 4.6],
-            [-1.5, 5.0, 4.9],
-            [-4.5, 5.0, 4.8],
-            [-7.0, 4.7, 4.5]
-          ],
-          "stripe": [-6.2, -4.7],
-          "folds": [[-0.6, 0.3, 0.4]]
+          "teeth": 6,
+          "stripe": [-7.6, -6.2]
         }
       },
       "L": {
@@ -222,18 +213,18 @@
       "label": "pants",
       "thighRings": [
         [2.0, 5.0, 5.0],
-        [-2.4, 5.7, 5.7],
-        [-7.0, 5.0, 5.0],
-        [-9.8, 4.6, 4.6]
+        [-2.4, 5.9, 5.8],
+        [-6.2, 5.7, 5.6],
+        [-9.4, 5.5, 5.4]
       ],
-      "cuff": [-9.4, 5.1, 1.7],
       "shinRings": [
         [1.0, 3.9, 3.9],
         [-2.6, 4.5, 4.5],
         [-6.4, 3.9, 3.9],
         [-9.8, 3.3, 3.3]
       ],
-      "R": { "hole": [1.0, 5, -7.4, 2.5] }
+      "torn": [-8.4, 3.0, 5],
+      "knee": [0.5, -9.6, [4.2, 4.4, 4.4], "skin"]
     },
     "boots": {
       "size": [7.6, 12.8, 5.2],
@@ -256,7 +247,11 @@
         "armR": { "reach": [0.96, 0.58, -0.52] },
         "armL": { "reach": [0.92, 0.8, -0.36] },
         "footR": { "x": 1.02, "y": -0.24, "turn": 34, "knee": 46 },
-        "footL": { "x": 1.02, "y": 0.22, "turn": 32, "knee": 44 }
+        "footL": { "x": 1.02, "y": 0.22, "turn": 32, "knee": 44 },
+        "other": {
+          "armR": { "reach": [-0.04, 0.22, 0.16] },
+          "armL": { "reach": [0.04, -0.22, -0.16] }
+        }
       },
       "tempo": 1.15
     },
@@ -284,7 +279,7 @@
   },
   "palette": [
     ["ink", "240024"],
-    ["kit0", "490000", "492424"],
+    ["kit0", "492424", "492424"],
     ["kit1", "6D2424", "6D4949"],
     ["kit2", "922424", "92926D"],
     ["kit3", "B64924", "B6B692"],
@@ -294,7 +289,7 @@
     ["skin0", "244924"],
     ["skin1", "496D24"],
     ["skin2", "6D9249"],
-    ["skin3", "92B649"],
+    ["skin3", "92B66D"],
     ["cream", "DBB692"],
     ["metal", "6D6D6D"],
     ["eye", "FFDB00"]
@@ -316,10 +311,11 @@
     "crease": { "ramp": [9] },
     "seam": { "ramp": [1, 1, 2, 3], "steps": [0.26, 0.57, 0.89] },
     "shade": { "ramp": [2, 2, 3, 4], "steps": [0.3, 0.5, 0.8] },
-    "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.26, 0.54, 0.85, 1.0], "edge": 2 }
+    "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.26, 0.54, 0.85, 1.0], "edge": 2 },
+    "sole": { "ramp": [1, 14, 7], "steps": [0.12, 0.62] }
   },
   "paint": {
-    "who": "a huge zombie lineman. Rust red football helmet, battered: a big dent in the front right of the crown with cracks, chipped paint, tarnished grey band from front to back, no face cage. Broad olive green face under a heavy brow, glowing yellow eyes in black sockets, two black nostrils, a giant square underbite jaw held on by a horizontal seam with thick pale cross stitches, a few crooked cream teeth sticking up. Enormous rounded rust red shoulder pads: his right one whole with a worn grey metal hem, his left one cracked with a torn hole that shows green flesh. Rust red jersey with folds, ragged hem, green belly showing below it. His right arm has a red sleeve to the elbow with one cream band, his left sleeve is torn off at the shoulder and the whole green arm is bare with a dirty cream bandage round the forearm. Arms as thick as legs, lumpy muscles, huge green fists. Black belt with a grey buckle. Dark maroon pants, one knee torn open. Huge near-black boots with grey toe caps",
+    "who": "a huge zombie lineman. Rust red football helmet, battered: a big dent in the front right of the crown with cracks, chipped paint, tarnished grey band from front to back, no face cage. Broad olive green face under a heavy brow, glowing yellow eyes in black sockets, two black nostrils, a giant square underbite jaw held on by a horizontal seam with thick pale cross stitches, a few crooked cream teeth sticking up. Enormous rounded rust red shoulder pads: his right one whole with a worn grey metal hem, his left one cracked with a torn hole that shows green flesh. Rust red jersey with folds, ragged hem, green belly showing below it. His right arm has a red sleeve to the elbow with one cream band, his left sleeve is torn off at the shoulder and the whole green arm is bare. Both forearms are bare. Arms as thick as legs, lumpy muscles, huge green fists. Black belt with a grey buckle. Dark maroon pants, torn off in a ragged edge at the knee, bare green knees and shins. Huge near-black boots with grey toe caps",
     "rules": "Skin is mossy olive green with dark forest green shadows and pale yellow green highlights. Pads, helmet and jersey are rust red, never pink or orange. A few small dark red sores, no gore."
   },
   "marks": [
@@ -382,9 +378,9 @@
       "least": 0.35,
       "sizes": [1.0, 0.88],
       "places": [
-        [3.59, 7.9, 0.2, 0.17, 0.98, 0.2],
-        [10.08, 1.25, -1.76, 0.98, 0.17, 0.2],
-        [6.2, -7.0, -0.6, 0.5, -0.87, 0.2]
+        [3.59, 8.37, 0.2, 0.17, 0.98, 0.2],
+        [10.08, 1.32, -1.76, 0.98, 0.17, 0.2],
+        [6.2, -7.4, -0.6, 0.5, -0.87, 0.2]
       ]
     }
   ],

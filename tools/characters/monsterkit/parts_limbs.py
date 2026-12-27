@@ -150,6 +150,12 @@ def legs(k, name, s):
         rag = lambda x, y, z: 1 + 0.28 * np.sin(6 * np.arctan2(z - z0, x - x0))
         thigh.paint("skin", lambda x, y, z: (y > 0) & ((x * s - x0) ** 2 + (z - z0) ** 2 < (r * rag(x, y, z)) ** 2))
     parts = [("thigh" + name, "thigh" + name, thigh)]
+    if k.get("torn"):
+        hem, ragged, teeth = k["torn"]
+        inner = loft([(z, x * 0.9, y * 0.9) for z, x, y in k["thighRings"]], "dark", 40, 6)
+        for m in (thigh, inner):
+            m.cut(lambda x, y, z: z < hem + ragged * saw(np.arctan2(y, x), teeth, 0.2 * s))
+        parts.append(("thigh" + name, "legIn" + name, inner))
     if k.get("cuff"):
         z, r, h = k["cuff"]
         roll = loft(

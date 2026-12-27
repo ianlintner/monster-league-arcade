@@ -96,6 +96,8 @@ What a settings file holds:
   place on the field.
 - `ballX` and `ballY`, counted from the foot point, are where a ball sits in the right hand. Draw the
   ball after the player when `ballInFront` is 1, before the player when it is 0.
+- `moves.run.ground` is how far one run cycle carries, in pixels at full size. Divide it by the pixels
+  per yard where players have their full size: that is the ground to cover per cycle, or feet slide.
 - `ms` is the time of each frame, `events` names frames such as `step`, `release`, `contact`, `land`.
 
 ## Tests

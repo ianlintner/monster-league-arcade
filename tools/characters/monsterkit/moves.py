@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from .body import merge
+from .rig import Rig
 
 RUN_FOOT = [  # right foot over one stride: forward, height, toe lift, heel lift
     (0.62, 0.05, 18, 0),
@@ -112,6 +113,13 @@ def run(style):
     return out
 
 
+def ground_per_cycle(settings):
+    """Ground that one run cycle covers, in pixels at full size, so that a planted foot stays where it is."""
+    back = (RUN_FOOT[0][0] - RUN_FOOT[3][0]) / 3  # way of a planted foot from frame to frame, in leg lengths
+    stride = settings["moves"]["run"].get("stride", 1.0)
+    return back * stride * Rig(settings["body"]).leg * len(RUN_FOOT)
+
+
 PASSER = {  # left shoulder downfield, ball hand by the ear, eyes scanning
     "pelvis": {"z": -0.27, "lean": 11, "yaw": -14, "y": -0.04},
     "chest": {"lean": 13, "yaw": -8, "roll": -4},
@@ -127,6 +135,12 @@ PASSER = {  # left shoulder downfield, ball hand by the ear, eyes scanning
         "armR": {"reach": [0, -0.22, 0.04]},
         "armL": {"reach": [-0.26, 0.30, 0.0]},
     },
+    "other": {  # the same stance with the other foot in front
+        "pelvis": {"yaw": 28},
+        "chest": {"yaw": 16, "roll": 8},
+        "footR": {"y": 0.58},
+        "footL": {"y": -0.58},
+    },
 }
 LINEMAN = {  # weight low and forward, fists ready to strike
     "pelvis": {"z": -0.36, "lean": 20, "y": -0.16},
@@ -138,11 +152,12 @@ LINEMAN = {  # weight low and forward, fists ready to strike
     "footL": {"x": 1.04, "y": 0.24, "turn": 28, "knee": 38},
     "pads": {},
     "side": {
-        "footR": {"x": -0.58, "y": -0.24, "turn": -16, "knee": -24},
-        "footL": {"x": -0.58, "y": 0.26, "turn": -14, "knee": -22},
+        "footR": {"x": -0.58, "y": -0.34, "turn": -16, "knee": -24},
+        "footL": {"x": -0.58, "y": 0.36, "turn": -14, "knee": -22},
         "armR": {"reach": [-0.10, -0.06, -0.12]},
         "armL": {"reach": [-0.10, 0.10, -0.24]},
     },
+    "other": {"footR": {"y": 0.48}, "footL": {"y": -0.48}},
 }
 STANCES = {"passer": PASSER, "lineman": LINEMAN}
 SCAN = [-0.8, -1.0, -1.0, -0.4, 0.5, 0.8, 0.8, 0.1]  # where the eyes go while standing
@@ -188,7 +203,10 @@ def loops(move):
 
 def clip(move, settings):
     """Frames of a move for this monster: a list of ``{"pose", "ms", "event", "hands"}``."""
-    style = merge({k: v for k, v in settings["moves"].items() if not isinstance(v, dict)}, settings["moves"].get(move))
+    book = settings["moves"]
+    shared = {k: v for k, v in book.items() if not isinstance(v, dict)}
+    own = {k: v for k, v in book.get("stance", {}).items() if k in ("stance", "stancePose")}  # other moves end in it
+    style = merge({**shared, **own}, book.get(move))
     if move not in BOOK:
         from . import moves_action  # noqa: F401  (registers the action moves)
     out = BOOK[move](style)
@@ -202,12 +220,14 @@ def seen_from(pose, heading):
 
     ``pose["side"]`` holds small changes that fade in as the body turns sideways: there a wide stance
     puts one boot far above the other and hides an arm behind the head. ``pose["front"]`` does the
-    same for a body that comes at us, where a leg kicked up behind is lost. At an angle the boots
-    stay ``pose["apart"]`` leg lengths apart on the screen, so that no leg hides the other.
+    same for a body that comes at us, where a leg kicked up behind is lost. ``pose["other"]`` turns a
+    one-sided stance round on the two diagonals where it would show us its narrow side. At an angle
+    the boots stay ``pose["apart"]`` leg lengths apart on the screen, so that no leg hides the other.
     """
     across, toward = np.sin(np.radians(heading)), -np.cos(np.radians(heading))
-    out = {k: v for k, v in pose.items() if k not in ("side", "front", "apart")}
-    for name, share in (("side", across**2), ("front", max(toward, 0) ** 2)):
+    views = {"side": across**2, "front": max(toward, 0) ** 2, "other": max(-2 * toward * across, 0)}
+    out = {k: v for k, v in pose.items() if k not in (*views, "apart")}
+    for name, share in views.items():
         for part, more in pose.get(name, {}).items() if share > 0.05 else ():
             now = dict(out.get(part, {}))
             for k, v in more.items():

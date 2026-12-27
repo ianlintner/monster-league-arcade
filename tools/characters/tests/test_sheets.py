@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from monsterkit import pack, view  # noqa: E402
+from monsterkit import moves, pack, preview, view  # noqa: E402
 
 NOTES = sorted(pack.PUBLIC.glob("*.json"))
 
@@ -50,6 +50,13 @@ class Shipped(unittest.TestCase):
                 self.assertIn(len(about["ms"]), range(8, 13))
                 for size in note["sizes"].values():
                     self.assertEqual(len(size["frames"][move]), len(about["ms"]) * 8 * len(note["frame"]))
+
+    def test_the_run_says_how_far_it_carries(self):
+        for note, _ in self.cast:
+            st = preview.settings(note["id"])
+            self.assertAlmostEqual(note["moves"]["run"].get("ground", 0), moves.ground_per_cycle(st), delta=0.6)
+            for move, about in note["moves"].items():
+                self.assertEqual("ground" in about, move == "run", f"{note['id']} {move}")
 
     def test_colours(self):
         for note, _ in self.cast:
