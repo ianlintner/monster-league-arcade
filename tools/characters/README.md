@@ -111,8 +111,9 @@ What a settings file holds:
   so numbers and the torn sleeve are never mirrored.
 - `sizes[size].frames[move]` is one row of numbers, nine per frame, named in `frame`. Frame `f` of
   facing `d` starts at `(d * frameCount + f) * 9`.
-- `footX` and `footY` are the point between the feet, inside the trimmed box. Put it on the player's
-  place on the field.
+- `footX` and `footY` are the point between the feet, counted from the top left corner of the box. Put
+  it on the player's place on the field. In a jump or a fall it can lie outside the box, mostly below
+  it: use it as it is and do not clamp it.
 - `ballX` and `ballY`, counted from the foot point, are the middle of a ball in the right hand, as the
   hand is drawn. Draw the ball after the player when `ballInFront` is 1, before the player when it is 0. It is one answer for the whole ball: in front when nothing but the holding hand covers its
   middle, and when that gets more of its pixels right than hiding it.
