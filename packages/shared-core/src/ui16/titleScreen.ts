@@ -118,11 +118,11 @@ export function drawTitleScreen(ui: Ui, t: number): Hot[] {
   put('title-reaper', at.reaper.x, at.reaper.y + from(0, ui.h));
   put('title-vampire', at.vampire.x + from(0.12, ui.w), at.vampire.y);
   put('title-logo', at.logo.x, at.logo.y - from(0.3, 140));
-  return [startLine(ui, at.start, t)];
+  return startLine(ui, at.start, t);
 }
 
 /** PRESS START, slowly blinking, with the key for it. The whole screen can be touched. */
-function startLine(ui: Ui, y: number, t: number): Hot {
+function startLine(ui: Ui, y: number, t: number): Hot[] {
   const words = ui.hands.device === 'touch' ? 'TOUCH TO START' : 'PRESS START';
   const key = ui.hands.device === 'keys' ? badgeFor('START', ui.hands) : null;
   const letters = textWidth('head', words);

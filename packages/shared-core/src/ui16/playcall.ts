@@ -55,8 +55,10 @@ export interface PlayCallState {
   playClock?: number;
   /** The card the coach would call, for the spoken words; on the picture gold says it. */
   coach?: 0 | 1 | 2 | null;
-  /** Seconds since the cards came up. */
+  /** Seconds since these cards came up. */
   since: number;
+  /** Seconds since the play call opened, when that was earlier: the strip stays while cards change. */
+  open?: number;
   /** Seconds since a card was called; cards leave after it. */
   called?: number;
 }
@@ -133,23 +135,31 @@ export const cardInside = (card: Rect, header: number): Rect => ({
 
 const easeOut = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
-/** How far below its place a card is, in pixels, `since` seconds after the cards came up. */
-export function cardDrop(
-  ui: Ui,
-  box: Rect,
-  slot: number,
-  since: number,
-  called?: number,
-  gold?: number | null,
-): number {
+/** How far below its place a piece still is while it comes up; `since` counts from its own start. */
+const rising = (ui: Ui, travel: number, since: number): number =>
+  ui.calm ? 0 : Math.round(travel * (1 - easeOut(since / 0.24)));
+
+/** How far a piece has fallen out of the window, `since` seconds after its turn to leave. */
+function falling(ui: Ui, box: Rect, since: number): number {
   const travel = ui.h - box.y + KNOB;
-  if (called !== undefined) {
-    const wait = slot === gold ? 0.22 : 0.02 * slot;
-    if (ui.calm) return called > wait ? travel : 0;
-    return Math.round(travel * Math.max(0, Math.min(1, (called - wait) / 0.16)) ** 2);
-  }
-  if (ui.calm) return 0;
-  return Math.round(travel * (1 - easeOut((since - slot * 0.05) / 0.24)));
+  if (ui.calm) return since > 0 ? travel : 0;
+  return Math.round(travel * Math.max(0, Math.min(1, since / 0.16)) ** 2);
+}
+
+/**
+ * Card `i` comes up from behind the strip, whose upper edge is at row `edge`. After a call the
+ * others leave first, the lowest one ahead where they stand one above the other.
+ */
+function cardDrop(ui: Ui, box: Rect, i: number, st: PlayCallState, edge: number): number {
+  const turn = ui.portrait ? 2 - i : i;
+  if (st.called !== undefined)
+    return falling(ui, box, st.called - (i === st.gold ? 0.22 : 0.02 * turn));
+  return rising(ui, edge + KNOB - box.y, st.since - 0.04 - i * 0.05);
+}
+
+function stripDrop(ui: Ui, plan: PlayCallLayout, st: PlayCallState): number {
+  if (st.called !== undefined) return falling(ui, plan.strip, st.called - 0.06);
+  return rising(ui, ui.h - plan.strip.y + KNOB, st.open ?? st.since);
 }
 
 /** Warm light around the golden card. */
@@ -184,7 +194,7 @@ function card(ui: Ui, st: PlayCallState, plan: PlayCallLayout, i: number, box: R
   const it = st.cards[i]!;
   const gold = st.gold === i;
   const down = gold && st.called !== undefined;
-  const drawn = ui.calm || !it.chalk ? 1 : Math.min(1, (st.since - 0.2 - i * 0.05) / 0.45);
+  const drawn = ui.calm || !it.chalk ? 1 : Math.min(1, (st.since - 0.24 - i * 0.05) / 0.45);
   if (gold) drawGlow(ui, box);
   dropShadow(ui.s, box.x, box.y, box.w, box.h);
   const paint = (): Surface => {
@@ -296,8 +306,8 @@ function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
       style: 'gold',
     });
   return [
-    hot(ui, tricks ? 'up' : 'down', { x: box.x, y: box.y, w: leftEnd - box.x, h: box.h }),
-    hot(ui, 'right', { x: r - 4, y: box.y, w: box.x + box.w - r + 4, h: box.h }),
+    ...hot(ui, tricks ? 'up' : 'down', { x: box.x, y: box.y, w: leftEnd - box.x, h: box.h }),
+    ...hot(ui, 'right', { x: r - 4, y: box.y, w: box.x + box.w - r + 4, h: box.h }),
   ];
 }
 
@@ -311,7 +321,10 @@ function playClock(ui: Ui, seconds: number, dy: number): void {
   drawLed(ui.s, text, x + 8, y + 4, seconds <= 5 ? LED_RED : undefined);
 }
 
-/** Draw everything; returns what can be touched. */
+/**
+ * Draw everything; returns what can be touched. The strip lies over the cards, so a thumb on it
+ * never meets a card that is passing by.
+ */
 export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
   const plan = layoutPlayCall(
     ui,
@@ -319,19 +332,19 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
     st.cards.flatMap((c) => (c.trick ? [c.trick.blurb] : [])),
   );
   const hots: Hot[] = [];
-  const place = (i: number): Rect => {
-    const b = plan.cards[i]!;
-    const lift = st.gold === i && !plan.stacked ? LIFT : 0;
-    return { ...b, y: b.y - lift + cardDrop(ui, b, i, st.since, st.called, st.gold) };
-  };
+  const low = stripDrop(ui, plan, st);
+  const edge = plan.strip.y + low;
   const order = [0, 1, 2].sort((a, b) => Number(st.gold === a) - Number(st.gold === b));
-  const stripDrop = cardDrop(ui, plan.strip, 3, st.since, st.called, null);
-  if (st.playClock !== undefined && stripDrop < 24) playClock(ui, st.playClock, stripDrop);
-  if (stripDrop < plan.strip.h + 8) hots.push(...strip(ui, st, stripDrop));
-  for (const i of order) {
-    const b = place(i);
-    if (b.y < ui.h) card(ui, st, plan, i, b);
-    hots.push(hot(ui, SLOTS[i]!, b));
-  }
+  if (st.playClock !== undefined && low < 24) playClock(ui, st.playClock, low);
+  ui.s.clip({ x: 0, y: 0, w: ui.w, h: edge + Math.floor(plan.strip.h / 2) }, () => {
+    for (const i of order) {
+      const b = plan.cards[i]!;
+      const up = { ...b, y: b.y - (st.gold === i && !plan.stacked ? LIFT : 0) };
+      const at = { ...up, y: up.y + cardDrop(ui, up, i, st, edge) };
+      if (at.y < edge + KNOB) card(ui, st, plan, i, at);
+      hots.push(...hot(ui, SLOTS[i]!, at, { x: 0, y: 0, w: ui.w, h: edge }));
+    }
+  });
+  if (edge < ui.h + KNOB) hots.push(...strip(ui, st, low));
   return st.called === undefined ? hots : [];
 }

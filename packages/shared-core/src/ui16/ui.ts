@@ -57,26 +57,59 @@ export function makeUi(
   };
 }
 
-/** Something the player can touch. `box` is already grown to finger size. */
+/** Something the player can touch. */
 export interface Hot {
   id: string;
+  /** The part of its picture that can be seen right now. */
+  seen: Rect;
+  /** Where a finger counts: `seen`, and around a small picture a margin up to finger size. */
   box: Rect;
 }
 
-/** Grow a drawn box to finger size around its middle, kept inside the picture. */
-export function hot(ui: Ui, id: string, box: Rect): Hot {
-  const w = Math.max(box.w, ui.touch);
-  const h = Math.max(box.h, ui.touch);
-  const x = Math.min(Math.max(0, Math.round(box.x + box.w / 2 - w / 2)), Math.max(0, ui.w - w));
-  const y = Math.min(Math.max(0, Math.round(box.y + box.h / 2 - h / 2)), Math.max(0, ui.h - h));
-  return { id, box: { x, y, w, h } };
+/** What two boxes share, or null when they do not touch. */
+export function overlap(a: Rect, b: Rect): Rect | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
-/** The topmost target under a point (later entries lie on top). */
+/**
+ * The target for something drawn at `pic`, as a list: it is empty when nothing of it can be seen.
+ * `view` is the part of the window that nothing covers. A whole picture gets a margin up to finger
+ * size, kept inside the window; one that is cut off because it still moves answers only where it is.
+ */
+export function hot(ui: Ui, id: string, pic: Rect, view: Rect = pic): Hot[] {
+  const shown = overlap(pic, { x: 0, y: 0, w: ui.w, h: ui.h });
+  const seen = shown && overlap(shown, view);
+  if (!seen) return [];
+  if (seen.w < pic.w || seen.h < pic.h) return [{ id, seen, box: seen }];
+  const w = Math.min(ui.w, Math.max(pic.w, ui.touch));
+  const h = Math.min(ui.h, Math.max(pic.h, ui.touch));
+  const x = Math.min(Math.max(0, Math.round(pic.x + pic.w / 2 - w / 2)), ui.w - w);
+  const y = Math.min(Math.max(0, Math.round(pic.y + pic.h / 2 - h / 2)), ui.h - h);
+  return [{ id, seen, box: { x, y, w, h } }];
+}
+
+const inside = (b: Rect, x: number, y: number): boolean =>
+  x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+
+/**
+ * The target under a point. What is drawn there always wins (later entries lie on top); the margin
+ * around a picture counts only where nothing else is drawn, and the nearer picture gets it.
+ */
 export function pick(hots: readonly Hot[], x: number, y: number): string | null {
-  for (let i = hots.length - 1; i >= 0; i--) {
-    const b = hots[i]!.box;
-    if (x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) return hots[i]!.id;
+  for (let i = hots.length - 1; i >= 0; i--) if (inside(hots[i]!.seen, x, y)) return hots[i]!.id;
+  let best: string | null = null;
+  let least = Infinity;
+  for (const { id, seen, box } of hots) {
+    if (!inside(box, x, y)) continue;
+    const far = Math.hypot(
+      Math.max(seen.x - x, 0, x - seen.x - seen.w),
+      Math.max(seen.y - y, 0, y - seen.y - seen.h),
+    );
+    if (far < least) [best, least] = [id, far];
   }
-  return null;
+  return best;
 }

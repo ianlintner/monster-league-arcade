@@ -6,18 +6,20 @@ const FIRST = 0.36;
 const NEXT = 0.13;
 const PUSH = 0.5;
 
+/** The direction a stick or cross is pushed in, or null near the middle. */
+export function heading({ x, y }: Pick<InputSnapshot, 'x' | 'y'>): Direction | null {
+  if (Math.max(Math.abs(x), Math.abs(y)) < PUSH) return null;
+  if (Math.abs(x) >= Math.abs(y)) return x > 0 ? 'right' : 'left';
+  return y > 0 ? 'down' : 'up';
+}
+
 export class Steps {
   private held: Direction | null = null;
   private due = 0;
 
   /** The step for this frame, or null. `t` is a running clock in seconds. */
   next(snap: Pick<InputSnapshot, 'x' | 'y'>, t: number): Direction | null {
-    const { x, y } = snap;
-    let dir: Direction | null = null;
-    if (Math.max(Math.abs(x), Math.abs(y)) >= PUSH) {
-      if (Math.abs(x) >= Math.abs(y)) dir = x > 0 ? 'right' : 'left';
-      else dir = y > 0 ? 'down' : 'up';
-    }
+    const dir = heading(snap);
     if (dir !== this.held) {
       this.held = dir;
       this.due = t + FIRST;
@@ -28,10 +30,9 @@ export class Steps {
     return dir;
   }
 
-  /** Forget what is held, for example when a new screen opens under a pushed stick. */
-  hold(dir: Direction | null, t: number): void {
-    this.held = dir;
-    this.due = t + FIRST;
+  /** Something new opens: a direction that is still pushed counts again only after it was let go. */
+  rest(): void {
+    this.due = Infinity;
   }
 }
 

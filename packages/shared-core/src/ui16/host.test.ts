@@ -3,6 +3,7 @@ import { InputManager, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import { UiHost, type Screen } from './host';
 import { testArt } from './testKit';
+import type { Hot } from './ui';
 
 let art: Art;
 beforeAll(() => {
@@ -17,6 +18,10 @@ describe('on the page', () => {
     const host = new UiHost({ parent, input, art, poll });
     host.show(screen);
     return { host, input, parent, now: performance.now() };
+  };
+  const spot = (id: string): Hot => {
+    const box = { x: 0, y: 0, w: 60, h: 60 };
+    return { id, seen: box, box };
   };
   const point = (type: string, x: number, y: number, id = 1): Event =>
     Object.assign(new Event(type, { cancelable: true, bubbles: true }), {
@@ -40,7 +45,7 @@ describe('on the page', () => {
   it('turns a touch into a real button press, held until the finger lifts', () => {
     const seen: InputSnapshot[] = [];
     const { host, now } = setup({
-      draw: () => [{ id: 'A', box: { x: 0, y: 0, w: 60, h: 60 } }],
+      draw: () => [spot('A')],
       input: (s) => void seen.push(s),
     });
     host.tick(now + 16);
@@ -58,7 +63,7 @@ describe('on the page', () => {
     const seen: InputSnapshot[] = [];
     const { host, input, now } = setup(
       {
-        draw: () => [{ id: 'down', box: { x: 0, y: 0, w: 60, h: 60 } }],
+        draw: () => [spot('down')],
         input: (s) => void seen.push(s),
       },
       own,
@@ -81,7 +86,7 @@ describe('on the page', () => {
   it('hands other touches to the screen and says its words', () => {
     const tap = vi.fn();
     const { host, now } = setup({
-      draw: () => [{ id: 'team:ghouls', box: { x: 0, y: 0, w: 60, h: 60 } }],
+      draw: () => [spot('team:ghouls')],
       tap,
       words: () => 'Pick your team',
       facts: () => 'Reapers 7, Ghouls 3.',
@@ -106,6 +111,41 @@ describe('on the page', () => {
     expect(snap.pressed.A).toBe(true);
     host.feed(snap);
     expect(got).toHaveBeenCalledExactlyOnceWith(snap, expect.any(Number));
+    host.destroy();
+  });
+
+  it('drops the targets of a screen the moment another one opens', () => {
+    const old = vi.fn();
+    const next = vi.fn();
+    const { host, now } = setup({ draw: () => [spot('team:ghouls'), spot('A')], tap: old });
+    host.tick(now + 16);
+    expect(host.hots).toHaveLength(2);
+    host.show({ draw: () => [], tap: next, input: next });
+    expect(host.hots).toEqual([]);
+    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    expect(old).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    host.destroy();
+  });
+
+  it('opens a screen with clean hands: no press and no push from the one before', () => {
+    const seen: InputSnapshot[] = [];
+    const { host, input, now } = setup({ draw: () => [spot('A')] });
+    input.setKey('KeyD', true);
+    host.tick(now + 16);
+    // the finger comes down after the last look at the input, and the screen changes before the next
+    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    input.setKey('KeyK', true);
+    host.show({ draw: () => [], input: (s) => void seen.push(s) });
+    const later = performance.now();
+    host.tick(later + 16);
+    expect(seen[0]!.pressed).toMatchObject({ A: false, B: false });
+    expect(seen[0]!.x, 'D is still down from the old screen').toBe(0);
+    input.setKey('KeyD', false);
+    host.tick(later + 32);
+    input.setKey('KeyD', true);
+    host.tick(later + 48);
+    expect(seen.map((s) => s.x)).toEqual([0, 0, 1]);
     host.destroy();
   });
 });

@@ -55,12 +55,18 @@ const SLOTS = ['A', 'B', 'C'] as const;
 const GONE = 0.42;
 /** A trick stays in gold this long before the plays come back. */
 const TRICK_SHOWN = 0.45;
+/** New cards are on their way in the very frame after the push. */
+const SOON = 0.08;
 
 interface Open {
   call: PlayCall;
   showing: 'plays' | 'tricks';
   page: number;
+  /** When the strip came up, and when the cards on show did. */
+  at: number;
   since: number;
+  /** When the cards made room for a banner; they come up again after it. */
+  away: number | null;
   called: { slot: 0 | 1 | 2; at: number } | null;
   trick: { slot: 0 | 1 | 2; at: number } | null;
 }
@@ -82,19 +88,25 @@ export class MatchHud implements Screen {
     return this.menu !== null;
   }
 
-  /** True while cards can be chosen. */
+  /** True while cards can be chosen: not after the call, and not while a banner is up. */
   get choosing(): boolean {
-    return this.open !== null && this.open.called === null;
+    return this.open !== null && this.open.called === null && !this.busy;
+  }
+
+  private get busy(): boolean {
+    return this.news !== null || this.waiting.length > 0;
   }
 
   get urgent(): boolean {
     return this.news !== null;
   }
 
-  /** Bring up the three cards. */
+  /** Bring up the three cards, after any banner that is still to be seen. */
   callPlay(call: PlayCall): void {
     const page = Math.max(0, Math.floor(call.plays.findIndex((p) => p.id === call.coach) / 3));
-    this.open = { call, showing: 'plays', page, since: this.clock, called: null, trick: null };
+    const [at, away] = [this.clock, this.busy ? -Infinity : null];
+    this.open = { call, showing: 'plays', page, at, since: at, away, called: null, trick: null };
+    this.steps.rest();
   }
 
   /** At the snap: whatever is still there goes at once. */
@@ -118,7 +130,7 @@ export class MatchHud implements Screen {
     const line = this.o.bar();
     const bar = drawScoreBar(ui, line);
     // touching the score pauses the match
-    const hots: Hot[] = [hot(ui, 'START', { ...bar, y: 0, h: bar.y + bar.h })];
+    const hots: Hot[] = hot(ui, 'START', { ...bar, y: 0, h: bar.y + bar.h });
     const open = this.open;
     if (open) hots.push(...drawPlayCall(ui, this.cards(open)));
     if (this.news) drawBanner(ui, this.news.banner, this.clock - this.news.at);
@@ -142,6 +154,19 @@ export class MatchHud implements Screen {
       news.done?.();
     }
     if (!this.news && this.waiting.length) this.news = { ...this.waiting.shift()!, at: this.clock };
+    if (this.open) this.makeRoom(this.open);
+  }
+
+  /** Cards and banners are never up together: the cards leave, and come again after the banner. */
+  private makeRoom(open: Open): void {
+    if (this.busy) {
+      open.away ??= this.clock;
+      return;
+    }
+    if (open.away === null) return;
+    open.away = null;
+    open.at = open.since = this.clock;
+    this.steps.rest();
   }
 
   input(snap: InputSnapshot): void {
@@ -155,7 +180,7 @@ export class MatchHud implements Screen {
       return;
     }
     const { open } = this;
-    if (!open || open.called || open.trick) return;
+    if (!open || !this.choosing || open.trick) return;
     if (dir === 'right') this.turnPage(open, 1);
     else if (dir === 'left') this.turnPage(open, -1);
     else if (dir === 'down' && open.showing === 'plays') this.flip(open, 'tricks');
@@ -174,7 +199,7 @@ export class MatchHud implements Screen {
   words(ui: Ui): string {
     if (this.menu) return pauseWords(this.pauseState());
     if (this.news) return bannerWords(this.news.banner);
-    if (this.open && !this.open.called) return playCallWords(this.cards(this.open), ui.hands);
+    if (this.open && this.choosing) return playCallWords(this.cards(this.open), ui.hands);
     return '';
   }
 
@@ -200,6 +225,7 @@ export class MatchHud implements Screen {
       showing === 'plays' && call.coach ? page.findIndex((c) => c.id === call.coach) : -1;
     const slot =
       open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
+    const left = open.called?.at ?? open.away;
     return {
       cards: [page[0].card, page[1].card, page[2].card],
       gold: slot,
@@ -208,20 +234,21 @@ export class MatchHud implements Screen {
       tricksLeft: call.tricksLeft(),
       playClock: call.playClock?.(),
       since: this.clock - open.since,
-      called: open.called ? this.clock - open.called.at : undefined,
+      open: this.clock - open.at,
+      called: left === null ? undefined : this.clock - left,
     };
   }
 
   private turnPage(open: Open, by: number): void {
     const pages = Array.from({ length: Math.ceil(this.list(open).length / 3) }, (_, i) => i);
     open.page = turn(pages, open.page, by);
-    open.since = this.clock - 0.06;
+    open.since = this.clock - SOON;
   }
 
   private flip(open: Open, showing: Open['showing']): void {
     open.showing = showing;
     open.page = 0;
-    open.since = this.clock - 0.06;
+    open.since = this.clock - SOON;
   }
 
   private choose(open: Open, slot: 0 | 1 | 2): void {

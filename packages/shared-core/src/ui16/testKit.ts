@@ -27,6 +27,34 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [1024, 768, 1],
 ];
 
+/** What browsers report: phones, desktops at every system scale, and pages zoomed in or out. */
+const RATIOS = [1, 1.1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.625, 2.75, 3, 3.5, 4] as const;
+
+/**
+ * Windows all over the range the kit promises: at least 360 pixels on each side, from square to 2.4
+ * times as long as wide, lying and upright. Every picture size that comes out appears once.
+ */
+export function everyWindow(step = 4): (readonly [number, number, number])[] {
+  const seen = new Map<string, readonly [number, number, number]>();
+  for (const dpr of RATIOS)
+    for (let short = 360; short <= 2160; short += short < 800 ? step : step * 10)
+      for (let long = short; long <= Math.min(3840, short * 2.4); long += short < 800 ? step * 5 : step * 30)
+        for (const [w, h] of [
+          [long, short],
+          [short, long],
+        ] as const) {
+          const g = pickGrid(w, h, dpr);
+          const key = `${g.w}x${g.h}@${g.css}`;
+          if (!seen.has(key)) seen.set(key, [w, h, dpr]);
+        }
+  return [...seen.values()];
+}
+
+/** A handful of them, spread evenly, for tests that draw. */
+export const SWEEP: readonly (readonly [number, number, number])[] = everyWindow(20).filter(
+  (_, i) => i % 41 === 0,
+);
+
 /**
  * Pictures are read straight from the disk: Vitest keeps the result of `import.meta.glob` from run
  * to run, so a picture that was just added would be missing. Typed by hand, because this package

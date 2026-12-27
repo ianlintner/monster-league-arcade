@@ -149,7 +149,7 @@ export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
     drawText(ui.s, kind, x + 13, at.plate.y + at.plate.h + 9, { style: 'gold' });
   }
   drawTitle(ui, TITLES[st.step], { mid: at.title.mid, y: at.title.y, room: at.title.w });
-  const hots = at.cards.map((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, at.bars.y));
+  const hots = at.cards.flatMap((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, at.bars.y));
   teamRatings(st.team).forEach((r, i) => {
     const fill = ui.calm ? 1 : ease((st.moved - i * 0.04) / 0.3);
     drawMeter(
@@ -168,7 +168,7 @@ export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
   return [...hots, ...drawFooter(ui, PICK)];
 }
 
-function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect, below: number): Hot {
+function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect, below: number): Hot[] {
   const { s } = ui;
   const on = id === st.team;
   const taken = id === st.taken;
@@ -187,7 +187,8 @@ function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect, below:
       style: 'gold',
     });
   }
-  return hot(ui, `team:${id}`, box);
+  // nobody plays against himself: your own team is on show there, not on offer
+  return taken ? [] : hot(ui, `team:${id}`, { ...box, y });
 }
 
 function stars(ui: Ui, id: FactionId, box: Rect): void {
@@ -281,12 +282,12 @@ export function drawArenaSelect(ui: Ui, arena: ArenaId): Hot[] {
   const at = layoutArenaSelect(ui);
   drawBackdrop(ui, Math.round(ui.h * 0.295), 2);
   drawTitle(ui, 'PICK THE ARENA');
-  const hots = ARENAS.map((a, i) => arenaCard(ui, a.id, at, at.cards[i]!, a.id === arena));
+  const hots = ARENAS.flatMap((a, i) => arenaCard(ui, a.id, at, at.cards[i]!, a.id === arena));
   note(ui, arena, at.note);
   return [...hots, ...drawFooter(ui, PICK)];
 }
 
-function arenaCard(ui: Ui, id: ArenaId, at: ArenaSelectLayout, box: Rect, on: boolean): Hot {
+function arenaCard(ui: Ui, id: ArenaId, at: ArenaSelectLayout, box: Rect, on: boolean): Hot[] {
   const { s } = ui;
   const y = box.y - (on ? 4 : 0);
   const name = getArena(id).name.toUpperCase();

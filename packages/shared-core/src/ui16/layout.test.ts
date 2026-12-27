@@ -140,9 +140,8 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
     const left = skyLeft(ui.w, sky);
     expect(left + 472).toBeLessThan(ui.w);
     expect(left + sky * 2 - 472).toBeGreaterThanOrEqual(ui.w);
-    expect(drawTitleScreen(ui, 9)).toEqual([
-      { id: 'START', box: { x: 0, y: 0, w: ui.w, h: ui.h } },
-    ]);
+    const all = { x: 0, y: 0, w: ui.w, h: ui.h };
+    expect(drawTitleScreen(ui, 9)).toEqual([{ id: 'START', seen: all, box: all }]);
     // nothing covers the glowing eyes: cyan for the skeleton, red for the vampire
     const lit = (code: string): number =>
       ui.s.data.reduce((n, c) => n + Number(c === ink(code)), 0);

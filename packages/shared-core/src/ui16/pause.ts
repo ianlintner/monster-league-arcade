@@ -78,7 +78,7 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
   drawFrame(s, menu.x, menu.y, menu.w, menu.h, { fill: 'pit' });
   drawTitle(ui, st.title ?? 'TIME OUT', { mid: at.title.mid, y: at.title.y, metal: 'gold' });
   const top = menu.y + Math.floor((menu.h - st.items.length * at.rowH) / 2);
-  const hots = st.items.map((item, i) => {
+  const hots = st.items.flatMap((item, i) => {
     const y = top + i * at.rowH;
     const on = i === st.picked;
     const mid = menu.x + Math.floor(menu.w / 2);

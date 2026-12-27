@@ -34,6 +34,12 @@ export class LiveText {
     (now ? this.calm : this.urgent).textContent = '';
   }
 
+  /** The screen these words belong to is gone. */
+  clear(): void {
+    this.say('');
+    this.facts('');
+  }
+
   /** The standing score line; never read out by itself. */
   facts(text: string): void {
     if (this.score.textContent !== text) this.score.textContent = text;

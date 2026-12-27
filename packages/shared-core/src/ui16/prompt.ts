@@ -95,7 +95,7 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   list.forEach(({ p, w: size, badge }, i) => {
     drawBadges(ui, p, x, line - 9);
     drawText(ui.s, p.label, x + badge + 5, line - 5);
-    if (p.button) hots.push(hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
+    if (p.button) hots.push(...hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
     x += size;
     if (i < list.length - 1 && gap >= 16)
       ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);

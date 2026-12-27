@@ -6,7 +6,9 @@ import type { InputManager, InputSnapshot, PlayerIndex } from '../input/InputMan
 import type { Art } from './art';
 import { DeviceWatch } from './device';
 import { pickGrid, type Grid } from './grid';
+import type { Direction } from './icons';
 import { LiveText } from './live';
+import { heading } from './steps';
 import { Surface } from './surface';
 import { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
 
@@ -58,6 +60,9 @@ export class UiHost {
   private image: ImageData | null = null;
   /** Game button under each finger. */
   private readonly held = new Map<number, string>();
+  /** Where the stick is pushed, and the push the current screen opened under: it does not count. */
+  private pushed: Direction | null = null;
+  private stale: Direction | null = null;
   /** Pressed since the last frame, and lifted again before the game could see it. */
   private readonly fresh = new Set<string>();
   private readonly lifted = new Set<string>();
@@ -100,8 +105,13 @@ export class UiHost {
     this.resize();
   }
 
+  /** Open a screen. Nothing of the last one goes on: no target, no press, no push, no words. */
   show(screen: Screen): void {
     this.releaseAll();
+    this.hots = [];
+    this.stale = this.pushed;
+    if (this.polls) this.input.poll(this.player);
+    this.live.clear();
     this.screen = screen;
     this.opened = this.last = this.win.performance.now();
   }
@@ -134,8 +144,7 @@ export class UiHost {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (this.polls) {
-      screen.input?.(this.input.poll(this.player), t);
-      this.settle();
+      this.give(this.input.poll(this.player), t);
     }
     // the input may have opened another screen; that one draws from its own start
     if (this.screen !== screen) return;
@@ -155,7 +164,14 @@ export class UiHost {
 
   /** Input from a game that polls for itself. */
   feed(snap: InputSnapshot): void {
-    this.screen?.input?.(snap, Math.max(0, (this.last - this.opened) / 1000));
+    this.give(snap, Math.max(0, (this.last - this.opened) / 1000));
+  }
+
+  /** A stick that is still pushed from the last screen counts again once it was let go or turned. */
+  private give(snap: InputSnapshot, t: number): void {
+    this.pushed = heading(snap);
+    if (this.pushed !== this.stale) this.stale = null;
+    this.screen?.input?.(this.stale ? { ...snap, x: 0, y: 0 } : snap, t);
     this.settle();
   }
 
