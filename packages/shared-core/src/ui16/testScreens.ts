@@ -36,7 +36,7 @@ const chalk: Chalk = {
 };
 /** At rest, but its drawings are not finished: nothing comes from the store of finished cards. */
 export const CALL: PlayCallState = {
-  cards: PLAYS.map((title) => ({ title, tag: 'FIELD GOAL', chalk })),
+  cards: PLAYS.map((title, i) => ({ title, tag: i ? 'SHORT' : 'DEEP', chalk })),
   gold: 1,
   showing: 'plays',
   more: true,
@@ -179,7 +179,15 @@ export const SAMPLES: readonly Sample[] = [
       drawScoreBar(ui, BAR);
       return call(CALL)(ui, t);
     },
-    must: [...PLAYS, 'FIELD GOAL', 'TRICKS 6', 'MORE', ':25'],
+    must: [...PLAYS, 'DEEP', 'SHORT', 'TRICKS 6', 'MORE', ':25'],
+  },
+  {
+    name: 'kicks',
+    draw: call({
+      ...CALL,
+      cards: ['PUNT', 'FIELD GOAL'].map((kick) => ({ title: kick, tag: kick, chalk })),
+    }),
+    must: ['PUNT', 'FIELD GOAL', 'TRICKS 6'],
   },
   {
     name: 'defence',

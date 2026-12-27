@@ -29,8 +29,8 @@ export interface Prompt {
   label: string;
 }
 
-/** Height of the strip at the bottom: taller where fingers use it. */
-export const stripHeight = (ui: Ui): number => (ui.touch > 24 ? 32 : 24);
+/** Height of the strip at the bottom: taller where a finger needs it. A target may be 1 row larger. */
+export const stripHeight = (ui: Ui): number => (ui.touch > 25 ? 32 : 24);
 
 /** Place of the iron strip along the bottom edge. */
 export function stripBox(ui: Ui): Rect {

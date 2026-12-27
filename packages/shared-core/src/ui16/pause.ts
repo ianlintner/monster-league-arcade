@@ -2,7 +2,7 @@
 import { badgeSize } from './badge';
 import { capHeight, drawText, textWidth, type FontName } from './font';
 import { ink } from './colors';
-import { RAIL, boneBar, drawFrame, snap, snapUp } from './frame';
+import { KNOB, RAIL, boneBar, drawFrame, snap, snapUp } from './frame';
 import { badgesWidth, drawBadges, drawFooter, stripHeight, type Prompt } from './prompt';
 import { drawTitle } from './scenery';
 import type { Rect } from './surface';
@@ -45,7 +45,7 @@ const FRAME = RAIL * 2 + 4;
 export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
   const { mid, w: free } = across(ui);
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
-  const top = ui.safe.top + 2;
+  let top = ui.safe.top + 2;
   const count = Math.max(1, st.items.length);
   const finger = Math.max(22, ui.touch > 24 ? ui.touch : 0);
   const listH = (columns: number): number => snapUp(Math.ceil(count / columns) * finger + FRAME);
@@ -55,6 +55,8 @@ export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
     snapUp(columns * (large ? widest('head') + 50 : widest(ui.plain) + 12) + FRAME);
   const high = top + TITLE_H + listH(1) <= footer;
   const titleH = high || listW(2, false) <= free - 8 ? TITLE_H : 0;
+  // the joints of the list stand out higher than those of the title
+  if (!titleH) top = ui.safe.top + KNOB + 1;
   const columns = high || !titleH ? 1 : 2;
   const lines = Math.ceil(count / columns);
   const menuH = Math.min(listH(columns), snap(footer - top - titleH));

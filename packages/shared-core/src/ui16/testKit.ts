@@ -26,6 +26,10 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [667, 375, 2],
   [820, 1180, 2],
   [1024, 768, 1],
+  // phones on their side below the bars of the browser, and the narrow outside of a folding one
+  [640, 280, 3],
+  [844, 340, 3],
+  [280, 653, 3],
   // small windows on a desktop, where the first version did not fit
   [400, 650, 1],
   [560, 500, 2],
@@ -34,19 +38,26 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
 ];
 
 /** What browsers report: phones, desktops at every system scale, and pages zoomed in or out. */
-const RATIOS = [1, 1.1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.625, 2.75, 3, 3.5, 4] as const;
+const RATIOS = [
+  ...[0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5],
+  ...[1.75, 2, 2.25, 2.5, 2.625, 2.75, 3, 3.5, 4],
+] as const;
+/** The ones of phones. On its side a phone has 280 pixels left when its browser shows all bars. */
+const PHONES: readonly number[] = [1.75, 2, 2.5, 2.625, 2.75, 3, 3.5, 4];
 
 /**
- * Windows all over the range the kit promises: at least 360 pixels on each side, from square to 2.4
- * times as long as wide, lying and upright. Every picture size that comes out appears once.
+ * Windows all over the range the kit promises, lying and upright, from square to 3.6 times as long
+ * as wide: at least 360 pixels on each side, 280 on phones, and 240 real pixels on pages that are
+ * zoomed out. Every picture size that comes out appears once.
  */
 export function everyWindow(step = 4): (readonly [number, number, number])[] {
   const seen = new Map<string, readonly [number, number, number]>();
-  for (const dpr of RATIOS)
-    for (let short = 360; short <= 2160; short += short < 800 ? step : step * 10)
+  for (const dpr of RATIOS) {
+    const least = Math.max(PHONES.includes(dpr) ? 280 : 360, Math.ceil(240 / dpr));
+    for (let short = least; short <= 2160; short += short < 800 ? step : step * 10)
       for (
         let long = short;
-        long <= Math.min(3840, short * 2.4);
+        long <= Math.min(5120, short * 3.6);
         long += short < 800 ? step * 5 : step * 30
       )
         for (const [w, h] of [
@@ -57,13 +68,20 @@ export function everyWindow(step = 4): (readonly [number, number, number])[] {
           const key = `${g.w}x${g.h}@${g.css}`;
           if (!seen.has(key)) seen.set(key, [w, h, dpr]);
         }
+  }
   return [...seen.values()];
 }
 
-/** A handful of them, spread evenly, for tests that draw. */
-export const SWEEP: readonly (readonly [number, number, number])[] = everyWindow(20).filter(
-  (_, i) => i % 41 === 0,
-);
+/**
+ * A hundred of them, spread evenly, for tests that draw. After a change to a layout look at
+ * thousands once: `VITE_ALL_WINDOWS=1 npx vitest run everyWindow touch`.
+ */
+const ALL = Boolean(import.meta.env.VITE_ALL_WINDOWS);
+export const SWEEP: readonly (readonly [number, number, number])[] = everyWindow(
+  ALL ? 12 : 20,
+).filter((_, i) => i % (ALL ? 5 : 71) === 0);
+/** Milliseconds for a test over the sweep. */
+export const SWEEP_TIME = ALL ? 600_000 : 20_000;
 
 /**
  * Pictures are read straight from the disk: Vitest keeps the result of `import.meta.glob` from run

@@ -11,6 +11,7 @@ import { drawBank, growGrass } from './grass';
 import type { Screen } from './host';
 import { coverSky } from './scenery';
 import { Surface } from './surface';
+import { HORIZON, layoutTitle, skyLeft } from './titleLayout';
 import { hot, type Hot, type Ui } from './ui';
 
 /** Pictures of the title screen, loaded before the first one is shown. */
@@ -23,75 +24,7 @@ export const TITLE_ART: readonly string[] = [
   'title-ice',
 ];
 
-/** The painted background: the row where the grass begins, and the last column of the moon. */
-const HORIZON = 167;
-const MOON = 472;
-
-/** Where the background starts, so that the whole moon is in the picture, and only once. */
-export function skyLeft(w: number, pic: number): number {
-  const middle = Math.floor((w - pic) / 2);
-  // wider than the painting: the mirrored strip on the right ends before its moon
-  if (w >= pic) return Math.max(middle, w - pic - (pic - MOON - 4));
-  return Math.max(w - pic, Math.min(middle, w - MOON - 8));
-}
-
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
-
-interface Spot {
-  x: number;
-  y: number;
-}
-export interface TitleLayout {
-  logo: Spot & { name: string };
-  reaper: Spot;
-  vampire: Spot;
-  /** Row of the start line. */
-  start: number;
-  horizon: number;
-}
-
-export function layoutTitle(ui: Ui): TitleLayout {
-  const size = (name: string): { w: number; h: number } => ui.art.get(name) ?? { w: 0, h: 0 };
-  const name = ui.w >= size('title-logo').w + 8 ? 'title-logo' : 'title-logo-small';
-  const [logo, reaper, vampire] = [size(name), size('title-reaper'), size('title-vampire')];
-  const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
-  const start = ui.h - ui.safe.bottom - (ui.portrait ? 40 : 25);
-  if (!ui.portrait) {
-    const side = Math.max(0, Math.floor((ui.w - 480) / 2.4));
-    const top = ui.safe.top + 3;
-    const logoX = Math.min(mid - Math.floor(logo.w / 2) + 6, ui.w - logo.w - 2);
-    return {
-      logo: { name, x: logoX, y: top },
-      reaper: {
-        x: side + 8 - Math.max(0, Math.floor((480 - ui.w) / 3)),
-        y: Math.max(4, ui.h - reaper.h + 8),
-      },
-      // his face stays below the logo, even where that pushes his skates to the edge
-      vampire: {
-        x: ui.w - vampire.w - side - 6,
-        y: Math.min(ui.h - vampire.h - 8, Math.max(Math.floor(ui.h * 0.35), top + logo.h - 10)),
-      },
-      start,
-      horizon: Math.round(ui.h * 0.58),
-    };
-  }
-  // one above the other, the vampire in front at the lower right; spare rows go between them
-  const high = ui.safe.top + Math.min(20, Math.floor(ui.h * 0.03));
-  const spare = Math.max(0, start - 8 - high - logo.h - reaper.h - Math.floor(vampire.h * 0.55));
-  const top = high + Math.floor(spare * 0.2);
-  const reaperY = top + logo.h - 4 + Math.floor(spare * 0.15);
-  const low = reaperY + reaper.h - Math.floor(vampire.h * 0.45) + Math.floor(spare * 0.45);
-  return {
-    logo: { name, x: mid - Math.floor(logo.w / 2), y: top },
-    reaper: { x: Math.min(4, ui.w - reaper.w - 60), y: reaperY },
-    vampire: {
-      x: ui.w - vampire.w + (ui.w < 280 ? 10 : -2),
-      y: Math.min(start - 8 - vampire.h, low),
-    },
-    start,
-    horizon: Math.round(ui.h * 0.5),
-  };
-}
 
 /** Night sky, stands and field behind the title. */
 function back(ui: Ui, horizon: number): void {

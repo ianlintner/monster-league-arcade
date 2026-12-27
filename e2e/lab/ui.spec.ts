@@ -148,7 +148,7 @@ test('keyboard: teams and arena, a trick and a play, only the score stays, the n
   await tap(page, P1.A);
   await expect(words(page)).toContainText('Pick a rival');
   await tap(page, P1.A);
-  await expect(words(page)).toContainText('Pick the arena: Cursed Graveyard');
+  await expect(words(page)).toContainText('Pick the arena: The Cursed Graveyard');
   await tap(page, P1.right);
   await expect(words(page)).toContainText('Brimstone Hellfire Pit');
   await tap(page, P1.A);

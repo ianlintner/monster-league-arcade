@@ -69,6 +69,16 @@ function nameLines(ui: Ui, id: ArenaId, room: number): Fitted {
   return one.width <= room ? one : fitText(name, room, [ui.fine], 4);
 }
 
+/** The lines of a name beside the picture of a card `h` pixels tall, or null when they do not fit. */
+function beside(id: ArenaId, font: FontName, w: number, h: number): string[] | null {
+  const room = w - RAIL * 2 - 9;
+  const lines = wrap(font, getArena(id).name.toUpperCase(), room);
+  const fits =
+    lines.every((l) => textWidth(font, l) <= room) &&
+    lines.length * (capHeight(font) + 3) - 3 <= h - RAIL * 2 - 2;
+  return fits ? lines : null;
+}
+
 export function layoutArenaSelect(ui: Ui): ArenaSelectLayout {
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
   const top = ui.safe.top + KNOB + 1 + TITLE_H;
@@ -106,10 +116,13 @@ export function layoutArenaSelect(ui: Ui): ArenaSelectLayout {
   const gap = Math.max(GAP, Math.min(40, Math.floor(spare / (parts + 1))));
   const y = top + Math.max(5, Math.floor((spare - gap * (parts - 1)) / 2));
   const x = mid - Math.floor(w / 2);
+  // low cards: the picture gives way until every name fits beside it
+  let pic = Math.min(130, w - RAIL * 2 - 14 - longest(ui.fine));
+  while (pic > 40 && !ARENAS.every((a) => beside(a.id, ui.fine, w - pic, cardH))) pic -= 2;
   return {
     stacked: true,
     header: 0,
-    pic: Math.min(130, w - RAIL * 2 - 14 - longest(ui.fine)),
+    pic,
     lift: gap >= 11 ? 4 : 0,
     cards: ARENAS.map((_, i) => ({ x, y: y + i * (cardH + gap), w, h: cardH })),
     note: noteH ? { x, y: y + 3 * (cardH + gap), w, h: noteH } : null,
@@ -144,16 +157,10 @@ function arenaCard(ui: Ui, id: ArenaId, at: ArenaSelectLayout, box: Rect, on: bo
     paint(view);
     s.rect(view.x + view.w, view.y, 1, view.h, 0xff000000);
     const x = view.x + view.w + 7;
-    const room = box.w - at.pic - RAIL * 2 - 9;
-    const rows = (font: FontName): string[] => wrap(font, name, room);
     // as large as the card allows, in height and in width
-    const font =
-      fonts.find(
-        (f) =>
-          rows(f).every((l) => textWidth(f, l) <= room) &&
-          rows(f).length * (capHeight(f) + 3) - 3 <= view.h - 2,
-      ) ?? ui.fine;
-    const lines = rows(font);
+    const fits = (f: FontName): string[] | null => beside(id, f, box.w - at.pic, box.h);
+    const font = fonts.find((f) => fits(f)) ?? ui.fine;
+    const lines = fits(font) ?? wrap(font, name, box.w - at.pic - RAIL * 2 - 9);
     const air = view.h - lines.length * capHeight(font);
     const step = capHeight(font) + Math.min(4, Math.max(2, Math.floor(air / (lines.length + 1))));
     const top = y + Math.floor((box.h - lines.length * step + (step - capHeight(font))) / 2);

@@ -1,7 +1,7 @@
 /**
- * The promise of docs/ui16.md about boxes, held in every window of 360 by 360 pixels or more at
- * every pixel ratio: all parts of a screen are inside the window (and clear of a notch), and none
- * covers another. `everyWindow.test.ts` does the same for text, `touch.test.ts` for touch targets.
+ * The promise of docs/ui16.md about boxes, held in every window it speaks of: all parts of a screen
+ * are inside the window (and clear of a notch), and none covers another. `everyWindow.test.ts` does
+ * the same for text, `touch.test.ts` for touch targets.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { layoutArenaSelect } from './arenaSelect';
@@ -37,7 +37,8 @@ import {
   TRICKS,
   bannerName,
 } from './testScreens';
-import { TITLE_ART, layoutTitle } from './titleScreen';
+import { layoutTitle } from './titleLayout';
+import { TITLE_ART } from './titleScreen';
 import { layoutTrick } from './trickCard';
 import { TEXT_CSS, type Insets, type Ui } from './ui';
 
@@ -204,7 +205,7 @@ function faults(name: string, ui: Ui): string[] {
 describe('boxes in every window', () => {
   const all: (readonly [name: string, ui: Ui])[] = [];
   beforeAll(() => {
-    for (const size of everyWindow(12))
+    for (const size of everyWindow(20))
       all.push([sizeName(size), uiFor(size, art, TOUCH, { surface })]);
   });
 

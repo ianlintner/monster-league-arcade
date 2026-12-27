@@ -49,7 +49,8 @@ describe('the pixel grid', () => {
       const device = Math.min(Math.round(w * dpr), Math.round(h * dpr));
       const zooms = Array.from({ length: 40 }, (_, i) => Math.ceil(device / (i + 1)));
       const possible = zooms.some((lines) => lines >= 240 && lines <= 320);
-      const covered = g.w * g.css >= w - 0.5 && g.h * g.css >= h - 0.5;
+      // every pixel of the screen, not of the page: zoomed out, one is wider than a CSS pixel
+      const covered = g.w * g.zoom >= w * dpr - 0.5 && g.h * g.zoom >= h * dpr - 0.5;
       // between two zooms, as in windows of 360 to 470 pixels, it is the nearer one
       const good = possible ? short >= 240 && short <= 320 : short >= 190 && short <= 400;
       if (!Number.isInteger(g.zoom) || !covered || !good)

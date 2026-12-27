@@ -1,7 +1,7 @@
 /**
- * The promise of docs/ui16.md about text, held in every window of 360 by 360 pixels or more at every
- * pixel ratio, not only in the sizes somebody thought of: whatever a player has to read is there,
- * inside the window, not covered, and large enough. `bounds.test.ts` does the same for boxes.
+ * The promise of docs/ui16.md about text, held all over the range of windows and pixel ratios, not
+ * only in the sizes somebody thought of: whatever a player has to read is there, inside the window,
+ * not covered, and large enough. `bounds.test.ts` does the same for boxes.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Art } from './art';
@@ -11,6 +11,7 @@ import type { Note, Rect } from './surface';
 import {
   KEYS,
   SWEEP,
+  SWEEP_TIME,
   TOUCH,
   WINDOWS,
   apart,
@@ -92,5 +93,6 @@ describe('text in every window', () => {
         }
       expect(bad.slice(0, 6), `${bad.length} faults`).toEqual([]);
     },
+    SWEEP_TIME,
   );
 });

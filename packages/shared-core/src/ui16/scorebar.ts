@@ -100,9 +100,9 @@ interface Plan {
   bones: boolean;
   /**
    * 0 full words; 1 shorter words in the smallest letters that are easy to read on this screen;
-   * 2 also without the air around them, for windows of about 400 pixels.
+   * 2 also without the air around them, for windows of about 400 pixels; 3 the down as a bare number.
    */
-  brief: 0 | 1 | 2;
+  brief: 0 | 1 | 2 | 3;
   pad: number;
 }
 /** From roomy to tight; the first one that fits is taken. */
@@ -117,23 +117,27 @@ const PLANS: readonly Plan[] = [
   { finials: false, rings: false, bones: false, brief: 1, pad: 2 },
   { finials: false, rings: false, bones: false, brief: 2, pad: 3 },
   { finials: false, rings: false, bones: false, brief: 2, pad: 2 },
-  { finials: false, rings: false, bones: false, brief: 2, pad: 1 },
+  { finials: false, rings: false, bones: false, brief: 3, pad: 3 },
+  { finials: false, rings: false, bones: false, brief: 3, pad: 2 },
 ];
-const SHORTER: Readonly<Record<Plan['brief'], readonly (readonly [string, string])[]>> = {
+type Shorter = readonly (readonly [long: string | RegExp, short: string])[];
+const TIGHT: Shorter = [
+  [' & INCHES', '&IN'],
+  [' & GOAL', '&G'],
+  [' & ', '&'],
+  ['POWER PLAY', 'PP'],
+  ['EXTRA POINT', 'PAT'],
+  ['KICKOFF', 'KICK'],
+];
+const SHORTER: Readonly<Record<Plan['brief'], Shorter>> = {
   0: [],
   1: [
     ['INCHES', 'IN'],
     ['POWER PLAY', 'PWR PLAY'],
     ['EXTRA POINT', 'EXTRA PT'],
   ],
-  2: [
-    [' & INCHES', '&IN'],
-    [' & GOAL', '&G'],
-    [' & ', '&'],
-    ['POWER PLAY', 'PP'],
-    ['EXTRA POINT', 'PAT'],
-    ['KICKOFF', 'KICK'],
-  ],
+  2: TIGHT,
+  3: [...TIGHT, [/(ST|ND|RD|TH)&/, '&']],
 };
 
 const DIVIDER = 9;
@@ -146,7 +150,7 @@ interface Piece {
 
 function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
   const { s, art } = ui;
-  const slim = plan.brief === 2;
+  const slim = plan.brief >= 2;
   const font: FontName = plan.brief ? ui.fine : ui.plain;
   const textY = y + BAR_H / 2 - (capHeight(font) >> 1);
   const thin: Piece = {
@@ -224,7 +228,7 @@ export function drawScoreBar(ui: Ui, st: BarState, dy = 0): Rect {
   let width = 0;
   let edge = 5;
   for (plan of PLANS) {
-    edge = plan.brief === 2 ? 4 : 5;
+    edge = plan.brief >= 2 ? 4 : 5;
     list = pieces(ui, st, plan, y);
     width = list.reduce((n, p) => n + p.w, 0) + edge * 2;
     if (width + (plan.finials ? 18 : 0) <= room) break;

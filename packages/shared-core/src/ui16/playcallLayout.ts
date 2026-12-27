@@ -147,13 +147,13 @@ function rows(ui: Ui, texts: readonly CardText[], w: number, h: number): Inside 
       name: { x, y: RAIL, w: nameW, h: inner },
       pictured: false,
     };
-  const tagW = Math.max(0, ...texts.map((t) => (t.tag ? textWidth(ui.fine, t.tag) + 8 : 0)));
-  const full = w - x - RAIL - 5 - tagW;
+  const full = w - x - RAIL - 5;
+  const beside = (t: CardText): number => full - (t.tag ? textWidth(ui.fine, t.tag) + 8 : 0);
   return {
     form: 'name',
     h: Math.min(h, 40),
     header: 0,
-    titles: texts.map((t) => fitName(ui, t.title, full, 2)),
+    titles: texts.map((t) => fitName(ui, t.title, beside(t), 2)),
     view: null,
     pictured: false,
     name: { x, y: RAIL, w: full, h: Math.min(h, 40) - RAIL * 2 },

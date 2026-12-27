@@ -5,7 +5,18 @@ import { HUD_ART } from './hud';
 import { MENU_ART } from './menus';
 import { drawPlayCall, type PlayCallState } from './playcall';
 import type { Rect } from './surface';
-import { KEYS, SWEEP, TOUCH, WINDOWS, apart, sizeName, testArt, uiFor, unseen } from './testKit';
+import {
+  KEYS,
+  SWEEP,
+  SWEEP_TIME,
+  TOUCH,
+  WINDOWS,
+  apart,
+  sizeName,
+  testArt,
+  uiFor,
+  unseen,
+} from './testKit';
 import { SAMPLES } from './testScreens';
 import { TITLE_ART } from './titleScreen';
 import { TOUCH_CSS, hot, pick, type Hot, type Ui } from './ui';
@@ -92,17 +103,21 @@ describe('the play call under a finger', () => {
     ['leaving', { open: 5 }, (t) => ({ called: t })],
   ];
 
-  it.each(cases)('has every target where its picture is while %s', (_, fixed, at) => {
-    const bad: string[] = [];
-    for (const size of [...WINDOWS, ...SWEEP])
-      for (const t of FRAMES) {
-        const ui = uiFor(size, art, TOUCH);
-        const hots = unseen(ui, () => drawPlayCall(ui, { ...CALL, ...fixed, ...at(t) }));
-        for (const f of faults(ui, hots))
-          bad.push(`${sizeName(size)} after ${t.toFixed(2)} s: ${f}`);
-      }
-    expect(bad.slice(0, 5)).toEqual([]);
-  });
+  it.each(cases)(
+    'has every target where its picture is while %s',
+    (_, fixed, at) => {
+      const bad: string[] = [];
+      for (const size of [...WINDOWS, ...SWEEP])
+        for (const t of FRAMES) {
+          const ui = uiFor(size, art, TOUCH);
+          const hots = unseen(ui, () => drawPlayCall(ui, { ...CALL, ...fixed, ...at(t) }));
+          for (const f of faults(ui, hots))
+            bad.push(`${sizeName(size)} after ${t.toFixed(2)} s: ${f}`);
+        }
+      expect(bad.slice(0, 5)).toEqual([]);
+    },
+    SWEEP_TIME,
+  );
 
   it('keeps the strip under the thumb: it answers in every frame of a page turn', () => {
     for (const size of WINDOWS) {
@@ -163,5 +178,6 @@ describe('every screen under a finger', () => {
           }
       expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
     },
+    SWEEP_TIME,
   );
 });
