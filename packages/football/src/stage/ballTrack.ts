@@ -11,6 +11,8 @@ const HAND = 1.5;
 const SHOULDER = 2.9;
 /** Handed over, picked up, dropped: the ball gets there in about a tenth of a second. */
 const GLIDE = 22;
+/** The most yards a second it is seen to move like that, so nobody loses it on the way back. */
+const QUICKEST = 60;
 
 /** The hand that holds the ball, in yards from the feet of its owner. */
 export interface Hand {
@@ -51,24 +53,26 @@ export class BallTrack {
       return;
     }
     const goal = this.goal(match, line, holder);
-    const keep = cut ? 0 : Math.exp(-dt * GLIDE);
-    const glide = (from: number, to: number): number => to + (from - to) * keep;
+    const { u, w, lift } = this.place;
+    const [du, dw] = [goal.u - u, goal.w - w];
+    const glide = cut ? 1 : 1 - Math.exp(-dt * GLIDE);
+    const share = cut ? 1 : Math.min(glide, (QUICKEST * dt) / (Math.hypot(du, dw) || 1));
     this.place = {
-      u: glide(this.place.u, goal.u),
-      w: glide(this.place.w, goal.w),
-      lift: glide(this.place.lift, goal.lift),
+      u: u + du * share,
+      w: w + dw * share,
+      lift: lift + (goal.lift - lift) * glide,
       how: goal.how,
     };
   }
 
   private goal(match: MatchView, line: number, holder: Holder | null): BallPlace {
-    const live = match.mode === 'LIVE' || match.mode === 'BANNER';
-    if (live && holder) return inHands(holder);
+    const over = match.mode === 'BANNER';
+    if (match.live && (over || match.mode === 'LIVE') && holder) return inHands(holder);
     if (match.looseBall) {
       const spot = unprojectOldScreen(match.looseBall.x, match.looseBall.y);
       return { u: spot.y - 26.5, w: spot.x, lift: 0, how: 'lying' };
     }
-    if (live) return { ...this.place, lift: 0, how: 'lying' };
+    if (over || match.mode === 'LIVE') return { ...this.place, lift: 0, how: 'lying' };
     return { u: 0, w: line - 0.2, lift: 0, how: 'lying' };
   }
 }

@@ -9,7 +9,18 @@ import type { HazardSpot } from './hazards';
 
 export interface MatchView {
   readonly mode: 'PICK' | 'PRE_SNAP' | 'LIVE' | 'BANNER';
-  readonly session: { readonly possession: TeamId; readonly los: number };
+  readonly session: {
+    readonly possession: TeamId;
+    readonly los: number;
+    /** Known after the end, and null after a tie. */
+    readonly winner: TeamId | null;
+  };
+  /** The match is over and shows its result. */
+  readonly gameOver: boolean;
+  /**
+   * The play. There is none in the huddle, and none in a `BANNER` either when the time ran out in
+   * the huddle or the match is over.
+   */
   readonly live: LivePlay | null;
   readonly liveLos: number;
   readonly liveElapsed: number;

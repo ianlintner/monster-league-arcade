@@ -39,7 +39,8 @@ export const quietMatch = ({
   possession = 'home',
 }: { los?: number; possession?: 'home' | 'away' } = {}): MatchView => ({
   mode: 'PICK',
-  session: { possession, los },
+  session: { possession, los, winner: null },
+  gameOver: false,
   live: null,
   liveLos: los,
   liveElapsed: 0,

@@ -60,7 +60,12 @@ export class StageScene extends MatchScene {
     };
     this.events.once('shutdown', release);
     this.events.once('destroy', release);
-    exposeStage(this.show, this.screen, this.clock);
+    const { show } = this;
+    exposeStage(show, this.screen, this.clock, {
+      get ball() {
+        return show.ball;
+      },
+    });
   }
 
   /** Prompts are part of the picture; no card stops the first match. */

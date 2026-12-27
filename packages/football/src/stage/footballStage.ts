@@ -23,13 +23,21 @@ import { FOOTBALL_LENS, Graveyard } from './graveyard';
 import { hazardPlace } from './hazards';
 import type { MatchView, StageTeam } from './matchView';
 import { receiverBadges } from './receivers';
-import { Player, huddleSpots, lineW, spotOf, type Spot } from './players';
+import { Player, huddleSpots, lineW, spotOf } from './players';
 import { FieldWeather } from './weather';
 
 const WORD_SHADOW = toPicture(0x240024);
 const CASUALTY_RED = toPicture(0xff2449);
 /** Yards from the middle to the edge of the ring where a throw lands, and how much it closes in. */
 const CATCH_RING = { least: 0.8, more: 1.9 };
+/** Nobody jogs further than this to the next huddle: the picture cuts to it. */
+const FAR = 30;
+
+/** Where the match is: who has the ball, and on which line. */
+interface Scene {
+  readonly offense: TeamId;
+  readonly los: number;
+}
 
 export class FootballStage {
   readonly arena: Graveyard;
@@ -37,8 +45,9 @@ export class FootballStage {
   private readonly teams: Readonly<Record<TeamId, StageTeam>>;
   private readonly players = new Map<string, Player>();
   private readonly weather: FieldWeather;
-  /** Team with the ball as shown; the camera cuts when it changes. */
-  private offense: TeamId | null = null;
+  /** As shown; the camera cuts when another team has the ball. */
+  private scene: Scene | null = null;
+  private target: FollowTarget | null = null;
   private mode: MatchView['mode'] | null = null;
   private readonly track = new BallTrack();
   /** Casualties whose bones have flown already. */
@@ -58,13 +67,14 @@ export class FootballStage {
   /** Let `dt` seconds pass after the match has moved. */
   update(dt: number, match: MatchView): void {
     const { stage, arena } = this;
-    const offense = match.live?.carrier.team ?? match.session.possession;
-    const los = match.live ? match.liveLos : match.session.los;
-    const cut = offense !== this.offense;
-    if (cut) this.players.clear();
-    this.offense = offense;
-    const defense: TeamId = offense === 'home' ? 'away' : 'home';
+    const scene = this.sceneOf(match);
+    const { offense, los } = scene;
     const line = lineW(los);
+    const far = match.mode === 'PICK' && Math.abs(this.ball.w - line) > FAR;
+    const cut = far || offense !== this.scene?.offense;
+    if (cut) this.players.clear();
+    this.scene = scene;
+    const defense: TeamId = offense === 'home' ? 'away' : 'home';
     arena.marks = {
       scrimmage: line,
       firstDown: match.live && match.firstDownFieldX < 110 ? match.firstDownFieldX : null,
@@ -73,18 +83,26 @@ export class FootballStage {
       far: this.teams[defense].zone,
     };
 
-    this.movePlayers(dt, match, los);
+    this.movePlayers(dt, match, scene);
     const before = this.ball;
     this.track.update(dt, match, line, this.holder(match), cut);
     if (match.ballFlight && before.how === 'flying') this.weather.trail(before, this.ball);
     const target = this.lookAt(match, line);
-    if (cut) stage.follow.jumpTo(target);
+    this.target = target;
+    if (cut) stage.follow.jumpTo(target, this.ball);
     this.watchHazards(dt, match);
     if (this.mode === 'LIVE' && match.mode === 'BANNER') this.playEnded(match);
     this.mode = match.mode;
     this.weather.blow(dt, [...this.players.values()], stage.view, stage.camera);
     arena.crowd.calmDown(dt);
-    stage.move(dt, target);
+    stage.move(dt, target, this.ball);
+  }
+
+  /** The place of the match. After the final whistle the last scene stays. */
+  private sceneOf({ live, liveLos, session, gameOver }: MatchView): Scene {
+    if (gameOver && this.scene) return this.scene;
+    if (live) return { offense: live.carrier.team, los: liveLos };
+    return { offense: session.possession, los: session.los };
   }
 
   /** The ball as shown. */
@@ -179,13 +197,18 @@ export class FootballStage {
     hazards.blow(dt, stage.particles, stage.camera, far);
   }
 
-  private movePlayers(dt: number, match: MatchView, los: number): void {
-    const { live } = match;
-    const spots: Spot[] =
-      live && match.mode !== 'PICK'
-        ? live.actors.map((actor) => spotOf(actor, los))
-        : huddleSpots(this.offense!, los);
-    const running = match.mode === 'LIVE' || match.mode === 'BANNER';
+  private movePlayers(dt: number, match: MatchView, { offense, los }: Scene): void {
+    if (match.gameOver && this.players.size > 0) {
+      for (const player of this.players.values()) {
+        const dead = match.presentation.get(player.id)?.dead === true;
+        const told = dead ? { dead } : { celebrating: match.session.winner === player.team };
+        player.stay(dt, { told });
+      }
+      return;
+    }
+    // Between two plays the match has no players. They wait in the huddle, whatever comes next.
+    const live = match.mode === 'PICK' ? null : match.live;
+    const spots = live ? live.actors.map((actor) => spotOf(actor, los)) : huddleSpots(offense, los);
     const known = new Set(spots.map((spot) => spot.id));
     for (const id of this.players.keys()) if (!known.has(id)) this.players.delete(id);
     spots.forEach((spot, i) => {
@@ -194,13 +217,13 @@ export class FootballStage {
         player = new Player(spot);
         this.players.set(spot.id, player);
       }
-      if (!running) {
+      if (!live || match.mode === 'PRE_SNAP') {
         player.jog(spot, dt);
         return;
       }
-      const state = live!.actors[i]!;
+      const state = live.actors[i]!;
       const told = match.presentation.get(spot.id);
-      const passing = spot.id === live!.carrier.id ? this.throwing(match) : null;
+      const passing = spot.id === live.carrier.id ? this.throwing(match) : null;
       player.track(spot, dt, { state, passing, ...(told ? { told } : {}) });
     });
   }
@@ -225,7 +248,8 @@ export class FootballStage {
 
   /** Where the camera looks: the ball, and downfield of a passer who is still waiting. */
   private lookAt(match: MatchView, line: number): FollowTarget {
-    if (match.mode === 'PICK') return { u: 0, w: line - 3.6, vu: 0, vw: 0 };
+    if (match.gameOver && this.target) return { ...this.target, vu: 0, vw: 0 };
+    if (match.mode === 'PICK' || !match.live) return { u: 0, w: line - 3.6, vu: 0, vw: 0 };
     // Close to the goal line the camera leans forward to frame the end zone and the goalpost.
     const lean = 3 * Math.max(0, Math.min(1, (line - 92) / 10));
     if (match.mode === 'PRE_SNAP') return { u: 0, w: line - 0.5 + lean, vu: 0, vw: 0 };

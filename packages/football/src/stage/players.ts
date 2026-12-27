@@ -96,6 +96,12 @@ export class Player extends Mover {
     this.settle(spot.facing, dt, {});
   }
 
+  /** Stay here: the match is over. */
+  stay(dt: number, orders: Orders): void {
+    this.walkTo(this.u, this.w, dt);
+    this.settle(this.facing, dt, orders);
+  }
+
   private settle(rest: Facing, dt: number, orders: Orders): void {
     // Blockers push on the spot: they look at each other and their feet keep working.
     const engaged = orders.state?.engaged === true && this.speed < 2;
