@@ -62,7 +62,7 @@ async function playFirstRun(
   await expect.poll(async () => (await mlf(page)).mode, { timeout: 5_000 }).toBe('PICK');
   await tap(page, pickKey(0));
   await expect.poll(async () => (await mlf(page)).mode, { timeout: 5_000 }).toBe('PRE_SNAP');
-  const before = await lastCommit(page);
+  const beforePlayNumber = (await mlf(page)).session?.playNumber ?? 0;
   await tap(page, P1.C);
   await expect.poll(async () => (await mlf(page)).mode, { timeout: 5_000 }).toBe('LIVE');
 
@@ -84,8 +84,10 @@ async function playFirstRun(
 
   const after = await lastCommit(page);
   expect(after, 'the down must commit a GameSession result').not.toBeNull();
-  expect(after!.playNumber, 'a fresh play must have been committed').toBeGreaterThan(
-    before?.playNumber ?? 0,
+  // Exactly one fresh play must have been committed by this down — not zero,
+  // and not a stale result from an earlier down.
+  expect(after!.playNumber, 'exactly one fresh play must have been committed').toBe(
+    beforePlayNumber + 1,
   );
   return after!;
 }

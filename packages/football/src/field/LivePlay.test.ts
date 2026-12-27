@@ -9,6 +9,7 @@ import {
 import { buildLivePlayInput } from './fieldMapper';
 import { GameSession } from '../sim/GameSession';
 import type { Faction } from '../sim/Roster';
+import { FACTION_BASE } from '../sim/Roster';
 
 /** Build a minimalist 14-actor input: 7 offense + 7 defense, carrier = home-RB1. */
 function makeInput(overrides: Partial<LivePlayInput> = {}): LivePlayInput {
@@ -329,20 +330,14 @@ describe('LivePlay downfield steering', () => {
   ] as const;
   const SEEDS = [1, 7, 12345, 0x9e3779b9, 0xdeadbeef];
   /** Every faction pairing the setup screen offers (4 x 4, self excluded). */
-  const PAIRINGS: ReadonlyArray<[Faction, Faction]> = [
-    ['REAPERS', 'DEADSKINS'],
-    ['REAPERS', 'NIGHTSTALKERS'],
-    ['REAPERS', 'GHOULS'],
-    ['DEADSKINS', 'REAPERS'],
-    ['DEADSKINS', 'NIGHTSTALKERS'],
-    ['DEADSKINS', 'GHOULS'],
-    ['NIGHTSTALKERS', 'REAPERS'],
-    ['NIGHTSTALKERS', 'DEADSKINS'],
-    ['NIGHTSTALKERS', 'GHOULS'],
-    ['GHOULS', 'REAPERS'],
-    ['GHOULS', 'DEADSKINS'],
-    ['GHOULS', 'NIGHTSTALKERS'],
-  ];
+  const FACTIONS = Object.keys(FACTION_BASE) as Faction[];
+  const PAIRINGS: ReadonlyArray<[Faction, Faction]> = FACTIONS.flatMap((home) =>
+    FACTIONS.filter((away) => away !== home).map((away): [Faction, Faction] => [home, away]),
+  );
+  /** Guard against the derived list silently shrinking/growing. */
+  if (PAIRINGS.length !== FACTIONS.length * (FACTIONS.length - 1)) {
+    throw new Error('PAIRINGS must cover every ordered faction pairing');
+  }
 
   /**
    * Run a down to the whistle with a held command (advance keeps turbo armed).
@@ -403,7 +398,8 @@ describe('LivePlay downfield steering', () => {
         }
       }
     }
-  });
+    // Heavy matrix (~1800 downs): give it room under parallel test load.
+  }, 30_000);
 
   it('straight + turbo on INSIDE_GORE_RUN gains at least as much as letting go', () => {
     for (const seed of SEEDS) {
@@ -414,6 +410,52 @@ describe('LivePlay downfield steering', () => {
         `seed ${seed}: straight+turbo ${steered.yards} vs idle ${idle.yards}`,
       ).toBeGreaterThanOrEqual(idle.yards);
     }
+  });
+
+  it('turbo actually engages in the open field instead of being withheld all down', () => {
+    // Regression for the over-broad sprint gate: an isotropic defender box
+    // swallowed every down, so "hold turbo" was a no-op. Assert stamina is
+    // really spent and the down is measurably faster somewhere in the catalog.
+    let engaging = 0;
+    for (const offensePlayId of RUN_PLAYS) {
+      for (const defensePlayId of DEFENSES) {
+        const session = new GameSession({ seed: 1993 });
+        session.los = 25;
+        const input = buildLivePlayInput(session, offensePlayId, defensePlayId, 12345);
+        const lp = new LivePlay(input);
+        lp.command({ steerX: 1, steerY: 0, turbo: true });
+        let ticks = 0;
+        let prev = lp.carrier.stamina;
+        let burned = 0;
+        while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 30) {
+          lp.advance();
+          if (lp.carrier.stamina < prev - 1e-12) burned++;
+          prev = lp.carrier.stamina;
+        }
+        if (burned > 0) engaging++;
+      }
+    }
+    // 11 of 30 combinations sprint today; assert a healthy floor so the gate
+    // cannot quietly widen back to "never" again.
+    expect(engaging).toBeGreaterThanOrEqual(RUN_PLAYS.length * DEFENSES.length * 0.25);
+  });
+
+  it('a clear-field sprint reaches the whistle faster than the same steer without turbo', () => {
+    const session = new GameSession({ seed: 1993 });
+    session.los = 25;
+    const sprint = new LivePlay(
+      buildLivePlayInput(session, 'OPTION_PITCH', 'PREVENT_SHROUD', 12345),
+    );
+    sprint.command({ steerX: 1, steerY: 0, turbo: true });
+    let a = 0;
+    while (sprint.snapshot().outcome.kind === 'RUNNING' && a++ < 60 * 30) sprint.advance();
+    const jog = new LivePlay(buildLivePlayInput(session, 'OPTION_PITCH', 'PREVENT_SHROUD', 12345));
+    jog.command({ steerX: 1, steerY: 0, turbo: false });
+    let b = 0;
+    while (jog.snapshot().outcome.kind === 'RUNNING' && b++ < 60 * 30) jog.advance();
+    expect(sprint.carrier.stamina).toBeLessThan(1);
+    expect(sprint.result().finalX).toBeGreaterThanOrEqual(jog.result().finalX - 1e-9);
+    expect(sprint.result().elapsed).toBeLessThan(jog.result().elapsed);
   });
 
   it("a downfield stick follows the play lane instead of the line's first defender", () => {

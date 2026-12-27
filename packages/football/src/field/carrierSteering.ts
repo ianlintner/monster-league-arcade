@@ -101,29 +101,16 @@ export function scrambleWindowOpen(s: CarrierSteering): boolean {
 }
 
 /**
- * Turbo parity rule: keep the idle pace while any defender is in closing
- * range and inside the red-zone corridor. A faster carrier can arrive at the
- * design's final waypoint while the pursuit is still inside its last-second
- * close (past the 8-yard `defenderNear` lane corridor), so a sprint that ends
- * there can finish behind the idle route; withhold it for the whole approach.
+ * Turbo parity rule: sprinting is withheld only while a defender is in the
+ * tackle corridor (`defenderNear`) or once the carrier is inside the goal-line
+ * buffer. Elsewhere — open field — turbo engages normally. Keeping the gate
+ * narrow means "hold turbo" actually sprints when it is safe to do so; the
+ * wide 24-yard box that used to live here swallowed every down and made the
+ * button a no-op.
  */
 export function canSprint(s: CarrierSteering): boolean {
   if (!steeringDownfield(s)) return true;
-  return !defenderClosing(s) && s.carrier.x < FIELD_LENGTH_YARDS - s.los - GOAL_LINE_TURBO_BUFFER;
-}
-
-/** True when a defender is within sprint-closing range (or in the lane corridor). */
-function defenderClosing(s: CarrierSteering): boolean {
-  if (defenderNear(s)) return true;
-  const c = s.carrier;
-  return s.actors.some(
-    (a) =>
-      a.side === 'DEFENSE' &&
-      !a.downed &&
-      a.x - c.x >= -GOAL_LINE_TURBO_BUFFER &&
-      a.x - c.x <= GOAL_LINE_TURBO_BUFFER &&
-      Math.abs(a.y - c.y) <= GOAL_LINE_TURBO_BUFFER,
-  );
+  return !defenderNear(s) && s.carrier.x < FIELD_LENGTH_YARDS - s.los - GOAL_LINE_TURBO_BUFFER;
 }
 
 /**
@@ -154,7 +141,13 @@ export function carrierHeading(s: CarrierSteering): Heading {
   // keeps a held downfield stick from finishing behind an untouched carrier on
   // plays whose designed route is already sound.
   const idleHeading = forwardRouteHeading(s, false);
-  if (defenderNear(s) || idleHeading.x >= 0.35) return idleHeading;
+  if (idleHeading.x >= 0.35) return idleHeading;
+  // The designed route has ended: the untouched carrier stops here to let the
+  // pursuit arrive, and a sprint would arrive earlier and coast less far. A
+  // held downfield stick keeps driving to the end zone instead of parking, so
+  // turbo can only add yardage at the tail.
+  if (idleHeading.x === 0 && idleHeading.y === 0) return { x: 1, y: 0 };
+  if (defenderNear(s)) return idleHeading;
   const lane = forwardRouteHeading(s, true);
   const lateral = clamp(lane.y * 0.5, -1, 1);
   const norm = Math.hypot(0.85, lateral);
