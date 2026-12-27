@@ -143,9 +143,13 @@ def tricks(src):
 def signs(src):
     """Emblems of the banners: touchdown, goal, fumble, casualty, penalty, first down."""
     sheet = Image.new("RGBA", (56 * 6, 56))
+    again = {1: 0, 2: 1, 5: 2}  # painted a second time, simpler and brighter
     for i in range(6):
         x, y = (i % 3) / 3, (i // 3) / 2
-        im = trim(load(src, "signs-0", (x, y, x + 1 / 3, y + 1 / 2)))
+        part = ("signs-0", (x, y, x + 1 / 3, y + 1 / 2))
+        if i in again:
+            part = ("signs_b-0", (again[i] / 3, 0, (again[i] + 1) / 3, 1))
+        im = trim(load(src, *part))
         w, h = fit(im, 56, 56)
         sheet.alpha_composite(cutout(im, (w, h), 14), (i * 56 + (56 - w) // 2, (56 - h) // 2))
     return save(sheet, "signs")

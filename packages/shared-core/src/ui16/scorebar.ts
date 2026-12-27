@@ -92,19 +92,26 @@ function box(ui: Ui, x: number, w: number, y: number): void {
 interface Plan {
   finials: boolean;
   rings: boolean;
-  /** Bones between the parts and large letters; thin lines and small letters on the smallest phones. */
+  /** Bones between the parts; thin lines on the smallest phones. */
   bones: boolean;
+  /** Shorter words, in the smallest letters that are still easy to read on this screen. */
+  brief: boolean;
   pad: number;
 }
 /** From roomy to tight; the first one that fits is taken. */
 const PLANS: readonly Plan[] = [
-  { finials: true, rings: true, bones: true, pad: 12 },
-  { finials: true, rings: true, bones: true, pad: 6 },
-  { finials: false, rings: true, bones: true, pad: 4 },
-  { finials: false, rings: true, bones: true, pad: 2 },
-  { finials: false, rings: false, bones: true, pad: 2 },
-  { finials: false, rings: false, bones: false, pad: 6 },
-  { finials: false, rings: false, bones: false, pad: 2 },
+  { finials: true, rings: true, bones: true, brief: false, pad: 12 },
+  { finials: true, rings: true, bones: true, brief: false, pad: 6 },
+  { finials: false, rings: true, bones: true, brief: false, pad: 4 },
+  { finials: false, rings: true, bones: true, brief: false, pad: 2 },
+  { finials: false, rings: false, bones: true, brief: false, pad: 2 },
+  { finials: false, rings: false, bones: false, brief: false, pad: 4 },
+  { finials: false, rings: false, bones: false, brief: true, pad: 6 },
+  { finials: false, rings: false, bones: false, brief: true, pad: 2 },
+];
+const BRIEF: readonly (readonly [string, string])[] = [
+  ['INCHES', 'IN'],
+  ['POWER PLAY', 'PWR PLAY'],
 ];
 
 const DIVIDER = 9;
@@ -153,10 +160,10 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
     };
     return [crest, score];
   };
-  const font: FontName = plan.bones ? 'text' : 'small';
+  const font: FontName = plan.brief ? ui.fine : 'text';
   const words = (text: string): Piece => ({
     w: textWidth(font, text) + plan.pad,
-    draw: (x) => drawText(s, text, x + Math.floor(plan.pad / 2), textY + (plan.bones ? 0 : 1), { font }),
+    draw: (x) => drawText(s, text, x + Math.floor(plan.pad / 2), textY + (font === 'small' ? 1 : 0), { font }),
   });
   const clock: Piece = {
     w: Math.max(ledWidth('0:00'), ledWidth(st.clock)) + Math.max(6, plan.pad),
@@ -169,7 +176,8 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
     },
   };
   const out = [...side('home'), bone, ...side('away'), bone, words(st.period), thin, clock];
-  if (st.tab) out.push(bone, words(st.tab));
+  const tab = plan.brief ? BRIEF.reduce((t, [long, short]) => t.replace(long, short), st.tab ?? '') : st.tab;
+  if (tab) out.push(bone, words(tab));
   return out;
 }
 

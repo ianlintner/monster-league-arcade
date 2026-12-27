@@ -124,15 +124,12 @@ describe('score bar', () => {
   it('fits every window, at most 26 pixels tall, with its longest text', () => {
     for (const size of WINDOWS) {
       const ui = uiFor(size, art, handsFor(size));
-      const box = drawScoreBar(ui, {
-        home: { team: 'reapers', score: 42 },
-        away: { team: 'nightstalkers', score: 38 },
-        ball: 'away',
-        period: '4TH',
-        clock: '12:47',
-        tab: '4TH & INCHES',
-      });
       const name = sizeName(size);
+      const sides = { home: { team: 'reapers', score: 42 }, away: { team: 'nightstalkers', score: 38 } } as const;
+      const hockey = drawScoreBar(ui, { ...sides, period: '3RD', clock: '19:59', tab: 'POWER PLAY' });
+      expect(hockey.w, name).toBeLessThanOrEqual(ui.w);
+      ui.s.clear();
+      const box = drawScoreBar(ui, { ...sides, ball: 'away', period: '4TH', clock: '12:47', tab: '4TH & INCHES' });
       expect(box.h, name).toBeLessThanOrEqual(26);
       expect(box.x, name).toBeGreaterThanOrEqual(0);
       expect(box.x + box.w, name).toBeLessThanOrEqual(ui.w);

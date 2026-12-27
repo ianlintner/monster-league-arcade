@@ -166,7 +166,8 @@ test.describe('phone', () => {
 
   const touch = async (page: Page, id: string): Promise<void> => {
     const v = await view(page);
-    const b = v.hots.findLast((h) => h.id === id)!.box;
+    // later entries lie on top, like in the game
+    const b = [...v.hots].reverse().find((h) => h.id === id)!.box;
     await page.touchscreen.tap((b.x + b.w / 2) * v.grid.css, (b.y + b.h / 2) * v.grid.css);
   };
 

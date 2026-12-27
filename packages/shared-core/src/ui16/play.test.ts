@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { InputManager, emptySnapshot, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import { trickChoices, type Choice } from './cards';
@@ -98,11 +98,11 @@ describe('Steps', () => {
 describe('over the match', () => {
   const plays: Choice[] = Array.from({ length: 9 }, (_, i) => ({ id: `play${i}`, card: { title: `PLAY ${i}`, tag: 'RUN' } }));
   let used: Set<string>;
-  let call: PlayCall & { onPlay: ReturnType<typeof vi.fn>; onTrick: ReturnType<typeof vi.fn> };
+  let call: PlayCall & { onPlay: Mock<PlayCall['onPlay']>; onTrick: Mock<PlayCall['onTrick']> };
   let hud: MatchHud;
   let ui: Ui;
-  let onPause: ReturnType<typeof vi.fn>;
-  const restart = vi.fn();
+  let onPause: Mock<(paused: boolean) => void>;
+  const restart = vi.fn<() => void>();
 
   /** Run the picture for a while; returns what can be touched at the end. */
   const run = (seconds: number): string[] => {
@@ -120,13 +120,13 @@ describe('over the match', () => {
       coach: 'play4',
       tricksLeft: () => kinds.length - used.size,
       playClock: () => 18,
-      onPlay: vi.fn(),
-      onTrick: vi.fn((id: string) => {
+      onPlay: vi.fn<PlayCall['onPlay']>(),
+      onTrick: vi.fn<PlayCall['onTrick']>((id) => {
         used.add(id);
         return true;
       }),
     };
-    onPause = vi.fn();
+    onPause = vi.fn<(paused: boolean) => void>();
     hud = new MatchHud({ bar: () => BAR, onPause, pauseItems: [{ label: 'RESTART', run: restart }] });
     ui = uiFor([1366, 768, 1], art);
   });
@@ -138,7 +138,7 @@ describe('over the match', () => {
     expect(run(0.1)).toEqual(['START']);
     ui.s.clear();
     run(0.1);
-    const lowest = ui.s.data.findLastIndex((c) => c !== 0);
+    const lowest = ui.s.data.reduce((at, c, i) => (c === 0 ? at : i), 0);
     expect(Math.floor(lowest / ui.w)).toBeLessThan(32);
   });
 

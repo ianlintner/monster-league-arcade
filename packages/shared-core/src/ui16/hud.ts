@@ -145,7 +145,7 @@ export class MatchHud implements Screen {
   }
 
   input(snap: InputSnapshot): void {
-    const dir = this.steps.next(snap, this.clock + (this.paused ? performance.now() / 1000 : 0));
+    const dir = this.steps.next(snap, performance.now() / 1000);
     if (this.menu) {
       this.menuInput(snap, dir);
       return;
