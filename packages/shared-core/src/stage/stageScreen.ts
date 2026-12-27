@@ -45,6 +45,9 @@ export function seldom<T>(ask: () => T, seconds = 0.5): () => T {
   };
 }
 
+/** A window with a side shorter than this, in CSS pixels, has no room for a match. */
+const SMALLEST = 40;
+
 /**
  * Called with the picture right away, and again whenever the window changes or touch controls
  * appear. `covered` is what lies under them, in game pixels.
@@ -153,8 +156,10 @@ export class StageScreen {
     const { canvas, host, reported } = this;
     const ratio = window.devicePixelRatio || 1;
     const box = host.getBoundingClientRect();
-    const width = deviceLength(box.width, ratio, reported?.inlineSize);
-    const height = deviceLength(box.height, ratio, reported?.blockSize);
+    // Folded away for a moment: the last picture stays until there is room for one again.
+    if (this.grid && Math.min(box.width, box.height) < SMALLEST) return;
+    const width = deviceLength(Math.max(SMALLEST, box.width), ratio, reported?.inlineSize);
+    const height = deviceLength(Math.max(SMALLEST, box.height), ratio, reported?.blockSize);
     const sized = canvas.width === width && canvas.height === height;
     if (this.grid && sized && this.grid.dpr === ratio) return;
     if (!sized) {

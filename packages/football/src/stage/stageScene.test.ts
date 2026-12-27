@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NO_COVER } from '@monster-league/shared-core/stage';
 import { receiverBadges } from './receivers';
 import { startMatch, type PlayedMatch } from './testScene';
 
@@ -125,5 +126,30 @@ describe('a pass on the stage', () => {
     const waiting = stage.players.find((player) => player.id === id)!;
     expect(Math.hypot(last.u - waiting.u, last.w - waiting.w)).toBeLessThan(1.5);
     expect(scene.session.lastResult!.kind).toMatch(/^(PASS_|INTERCEPTION)/);
+  });
+});
+
+describe('a window that is folded away for a moment', () => {
+  it('shows the match again when it comes back', () => {
+    const room = { width: 480, height: 270, cover: NO_COVER };
+    match = startMatch({}, { window: room });
+    const { frame, stage } = match;
+    const resize = (width: number, height: number): void => {
+      Object.assign(room, { width, height });
+      window.dispatchEvent(new Event('resize'));
+      for (let i = 0; i < 30; i++) frame();
+    };
+    resize(480, 270);
+    const before = { ...stage.camera };
+    expect(before.w).toBeGreaterThan(5);
+    for (const [width, height] of [
+      [480, 0],
+      [0, 270],
+      [0, 0],
+    ] as const) {
+      resize(width, height);
+      resize(480, 270);
+      expect(stage.camera).toEqual(before);
+    }
   });
 });

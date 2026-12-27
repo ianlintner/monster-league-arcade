@@ -56,13 +56,13 @@ export interface Circumstances {
   readonly window?: TestWindow;
 }
 
-const SMALL = { width: 320, height: 240, cover: NO_COVER };
+const SMALL: TestWindow = { width: 320, height: 240, cover: NO_COVER };
 
-/** A window whose pixels are the game's. */
-function place({ width, height, cover } = SMALL): StagePlace {
+/** A window whose pixels are the game's. Its size is read each time, so a test may change it. */
+function place(room: TestWindow = SMALL): StagePlace {
   const host = document.createElement('div');
-  host.getBoundingClientRect = () => ({ width, height }) as DOMRect;
-  return { host, covered: () => cover };
+  host.getBoundingClientRect = () => ({ width: room.width, height: room.height }) as DOMRect;
+  return { host, covered: () => room.cover };
 }
 
 /** A match with no picture at all, for tests of rules and words. */

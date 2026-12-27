@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NO_COVER } from '@monster-league/shared-core/stage';
 import type { Skater, TeamId } from '../sim/types';
 import { startGame, type PlayedGame } from './testGame';
 
@@ -290,5 +291,34 @@ describe('the other controls that How to Play names', () => {
     match.hold('TURBO');
     expect(skater(match, steered()).turbo).toBeLessThan(turbo);
     expect(match.game.match.stats.checks.home).toBe(0);
+  });
+});
+
+describe('a window that is folded away for a moment', () => {
+  it('shows the match again when it comes back', () => {
+    const room = { width: 480, height: 270, cover: NO_COVER };
+    match = startGame({}, { window: room });
+    match.until(() => match.game.match.phase === 'PLAY');
+    const { show } = match.game;
+    for (const [width, height] of [
+      [480, 0],
+      [0, 270],
+      [0, 0],
+    ] as const) {
+      for (const size of [
+        { width, height },
+        { width: 480, height: 270 },
+      ]) {
+        Object.assign(room, size);
+        window.dispatchEvent(new Event('resize'));
+        for (let i = 0; i < 30; i++) match.frame();
+      }
+      const { u, w } = show.puckSpot;
+      const { x, y } = show.stage.view.project(u, w, show.stage.camera);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(480);
+      expect(y).toBeGreaterThan(13);
+      expect(y).toBeLessThan(270);
+    }
   });
 });
