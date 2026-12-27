@@ -47,7 +47,7 @@ export class SkaterView extends Mover {
 
   constructor(who: SkaterLook, at: { u: number; w: number }) {
     const { id, team, role, up, gloves } = who;
-    super(PACE, { ...at, facing: up ? 0 : 4 });
+    super(PACE, { ...at, facing: up ? 0 : 4 }, id);
     this.gloves = gloves;
     this.id = id;
     this.team = team;

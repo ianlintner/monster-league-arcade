@@ -13,12 +13,12 @@ import {
   type GroundPainter,
   type ParticleKind,
   type Particles,
-  type PropArt,
   type PropBox,
   type SpriteFrame,
   type Upright,
 } from '@monster-league/shared-core/stage';
 import type { Hazard } from '../field/HazardManager';
+import { GRAVES, GRAVE_KIT } from './grave';
 import { poolTable } from './turf';
 
 /** What the stage needs to know about a trap. */
@@ -131,7 +131,6 @@ export class Hazards {
       const wave = (time * 0.35 + spot.x * 0.13) % 1;
       if (spot.kind === 'LAVA_GEYSER') this.paintVent(painter, spot, time);
       if (!armed) continue;
-      if (spot.kind === 'OPEN_GRAVE') painter.spot(u, w, r * 1.2, SOIL);
       if (spot.kind === 'TOMBSTONE') painter.spot(u, w, r * 0.8, SOIL);
       if (spot.kind === 'MINE') {
         if (time % 0.7 < 0.42) painter.circle(u, w, r, 0.3, EMBERS);
@@ -162,6 +161,7 @@ export class Hazards {
     for (const spot of this.spots) {
       if (!spot.armed) continue;
       if (spot.kind === 'LAVA_GEYSER') found.push(this.lava(spot, time));
+      else if (spot.kind === 'OPEN_GRAVE') found.push(this.grave(spot, time));
       else if (spot.kind !== 'BOG' && spot.kind !== 'SLUDGE') found.push(this.solid(spot));
     }
     return found;
@@ -206,25 +206,28 @@ export class Hazards {
     };
   }
 
+  /** A pit in the grass. Bodies walk over it, never behind it. The hand in it grabs now and then. */
+  private grave(spot: HazardSpot, time: number): Upright {
+    const drawings = GRAVES[Math.sin(time * 4 + spot.x) > 0.35 ? 1 : 0]!;
+    return {
+      ...hazardPlace(spot),
+      id: spot.id,
+      kit: GRAVE_KIT,
+      shadow: 'none',
+      flat: true,
+      drawing: (size) => ({ frame: drawings[size]!, flip: false }),
+    };
+  }
+
   private solid(spot: HazardSpot): Upright {
     let body = this.standing.get(spot.id);
     if (!body) {
       const { u, w } = hazardPlace(spot);
-      if (spot.kind === 'OPEN_GRAVE') body = lying(this.art.get('grave')!, u, w);
-      else if (spot.kind === 'MINE') body = stand(this.art.get('pumpkin')!, u, w, { bright: true });
+      if (spot.kind === 'MINE') body = stand(this.art.get('pumpkin')!, u, w, { bright: true });
       else body = stand(this.art.get('tombstone')!, u, w);
       body = { ...body, id: spot.id };
       this.standing.set(spot.id, body);
     }
     return body;
   }
-}
-
-/** Something flat, with its middle on a spot: bodies walk over it, never behind it. */
-function lying(art: PropArt, u: number, w: number): Upright {
-  const drawings = art.sizes.map((frame) => ({
-    frame: { ...frame, footY: Math.round(frame.height * 0.55) },
-    flip: false,
-  }));
-  return { u, w, kit: art.kit, shadow: 'none', flat: true, drawing: (size) => drawings[size]! };
 }

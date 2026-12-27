@@ -46,6 +46,17 @@ describe('direction of play', () => {
   });
 });
 
+describe('huddleSpots', () => {
+  it('has the waiting defence look toward the ball, not all the same way', () => {
+    const waiting = huddleSpots('home', 30).filter(({ side }) => side === 'DEFENSE');
+    expect(new Set(waiting.map(({ facing }) => facing)).size).toBe(3);
+    for (const { u, facing, id } of waiting) {
+      if (Math.abs(u) < 1) expect(facing, id).toBe(4);
+      else expect(facing, id).toBe(u < 0 ? 3 : 5);
+    }
+  });
+});
+
 describe('Player', () => {
   it('jogs from the huddle to its place and stops there facing the right way', () => {
     const from = huddleSpots('home', 30).find((s) => s.id === 'home-RB1')!;

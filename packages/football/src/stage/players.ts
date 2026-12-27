@@ -58,7 +58,9 @@ export function huddleSpots(offense: TeamId, los: number): Spot[] {
   const loose = DEFENSE_SLOTS.map((slot, i): Spot => {
     const u = [-3.4, 0, 3.4, -6.5, 6.5, -10.5, 10.5][i]!;
     const w = line + [2.4, 2.8, 2.4, 5.4, 5.8, 9, 8.6][i]!;
-    return { id: `${defense}-${slot}`, team: defense, side: 'DEFENSE', u, w, facing: 4 };
+    // They look down the field at the ball, so those on the sides turn a little inward.
+    const facing = Math.abs(u) < 1 ? 4 : u < 0 ? 3 : 5;
+    return { id: `${defense}-${slot}`, team: defense, side: 'DEFENSE', u, w, facing };
   });
   return [...circle, ...loose];
 }
@@ -76,7 +78,7 @@ export class Player extends Mover {
   readonly side: 'OFFENSE' | 'DEFENSE';
 
   constructor(spot: Spot) {
-    super(PACE, spot);
+    super(PACE, spot, spot.id);
     this.id = spot.id;
     this.team = spot.team;
     this.side = spot.side;

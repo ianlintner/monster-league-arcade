@@ -30,6 +30,19 @@ describe('facingOf', () => {
 });
 
 describe('Mover', () => {
+  it('gives every body its own rhythm, so a team never breathes or runs in lockstep', () => {
+    const names = ['home-QB', 'home-RB1', 'away-DL1', 'away-DL2', 'away-DL3', 'away-0', 'away-1'];
+    const bodies = names.map((name) => new Mover(PACE, { u: 0, w: 0, facing: 0 }, name));
+    const kinds = (read: (body: Mover) => number): number =>
+      new Set(bodies.map((body) => read(body).toFixed(2))).size;
+    for (const body of bodies) body.act('stand', 1);
+    expect(kinds(({ pose }) => pose.clock)).toBe(names.length);
+    expect(kinds(({ pose }) => pose.strides % 1)).toBe(names.length);
+    // A fall starts at its beginning for everybody.
+    for (const body of bodies) body.act('fall', 0.1);
+    expect(kinds(({ pose }) => pose.clock)).toBe(1);
+  });
+
   it('walks to a place, faces the way it goes and stops there', () => {
     const body = mover();
     let quickest = 0;

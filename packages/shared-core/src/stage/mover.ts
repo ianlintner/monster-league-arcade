@@ -24,6 +24,16 @@ export function facingOf(du: number, dw: number, before: Facing): Facing {
   return away < 0.68 ? before : ((Math.round(turn) % 8) as Facing);
 }
 
+/** A number of its own for every name, from 0 up to 1. `DL1` and `DL2` are far apart. */
+function shareOf(name: string): number {
+  let hash = 0;
+  for (const letter of name) hash = (hash * 31 + letter.charCodeAt(0)) % 9973;
+  return (hash * 0.618034) % 1;
+}
+
+/** Longest head start of an idle move, in seconds. */
+const HEAD_START = 2.4;
+
 export class Mover {
   u: number;
   w: number;
@@ -36,20 +46,26 @@ export class Mover {
   clock = 0;
   strides = 0;
   private readonly settings: MoverPace;
+  /** Seconds by which it breathes ahead of the others. */
+  private readonly ahead: number;
   /** How far the seen place still is from the engine's, right after a walk. */
   private lagU = 0;
   private lagW = 0;
   private exact = false;
 
-  constructor(settings: MoverPace, at: { u: number; w: number; facing: Facing }) {
+  /** `name` gives it a rhythm of its own. */
+  constructor(settings: MoverPace, at: { u: number; w: number; facing: Facing }, name = '') {
     this.settings = settings;
+    this.strides = shareOf(name);
+    this.ahead = this.strides * HEAD_START;
     this.u = at.u;
     this.w = at.w;
     this.facing = at.facing;
   }
 
   get pose(): Pose {
-    return { move: this.move, facing: this.facing, clock: this.clock, strides: this.strides };
+    const { move, facing, strides } = this;
+    return { move, facing, strides, clock: this.clock + (move === 'stand' ? this.ahead : 0) };
   }
 
   get speed(): number {
