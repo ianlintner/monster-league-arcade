@@ -27,9 +27,11 @@ export interface FormationShape {
 
 export type Route = {
   points: Spot[];
-  color: Ink;
+  /** Null for a throw: it takes the colour of its button, as the badges of the moment show it. */
+  color: Ink | null;
   head: boolean;
   dashed?: boolean;
+  /** The button that throws there. */
   button?: 'A' | 'B' | 'C';
 };
 export interface Chalk {
@@ -43,13 +45,12 @@ export interface Chalk {
 }
 
 const RUN = ink('461');
-const THROW = { A: ink('461'), B: ink('733'), C: ink('762') } as const;
 const QUIET = BOARD[3]!;
 const KICK = BONE[1]!;
 
 const spots = (f: FormationShape): Spot[] => Object.values(f.positions);
 
-/** Offence: our circles, and a coloured line for everyone who runs a path. */
+/** Offence: our circles, and a line for everyone who runs a path. */
 export function offenseChalk(
   play: PlayShape,
   ours: FormationShape,
@@ -64,7 +65,7 @@ export function offenseChalk(
     const button = buttonOf(slot);
     const carries = slot === play.carrier && play.kind === 'RUN';
     const kicks = a.role === 'KICK';
-    const color = button ? THROW[button] : carries ? RUN : kicks ? KICK : QUIET;
+    const color = button ? null : carries ? RUN : kicks ? KICK : QUIET;
     if (kicks) {
       routes.push({ points: [from, { x: 0, y: 24 }], color, head: true, dashed: true });
       continue;
@@ -114,7 +115,10 @@ function along(knots: readonly Knot[], v: number): number {
 
 export interface BoardMap {
   at: (p: Spot) => { x: number; y: number };
+  /** Marks of 5 or 6 pixels instead of 8 or 9. */
   small: boolean;
+  /** Too narrow to lead a path around anybody. */
+  narrow: boolean;
 }
 
 /**
@@ -122,50 +126,60 @@ export interface BoardMap {
  * long routes are pressed together towards the top; the order of everything stays true.
  */
 export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
-  const small = box.w < 104;
+  const narrow = box.w < 104;
+  const low = box.h < 60;
+  const small = narrow || low;
   const everyone = [...chalk.ours, ...(chalk.theirs ?? [])];
-  const step = small ? 7 : 13;
-  const half = Math.floor(box.w / 2) - (small ? 5 : 14);
+  const step = narrow ? 7 : 13;
+  const half = Math.floor(box.w / 2) - (narrow ? 5 : 14);
   const k = half / 56;
   const across: Knot[] = [
     [0, 0],
     [2, step],
     [4, step * 1.8],
     [8, Math.max(step * 2.4, 27 * k)],
+  ];
+  const wide: readonly Knot[] = [
     [14, 41 * k],
     [18, 51 * k],
     [22, 56 * k],
     [27, 60 * k],
   ];
+  // whoever stands further out is further out on the board as well, also where there is little room
+  for (const [x, at] of wide) across.push([x, Math.max(at, across[across.length - 1]![1] + 3)]);
   const backs = [...new Set(everyone.filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)))].sort(
     (a, b) => a - b,
   );
+  // rows of the backfield; a low board needs its height for the way ahead
+  const row = small ? 7 : 10;
+  const lowest = low ? row : small ? 16 : 20;
   const deep: Knot[] = [[0, 0]];
-  backs.forEach((b, i) =>
-    deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]),
-  );
+  backs.forEach((b, i) => deep.push([b, Math.max((i + 1) * row, Math.min(b * 2.6, lowest))]));
   // nobody in the backfield: a row for the line of the others is enough
-  if (deep.length === 1) deep.push([8, small ? 7 : 10]);
+  if (deep.length === 1) deep.push([8, row]);
   // whoever stands deeper than 8 yards, like a punter, gets two more rows
-  const low = everyone.some((p) => p.y < -8) ? 2 : 0;
-  const back = deep[deep.length - 1]![1] + low;
+  const back = deep[deep.length - 1]![1] + (everyone.some((p) => p.y < -8) ? 2 : 0);
   const los = box.y + box.h - (small ? 4 : 6) - Math.round(back);
   const room = los - box.y - (small ? 6 : 8);
   const far = Math.max(6, ...chalk.routes.flatMap((r) => r.points.map((p) => p.y)));
-  const line = small ? 7 : 10;
+  const line = Math.min(row, room * 0.45);
   const up: Knot[] = [
     [0, 0],
     [1, line],
   ];
-  if (far > 9) up.push([6, Math.max(line * 1.8, room * 0.56)]);
+  // on a low board the linebackers already stand clear of the front row
+  if (far > 9) up.push([low ? 4 : 6, Math.min(room * 0.85, Math.max(line * 1.8, room * 0.56))]);
   up.push([far, room]);
   const mid = box.x + Math.floor(box.w / 2);
   return {
     small,
+    narrow,
     at: (p) => ({
       x:
         mid +
-        Math.round(Math.sign(p.x) * Math.min(half + (small ? 2 : 6), along(across, Math.abs(p.x)))),
+        Math.round(
+          Math.sign(p.x) * Math.min(half + (narrow ? 2 : 6), along(across, Math.abs(p.x))),
+        ),
       y:
         p.y >= 0
           ? los - Math.round(Math.min(room, along(up, p.y)))
@@ -256,11 +270,11 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
   if (!known) placed.set(chalk, (known = new Map()));
   const done = known.get(key);
   if (done) return done;
-  const { at, small } = mapBoard(chalk, box);
+  const { at, small, narrow } = mapBoard(chalk, box);
   const ours = chalk.ours.map(at);
   const los = at({ x: 0, y: 0 }).y;
   const paths = chalk.routes.map((r) =>
-    r.head && !small ? throughLine(r.points.map(at), ours, los) : r.points.map(at),
+    r.head && !narrow ? throughLine(r.points.map(at), ours, los) : r.points.map(at),
   );
   const busy: Mark[] = [];
   chalk.routes.forEach((r, i) => {
@@ -272,7 +286,7 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
   });
   const theirs: Mark[] = [];
   const r = small ? 3 : 5;
-  const side = small ? 7 : 16;
+  const side = narrow ? 7 : 16;
   const clear = (m: Mark): boolean =>
     m.x - side >= box.x &&
     m.x + side < box.x + box.w &&

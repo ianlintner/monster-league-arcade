@@ -83,7 +83,8 @@ export function drawCard(
   };
   const look = badgeFor(SLOTS[i]!, ui.hands);
   const ready = drawn >= 1 && (!it.trick || ui.art.get('tricks') !== null);
-  const size = `${box.w}/${box.h}/${plan.form}/${plan.header}/${plan.name.w}/${plan.pictured}/${ui.fine}/${ui.plain}`;
+  const { device, brand } = ui.hands;
+  const size = `${device}/${brand}/${box.w}/${box.h}/${plan.form}/${plan.header}/${plan.name.w}/${plan.pictured}/${ui.fine}/${ui.plain}`;
   const trick = it.trick && `${it.trick.icon}${stampOf(it.trick)}${tellOf(it.trick)}`;
   const key = `card/${size}/${i}/${look.shape}${look.label}${look.ring}/${it.title}/${it.tag}/${chalkId(it.chalk)}/${trick}/${gold}/${down}`;
   ui.s.blit(ready && !ui.s.notes ? cached(key, paint) : paint(), box.x - KNOB, box.y - KNOB);
@@ -138,7 +139,7 @@ function face(
   );
 
   const drawing = boardOf(ui, plan);
-  if (it.chalk && drawing) drawChalk(s, it.chalk, at(drawing), drawn);
+  if (it.chalk && drawing) drawChalk(s, it.chalk, at(drawing), drawn, ui.hands);
   else if (it.trick && view) drawTrick(ui, it.trick, view, plan.pictured);
   if (!tag) return;
   if (onBoard) {

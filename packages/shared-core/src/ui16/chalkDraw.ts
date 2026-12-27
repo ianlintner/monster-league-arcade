@@ -1,7 +1,8 @@
 /** Puts a chalk diagram on a board: circles, crosses, paths with arrow heads, and yard marks. */
 import { grain } from './carve';
 import { placeMarks, trace, type Chalk, type Mark, type Route } from './chalk';
-import { BOARD, BONE, ink, shift, type Ink } from './colors';
+import { BOARD, BONE, chalky, ink, shift, type Ink } from './colors';
+import { badgeFor, type Hands } from './device';
 import { fromRows, type Bitmap, type Rect, type Surface } from './surface';
 
 /** The other side: quieter than our own players. */
@@ -68,7 +69,7 @@ function ticks(s: Surface, box: Rect, small: boolean): void {
 }
 
 /** Draw a play. `drawn` from 0 to 1 is how much of the routes the chalk has covered. */
-export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void {
+export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn: number, hands: Hands): void {
   const { small, ours, theirs, front, paths } = placeMarks(chalk, box);
   s.note('picture', box.x, box.y, box.w, box.h);
   ticks(s, box, small);
@@ -81,7 +82,10 @@ export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void 
     const put = (pic: Bitmap, { x, y }: Mark): void =>
       s.blit(pic, x - (pic.w >> 1), y - (pic.h >> 1));
     for (const at of theirs) put(them, at);
-    chalk.routes.forEach((r, i) => route(s, r, trace(paths[i]!), small ? 3 : 4, drawn));
+    chalk.routes.forEach((r, i) => {
+      const color = r.color ?? chalky(badgeFor(r.button!, hands).ring);
+      route(s, { ...r, color }, trace(paths[i]!), small ? 3 : 4, drawn);
+    });
     // our own players lie on top: a path runs behind them, never through a broken mark
     for (const at of ours) {
       s.rect(at.x - (us.w >> 1) + 1, at.y - (us.h >> 1) + 1, us.w - 2, us.h - 2, BOARD[2]!);
@@ -100,7 +104,13 @@ function dashes(s: Surface, box: Rect, y: number, small: boolean): void {
 }
 
 /** One path; it starts at the `rim` of the player's own mark. */
-function route(s: Surface, r: Route, all: readonly Mark[], rim: number, drawn: number): void {
+function route(
+  s: Surface,
+  r: Route & { color: Ink },
+  all: readonly Mark[],
+  rim: number,
+  drawn: number,
+): void {
   const from = all[0]!;
   const steps = r.head
     ? all.filter((q) => Math.max(Math.abs(q.x - from.x), Math.abs(q.y - from.y)) >= rim)

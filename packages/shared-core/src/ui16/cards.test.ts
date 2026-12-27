@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   defenseChoices,
   offenseChoices,
+  playTag,
   trickChoices,
+  trickIcon,
   type DefenseShape,
   type OffenseShape,
 } from './cards';
@@ -76,8 +78,25 @@ it.each([0, 1, 2, 3, 4])('defence shows %i plays, each once', (n) => {
   expect(defenseChoices(list, { F: FRONT }, FRONT).map((c) => c.id)).toEqual(list.map((p) => p.id));
 });
 
-it('there may be no dirty tricks at all', () => {
+it.each([
+  ['a rush', { runStop: 3, passCover: 2, pressure: 6 }, 'BLITZ'],
+  ['stopping a run', { runStop: 6, passCover: 2, pressure: 3 }, 'STOP RUN'],
+  ['covering a pass', { runStop: 2, passCover: 6, pressure: 3 }, 'COVER'],
+] as const)('a defence that is best at %s says so', (_, values, tag) => {
+  const [choice] = defenseChoices([{ ...guard('d'), ...values }], { F: FRONT });
+  expect(choice!.card.tag).toBe(tag);
+});
+
+it('the tag tells how far a pass goes and what kind of kick it is', () => {
+  const passes = [6, 11.9, 12, 18].map((avgYards) => playTag({ kind: 'PASS', avgYards }));
+  expect(passes).toEqual(['SHORT', 'SHORT', 'DEEP', 'DEEP']);
+  const rest = ['RUN', 'PUNT', 'FIELD_GOAL'].map((kind) => playTag({ kind, avgYards: 20 }));
+  expect(rest).toEqual(['RUN', 'PUNT', 'FIELD GOAL']);
+});
+
+it('there may be no dirty tricks at all, and a new one still has a picture', () => {
   expect(trickChoices([], () => 'free')).toEqual([]);
+  expect(['PUMPKIN_BOMB_PASS', 'KILL_REF', 'NOBODY_KNOWS_IT'].map(trickIcon)).toEqual([0, 8, 0]);
 });
 
 it.each([0, 1, 2])('stands %i cards in the middle of the window', (n) => {

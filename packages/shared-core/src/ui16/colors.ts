@@ -44,6 +44,12 @@ export function tinted(c: Ink, add: readonly [number, number, number]): Ink {
   return pack(f(c & 255, add[0]), f((c >>> 8) & 255, add[1]), f((c >>> 16) & 255, add[2]));
 }
 
+/** A colour as chalk shows it: a third of the way to white. */
+export function chalky(c: Ink): Ink {
+  const f = (v: number): number => LEVELS[STEP[v]! + Math.round((7 - STEP[v]!) * 0.35)]!;
+  return pack(f(c & 255), f((c >>> 8) & 255), f((c >>> 16) & 255));
+}
+
 const ramp = (...codes: string[]): readonly Ink[] => codes.map(ink);
 
 /** Shared materials, light to dark. */

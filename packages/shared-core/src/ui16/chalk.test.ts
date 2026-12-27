@@ -1,9 +1,21 @@
 /** What a chalk drawing claims: our own players exactly in place, nothing made up about the others. */
 import { describe, expect, it } from 'vitest';
-import { defenseChalk, mapBoard, offenseChalk, placeMarks, type FormationShape } from './chalk';
+import {
+  defenseChalk,
+  mapBoard,
+  offenseChalk,
+  placeMarks,
+  trace,
+  type Chalk,
+  type FormationShape,
+} from './chalk';
 import { drawChalk } from './chalkDraw';
-import { BONE, ink } from './colors';
+import { BONE, chalky, ink } from './colors';
+import { badgeFor, type Hands } from './device';
+import { drawPlayCall } from './playcall';
 import { Surface, type Rect } from './surface';
+import { KEYS, TOUCH, testArt, uiFor } from './testKit';
+import { CALL } from './testScreens';
 
 const ATTACK: FormationShape = {
   positions: {
@@ -63,6 +75,10 @@ const BOARDS: Rect[] = [
   { x: 7, y: 11, w: 142, h: 72 },
   { x: 0, y: 0, w: 94, h: 60 },
   { x: 3, y: 2, w: 80, h: 38 },
+  // wide but low, as on an upright tablet and in a small window
+  { x: 0, y: 0, w: 246, h: 50 },
+  { x: 4, y: 0, w: 133, h: 38 },
+  { x: 0, y: 5, w: 106, h: 46 },
 ];
 
 describe.each([
@@ -89,7 +105,7 @@ describe.each([
       expect(front!).toBeGreaterThan(box.y + 2);
       expect(front!).toBeLessThan(box.y + box.h - 2);
       const s = new Surface(170, 100);
-      drawChalk(s, unknown, box);
+      drawChalk(s, unknown, box, 1, KEYS);
       const row = (y: number): number =>
         Array.from({ length: box.w }, (_, x) => s.get(box.x + x, y)).filter((c) => c === ink('666'))
           .length;
@@ -115,7 +131,7 @@ describe.each([
   it('draws our own marks bright: circles in attack, crosses in defence', () => {
     const box = BOARDS[0]!;
     const s = new Surface(170, 100);
-    drawChalk(s, unknown, box, 0);
+    drawChalk(s, unknown, box, 0, KEYS);
     const bright = BONE[1]!;
     for (const { x, y } of placeMarks(unknown, box).ours) {
       // the middle of a cross is chalk, the middle of a circle is not
@@ -127,3 +143,163 @@ describe.each([
     }
   });
 });
+
+/** Three to throw to; one drops back, one steps aside to block, the rest stand. */
+const PASS = {
+  kind: 'PASS',
+  carrier: 'QB',
+  receivers: { A: 'WR', B: 'TE', C: 'RB' },
+  assignments: {
+    WR: {
+      role: 'ROUTE',
+      route: [
+        { x: -20, y: 6 },
+        { x: -9, y: 14 },
+      ],
+    },
+    QB: { role: 'DROP', route: [{ x: 0, y: -7 }] },
+    TE: { role: 'ROUTE', route: [{ x: 18, y: 16 }] },
+    RB: {
+      role: 'ROUTE',
+      route: [
+        { x: 10, y: -4 },
+        { x: 12, y: 3 },
+      ],
+    },
+    OL1: { role: 'BLOCK', route: [{ x: -3, y: 1 }] },
+    OL2: { role: 'BLOCK', route: [] },
+    NOBODY: { role: 'ROUTE', route: [{ x: 5, y: 5 }] },
+  },
+};
+/** The lines that begin at one player's place. */
+const linesOf = (chalk: Chalk, who: FormationShape, slot: string): Chalk['routes'] =>
+  chalk.routes.filter((r) => r.points[0] === who.positions[slot]);
+
+describe('the lines of an attack', () => {
+  const pass = offenseChalk(PASS, ATTACK, null);
+
+  it('are the ways of the play, one for everybody who moves', () => {
+    expect(pass.routes).toHaveLength(5);
+    for (const slot of ['WR', 'QB', 'TE', 'RB', 'OL1'] as const) {
+      const [line, ...more] = linesOf(pass, ATTACK, slot);
+      expect(line!.points, slot).toEqual([ATTACK.positions[slot], ...PASS.assignments[slot].route]);
+      expect(more).toEqual([]);
+    }
+  });
+
+  it('end in an arrow where a throw goes; for the others they are dotted and lie below', () => {
+    for (const [button, slot] of Object.entries(PASS.receivers))
+      expect(linesOf(pass, ATTACK, slot)[0]).toMatchObject({ button, head: true, dashed: false });
+    for (const slot of ['QB', 'OL1'])
+      expect(linesOf(pass, ATTACK, slot)[0]).toMatchObject({ head: false, dashed: true });
+    expect(pass.routes.map((r) => r.head)).toEqual([false, false, true, true, true]);
+  });
+
+  const pad = (brand: Hands['brand']): Hands => ({ ...KEYS, device: 'pad', brand });
+  it.each([
+    ['keys', KEYS],
+    ['touch', TOUCH],
+    ...(['xbox', 'playstation', 'nintendo', 'other'] as const).map((b) => [b, pad(b)] as const),
+  ] as const)('have the colour of the button that throws there: %s', (_, hands) => {
+    for (const box of [BOARDS[0]!, BOARDS[2]!]) {
+      const s = new Surface(170, 100);
+      drawChalk(s, pass, box, 1, hands);
+      const { paths } = placeMarks(pass, box);
+      const seen = new Set<number>();
+      pass.routes.forEach(({ button }, i) => {
+        if (!button) return;
+        const tip = paths[i]![paths[i]!.length - 1]!;
+        expect(s.get(tip.x, tip.y), button).toBe(chalky(badgeFor(button, hands).ring));
+        seen.add(s.get(tip.x, tip.y));
+      });
+      expect(seen.size).toBe(3);
+    }
+  });
+
+  it('change on a finished card as soon as another device is taken up', () => {
+    const cards = [{ title: 'SLANTS', tag: 'SHORT', chalk: pass }];
+    const blue = chalky(badgeFor('C', pad('xbox')).ring);
+    const drawn = (hands: Hands): number => {
+      const ui = uiFor([1366, 768, 1], testArt(), hands);
+      drawPlayCall(ui, { ...CALL, cards, gold: null, since: 9 });
+      return ui.s.data.filter((c) => c === blue).length;
+    };
+    expect(drawn(KEYS)).toBe(0);
+    expect(drawn(pad('xbox'))).toBeGreaterThan(50);
+    expect(drawn(KEYS)).toBe(0);
+  });
+
+  it('show a run as one bright way', () => {
+    const run = offenseChalk(RUN, ATTACK, null);
+    expect(linesOf(run, ATTACK, 'RB')[0]).toMatchObject({ head: true, dashed: false });
+    expect(run.routes.filter((r) => r.head)).toHaveLength(1);
+    expect(run.routes.every((r) => r.button === undefined)).toBe(true);
+  });
+
+  it('show a kick as a dotted way straight up the board', () => {
+    const kicker = { QB: { role: 'KICK', route: [{ x: 0, y: -5 }] } };
+    const kick = offenseChalk({ ...PASS, kind: 'PUNT', assignments: kicker }, ATTACK, null);
+    expect(kick.routes).toHaveLength(1);
+    expect(kick.routes[0]).toMatchObject({ head: true, dashed: true, color: BONE[1] });
+    const [from, to] = kick.routes[0]!.points;
+    expect(from).toEqual(ATTACK.positions.QB);
+    expect(to!.x).toBe(0);
+    expect(to!.y).toBeGreaterThan(20);
+  });
+});
+
+it('the lines of a defence tell who rushes, who takes a man and who drops back', () => {
+  const chalk = defenseChalk(COVER, FRONT, null);
+  expect(chalk.routes).toHaveLength(3);
+  const [rush, blitz, man] = ['DL2', 'LB1', 'DB1'].map((slot) => linesOf(chalk, FRONT, slot)[0]!);
+  expect(blitz!.points).toEqual([FRONT.positions.LB1, ...COVER.assignments.LB1.route]);
+  expect([rush, blitz, man].map((r) => r!.dashed)).toEqual([false, false, true]);
+  expect(rush!.color).toBe(blitz!.color);
+  expect(man!.color).not.toBe(rush!.color);
+});
+
+describe.each(BOARDS.map((box) => [`${box.w} by ${box.h}`, box] as const))(
+  'on a board of %s',
+  (_, box) => {
+    const cards = [
+      offenseChalk(PASS, ATTACK, null),
+      offenseChalk(RUN, ATTACK, FRONT),
+      defenseChalk(COVER, FRONT, null),
+    ];
+
+    it('left stays left, deep stays deep, and neighbours in the front row do not touch', () => {
+      for (const chalk of cards) {
+        const { at, small } = mapBoard(chalk, box);
+        const across = Array.from({ length: 55 }, (_, i) => at({ x: i - 27, y: 0 }).x);
+        const down = Array.from({ length: 41 }, (_, i) => at({ x: 0, y: 26 - i }).y);
+        for (const list of [across, down]) {
+          expect(list.every((v, i) => i === 0 || v >= list[i - 1]!)).toBe(true);
+          expect(new Set(list).size).toBeGreaterThan(10);
+        }
+        expect(across[0]).toBeGreaterThanOrEqual(box.x);
+        expect(across[54]).toBeLessThan(box.x + box.w);
+        expect(down[0]).toBeGreaterThanOrEqual(box.y);
+        expect(down[40]).toBeLessThan(box.y + box.h);
+        // the two sides mirror each other
+        expect(across[0]! + across[54]!).toBe(across[27]! * 2);
+        const step = small ? 6 : 10;
+        for (const x of [-4, -2, 0, 2])
+          expect(across[x + 29]! - across[x + 27]!).toBeGreaterThanOrEqual(step);
+      }
+    });
+
+    it('a way is drawn without a gap, through all its corners', () => {
+      for (const chalk of cards)
+        for (const path of placeMarks(chalk, box).paths) {
+          const line = trace(path);
+          expect(line[0]).toEqual(path[0]);
+          expect(line[line.length - 1]).toEqual(path[path.length - 1]);
+          for (const corner of path) expect(line).toContainEqual(corner);
+          const gaps = line
+            .slice(1)
+            .map((q, i) => Math.max(Math.abs(q.x - line[i]!.x), Math.abs(q.y - line[i]!.y)));
+          expect(Math.max(...gaps)).toBeLessThanOrEqual(1);
+        }
+    });
+  },
+);
