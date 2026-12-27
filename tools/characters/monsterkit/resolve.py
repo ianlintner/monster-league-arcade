@@ -2,7 +2,7 @@
 
 The scene is sampled ``zoom`` times finer than the sprite. A plain shrink would average those
 samples into mud. Here each final pixel lets its samples vote, small important things (eyes,
-teeth, spikes, number) get a louder voice, and only the winners decide how the pixel is lit.
+teeth, spikes) get a louder voice, and only the winners decide how the pixel is lit.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ LABELS = [
     "cloth",
     "fold",
     "trim",
-    "number",
     "bone",
     "spike",
     "tooth",
@@ -30,27 +29,21 @@ LABELS = [
     "bootCap",
     "sole",
     "pants",
-    "ball",
-    "lace",
     "lite",
     "crease",
     "seam",
     "hollow",
     "shade",
-    "gold",
-    "hair",
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
 VOICE = {
     "eye": 4.0,
     "tooth": 1.8,
     "spike": 1.5,
-    "number": 1.25,
     "trim": 1.25,
     "metal": 1.9,
     "cream": 1.3,
     "sore": 1.1,
-    "lace": 2.0,
 }
 LINES = ("fold", "lite", "crease", "seam", "hollow")  # modelled about 0.7 pixels wide, see weights()
 FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth")

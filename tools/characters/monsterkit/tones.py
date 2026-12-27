@@ -133,26 +133,13 @@ def tidy(slots, facts, mask, style, rounds=2):
     return out
 
 
-def outline(slots, mask, facts=None, style=None):
-    """One dark pixel all round, outside the body. On lit edges it takes the material's own dark."""
+def outline(slots, mask):
+    """One dark pixel all round, outside the body. A body that already ends in a dark pixel needs no second one."""
     edge = np.zeros(mask.shape, bool)
-    for d in CROSS:  # a body that already ends in a dark pixel needs no second line
+    for d in CROSS:
         edge |= shift(mask & (slots != INK), *d, fill=False)
-    edge &= ~mask
     out = np.where(mask, slots, CLEAR).astype(np.uint8)
-    out[edge] = INK
-    if style is None:
-        return out
-    rim, lit = np.zeros(256, np.uint8), np.zeros((256, 256), bool)
-    for name, mat in style["materials"].items():
-        if "edge" in mat:
-            rim[INDEX[name]] = mat["edge"]
-            lit[INDEX[name], mat["ramp"][-3:]] = True
-    dark_side = shift(mask, -1, 0, fill=False) | shift(mask, 0, -1, fill=False)
-    for d in ((1, 0), (0, 1)):  # the body lies below or to the right: this edge faces the light
-        lab, tone = shift(facts["label"], *d), shift(slots, *d)
-        here = edge & ~dark_side & shift(mask, *d, fill=False) & lit[lab, tone]
-        out[here] = rim[lab[here]]
+    out[edge & ~mask] = INK
     return out
 
 
@@ -162,4 +149,4 @@ def finish(facts, style, parts=()):
     slots = paint(facts, style, parts)
     slots = tidy(slots, facts, mask, style)
     slots = inner_lines(facts, slots, mask, style)
-    return outline(slots, mask, facts, style)
+    return outline(slots, mask)

@@ -39,6 +39,7 @@ def run(style):
         "arm": 52,
         "armOut": 20,
         "elbow": 92,
+        "flare": 0,
         "sideLean": 0,
         "apart": 0.48,
         "drop": 0.0,
@@ -109,6 +110,7 @@ def run(style):
             "pelvis": {"lean": 0.55 * s["sideLean"]},
             "chest": {"lean": 0.75 * s["sideLean"]},
         }
+        pose["back"] = {"armR": {"twist": -s["flare"]}, "armL": {"twist": -s["flare"]}}
         out.append({"pose": pose, "ms": s["ms"], "event": {1: "step", 5: "step"}.get(i)})
     return out
 
@@ -220,12 +222,14 @@ def seen_from(pose, heading):
 
     ``pose["side"]`` holds small changes that fade in as the body turns sideways: there a wide stance
     puts one boot far above the other and hides an arm behind the head. ``pose["front"]`` does the
-    same for a body that comes at us, where a leg kicked up behind is lost. ``pose["other"]`` turns a
-    one-sided stance round on the two diagonals where it would show us its narrow side. At an angle
+    same for a body that comes at us, where a leg kicked up behind is lost, and ``pose["back"]`` for one
+    that runs away, where the pads would hide the arms. ``pose["other"]`` turns a one-sided stance
+    round on the two diagonals where it would show us its narrow side. At an angle
     the boots stay ``pose["apart"]`` leg lengths apart on the screen, so that no leg hides the other.
     """
     across, toward = np.sin(np.radians(heading)), -np.cos(np.radians(heading))
-    views = {"side": across**2, "front": max(toward, 0) ** 2, "other": max(-2 * toward * across, 0)}
+    views = {"side": across**2, "front": max(toward, 0) ** 2, "back": max(-toward, 0) ** 2}
+    views["other"] = max(-2 * toward * across, 0)
     out = {k: v for k, v in pose.items() if k not in (*views, "apart")}
     for name, share in views.items():
         for part, more in pose.get(name, {}).items() if share > 0.05 else ():

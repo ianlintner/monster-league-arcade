@@ -46,8 +46,6 @@
         "stripeLabel": "fold",
         "spikes": [44, 74, 104, 134, 164],
         "spikeSize": [1.45, 4.6],
-        "spikeSplay": 0,
-        "bars": [],
         "barSize": 0.62,
         "spikeSides": 6,
         "spikeTaper": 0.1,
@@ -106,8 +104,6 @@
         "hem": 8.0,
         "ragged": 1.3,
         "teeth": 9,
-        "back": null,
-        "front": null,
         "collar": [14.0, 3.5, 3.1, 0.6],
         "archBack": [0.6, 5.2],
         "archFront": [5.2, 4.2],
@@ -124,7 +120,6 @@
       "cut": 0.2,
       "slope": 15,
       "offset": [1.4, 0, 1.0],
-      "edge": 0.0,
       "yoke": { "size": [7.6, 4.8, 2.4], "at": [0, -0.1, 12.6] },
       "skirt": {
         "wide": 0.96,
@@ -158,12 +153,11 @@
       "type": "bone",
       "upper": [8.2, 1.85, 2.45],
       "fore": [8.0, 1.6, 2.15, 0.8, 1.15],
-      "bands": [],
       "elbow": 2.15
     },
     "hands": {
       "label": "bone",
-      "palm": [4.3, 4.0, 4.6],
+      "palm": [4.8, 4.4, 5.0],
       "finger": [4.2, 0.85],
       "spread": 1.0,
       "gap": "hollow",
@@ -211,7 +205,7 @@
         "footL": { "x": 0.82, "y": 0.28, "turn": 24, "knee": 34 }
       }
     },
-    "run": {},
+    "run": { "arm": 58, "armOut": 30, "elbow": 84, "flare": 28 },
     "celebrate": { "spin": 360 }
   },
   "palette": [
@@ -232,16 +226,15 @@
     ["eye", "00DBFF"]
   ],
   "materials": {
-    "kit": { "ramp": [2, 3, 4, 5, 6], "steps": [0.32, 0.58, 0.9, 1.03], "edge": 2, "gloss": 1.0 },
+    "kit": { "ramp": [1, 2, 3, 4, 5, 6], "steps": [0.25, 0.389, 0.66, 0.922, 1.055], "gloss": 1.0 },
     "fold": { "ramp": [1, 2, 3, 4], "steps": [0.3, 0.52, 0.98] },
     "trim": { "ramp": [7, 8], "steps": [0.48], "line": 3 },
     "bone": {
-      "ramp": [9, 10, 11, 12, 13],
-      "steps": [0.23, 0.3, 0.39, 0.64],
-      "edge": 9,
+      "ramp": [1, 9, 10, 11, 12, 13],
+      "steps": [0.168, 0.252, 0.312, 0.389, 0.603],
       "gloss": 0.5
     },
-    "spike": { "ramp": [10, 11, 12, 13], "steps": [0.42, 0.56, 0.7], "edge": 9, "gloss": 0.5 },
+    "spike": { "ramp": [10, 11, 12, 13], "steps": [0.42, 0.56, 0.7], "gloss": 0.5 },
     "tooth": { "ramp": [13] },
     "metal": { "ramp": [14] },
     "boot": { "ramp": [1, 2, 3, 4], "steps": [0.25, 0.61, 0.94], "gloss": 0.8 },
@@ -249,7 +242,7 @@
     "lite": { "ramp": [4, 5, 6], "steps": [0.39, 0.78] },
     "cream": { "ramp": [12] },
     "seam": { "ramp": [1, 1, 2, 3], "steps": [0.29, 0.55, 0.86] },
-    "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.27, 0.41, 0.8, 0.97], "edge": 2 },
+    "cloth": { "ramp": [1, 2, 3, 4, 5, 6], "steps": [0.186, 0.322, 0.429, 0.807, 0.949] },
     "sole": { "ramp": [1, 7, 8], "steps": [0.12, 0.62] }
   },
   "paint": {
@@ -299,6 +292,20 @@
         [4.4, -4.85, -1.0, 0.5, -0.87, 0.2]
       ],
       "twin": "padL"
+    },
+    {
+      "kind": "rivets",
+      "joint": "footR",
+      "slot": "ink",
+      "least": 0.5,
+      "sizes": [1.0, 0.88],
+      "places": [
+        [1.35, -1.9, -3.2, 0, 0, -1],
+        [1.35, 2.0, -3.2, 0, 0, -1],
+        [1.35, 4.4, -3.2, 0, 0, -1]
+      ],
+      "twin": "footL",
+      "pair": true
     }
   ],
   "style": { "calm": 0.35, "partBias": {} }

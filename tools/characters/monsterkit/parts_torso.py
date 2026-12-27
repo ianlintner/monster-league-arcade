@@ -1,4 +1,4 @@
-"""Trunks: rib cage or barrel, jersey, number, shoulder pads, hips. Chest frame starts at the waist."""
+"""Trunks: rib cage or barrel, jersey, shoulder pads, hips. Chest frame starts at the waist."""
 
 from __future__ import annotations
 
@@ -6,36 +6,6 @@ import numpy as np
 
 from .rig import rx, ry
 from .shapes import block, ellipsoid, loft, tube
-
-DIGITS = {
-    "0": "111101101101111",
-    "1": "110010010010111",
-    "2": "111001111100111",
-    "3": "111001111001111",
-    "4": "101101111001001",
-    "5": "111100111001111",
-    "6": "111100111101111",
-    "7": "111001001010010",
-    "8": "111101111101111",
-    "9": "111101111001111",
-}
-
-
-def number_mask(text, cell, top, flip):
-    """Which points of a chest or back belong to the number. ``flip`` is for the front."""
-    cw, ch = cell
-    cols = len(text) * 4 - 1
-
-    def hit(x, y, z):
-        u = (-x if flip else x) + cols * cw / 2
-        c = np.floor(u / cw).astype(int)
-        r = np.floor((top - z) / ch).astype(int)
-        ok = (c >= 0) & (c < cols) & (r >= 0) & (r < 5) & (c % 4 != 3)
-        c, r = np.clip(c, 0, cols - 1), np.clip(r, 0, 4)
-        bits = np.array([[b == "1" for b in DIGITS[t]] for t in text])
-        return ok & bits[c // 4, r * 3 + np.minimum(c % 4, 2)]
-
-    return hit
 
 
 def saw(a, teeth, seed=0.0):
@@ -46,10 +16,10 @@ def saw(a, teeth, seed=0.0):
     return 0.65 * big + 0.35 * small
 
 
-def build_torso(look, number):
+def build_torso(look):
     t = look["torso"]
     parts = {"ribs": rib_cage, "barrel": barrel}[t["type"]](t)
-    parts += jersey(t, number)
+    parts += jersey(t["jersey"])
     parts += pads(look["pads"])
     parts += hips(look["hips"])
     return parts
@@ -93,8 +63,7 @@ def barrel(t):
     return [("chest", "belly", loft(t["body"], "skin", 72, 7))]
 
 
-def jersey(t, number):
-    j = t["jersey"]
+def jersey(j):
     m = loft(j["rings"], "cloth", 144, 14)
     hem, rag, teeth = j["hem"], j["ragged"], j["teeth"]
     arch = {1: j.get("archFront", (0, 1)), -1: j.get("archBack", (0, 1))}  # how far it is torn open
@@ -108,14 +77,6 @@ def jersey(t, number):
     lining.cut(under)
     for f in j.get("folds", []):
         m.paint("fold", _fold(f))
-    if number:
-        for side, flip in (("back", False), ("front", True)):
-            p = j.get(side)
-            if not p:
-                continue
-            mask = number_mask(number, p["cell"], p["top"], flip)
-            facing = (lambda y: y > 0) if flip else (lambda y: y < 0)
-            m.paint("number", lambda x, y, z: facing(y) & mask(x, y, z))
     parts = [("chest", "jersey", m), ("chest", "lining", lining)]
     if j.get("collar"):
         z, cx, cy, thick = j["collar"]

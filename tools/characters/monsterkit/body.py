@@ -22,7 +22,7 @@ def scaled_look(settings, size):
     return merge(settings["look"], settings.get("sizes", {}).get(f"{size:g}"))
 
 
-def build(look, settings):
+def build(look):
     """All parts as ``(joint, name, mesh)``. The order does not matter."""
-    parts = build_head(look) + build_torso(look, settings.get("number")) + build_limbs(look)
+    parts = build_head(look) + build_torso(look) + build_limbs(look)
     return [(j, n, m) for j, n, m in parts if len(m.f)]

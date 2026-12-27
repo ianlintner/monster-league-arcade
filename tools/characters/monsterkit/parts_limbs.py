@@ -20,13 +20,17 @@ def build_limbs(look):
     return parts
 
 
+def notch(mesh, z):
+    """A dark line round a bone where it meets a joint, so that elbow and knee read as balls of their own."""
+    return mesh.paint("hollow", lambda x, y, pz: np.abs(pz - z) < 0.36)
+
+
 def bone_arm(a, name):
     """Upper arm: one bone. Forearm: one bone or a pair with a gap you can see through."""
-    u, f = a["upper"], a["fore"]
-    parts = [("arm" + name, "arm" + name, long_bone(u[0], u[1], u[2], "bone").move(z=0.4))]
-    parts += [("fore" + name, "fore" + name, m) for m in bone_pair(f, "R" == name)]
-    if a.get("elbow"):
-        parts.append(("fore" + name, "fore" + name, ellipsoid([a["elbow"]] * 3, "bone", seg=(28, 16))))
+    u, f, r = a["upper"], a["fore"], a["elbow"]
+    parts = [("arm" + name, "arm" + name, notch(long_bone(u[0], u[1], u[2], "bone").move(z=0.4), r + 0.4 - u[0]))]
+    parts += [("fore" + name, "fore" + name, notch(m, -r - 0.3)) for m in bone_pair(f, "R" == name)]
+    parts.append(("fore" + name, "fore" + name, ellipsoid([r] * 3, "bone", seg=(28, 16))))
     parts += bands(a, name)
     return parts
 
@@ -171,7 +175,7 @@ def legs(k, name, s):
         )
         parts.append(("thigh" + name, "cuff" + name, roll))
     if k["type"] == "bone":
-        parts += [("shin" + name, "shin" + name, m) for m in bone_pair(k["shin"], s > 0)]
+        parts += [("shin" + name, "shin" + name, notch(m, -k["knee"][2][2] - 0.3)) for m in bone_pair(k["shin"], s > 0)]
     else:
         parts.append(("shin" + name, "shin" + name, loft(k["shinRings"], k.get("shinLabel", "skin"), 64, 7)))
     if k.get("knee"):
@@ -181,19 +185,21 @@ def legs(k, name, s):
 
 
 def boot(b, name, s):
-    """Big cleats: round toe, black sole, a collar round the ankle."""
+    """Big cleats: round toe, narrow arch, a sole in two pads, a collar round the ankle."""
     w, d, h = b["size"]
     ankle = b["ankle"]
     m = block((w, d, h), "boot", 3.0, (110, 60)).move(0, b["forward"], -ankle + h / 2)
-    toe = b["forward"] + d / 2
+    toe, arch = b["forward"] + d / 2, b["forward"] - 0.15 * d
 
     def shape(x, y, z):
         u = np.clip((y - b["forward"]) / (d / 2), -1, 1)
         k = 1 - 0.34 * np.clip(u, 0, 1) ** 1.5
-        return x * (1 + 0.1 * np.clip(u, -0.4, 0.8)), y, -ankle + (z + ankle) * k
+        waist = 1 - 0.22 * np.exp(-(((y - arch) / (0.14 * d)) ** 2))
+        return x * waist * (1 + 0.1 * np.clip(u, -0.4, 0.8)), y, -ankle + (z + ankle) * k
 
     m.warp(shape)
     m.paint("sole", lambda x, y, z: z < -ankle + b["sole"])
+    m.paint("hollow", lambda x, y, z: (z < -ankle + b["sole"]) & (np.abs(y - arch) < 0.4))
     if b.get("cap"):
         m.paint("bootCap", lambda x, y, z: (y > toe - b["cap"]) & (z > -ankle + b["sole"]))
     if b.get("laces"):
@@ -207,8 +213,8 @@ def boot(b, name, s):
                 & (((y * 0.55) % 1) < 0.5)
             ),
         )
-    parts = [("foot" + name, "boot" + name, m)]
+    parts = [("foot" + name, "foot" + name, m)]
     z, r, ch = b["collar"]
     collar = loft([(z - ch / 2, r, r * 1.05), (z + ch / 2, r * 0.92, r * 0.96)], b.get("collarLabel", "boot"), 48, 3)
-    parts.append(("foot" + name, "boot" + name, collar))
+    parts.append(("foot" + name, "foot" + name, collar))
     return parts

@@ -12,21 +12,25 @@ colours each. One settings file per monster, no drawing by hand.
 Both ways were tried on the same eight frames of the skeleton's run, from behind, from the side and
 from the front.
 
-|                                               | 1. Built in 3D, finished as pixels | 2. Same frames painted over by an image model |
-| --------------------------------------------- | ---------------------------------- | --------------------------------------------- |
-| Helmet pixels that change from frame to frame | 6.5 %                              | 45 %                                          |
-| Shoulder pad pixels that change               | 41 % (they swing)                  | 48 %                                          |
-| Body area that jumps from frame to frame      | 6.7 %                              | 12 %                                          |
-| Look of the frames, blind score out of 10     | 7.6                                | 7.5                                           |
-| Time for one character, 1,984 frames          | 3 to 4 minutes                     | about 4 hours, two paintings at a time        |
+|                                                    | 1. Built in 3D, finished as pixels | 2. Same frames painted over by an image model |
+| -------------------------------------------------- | ---------------------------------- | --------------------------------------------- |
+| Helmet pixels that change from frame to frame      | 5.7 %                              | 46 %                                          |
+| Shoulder pad pixels that change                    | 41 % (they swing)                  | 48 %                                          |
+| Body area that jumps from frame to frame           | 7.4 %                              | 16 %                                          |
+| Single frames, blind score out of 10               | 7.7                                | 8.4                                           |
+| Five run frames in a row, from behind, front, side | 9, 9, 7                            | 6, 5.5, 9                                     |
+| Time for one character, 1,984 frames               | 3 to 4 minutes                     | about 4 hours, two paintings at a time        |
 
-One frame at a time it is a tie. In motion it is not: the painted helmet is a slightly different
-helmet in every frame, and one painted body shrank from 45 to 38 pixels. The built frames hold
-together, and a change to a monster is a new number in a file instead of a new round of paintings.
+One frame at a time the painter draws a little better: clearer ribs, clearer bones. In a row the built
+frames win from behind and from the front, the two sides that football shows most. The painted helmet is
+a slightly different helmet in every frame, and seen from the front the painted body is 39 pixels high
+in one frame and 51 two frames later. Only from the side do the painted legs read better. And a change
+to a monster is a new number in a file instead of a new round of paintings.
 
-The blind score is an image model judging the two versions under the captions A and B, in both
-orders, on two sets of frames. It is a second opinion, not proof. The other numbers come from
-`monsterkit/flicker.py`. The four hours are worked out from six real paintings of 57 seconds each.
+The blind score is an image model judging the versions under the captions A and B, in both orders: three
+sets of single frames, and a strip from each side. It is a second opinion, not proof. The other numbers
+come from `monsterkit/flicker.py`. The four hours are worked out from six real paintings of just under a
+minute each, made over a slightly earlier state of the built frames.
 
 Painting is still useful once per monster: a painted model sheet shows what the settings should aim
 for. The tones here were read off such sheets and off the target picture.
@@ -44,7 +48,9 @@ how much light reaches it. The drawing happens afterwards, by the rules a pixel 
 - Head, chest, pads, hands and boots move in whole pixels. While running, the helmet only bobs, so
   it is the same drawing in all eight frames.
 - Eyes, teeth, stitches, ribs, rivets and numbers are set on the finished pixel grid.
-- Dark coloured outlines, softer where the light falls. Far limbs are a tone darker.
+- An outline all the way round in night purple, the darkest of the 15 colours. It also fills the
+  deepest folds and every bony joint: about a third of a figure, as on the skeletons in the target
+  picture. Far limbs are a tone darker.
 - The pose is cheated a little for each side it is seen from, so that no leg or arm hides behind the
   body.
 

@@ -116,7 +116,7 @@ class Camera:
         self.st, self.zoom = st, zoom
         self.cell = view.cell(st, size)
         self.sc, self.cam, self.sun = set_up_scene(self.cell, zoom, threads)
-        self.objs, self.names, self.part_of = add_parts(build(scaled_look(st, size), st), label_material())
+        self.objs, self.names, self.part_of = add_parts(build(scaled_look(st, size)), label_material())
         self.tmp = os.path.join(tempfile.mkdtemp(prefix="mla-"), "s.exr")
         self.count = 0
 

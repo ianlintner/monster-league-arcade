@@ -129,20 +129,15 @@ class Marker:
             x += len(g[0]) + 1
 
     def rivets(self, d):
-        """Single studs, each a point and the way it faces. ``twin`` is the other pad, with the same ones mirrored."""
+        """Single studs, each a point and the way it faces. ``pair`` sets each one left and right of the middle.
+        ``twin`` is the same part on the other side of the body, with the same ones mirrored.
+        """
         for joint, side in ((d["joint"], 1), (d.get("twin"), -1)):
             for x, y, z, *out in d["places"] if joint else ():
-                self.spot(
-                    {
-                        **d,
-                        "joint": joint,
-                        "at": [side * x, y, z],
-                        "out": [side * out[0], *out[1:]],
-                        "size": [1, 1],
-                        "on": [joint],
-                    },
-                    False,
-                )
+                at, out = [side * x, y, z], [side * out[0], *out[1:]]
+                stud = {**d, "joint": joint, "at": at, "out": out, "size": [1, 1], "on": [joint]}
+                for flip in (False, True) if d.get("pair") else (False,):
+                    self.spot(stud, flip)
 
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.

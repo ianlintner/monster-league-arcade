@@ -40,10 +40,9 @@ class Shading(unittest.TestCase):
     def test_outline_closes_the_shape(self):
         slots = tones.finish(ball(), STYLE)
         solid = slots > 0
-        dark = np.isin(slots, [tones.INK, STYLE["materials"]["kit"]["edge"]])
         for d in tones.CROSS:
             rim = solid & ~tones.shift(solid, *d, fill=False)
-            self.assertTrue(dark[rim].all(), "a bright pixel touches the background")
+            self.assertTrue((slots[rim] == tones.INK).all(), "a coloured pixel touches the background")
 
     def test_one_material_uses_only_its_own_ramp(self):
         used = set(np.unique(tones.finish(ball(label="bone"), STYLE))) - {0, tones.INK}
