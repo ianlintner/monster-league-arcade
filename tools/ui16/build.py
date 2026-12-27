@@ -255,7 +255,8 @@ def main():
         made = job()
         data.update(made if name == "arenas" else {name: made})
         print(name, made, flush=True)
-    index.write_text(json.dumps(dict(sorted(data.items())), indent=1) + "\n")
+    # two spaces, as the repository's formatter writes it
+    index.write_text(json.dumps(dict(sorted(data.items())), indent=2) + "\n")
 
 
 if __name__ == "__main__":
