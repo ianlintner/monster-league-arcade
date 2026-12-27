@@ -416,12 +416,8 @@ export class LivePlay {
     c.y += c.vy * LIVE_TUNING.dt;
   }
 
-  /** Heading for the carrier: steer input dominates when present, else route waypoint. */
-  private carrierHeading(): { x: number; y: number } {
-    if (Math.hypot(this.steerX, this.steerY) > 0.1) {
-      const m = Math.hypot(this.steerX, this.steerY);
-      return { x: this.steerX / m, y: this.steerY / m };
-    }
+  /** Heading toward the current scripted waypoint, advancing waypoint progress. */
+  private routeHeadingForCarrier(): { x: number; y: number } {
     const route = this.input.carrierRoute;
     if (route.length === 0) return { x: 1, y: 0 };
     if (this.waypointIndex >= route.length) {
@@ -439,9 +435,37 @@ export class LivePlay {
       // otherwise advance to the next.
       if (this.waypointIndex >= route.length - 1) return { x: 0, y: 0 };
       this.waypointIndex += 1;
-      return this.carrierHeading();
+      return this.routeHeadingForCarrier();
     }
     return { x: dx / m, y: dy / m };
+  }
+
+  /**
+   * Heading for the carrier. Raw stick direction wins for sideways cuts, but a
+   * stick pointed downfield ("run toward the end zone") follows the play's
+   * scripted lane instead of ploughing into the first defender in a straight
+   * line. Without this, holding right + turbo on a designed run is strictly
+   * worse than letting go: the route threads the gap while raw steering runs
+   * into the line, so the advertised turbo control gains nothing.
+   */
+  private carrierHeading(): { x: number; y: number } {
+    const steerMag = Math.hypot(this.steerX, this.steerY);
+    if (steerMag > 0.1) {
+      const steer = { x: this.steerX / steerMag, y: this.steerY / steerMag };
+      const route = this.input.carrierRoute;
+      const wp = route[this.waypointIndex];
+      const pushingDownfield = steer.x > 0.35 && Math.abs(steer.y) < steer.x;
+      if (pushingDownfield && wp && wp.x > this.carrier.x) {
+        // Keep the lane the play design picked, including waypoint progress so
+        // releasing the stick later resumes at the right point of the route.
+        const lane = this.routeHeadingForCarrier();
+        // A neutral heading means the final waypoint was reached: hand control
+        // back to the stick rather than freezing the carrier at the spot.
+        if (Math.hypot(lane.x, lane.y) > 0.1) return lane;
+      }
+      return steer;
+    }
+    return this.routeHeadingForCarrier();
   }
 
   /**

@@ -298,3 +298,36 @@ describe('LivePlay determinism', () => {
     expect(res.yards).toBeGreaterThan(0);
   });
 });
+
+describe('LivePlay downfield steering', () => {
+  /** Run a down to the whistle with a held command (advance keeps turbo armed). */
+  const playWith = (seed: number, cmd?: { steerX: number; steerY: number; turbo: boolean }) => {
+    const session = new GameSession();
+    const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', seed);
+    const lp = new LivePlay(input);
+    if (cmd) lp.command(cmd);
+    let ticks = 0;
+    while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 30) lp.advance();
+    return lp.result();
+  };
+
+  it('straight + turbo never gains less than no steering across several seeds', () => {
+    for (const seed of [1, 7, 12345, 0x9e3779b9, 0xdeadbeef]) {
+      const steered = playWith(seed, { steerX: 1, steerY: 0, turbo: true });
+      const idle = playWith(seed);
+      expect(
+        steered.yards,
+        `seed ${seed}: straight+turbo ${steered.yards} vs idle ${idle.yards}`,
+      ).toBeGreaterThanOrEqual(idle.yards);
+    }
+  });
+
+  it("a downfield stick follows the play lane instead of the line's first defender", () => {
+    // The carrier starts at y=-1; the run's first waypoint is downfield at y=2.
+    // With a pure right stick the previous sim drove into the unblocked DL2 at
+    // y=-0.29 and whistled at the LOS. Following the lane clears the line.
+    const steered = playWith(12345, { steerX: 1, steerY: 0, turbo: true });
+    expect(steered.finalY).toBeGreaterThan(0);
+    expect(steered.finalX).toBeGreaterThan(3);
+  });
+});
