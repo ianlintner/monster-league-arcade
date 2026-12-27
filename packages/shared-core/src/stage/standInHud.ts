@@ -7,6 +7,7 @@ import { colourTable, toPicture } from './colour9';
 import type { PictureInsets } from './followCamera';
 import type { Picture } from './picture';
 import { TEXT_HEIGHT, drawText, textWidth } from './smallText';
+import type { Cover } from './stageScreen';
 
 /** A button and what it does; an empty button is plain text. */
 export interface Prompt {
@@ -34,12 +35,14 @@ const ROW = TEXT_HEIGHT + 5;
 export const SCORE_HEIGHT = 13;
 export const PROMPT_HEIGHT = ROW + 4;
 
-/** What the stand-in covers, on top of `covered` rows that touch controls take at the bottom. */
-export const standInInsets = (covered: number): PictureInsets => ({
+/** What the stand-in covers, on top of what touch controls cover already. */
+export const standInInsets = ({ bottom, left, right }: Cover): PictureInsets => ({
   top: SCORE_HEIGHT,
   right: 0,
-  bottom: covered + PROMPT_HEIGHT,
+  bottom: bottom + PROMPT_HEIGHT,
   left: 0,
+  ...(left ? { lowerLeft: left } : {}),
+  ...(right ? { lowerRight: right } : {}),
 });
 
 const plain = (text: string): string => text.toUpperCase().replace(/[—–]/g, '-').replace(/·/g, '-');
@@ -52,11 +55,14 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
 
   if (lines.headline) drawHeadline(picture, plain(lines.headline));
 
-  const rows = wrap(lines.prompts, width - 12);
+  // Between the thumbs, when they only cover the corners.
+  const from = insets.lowerLeft?.width ?? 0;
+  const to = width - (insets.lowerRight?.width ?? 0);
+  const rows = wrap(lines.prompts, to - from - 12);
   let y = height - insets.bottom + PROMPT_HEIGHT - rows.length * ROW - 4;
   if (lines.meter) drawMeter(picture, lines.meter, y - 14);
   for (const row of rows) {
-    let x = (width - rowWidth(row)) >> 1;
+    let x = (from + to - rowWidth(row)) >> 1;
     picture.tint(x - 4, y, rowWidth(row) + 8, ROW, SHADE);
     for (const { button, text } of row) {
       if (button) {

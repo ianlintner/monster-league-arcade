@@ -4,14 +4,26 @@
  * scales anything: at odd pixel ratios it would round, and one line in the middle of the picture
  * would come out thinner than the others.
  */
+import type { Patch } from './followCamera';
 import { deviceLength, fitDevicePixels, windowToPicture, type PixelGrid } from './pixelGrid';
 import { Picture } from './picture';
 
-/** What a page tells about the room around the picture, in CSS pixels. */
+/** What touch controls cover at the lower edge of the picture. */
+export interface Cover {
+  /** Height that is covered from side to side. */
+  readonly bottom: number;
+  /** The lower corners, when the room between the thumbs is free. */
+  readonly left?: Patch;
+  readonly right?: Patch;
+}
+
+export const NO_COVER: Cover = { bottom: 0 };
+
+/** What a page tells about the room around the picture. */
 export interface StagePlace {
   readonly host: HTMLElement;
-  /** Height at the bottom that touch controls cover. */
-  readonly covered: () => number;
+  /** What lies over the picture, in CSS pixels. */
+  readonly covered: () => Cover;
 }
 
 /** Follow the player's wish for less motion; returns how to stop following it. */
@@ -35,9 +47,9 @@ export function seldom<T>(ask: () => T, seconds = 0.5): () => T {
 
 /**
  * Called with the picture right away, and again whenever the window changes or touch controls
- * appear. `covered` is how many rows at the bottom lie under them.
+ * appear. `covered` is what lies under them, in game pixels.
  */
-export type OnFit = (picture: Picture, covered: number, grid: PixelGrid) => void;
+export type OnFit = (picture: Picture, covered: Cover, grid: PixelGrid) => void;
 
 export class StageScreen {
   readonly canvas: HTMLCanvasElement;
@@ -49,8 +61,9 @@ export class StageScreen {
   private readonly host: HTMLElement;
   private readonly onFit: OnFit;
   private readonly sizes: ResizeObserver | null;
-  private readonly covered: () => number;
-  private coveredRows = 0;
+  private readonly covered: () => Cover;
+  /** The cover the picture was fitted for, as text. */
+  private fitted = '';
   private image!: ImageData;
   /** Size of the window in device pixels as the browser reports it. */
   private reported: ResizeObserverSize | undefined;
@@ -84,14 +97,29 @@ export class StageScreen {
     const { small, context, grid } = this;
     small.putImageData(this.image, 0, 0);
     context.drawImage(small.canvas, 0, 0, grid.width * grid.scale, grid.height * grid.scale);
-    const covered = this.rowsCovered();
-    if (covered === this.coveredRows) return;
-    this.coveredRows = covered;
-    this.onFit(this.picture, covered, grid);
+    if (JSON.stringify(this.coveredPixels()) !== this.fitted) this.tellFit();
   }
 
-  private rowsCovered(): number {
-    return Math.round((this.covered() * this.grid.dpr) / this.grid.scale);
+  private tellFit(): void {
+    const covered = this.coveredPixels();
+    this.fitted = JSON.stringify(covered);
+    this.onFit(this.picture, covered, this.grid);
+  }
+
+  /** What lies over the picture, in game pixels. */
+  private coveredPixels(): Cover {
+    const { dpr, scale } = this.grid;
+    const pixels = (css: number): number => Math.ceil((css * dpr) / scale);
+    const patch = ({ width, height }: Patch): Patch => ({
+      width: pixels(width),
+      height: pixels(height),
+    });
+    const { bottom, left, right } = this.covered();
+    return {
+      bottom: pixels(bottom),
+      ...(left ? { left: patch(left) } : {}),
+      ...(right ? { right: patch(right) } : {}),
+    };
   }
 
   /** The game pixel under a pointer event. */
@@ -148,7 +176,6 @@ export class StageScreen {
     this.picture = new Picture(grid.width, grid.height);
     const bytes = new Uint8ClampedArray(this.picture.pixels.buffer);
     this.image = new ImageData(bytes, grid.width, grid.height);
-    this.coveredRows = this.rowsCovered();
-    this.onFit(this.picture, this.coveredRows, grid);
+    this.tellFit();
   };
 }

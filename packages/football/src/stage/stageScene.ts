@@ -4,6 +4,7 @@
  */
 import {
   FrameClock,
+  NO_COVER,
   StageScreen,
   drawStandInHud,
   exposeStage,
@@ -35,7 +36,7 @@ export class StageScene extends MatchScene {
   static art: FootballArt;
   private screen!: StageScreen;
   private show!: FootballStage;
-  private insets: PictureInsets = standInInsets(0);
+  private insets: PictureInsets = standInInsets(NO_COVER);
   private readonly clock = new FrameClock();
   private readonly touch = seldom(() => isTouchMode());
 

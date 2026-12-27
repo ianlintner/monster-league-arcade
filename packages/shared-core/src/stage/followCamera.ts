@@ -4,7 +4,8 @@
  *
  * The point it follows rests on the anchor line of the free part of the picture (what the score
  * bar and touch controls do not cover). Small moves inside the slack do not move the camera at
- * all, so a shuffling player does not make the field tremble.
+ * all, so a shuffling player does not make the field tremble. And it is on a leash: a ball that
+ * runs off faster than the camera glides drags it along, so it is in view on every single frame.
  */
 import type { GroundCamera, GroundPoint, GroundView } from './groundView';
 
@@ -16,12 +17,21 @@ export interface CameraBounds {
   readonly maxW: number;
 }
 
+/** A corner of the picture, in game pixels. */
+export interface Patch {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Parts of the picture covered by the interface, in game pixels. */
 export interface PictureInsets {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
+  /** What the thumbs cover in the lower corners of a phone that is held sideways. */
+  readonly lowerLeft?: Patch;
+  readonly lowerRight?: Patch;
 }
 
 export const NO_INSETS: PictureInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -48,6 +58,19 @@ export interface FollowTarget {
   readonly vu: number;
   readonly vw: number;
 }
+
+/** What must stay in view, and how high it is above the ground in ground units. */
+export interface Kept extends GroundPoint {
+  readonly lift?: number;
+}
+
+/**
+ * Pixels that stay free around the spot of the ball or the puck: half its width, its height and
+ * its shadow, and the five pixels by which the hardest hit shakes the picture.
+ */
+const ROOM = { side: 15, above: 20, below: 8 } as const;
+/** Pixels beside a thumb over which the ball is lifted above it, so the camera does not jerk. */
+const SLOPE = 90;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
@@ -161,17 +184,19 @@ export class FollowCamera {
   }
 
   /** Cut to the target without a move. */
-  jumpTo(target: FollowTarget): GroundCamera {
+  jumpTo(target: FollowTarget, keep: Kept = target): GroundCamera {
     const want = this.wanted(target);
     this.goalU.jump(want.u);
     this.goalW.jump(want.w);
     const end = this.limited(want);
     this.u.jump(end.u);
     this.w.jump(end.w);
+    this.hold(keep);
     return this.place();
   }
 
-  update(target: FollowTarget, dt: number): GroundCamera {
+  /** Follow the target. `keep` is what must be in view when that is something else: the ball. */
+  update(target: FollowTarget, dt: number, keep: Kept = target): GroundCamera {
     const { slack, stiffness } = this.settings;
     const want = this.wanted(target);
     const time = clamp(dt, 0, 0.1);
@@ -180,7 +205,56 @@ export class FollowCamera {
     const end = this.limited({ u: this.goalU.value, w: this.goalW.value });
     this.u.step(end.u, stiffness, time);
     this.w.step(end.w, stiffness, time);
+    this.hold(keep);
     return this.place();
+  }
+
+  /** The leash: move the camera just as far as the ball needs to be in view. */
+  private hold({ u, w, lift = 0 }: Kept): void {
+    const { view, insets } = this;
+    const behind = view.ahead[this.anchorLine()]!;
+    let line = view.rowOf(w - this.w.value + behind);
+    const toLine = (wanted: number): void => {
+      line = wanted;
+      this.w.value = w - view.aheadOf(wanted) + behind;
+    };
+    // Something in the air is drawn above its spot on the ground, further up the nearer it is.
+    const tall = view.scaleAt(0) * lift;
+    const taller = (view.scaleAt(1) - view.scaleAt(0)) * lift;
+    const highest = (insets.top + ROOM.above + tall) / (1 - taller);
+    if (line < highest) toLine(highest);
+    const lowest = this.lastFreeLine - ROOM.below;
+    if (line > lowest) {
+      toLine(lowest);
+      this.w.value = Math.max(this.w.value, this.nearLimit(behind));
+    }
+
+    const [middle, scale] = [view.width / 2, view.scaleAt(line)];
+    const x = middle + (u - this.u.value) * scale;
+    const held = clamp(x, insets.left + ROOM.side, view.width - insets.right - ROOM.side);
+    if (held !== x) this.u.value = u - (held - middle) / scale;
+    const above = Math.min(
+      this.lineBeside(insets.lowerLeft, held),
+      this.lineBeside(insets.lowerRight, view.width - held),
+    );
+    if (line > above) toLine(above);
+  }
+
+  /** The last line that is free, `gap` pixels from the side where a thumb covers the corner. */
+  private lineBeside(thumb: Patch | undefined, gap: number): number {
+    const free = this.lastFreeLine - ROOM.below;
+    if (!thumb) return free;
+    const above = this.view.height - 1 - thumb.height - ROOM.below;
+    return above + (free - above) * clamp((gap - thumb.width - ROOM.side) / SLOPE, 0, 1);
+  }
+
+  private get lastFreeLine(): number {
+    return clamp(this.view.height - 1 - this.insets.bottom, 0, this.view.height - 1);
+  }
+
+  /** The least the camera may look at so that the free part ends at the near limit. */
+  private nearLimit(behind: number): number {
+    return this.bounds.minW + behind - this.view.ahead[this.lastFreeLine]!;
   }
 
   private wanted(target: FollowTarget): GroundPoint {
@@ -201,22 +275,16 @@ export class FollowCamera {
   private limited(goal: GroundPoint): GroundPoint {
     const { softness } = this.settings;
     const line = this.anchorLine();
-    const { left, right, bottom } = this.insets;
+    const { left, right } = this.insets;
     const scale = this.view.scale[line]!;
     const toLeft = (this.view.width / 2 - left) / scale;
     const toRight = (this.view.width / 2 - right) / scale;
     const behind = this.view.ahead[line]!;
     const beyond = this.view.ahead[Math.max(0, this.insets.top)]! - behind;
-    // Under the touch controls more may show: only the free part has to end at the near limit.
-    const covered = this.view.ahead[clamp(this.view.height - 1 - bottom, 0, this.view.height - 1)]!;
     return {
       u: softClamp(goal.u, this.bounds.minU + toLeft, this.bounds.maxU - toRight, softness),
-      w: softClamp(
-        goal.w,
-        this.bounds.minW + behind - covered,
-        this.bounds.maxW - beyond,
-        softness,
-      ),
+      // Under the touch controls more may show: only the free part has to end at the near limit.
+      w: softClamp(goal.w, this.nearLimit(behind), this.bounds.maxW - beyond, softness),
     };
   }
 

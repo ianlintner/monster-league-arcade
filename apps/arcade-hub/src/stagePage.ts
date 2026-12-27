@@ -1,10 +1,26 @@
 /** The page around a match on the new stage: the picture fills the window. Loaded only for it. */
-import type { StagePlace } from '@monster-league/shared-core/stage';
+import { NO_COVER, type Cover, type StagePlace } from '@monster-league/shared-core/stage';
 import './stagePage.css';
 
 export interface StagePage extends StagePlace {
   /** Give the window back to the page. */
   close(): void;
+}
+
+/** Held upright, the touch pad covers the whole lower edge; held sideways only both corners. */
+function coverOf(pad: HTMLElement): Cover {
+  if (pad.offsetHeight === 0) return NO_COVER;
+  const { innerWidth, innerHeight } = window;
+  if (innerHeight > innerWidth) {
+    return { bottom: innerHeight - pad.getBoundingClientRect().top };
+  }
+  const [stick, buttons] = [...pad.children].map((part) => part.getBoundingClientRect());
+  if (!stick || !buttons) return NO_COVER;
+  return {
+    bottom: 0,
+    left: { width: stick.right, height: innerHeight - stick.top },
+    right: { width: innerWidth - buttons.left, height: innerHeight - buttons.top },
+  };
 }
 
 /** Open a full window for the match. `pad` are the touch controls that may lie over it. */
@@ -15,11 +31,7 @@ export function openStagePage(pad: HTMLElement): StagePage {
   document.body.classList.add('stage-live');
   return {
     host,
-    // Held upright, the touch pad covers the bottom; held sideways only the two corners.
-    covered: () =>
-      pad.offsetHeight > 0 && window.innerHeight > window.innerWidth
-        ? window.innerHeight - pad.getBoundingClientRect().top
-        : 0,
+    covered: () => coverOf(pad),
     close: () => {
       host.remove();
       document.body.classList.remove('stage-live');

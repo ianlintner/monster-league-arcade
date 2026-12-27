@@ -10,7 +10,6 @@ import {
   drawnFrame,
   makeKit,
   toPicture,
-  type FollowTarget,
   type Kit,
   type Picture,
   type PictureInsets,
@@ -71,6 +70,12 @@ const IN_NET = 1.8;
 
 /** How fast the puck gets from the engine's place to the blade that carries it. */
 const TO_BLADE = 18;
+/**
+ * The most feet a second the puck is seen to move, during play and between two plays. The engine
+ * may put it somewhere else at once: on the face-off spot, or across the rink when it hits the
+ * boards. Nobody could follow that, so here it slides there, and the camera with it.
+ */
+const QUICKEST = { play: 260, stop: 120 } as const;
 
 /** Where a skater is between two ticks of the engine. */
 export type Between = (skater: Skater) => { x: number; y: number };
@@ -137,7 +142,9 @@ export class HockeyStage {
       }
       if (gliding) view.walkTo(spot.u, spot.w, dt);
       else view.follow(spot.u, spot.w, dt);
-      const cheering = match.phase === 'GOAL' && this.scorer === skater.team;
+      const cheering =
+        (match.phase === 'GOAL' && this.scorer === skater.team) ||
+        (match.phase === 'MATCH_END' && match.winner === skater.team);
       view.settle(seen, cheering, dt);
     }
     this.movePuck(dt, match, seen);
@@ -145,12 +152,14 @@ export class HockeyStage {
     this.phase = match.phase;
     this.carrier = match.phase === 'PLAY' ? match.puck.carrier : null;
     this.loose = match.phase === 'PLAY' && !match.puck.carrier && !match.puck.shotActive;
-    const target = this.lookAt(match);
+    // Wherever the puck is, the camera is, also while the play stands still.
+    const { u, w } = this.puck;
+    const target = match.phase === 'PLAY' ? this.puck : { u, w, vu: 0, vw: 0 };
     if (start) this.stage.follow.jumpTo(target);
     this.weather.blow(dt, this.cast, this.stage.view, this.stage.camera);
     this.light.left -= dt;
     this.arena.crowd.calmDown(dt);
-    this.stage.move(dt, target);
+    this.stage.move(dt, target, this.puck);
   }
 
   /** Something happened in the match. */
@@ -223,10 +232,13 @@ export class HockeyStage {
         : carrier && match.phase === 'PLAY'
           ? carrier.blade
           : seen;
-    const keep = Math.exp(-dt * (carrier ? TO_BLADE : 40));
-    const [u, w] = [this.puck.u, this.puck.w];
-    this.puck.u = goal.u + (u - goal.u) * keep;
-    this.puck.w = goal.w + (w - goal.w) * keep;
+    const { u, w } = this.puck;
+    const [du, dw] = [goal.u - u, goal.w - w];
+    const most = QUICKEST[match.phase === 'PLAY' ? 'play' : 'stop'] * dt;
+    const glide = 1 - Math.exp(-dt * (carrier ? TO_BLADE : 40));
+    const share = Math.min(glide, most / (Math.hypot(du, dw) || 1));
+    this.puck.u = u + du * share;
+    this.puck.w = w + dw * share;
     if (dt <= 0) return;
     this.puck.vu = (this.puck.u - u) / dt;
     this.puck.vw = (this.puck.w - w) / dt;
@@ -262,12 +274,6 @@ export class HockeyStage {
       picture.stroke(from, to, colour, share < 0.35 ? 3 : share < 0.7 ? 2 : 1);
       from = to;
     });
-  }
-
-  private lookAt(match: MatchState): FollowTarget {
-    if (match.phase === 'PLAY') return this.puck;
-    if (match.phase === 'GOAL') return { u: this.puck.u, w: this.puck.w, vu: 0, vw: 0 };
-    return { u: 0, w: LENGTH / 2, vu: 0, vw: 0 };
   }
 
   private *bodies(controlled: string | null): Generator<Upright> {

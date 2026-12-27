@@ -14,6 +14,7 @@ import {
   type CameraBounds,
   type FollowSettings,
   type FollowTarget,
+  type Kept,
   type PictureInsets,
 } from './followCamera';
 import { GroundPainter } from './groundPaint';
@@ -206,9 +207,9 @@ export class Stage {
     if (!this.impact.reducedMotion) this.bursts.add(at);
   }
 
-  /** Move camera and weather. Call after the match has moved. */
-  move(dt: number, target: FollowTarget): void {
-    this.follow.update(target, dt);
+  /** Move camera and weather after the match has moved. `keep`, the ball, never leaves the view. */
+  move(dt: number, target: FollowTarget, keep?: Kept): void {
+    this.follow.update(target, dt, keep);
     this.particles.update(dt);
     this.bursts.update(dt);
   }

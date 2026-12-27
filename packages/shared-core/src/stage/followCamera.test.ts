@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FollowCamera, type FollowSettings } from './followCamera';
+import { FollowCamera, NO_INSETS, type FollowSettings } from './followCamera';
+import { randomSource } from './groundBrush';
 import { GroundView } from './groundView';
 
 const view = new GroundView({ width: 480, height: 270, nearScale: 12, tilt: 0.8, farRatio: 0.72 });
@@ -143,6 +144,98 @@ describe('FollowCamera', () => {
     // The anchor is measured inside the part of the picture that nothing covers.
     expect(Math.abs(at.y - (34 + 0.66 * (633 - 34 - 147)))).toBeLessThan(12);
     expect(Math.abs(at.x - 146)).toBeLessThan(40);
+  });
+
+  describe('holds on to the ball', () => {
+    const wide = { ...NO_INSETS, top: 13, bottom: 16 };
+    /** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
+    const windows = {
+      'on a laptop': { width: 480, height: 270, insets: wide },
+      'on an upright phone': { width: 293, height: 633, insets: { ...wide, bottom: 190 } },
+      'on a sideways phone': {
+        width: 633,
+        height: 293,
+        insets: {
+          ...wide,
+          lowerLeft: { width: 114, height: 115 },
+          lowerRight: { width: 131, height: 84 },
+        },
+      },
+    };
+
+    it.each(Object.entries(windows))('%s, wherever and however fast it goes', (_, window) => {
+      const { width, height, insets } = window;
+      const shape = { nearScale: 10, tilt: 0.84, farRatio: 0.72 };
+      const lens = new GroundView({ width, height, ...shape });
+      const camera = new FollowCamera(lens, { minU: -39, maxU: 39, minW: -8, maxW: 143 }, settings);
+      camera.resize(lens, insets);
+      const ball = { u: 0, w: 60, lift: 0 };
+      camera.jumpTo(still(0, 60));
+      const thumbs = [
+        {
+          from: 0,
+          to: insets.lowerLeft?.width ?? 0,
+          top: height - (insets.lowerLeft?.height ?? 0),
+        },
+        {
+          from: width - (insets.lowerRight?.width ?? 0),
+          to: width,
+          top: height - (insets.lowerRight?.height ?? 0),
+        },
+      ];
+      const random = randomSource(5);
+      let goal = { u: 0, w: 60, lift: 0, speed: 0 };
+      let fastest = 0;
+      for (let frame = 0; frame < 60 * 60; frame++) {
+        if (frame % 25 === 0) {
+          const speed = 5 + random() ** 2 * 235;
+          goal = { u: random() * 54 - 27, w: random() * 120, lift: random() * 9, speed };
+        }
+        const [du, dw] = [goal.u - ball.u, goal.w - ball.w];
+        const step = Math.min(1, goal.speed / 60 / (Math.hypot(du, dw) || 1));
+        Object.assign(ball, { u: ball.u + du * step, w: ball.w + dw * step });
+        ball.lift += (goal.lift - ball.lift) * 0.1;
+        fastest = Math.max(fastest, Math.hypot(du, dw) * step * 60);
+        // The camera may look somewhere else, like downfield of a passer.
+        camera.update({ ...still(ball.u * 0.7, ball.w + 5), vw: dw * step * 60 }, 1 / 60, ball);
+
+        const { x, y, scale } = lens.project(ball.u, ball.w, camera.camera);
+        const name = `frame ${frame}: ${x}, ${y}`;
+        expect(x >= 7 && x < width - 7, name).toBe(true);
+        expect(y < height - insets.bottom, name).toBe(true);
+        expect(y - ball.lift * scale - 13 > insets.top, name).toBe(true);
+        for (const thumb of thumbs) {
+          expect(x + 7 > thumb.from && x - 7 < thumb.to && y >= thumb.top, name).toBe(false);
+        }
+      }
+      expect(fastest).toBeGreaterThan(200);
+    });
+
+    it('without a jerk as it comes near a thumb', () => {
+      const { width, height, insets } = windows['on a sideways phone'];
+      const lens = new GroundView({ width, height, nearScale: 6, tilt: 0.5, farRatio: 0.72 });
+      const rink = { minU: -56, maxU: 56, minW: -17, maxW: 246 };
+      const camera = new FollowCamera(lens, rink, settings, insets);
+      camera.jumpTo(still(0, 90));
+      let last = camera.camera.w;
+      let lifted = 0;
+      for (let u = 0; u > -44; u -= 20 / 60) {
+        const { w } = camera.update({ ...still(u, 90), vu: -20 }, 1 / 60);
+        const moved = Math.abs(w - last) * lens.nearDepth;
+        expect(moved, `puck at ${u}`).toBeLessThanOrEqual(4);
+        lifted += moved;
+        last = w;
+      }
+      expect(lifted).toBeGreaterThan(3);
+    });
+
+    it('also right after a cut', () => {
+      const camera = make();
+      const ball = { u: 20, w: 40 };
+      const at = view.project(20, 40, camera.jumpTo(still(-10, 90), ball));
+      expect(at.x).toBeLessThan(480 - 7);
+      expect(at.y).toBeLessThan(270);
+    });
   });
 
   it('gives the same result at 30, 60 and 144 frames a second', () => {

@@ -4,6 +4,7 @@ import {
   RINGS,
   SIZE_STEPS,
   makeKit,
+  type PictureInsets,
   type PropArt,
   type PropBox,
   type SpriteFrame,
@@ -100,32 +101,81 @@ describe('HockeyStage', () => {
   });
 });
 
-describe('the camera', () => {
-  it.each([
-    ['wide', 480, 270, { top: 13, right: 0, bottom: 16, left: 0 }],
-    ['upright', 293, 633, { top: 13, right: 0, bottom: 190, left: 0 }],
-  ] as const)('keeps the puck in the free part of a %s picture', (_, width, height, insets) => {
-    const match = createMatch({ seed: 3, humans: [] });
+describe('the puck', () => {
+  const bars = { top: 13, right: 0, bottom: 16, left: 0 };
+  /** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
+  const windows: Record<string, { width: number; height: number; insets: PictureInsets }> = {
+    'on a laptop': { width: 480, height: 270, insets: bars },
+    'on an upright phone': { width: 293, height: 633, insets: { ...bars, bottom: 206 } },
+    'on a sideways phone': {
+      width: 633,
+      height: 293,
+      insets: {
+        ...bars,
+        lowerLeft: { width: 114, height: 115 },
+        lowerRight: { width: 131, height: 84 },
+      },
+    },
+  };
+
+  it.each(Object.entries(windows))('is in view on every frame of a match %s', (_, window) => {
+    const { width, height, insets } = window;
+    const { lowerLeft: left = { width: 0, height: 0 }, lowerRight: right = left } = insets;
     const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
     show.resize(new Picture(width, height), insets);
-    let [seen, played, lost, jumped] = [0, 0, 0, -Infinity];
-    while (match.period === 1 && match.phase !== 'MATCH_END' && played < 60 * 120) {
-      const { x: beforeX, y: beforeY } = match.puck;
-      step(match);
-      // The engine puts a puck that hits the boards on the other side of the rink, in one tick.
-      // Nobody can follow that; the camera has to be there again within half a second.
-      if (Math.hypot(match.puck.x - beforeX, match.puck.y - beforeY) > 20) jumped = match.ticks;
-      while (seen < match.events.length) show.event(match.events[seen++]!);
-      show.update(1 / 60, match, (skater) => skater, match.puck);
-      if (match.phase !== 'PLAY') continue;
-      played++;
-      const { floor, follow } = show.stage;
-      const { x, y } = floor.stand(show.puckSpot.u, show.puckSpot.w, follow.camera);
-      const inside = x >= 0 && x < width && y >= insets.top && y < height - insets.bottom;
-      if (!inside && match.ticks - jumped > 32) lost++;
+    const seen = new Set<string>();
+    /** Watch a match until a second after its end, or only for some ticks. */
+    const watch = (seed: number, ticks = Infinity): void => {
+      const match = createMatch({ seed, humans: [] });
+      let heard = 0;
+      for (let after = 0; after < 60 && match.ticks < ticks;) {
+        step(match);
+        while (heard < match.events.length) show.event(match.events[heard++]!);
+        show.update(1 / 60, match, (skater) => skater, match.puck);
+        seen.add(match.phase);
+        if (match.phase === 'MATCH_END') after++;
+
+        const { floor, camera } = show.stage;
+        const { x, y } = floor.stand(show.puckSpot.u, show.puckSpot.w, camera);
+        const name = `${match.phase} at ${match.time.toFixed(2)} s: ${x}, ${y}`;
+        expect(x >= 6 && x < width - 6, name).toBe(true);
+        expect(y >= insets.top + 8 && y < height - insets.bottom, name).toBe(true);
+        const underThumb =
+          (x - 6 < left.width && y >= height - left.height) ||
+          (x + 6 >= width - right.width && y >= height - right.height);
+        expect(underThumb, name).toBe(false);
+      }
+    };
+    watch(1);
+    watch(4);
+    // Play again: the next match begins where the last one ended.
+    watch(5, 120);
+    const phases = ['FACEOFF', 'GOAL', 'MATCH_END', 'PENALTY', 'PERIOD_END', 'PLAY'];
+    expect([...seen].sort()).toEqual(phases);
+  });
+
+  it('never jumps, not even when the rules move it across the rink at once', () => {
+    const { show, match, update } = play((state) => {
+      Object.assign(state.puck, { x: 20, y: 43, carrier: null, state: 'LOOSE' });
+    });
+    match.puck.y = -43;
+    let quickest = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      const { u, w } = show.puckSpot;
+      update(1 / 60);
+      quickest = Math.max(quickest, Math.hypot(show.puckSpot.u - u, show.puckSpot.w - w));
     }
-    // A period is a minute long.
-    expect(played).toBeGreaterThanOrEqual(60 * 60);
-    expect(lost).toBe(0);
+    expect(quickest).toBeLessThan(4.5);
+    expect(show.puckSpot.u).toBeCloseTo(-43, 1);
+  });
+
+  it('rests under the winners’ cheers when the match is over', () => {
+    const { show, match, update } = play(carriedBy('away-1'));
+    match.phase = 'MATCH_END';
+    match.winner = 'away';
+    for (let frame = 0; frame < 60; frame++) update(1 / 60);
+    for (const { team: side, move } of show.cast) {
+      expect(move).toBe(side === 'away' ? 'cheer' : 'stand');
+    }
   });
 });

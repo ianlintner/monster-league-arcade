@@ -5,6 +5,7 @@
 import type { InputManager, InputSnapshot, PlayerIndex } from '@monster-league/shared-core';
 import {
   FrameClock,
+  NO_COVER,
   StageScreen,
   drawStandInHud,
   exposeStage,
@@ -43,7 +44,7 @@ export class HockeyGame {
   private readonly clock = new FrameClock();
   private readonly forget: () => void;
   private readonly touch: () => boolean;
-  private insets: PictureInsets = standInInsets(0);
+  private insets: PictureInsets = standInInsets(NO_COVER);
   /** Where everybody was one tick ago. */
   private readonly before = new Map<string, Vec>();
   private puckBefore: Vec = { x: 0, y: 0 };
