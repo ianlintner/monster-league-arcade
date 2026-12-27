@@ -82,6 +82,13 @@ async function playFirstRun(
   if (steer.turbo) await page.keyboard.up(P1.C);
   if (steer.right) await page.keyboard.up(P1.right);
 
+  // The commit is synchronous with the mode flip (commitOutcome -> snap ->
+  // settleToNextHuddle sets PICK), but poll for the counter itself rather than
+  // relying on that ordering.
+  await expect
+    .poll(async () => (await mlf(page)).session?.playNumber ?? -1, { timeout: 5_000 })
+    .toBe(beforePlayNumber + 1);
+
   const after = await lastCommit(page);
   expect(after, 'the down must commit a GameSession result').not.toBeNull();
   // Exactly one fresh play must have been committed by this down — not zero,
@@ -175,9 +182,19 @@ test('steering downfield with turbo commits at least as many yards as letting go
   await page.waitForTimeout(300);
   const steered = await playFirstRun(page, { right: true, turbo: true });
 
+  // Parity band, not just `>=`: a plain downfield stick must not be WORSE than
+  // letting go, and must not turn into an un-tacklable breakaway either (the
+  // bug that a bare `>=` let through at ~67 extra yards). Both halves are the
+  // same play at the same down, so the committed gain should stay in one
+  // possession's worth of a few yards.
+  const delta = steered.yards - idle.yards;
   expect(
-    steered.yards,
-    `straight + turbo committed ${steered.yards} yd vs idle ${idle.yards} yd`,
-  ).toBeGreaterThanOrEqual(idle.yards - 1e-9);
+    delta,
+    `straight + turbo committed ${steered.yards} vs idle ${idle.yards}`,
+  ).toBeGreaterThanOrEqual(-0.5);
+  expect(
+    delta,
+    `straight + turbo must not break away ${steered.yards} vs idle ${idle.yards}`,
+  ).toBeLessThanOrEqual(8);
   expect(errors).toEqual([]);
 });

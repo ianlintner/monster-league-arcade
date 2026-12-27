@@ -4,9 +4,11 @@ import {
   LIVE_TUNING,
   LivePlay,
   type LiveActorSpec,
+  type LiveActorState,
   type LivePlayInput,
 } from './LivePlay';
 import { buildLivePlayInput } from './fieldMapper';
+import { carrierHeading, defenderNear, type CarrierSteering } from './carrierSteering';
 import { GameSession } from '../sim/GameSession';
 import type { Faction } from '../sim/Roster';
 import { FACTION_BASE } from '../sim/Roster';
@@ -435,7 +437,7 @@ describe('LivePlay downfield steering', () => {
         if (burned > 0) engaging++;
       }
     }
-    // 11 of 30 combinations sprint today; assert a healthy floor so the gate
+    // 8 of 30 combinations sprint today; assert a healthy floor so the gate
     // cannot quietly widen back to "never" again.
     expect(engaging).toBeGreaterThanOrEqual(RUN_PLAYS.length * DEFENSES.length * 0.25);
   });
@@ -467,21 +469,48 @@ describe('LivePlay downfield steering', () => {
     expect(steered.finalX).toBeGreaterThan(3);
   });
 
-  it('keeps driving forward past the final waypoint to a whistle', () => {
+  it('parks on the final waypoint and never breaks away past it', () => {
     const session = new GameSession();
     const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
     const lastWaypoint = input.carrierRoute[input.carrierRoute.length - 1]!;
-    // Clear the pursuit out of the way: the carrier must still finish the down.
+    // Clear the pursuit out of the way so `defenderNear` is false at the tail:
+    // even then a held downfield stick must converge on the last waypoint, not
+    // run past it into open field (that would be an un-tacklable breakaway).
     for (const a of input.actors) if (a.side === 'DEFENSE') a.x = 200;
     const lp = new LivePlay(input);
     lp.command({ steerX: 1, steerY: 0, turbo: true });
     for (let i = 0; i < 60 * 20 && lp.snapshot().outcome.kind === 'RUNNING'; i++) lp.advance();
     const res = lp.result();
-    expect(res.finalX).toBeGreaterThan(lastWaypoint.x + 5);
-    expect(res.outcome.kind).toBe('WHISTLE');
-    if (res.outcome.kind === 'WHISTLE') {
-      expect(['SCORE', 'OUT_OF_BOUNDS']).toContain(res.outcome.reason);
-    }
+    expect(res.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1);
+    expect(res.touchdown).toBe(false);
+    // With nobody left to tackle, the carrier simply holds at the waypoint.
+    expect(res.outcome.kind).toBe('RUNNING');
+  });
+
+  it('a clear-field sprint still reaches the final waypoint without running past it', () => {
+    const session = new GameSession();
+    session.los = 25;
+    const lastWaypoint = buildLivePlayInput(
+      session,
+      'INSIDE_GORE_RUN',
+      'BONE_CRUSH_BASE',
+      12345,
+    ).carrierRoute.slice(-1)[0]!;
+    const run = (turbo: boolean) => {
+      const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
+      for (const a of input.actors) if (a.side === 'DEFENSE') a.x = 200;
+      const lp = new LivePlay(input);
+      lp.command({ steerX: 1, steerY: 0, turbo });
+      let ticks = 0;
+      while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 20) lp.advance();
+      return lp.result();
+    };
+    const sprint = run(true);
+    const jog = run(false);
+    // Bounded tail: both finish near the last waypoint (not at the end zone),
+    // and the sprint is not behind the jog.
+    expect(sprint.finalX).toBeLessThanOrEqual(lastWaypoint.x + 1);
+    expect(sprint.finalX).toBeGreaterThanOrEqual(jog.finalX - 1e-9);
   });
 
   it('a downfield stick on a pass play scrambles out of pressure without a free touchdown', () => {
@@ -595,5 +624,67 @@ describe('LivePlay downfield steering', () => {
     // drain stamina while the sprint is withheld.
     lp.advance();
     expect(lp.carrier.stamina).toBe(1);
+  });
+
+  it('pins the defender corridor: mid-lane it mirrors idle, at the tail it stays bounded to the waypoint', () => {
+    const session = new GameSession({ seed: 1993 });
+    session.los = 25;
+    const input = buildLivePlayInput(session, 'OPTION_PITCH', 'PREVENT_SHROUD', 1);
+    const last = input.carrierRoute[input.carrierRoute.length - 1]!;
+    const toState = (a: LiveActorSpec): LiveActorState => ({
+      id: a.id,
+      team: a.team,
+      side: a.side,
+      slot: a.slot,
+      x: a.x,
+      y: a.y,
+      vx: 0,
+      vy: 0,
+      stamina: 1,
+      diving: false,
+      diveTimer: 0,
+      downed: false,
+      engaged: false,
+      hitStop: 0,
+    });
+    const states = input.actors.map(toState);
+    const base: CarrierSteering = {
+      carrier: { ...states.find((a) => a.id === input.carrierId)! },
+      actors: states,
+      route: input.carrierRoute,
+      waypointIndex: 1,
+      steerX: 1,
+      steerY: 0,
+      isPassPlay: false,
+      t: 1,
+      los: 25,
+      scrambleStartX: null,
+    };
+    const withDefenders = (dx: number, dy: number): CarrierSteering => ({
+      ...base,
+      carrier: { ...base.carrier, x: 0, y: 0 },
+      actors: states.map((a) => (a.side === 'DEFENSE' ? { ...a, x: dx, y: dy } : a)),
+    });
+    // Mid-lane: a defender inside `defenderNear` (dx in [-2, 8], |dy| <= 8)
+    // makes the steer mirror idle's heading, so a held stick cannot plough
+    // through the lane corridor.
+    const near = withDefenders(3, 0);
+    expect(defenderNear(near)).toBe(true);
+    const nearHeading = carrierHeading({ ...near });
+    const idleSide = carrierHeading({ ...near, steerX: 0, steerY: 0 });
+    expect(nearHeading).toEqual(idleSide);
+    // Tail: with the route exhausted and a defender still inside the corridor,
+    // the steer may only aim at the final waypoint — bounded, never past it.
+    const tail: CarrierSteering = {
+      ...base,
+      waypointIndex: input.carrierRoute.length,
+      carrier: { ...base.carrier, x: last.x - 0.4, y: last.y - 0.1 },
+      actors: states.map((a) => (a.side === 'DEFENSE' ? { ...a, x: last.x + 2, y: last.y } : a)),
+    };
+    expect(defenderNear(tail)).toBe(true);
+    const h = carrierHeading(tail);
+    expect(h.x).toBeGreaterThan(0);
+    expect(Math.hypot(h.x, h.y)).toBeCloseTo(1, 6);
+    expect(last.x - tail.carrier.x).toBeGreaterThan(0);
   });
 });

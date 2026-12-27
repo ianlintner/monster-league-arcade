@@ -118,8 +118,9 @@ export function canSprint(s: CarrierSteering): boolean {
  * wins. A stick pointed downfield on a pass is a QB scramble (ignore the
  * dropback route). On a run it follows the play lane; with a defender close,
  * heading and pace mirror idle exactly so sprinting cannot turn a safe gain
- * into an early tackle. Once clear of the tackle corridor, and past the final
- * waypoint, a held downfield stick keeps driving forward.
+ * into an early tackle. Past the final waypoint a held downfield stick
+ * converges on that waypoint (never past it), so it can never become a
+ * breakaway and can never finish short of where idle stops.
  */
 export function carrierHeading(s: CarrierSteering): Heading {
   if (!steeringDownfield(s)) {
@@ -141,13 +142,24 @@ export function carrierHeading(s: CarrierSteering): Heading {
   // keeps a held downfield stick from finishing behind an untouched carrier on
   // plays whose designed route is already sound.
   const idleHeading = forwardRouteHeading(s, false);
-  if (idleHeading.x >= 0.35) return idleHeading;
-  // The designed route has ended: the untouched carrier stops here to let the
-  // pursuit arrive, and a sprint would arrive earlier and coast less far. A
-  // held downfield stick keeps driving to the end zone instead of parking, so
-  // turbo can only add yardage at the tail.
-  if (idleHeading.x === 0 && idleHeading.y === 0) return { x: 1, y: 0 };
-  if (defenderNear(s)) return idleHeading;
+  // The designed route has ended. Idle coasts to a stop wherever the `m < 0.5`
+  // waypoint test fired; a sprint fires that test at a slightly different
+  // distance, so just dropping to `{0,0}` lets a steered carrier come to rest a
+  // fraction of a yard short of where idle rests. While still short of the
+  // final waypoint keep heading at it — never past it — so both converge on
+  // the same spot. This is bounded to the designed target (no breakaway) and
+  // takes precedence over the corridor mirror, which only guards the lane.
+  if (idleHeading.x === 0 && idleHeading.y === 0) {
+    const last = s.route[s.route.length - 1];
+    if (last && s.carrier.x < last.x) {
+      const dx = last.x - s.carrier.x;
+      const dy = last.y - s.carrier.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1e-3) return { x: dx / d, y: dy / d };
+    }
+    return idleHeading;
+  }
+  if (defenderNear(s) || idleHeading.x >= 0.35) return idleHeading;
   const lane = forwardRouteHeading(s, true);
   const lateral = clamp(lane.y * 0.5, -1, 1);
   const norm = Math.hypot(0.85, lateral);
