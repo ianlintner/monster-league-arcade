@@ -144,11 +144,11 @@ describe('every list a game can hand over', () => {
       hud.input(still);
       hud.input(press(b));
       run(0.1);
+      expect(hud.words(ui), 'there is no other page to go to').toBe('No play to call.');
     }
     expect(call.onPlay).not.toHaveBeenCalled();
     expect(call.onTrick).not.toHaveBeenCalled();
     expect(hud.choosing).toBe(true);
-    expect(hud.words(ui)).toBe('No play to call.');
   });
 
   it.each([1, 2, 3, 4, 7])('pages through %i dirty tricks', (n) => {

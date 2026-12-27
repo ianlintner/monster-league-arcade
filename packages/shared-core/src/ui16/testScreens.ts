@@ -3,6 +3,7 @@ import { ARENAS } from '../factions/index';
 import { drawArenaSelect } from './arenaSelect';
 import { bannerTime, drawBanner, type Banner } from './banner';
 import type { Chalk } from './chalk';
+import { ink } from './colors';
 import { drawMatchUp } from './matchup';
 import { drawPause, type PauseState } from './pause';
 import { drawPlayCall, type PlayCallState } from './playcall';
@@ -32,7 +33,17 @@ const chalk: Chalk = {
     { x: 20, y: 0 },
   ],
   theirs: null,
-  routes: [],
+  routes: [
+    {
+      points: [
+        { x: 20, y: 0 },
+        { x: 20, y: 9 },
+        { x: 8, y: 14 },
+      ],
+      color: ink('461'),
+      head: true,
+    },
+  ],
 };
 /** At rest, but its drawings are not finished: nothing comes from the store of finished cards. */
 export const CALL: PlayCallState = {

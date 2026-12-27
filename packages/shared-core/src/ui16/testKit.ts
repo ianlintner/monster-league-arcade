@@ -35,6 +35,13 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [560, 500, 2],
   [600, 600, 1],
   [360, 640, 1],
+  // and sizes where only a look at thousands of windows found something
+  [396, 756, 1],
+  [420, 420, 1],
+  [480, 420, 1],
+  [900, 450, 1],
+  [580, 480, 3],
+  [360, 360, 1.1],
 ];
 
 /** What browsers report: phones, desktops at every system scale, and pages zoomed in or out. */

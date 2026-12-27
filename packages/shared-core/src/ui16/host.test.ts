@@ -128,6 +128,22 @@ describe('on the page', () => {
     host.destroy();
   });
 
+  it('takes the score with it when the match gives way to the title', () => {
+    const { host, now } = setup({
+      draw: () => [spot('START')],
+      words: () => 'Call a play.',
+      facts: () => 'Reapers 7, Ghouls 3.',
+      actions: () => 'P key: pause.',
+    });
+    host.tick(now + 16);
+    expect(host.live.root.textContent).toContain('Reapers 7, Ghouls 3.');
+    host.show({ draw: () => [], words: () => 'Press Start.' });
+    expect(host.live.root.textContent).toBe('');
+    host.tick(now + 32);
+    expect(host.live.root.textContent).toBe('Press Start.');
+    host.destroy();
+  });
+
   it('leaves nothing behind when a screen ends while it is being drawn', () => {
     // the last banner of a match ends, and what follows it opens the result
     const next: Screen = { draw: () => [], words: () => 'Final score.' };
