@@ -39,6 +39,11 @@ export function openStagePage(pad: HTMLElement): StagePage {
   host.append(wait);
   document.body.append(host);
   document.body.classList.add('stage-live');
+  // A button that leaves the match takes the pad away while the finger is still on it. Lifting it
+  // would be a tap on whatever the page shows there by then.
+  pad.addEventListener('touchend', (event) => {
+    if (!pad.isConnected) event.preventDefault();
+  });
   return {
     host,
     covered: () => coverOf(pad, host),

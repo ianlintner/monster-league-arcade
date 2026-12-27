@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
+import { Touch } from './hockey-hands';
 import { wordsOnScreen } from './stage-grid';
 
 const PHONES = [
@@ -19,7 +20,7 @@ interface Handles {
     session: object;
   };
   __stage: {
-    words: { headline: string; prompts: { button: string; text: string }[] };
+    words: { score: string[]; headline: string; prompts: { button: string; text: string }[] };
     match: { phase: string; period: number };
     advance(ticks: number): void;
   };
@@ -32,9 +33,21 @@ const offered = (page: Page): Promise<string[]> =>
   );
 const headline = (page: Page): Promise<string> =>
   page.evaluate(() => (window as unknown as Handles).__stage.words.headline);
+const score = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as unknown as Handles).__stage.words.score);
 
-const press = (page: Page, button: string): Promise<void> =>
-  page.getByTestId(`touch-${button}`).tap();
+/** A finger on a button of the pad. It stays for as long as a real one does: a match that is left
+ *  is gone by the time it is lifted. */
+async function press(page: Page, name: string): Promise<void> {
+  const button = page.getByTestId(`touch-${name}`);
+  // Everything a tap needs, without the tap: the button is there, and nothing lies over it.
+  await button.tap({ trial: true });
+  const { x, y, width, height } = (await button.boundingBox())!;
+  const touch = new Touch(await page.context().newCDPSession(page));
+  await touch.put(1, { x: x + width / 2, y: y + height / 2 });
+  await page.waitForTimeout(120);
+  await touch.lift(1);
+}
 
 const football = (page: Page) =>
   page.evaluate(() => {
@@ -141,10 +154,16 @@ for (const { name, viewport } of PHONES) {
       await playUntil(page, 'MATCH_END');
       await expect.poll(() => offered(page)).toContain('B CHANGE TEAMS');
       await press(page, 'B');
+      // Lifting the finger is no answer to the menu, whose FACE OFF lies right under it.
       await expect(page.getByTestId('hockey-overlay')).toBeVisible();
       await expect(page.getByTestId('stage')).toHaveCount(0);
+      await page
+        .getByTestId('hockey-row-home')
+        .getByRole('button', { name: /Nightstalkers/ })
+        .tap();
       await page.getByTestId('hockey-faceoff').tap();
       await expect(page.getByTestId('stage')).toBeVisible();
+      await expect.poll(() => score(page)).toContain('STALKERS 0');
       expect(errors).toEqual([]);
     });
   });
