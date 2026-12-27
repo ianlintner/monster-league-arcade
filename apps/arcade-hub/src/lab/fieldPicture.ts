@@ -49,14 +49,15 @@ export class FieldPicture {
       .catch(() => undefined);
   }
 
-  fit(grid: Grid): void {
+  /** Draw it for this window, unless that is done already. */
+  paint(grid: Grid): void {
     if (!this.arena) return;
     const name = fieldName(this.arena, grid);
     const key = `${name} ${grid.w}x${grid.h}`;
     if (this.drawn === key) return;
     const img = this.picture(name);
     if (!img.complete || !img.naturalWidth) {
-      img.onload = () => this.fit(grid);
+      img.onload = () => this.paint(grid);
       return;
     }
     this.drawn = key;

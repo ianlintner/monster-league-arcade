@@ -238,7 +238,7 @@ function frame(now: number): void {
   last = now;
   match?.tick(dt);
   host.tick(now);
-  field.fit(host.grid);
+  field.paint(host.grid);
 }
 
 async function begin(): Promise<void> {
