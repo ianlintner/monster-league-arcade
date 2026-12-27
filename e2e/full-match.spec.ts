@@ -108,6 +108,11 @@ test('real-keyboard full match: play to GAME_OVER, see the result, restart with 
   await expect(page.getByTestId('result-reason')).toHaveText(/FINAL|FORFEIT BY CARNAGE/);
   await expect(page.getByTestId('result-score')).toContainText(/\d+ — \d+/);
   await expect(page.getByTestId('result-hint')).toContainText('START=P');
+  // The result card names the teams as a player reads them, never the retired name.
+  await expect(card).toContainText('BONEYARD REAPERS');
+  await expect(card).toContainText('FESTER VALLEY STIFFS');
+  await expect(card).not.toContainText(/deadskin/i);
+  await expect(page.getByTestId('scorebug')).toContainText('FESTER VALLEY STIFFS');
   await page.screenshot({ path: join(screenshotDir, 'ml-pq1-final-result.png') });
 
   // START (P) starts a fresh match: 0-0, Q1, huddle (PICK) showing again.

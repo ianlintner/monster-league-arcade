@@ -297,7 +297,7 @@ export function tallySnap(
       positions.map((position) => roster.find((s) => s.position === position)).find(Boolean) ??
       roster[0];
     if (!star) return;
-    const key = `${faction}:${star.name}`;
+    const key = tallyKey({ faction, name: star.name });
     const entry = next[key] ?? { name: star.name, faction, td: 0, cas: 0 };
     next[key] = { ...entry, [stat]: entry[stat] + 1 };
   };
@@ -400,24 +400,37 @@ function currentName(oldName: string): string {
   );
 }
 
+/** The canonical MVP tally key: one entry per faction and star. */
+function tallyKey(entry: Pick<MvpTallyEntry, 'faction' | 'name'>): string {
+  return `${entry.faction}:${entry.name}`;
+}
+
 /**
- * Older saves keyed the MVP tally by `${faction}:${starName}`. Renaming a star
- * must merge the old key into the canonical one so points are not split.
+ * A tally entry loaded from storage before the rename may carry a retired star
+ * name. Re-key it to the canonical `${faction}:${name}` so points are never
+ * split across two keys, and refuse anything a malformed save could smuggle in:
+ * a key that does not match the entry's own identity (could keep a stale star
+ * name), or counters whose sum would no longer be a valid non-negative integer.
+ * `null` means "not representable" — the caller starts a fresh run.
  */
-function migrateTally(tally: MvpTally): void {
+function canonicalizeTally(tally: MvpTally): MvpTally | null {
+  const merged: MvpTally = {};
   for (const [key, entry] of Object.entries(tally)) {
-    const renamed = currentName(entry.name);
-    if (renamed === entry.name) continue;
-    delete tally[key];
-    const canonicalKey = `${entry.faction}:${renamed}`;
-    const existing = tally[canonicalKey];
+    if (key !== tallyKey(entry)) return null;
+    const name = currentName(entry.name);
+    const canonicalKey = tallyKey({ faction: entry.faction, name });
+    const existing = merged[canonicalKey];
     if (existing) {
-      existing.td += entry.td;
-      existing.cas += entry.cas;
+      const td = existing.td + entry.td;
+      const cas = existing.cas + entry.cas;
+      if (!Number.isSafeInteger(td) || !Number.isSafeInteger(cas)) return null;
+      existing.td = td;
+      existing.cas = cas;
     } else {
-      tally[canonicalKey] = { ...entry, name: renamed };
+      merged[canonicalKey] = { name, faction: entry.faction, td: entry.td, cas: entry.cas };
     }
   }
+  return merged;
 }
 
 /**
@@ -425,7 +438,9 @@ function migrateTally(tally: MvpTally): void {
  * ids are stable, so refresh the displayed names from the canonical registry:
  * a saved run keeps its bracket and stats but never shows a retired name.
  */
-function refreshNames(run: BowlRun): BowlRun {
+function refreshNames(run: BowlRun): BowlRun | null {
+  const tally = canonicalizeTally(run.mvpTally);
+  if (!tally) return null;
   const team = (t: BracketTeam): BracketTeam => ({
     ...t,
     name: getFaction(factionOf(t)).name,
@@ -440,7 +455,7 @@ function refreshNames(run: BowlRun): BowlRun {
   bowl.champion = bowl.champion ? team(bowl.champion) : null;
   bowl.runnerUp = bowl.runnerUp ? team(bowl.runnerUp) : null;
   if (bowl.mvp) bowl.mvp.playerName = currentName(bowl.mvp.playerName);
-  migrateTally(run.mvpTally);
+  run.mvpTally = tally;
   return run;
 }
 

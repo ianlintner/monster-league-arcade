@@ -464,6 +464,10 @@ test('the score bar shows the teams of the match, the results the match that was
     .getByTestId('hockey-row-away')
     .getByRole('button', { name: /Stiffs/ })
     .click();
+  // Setup speaks the full name in the button's accessible name, never the retired one.
+  const awayTile = page.getByTestId('hockey-row-away').getByRole('button', { name: /Stiffs/ });
+  await expect(awayTile).toHaveAccessibleName(/Fester Valley Stiffs/);
+  await expect(awayTile).toHaveAccessibleName(/^(?!.*deadskin)/i);
   await page.getByTestId('hockey-faceoff').click();
   await waitForMatch(page);
   // Read once, and during the opening face-off: score and clock are still what they were behind
@@ -483,6 +487,9 @@ test('the score bar shows the teams of the match, the results the match that was
   const results = () => page.locator('.gsn-hockey-overlay__panel').innerText();
   const played = await results();
   expect(played).toMatch(/YOU (WIN|LOSE)/);
+  // The results name the team that was played, by its full name, never the old one.
+  expect(played).toContain('Fester Valley Stiffs');
+  expect(played).not.toMatch(/deadskin/i);
   await page.getByTestId('hockey-change-setup').click();
   await page.getByTestId('hockey-row-players').getByRole('button', { name: '2 Players' }).click();
   await page

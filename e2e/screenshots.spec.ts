@@ -52,6 +52,18 @@ test('captures the asset gallery screenshot', async ({ page }) => {
     const imgs = [...document.querySelectorAll('img')];
     return imgs.every((i) => i.complete && i.naturalWidth > 0);
   });
+  // The renamed zombie team is labelled with its short name here, never the
+  // retired one, in captions or accessible names.
+  const captions = await page.evaluate(() =>
+    [...document.querySelectorAll('.lbl')].map((n) => n.textContent ?? ''),
+  );
+  expect(captions).toContain('Stiffs (home)');
+  expect(captions).toContain('Stiffs (away)');
+  expect(captions).toContain('Stiffs crest');
+  expect(captions).toContain('Stiffs coach');
+  const galleryText = await page.evaluate(() => document.body.innerText);
+  expect(galleryText).toMatch(/Stiffs/);
+  expect(galleryText).not.toMatch(/deadskin/i);
   const buf = await page.screenshot({ fullPage: true });
   writeFileSync(join(screenshotDir, 'gallery.png'), buf);
 });
