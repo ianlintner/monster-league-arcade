@@ -3,7 +3,7 @@ import { Art } from './art';
 import type { Hands } from './device';
 import { pickGrid } from './grid';
 import type { Rect } from './surface';
-import { makeUi, type Ui } from './ui';
+import { makeUi, type Insets, type Ui } from './ui';
 
 export const KEYS: Hands = { device: 'keys', brand: 'other', player: 0 };
 export const TOUCH: Hands = { device: 'touch', brand: 'other', player: 0 };
@@ -93,6 +93,30 @@ export function everyWindow(step = 4): (readonly [number, number, number])[] {
         }
   }
   return [...seen.values()];
+}
+
+/** What a notch or a camera island covers, as phones report it, in CSS pixels: `side` and a corner. */
+const covered = (side: number, lying: boolean): Insets =>
+  lying
+    ? { top: 0, right: side, bottom: 21, left: side }
+    : { top: side, right: 0, bottom: 34, left: 0 };
+
+/** Those of `sizes` a phone with a notch has, at least 1.6 times as long as wide, with its insets. */
+export function notched(
+  sizes: readonly (readonly [number, number, number])[],
+): { size: readonly [number, number, number]; safe: Insets }[] {
+  const phones = sizes.filter(([w, h, dpr]) => {
+    const [short, long] = [Math.min(w, h), Math.max(w, h)];
+    return dpr >= 1.75 && short < 500 && long >= short * 1.6;
+  });
+  return phones.flatMap((size) => {
+    const { css } = pickGrid(...size);
+    const px = (n: number): number => Math.ceil(n / css);
+    return [32, 59].map((side) => {
+      const { top, right, bottom, left } = covered(side, size[0] > size[1]);
+      return { size, safe: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) } };
+    });
+  });
 }
 
 /**

@@ -11,7 +11,6 @@ import { SIGN, layoutBanner } from './banner';
 import { offenseChalk, placeMarks } from './chalk';
 import { capHeight } from './font';
 import { KNOB, RAIL, TILE } from './frame';
-import { pickGrid } from './grid';
 import { HUD_ART } from './hud';
 import { layoutMatchUp, tightMatchUp } from './matchup';
 import { MENU_ART } from './menus';
@@ -25,7 +24,17 @@ import { BAR_H, drawScoreBar } from './scorebar';
 import { Surface, type Rect } from './surface';
 import { TEAM_IDS } from './teams';
 import { layoutTeamSelect, tightTeamSelect } from './teamSelect';
-import { TOUCH, apart, everyWindow, sizeName, testArt, uiFor, unseen, within } from './testKit';
+import {
+  TOUCH,
+  apart,
+  everyWindow,
+  notched,
+  sizeName,
+  testArt,
+  uiFor,
+  unseen,
+  within,
+} from './testKit';
 import {
   BANNERS,
   BAR,
@@ -41,7 +50,7 @@ import {
 import { layoutTitle } from './titleLayout';
 import { TITLE_ART } from './titleScreen';
 import { layoutTrick } from './trickCard';
-import { TEXT_CSS, type Insets, type Ui } from './ui';
+import { TEXT_CSS, type Ui } from './ui';
 
 let art: Art;
 beforeAll(async () => {
@@ -176,12 +185,6 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
 /** These have no strip along the bottom, or it is one of their parts. */
 const NO_FOOT = /bar|banner|title|play|defence|tricks/;
 
-/** Phones with a camera notch and rounded corners, as iPhones report them, in CSS pixels. */
-const NOTCHES: Insets[] = [
-  { top: 47, right: 0, bottom: 34, left: 0 },
-  { top: 0, right: 47, bottom: 21, left: 47 },
-];
-
 function faults(name: string, ui: Ui): string[] {
   const out: string[] = [];
   const parts = LAYOUTS[name]!(ui);
@@ -205,13 +208,15 @@ function faults(name: string, ui: Ui): string[] {
 
 describe('boxes in every window', () => {
   const all: (readonly [name: string, ui: Ui])[] = [];
+  const phones = notched(everyWindow(10));
   beforeAll(() => {
     for (const size of everyWindow(20))
       all.push([sizeName(size), uiFor(size, art, TOUCH, { surface })]);
   });
 
   it('means a lot of windows', () => {
-    expect(all.length).toBeGreaterThan(8000);
+    expect(all.length).toBeGreaterThan(12_000);
+    expect(phones.length).toBeGreaterThan(3000);
   });
 
   it.each(Object.keys(LAYOUTS))('%s: inside, and apart', (name) => {
@@ -222,28 +227,16 @@ describe('boxes in every window', () => {
 
   it.each(Object.keys(LAYOUTS))('%s: clear of notches and rounded corners', (name) => {
     const bad: string[] = [];
-    for (let long = 640; long <= 960; long += 12)
-      for (let short = 360; short <= 440; short += 10)
-        for (const lying of [false, true]) {
-          const size = lying ? ([long, short, 3] as const) : ([short, long, 3] as const);
-          const notch = NOTCHES[lying ? 1 : 0]!;
-          const { css } = pickGrid(...size);
-          const px = (n: number): number => Math.ceil(n / css);
-          const safe = {
-            top: px(notch.top),
-            right: px(notch.right),
-            bottom: px(notch.bottom),
-            left: px(notch.left),
-          };
-          const ui = uiFor(size, art, TOUCH, { safe, surface });
-          for (const f of faults(name, ui)) bad.push(`${sizeName(size)}: ${f}`);
-          for (const { box } of LAYOUTS[name]!(ui))
-            if (
-              box.w < ui.w &&
-              (box.x < safe.left || box.x + box.w > ui.w - safe.right || box.y < safe.top)
-            )
-              bad.push(`${sizeName(size)}: under the notch: ${box.x}, ${box.y}, ${box.w}x${box.h}`);
-        }
+    for (const { size, safe } of phones) {
+      const ui = uiFor(size, art, TOUCH, { safe, surface });
+      for (const f of faults(name, ui)) bad.push(`${sizeName(size)}: ${f}`);
+      for (const { box } of LAYOUTS[name]!(ui))
+        if (
+          box.w < ui.w &&
+          (box.x < safe.left || box.x + box.w > ui.w - safe.right || box.y < safe.top)
+        )
+          bad.push(`${sizeName(size)}: under the notch: ${box.x}, ${box.y}, ${box.w}x${box.h}`);
+    }
     expect(bad.slice(0, 6), `${bad.length} faults`).toEqual([]);
   });
 
@@ -342,15 +335,16 @@ describe('boxes in every window', () => {
     const texts = TRICKS.map((title, i) => ({ title, blurb: BLURBS[i]! }));
     for (const [size, ui] of all) {
       const plan = layoutPlayCall(ui, texts);
-      const { form, pictured } = plan;
+      const { form, pictured, told } = plan;
       // the word USED is stamped on the picture, or hangs over the edge of a card without one
       const view = pictured ? plan.view : boardOf(ui, plan);
       if (!view) continue;
       for (const blurb of BLURBS) {
         const { picture, text, lines } = layoutTrick(ui, view, blurb, pictured);
-        const told = lines.join(' ').length >= blurb.length - 1;
+        const whole = lines.join(' ').length >= blurb.length - 1;
         const fine =
           told &&
+          whole &&
           within(view, text) &&
           (!picture || (within(view, picture) && apart(picture, text)));
         if (!fine) bad.push(`${size}: ${form} ${JSON.stringify({ view, picture, text })}`);

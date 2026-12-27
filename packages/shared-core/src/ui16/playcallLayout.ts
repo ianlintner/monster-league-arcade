@@ -41,6 +41,8 @@ export interface PlayCallLayout {
   view: Rect | null;
   /** False where the sentence about a dirty trick needs the room of its picture. */
   pictured: boolean;
+  /** False where it has no room at all: then the picture stays, and the hidden text tells it. */
+  told: boolean;
   strip: Rect;
 }
 
@@ -83,9 +85,7 @@ export function layoutPlayCall(ui: Ui, texts: readonly CardText[]): PlayCallLayo
   return { stacked, cards, strip, ...plan };
 }
 
-type Inside = Pick<PlayCallLayout, 'form' | 'header' | 'titles' | 'name' | 'view' | 'pictured'> & {
-  h: number;
-};
+type Inside = Omit<PlayCallLayout, 'stacked' | 'cards' | 'strip'> & { h: number };
 
 /** One line, in smaller letters if it must be, or up to `lines` lines of the small print. */
 function fitName(ui: Ui, text: string, width: number, lines: number): Fitted {
@@ -112,6 +112,10 @@ function boards(
   );
   const h = Math.max(usual, Math.min(room, snapUp(Math.max(0, ...sentences) + RAIL * 3 + header)));
   const view = { x: RAIL, y: RAIL * 2 + header, w: w - RAIL * 2, h: h - RAIL * 3 - header };
+  const whole = sentences.every((rows) => rows <= view.h);
+  const board = boardOf(ui, { form: 'board', view })!;
+  const fits = (blurb = ''): boolean => layoutTrick(ui, board, blurb, false).height <= board.h;
+  const told = whole || texts.every((t) => fits(t.blurb));
   return {
     form: 'board',
     h,
@@ -119,7 +123,8 @@ function boards(
     titles,
     name: { x: RAIL + badge + 5, y: RAIL, w: nameW, h: header },
     view,
-    pictured: sentences.every((rows) => rows <= view.h),
+    pictured: whole || !told,
+    told,
   };
 }
 
@@ -146,6 +151,7 @@ function rows(ui: Ui, texts: readonly CardText[], w: number, h: number): Inside 
       view,
       name: { x, y: RAIL, w: nameW, h: inner },
       pictured: false,
+      told,
     };
   const full = w - x - RAIL - 5;
   const beside = (t: CardText): number => full - (t.tag ? textWidth(ui.fine, t.tag) + 8 : 0);
@@ -156,6 +162,7 @@ function rows(ui: Ui, texts: readonly CardText[], w: number, h: number): Inside 
     titles: texts.map((t) => fitName(ui, t.title, beside(t), 2)),
     view: null,
     pictured: false,
+    told: false,
     name: { x, y: RAIL, w: full, h: Math.min(h, 40) - RAIL * 2 },
   };
 }

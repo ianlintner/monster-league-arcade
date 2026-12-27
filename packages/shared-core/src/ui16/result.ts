@@ -8,7 +8,7 @@ import { RAIL, drawFrame, drawPlaque } from './frame';
 import { SKULL, STAR } from './icons';
 import { drawNamePlate, tagRows } from './nameplate';
 import { drawFooter, type Prompt } from './prompt';
-import { AIR, layoutResult, type ResultLayout } from './resultLayout';
+import { airOf, layoutResult, type ResultLayout } from './resultLayout';
 import { captainWidth, drawBackdrop, drawCaptain, drawFog, drawTitle } from './scenery';
 import type { Rect } from './surface';
 import { teamLook } from './teams';
@@ -170,7 +170,8 @@ function scoreLine(ui: Ui, st: ResultState, box: Rect, under: readonly string[],
   const mid = box.x + box.w / 2;
   const font = ui.fine;
   const cap = capHeight(font);
-  const high = cap + 2 + 16 + under.length * (cap + AIR);
+  const air = airOf(ui, under.length, box.h);
+  const high = cap + 2 + 16 + under.length * (cap + air);
   const top = box.y + Math.floor((box.h - high) / 2);
   drawText(s, st.title, mid, top, { font, align: 'center' });
   const y = top + cap + 2;
@@ -189,7 +190,7 @@ function scoreLine(ui: Ui, st: ResultState, box: Rect, under: readonly string[],
   }
   s.rect(mid - 3, y + 7, 6, 2, ink('665'));
   under.forEach((l, i) =>
-    drawText(s, l, mid, y + 16 + AIR + i * (cap + AIR), { font, align: 'center', style: 'gold' }),
+    drawText(s, l, mid, y + 16 + air + i * (cap + air), { font, align: 'center', style: 'gold' }),
   );
 }
 

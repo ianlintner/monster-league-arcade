@@ -16,6 +16,7 @@ import {
   TOUCH,
   WINDOWS,
   apart,
+  notched,
   sizeName,
   testArt,
   uiFor,
@@ -78,6 +79,24 @@ function faults(ui: Ui, notes: readonly Note[], must: readonly string[]): string
       out.push(`a picture is cut off: ${p.x}, ${p.y}, ${p.w}x${p.h} in ${ui.w}x${ui.h}`);
   return out;
 }
+
+describe('text beside a notch', () => {
+  it.each(SAMPLES.map((s) => [s.name, s] as const))(
+    '%s: all there and whole on every phone, whatever the notch covers',
+    (_, { draw, must }) => {
+      const bad: string[] = [];
+      for (const { size, safe } of notched([...WINDOWS, ...SWEEP])) {
+        const ui = uiFor(size, art, TOUCH, { safe });
+        ui.s.notes = [];
+        unseen(ui, () => draw(ui, 9));
+        for (const f of faults(ui, ui.s.notes, must))
+          bad.push(`${sizeName(size)} beside ${Math.max(safe.top, safe.left)}: ${f}`);
+      }
+      expect(bad.slice(0, 6), `${bad.length} faults`).toEqual([]);
+    },
+    SWEEP_TIME,
+  );
+});
 
 describe('text in every window', () => {
   it.each(SAMPLES.map((s) => [s.name, s] as const))(

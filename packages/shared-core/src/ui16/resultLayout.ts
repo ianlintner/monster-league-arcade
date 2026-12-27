@@ -53,12 +53,15 @@ function layoutPair(
   return { y: tag + 8 - h, h, w: Math.min(112, snap((room - 12) / 2)), tag };
 }
 
-/** Rows between the texts on the plate of a low window. */
-export const AIR = 3;
-const lineHeight = (ui: Ui, texts: number): number => {
-  const cap = capHeight(ui.fine);
-  return snapUp(RAIL * 2 + 4 + Math.max(32, cap + 2 + 16 + texts * (cap + AIR)));
-};
+/** Title and score on the plate of a low window, with `texts` lines below them. */
+const plateRows = (ui: Ui, texts: number, air: number): number =>
+  capHeight(ui.fine) + 2 + 16 + texts * (capHeight(ui.fine) + air);
+/** Height of that plate, with `air` rows between the lines. */
+const lineHeight = (ui: Ui, texts: number, air = 3): number =>
+  snapUp(RAIL * 2 + 4 + Math.max(32, plateRows(ui, texts, air)));
+/** Rows between the lines on a plate `h` high. */
+export const airOf = (ui: Ui, texts: number, h: number): number =>
+  plateRows(ui, texts, 3) + RAIL * 2 + 4 <= h ? 3 : 2;
 
 export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
   const { winner } = st;
@@ -134,7 +137,9 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
   const whole = nick ? `${nick} ${st.tag}` : st.tag;
   // between the crests, or the tag alone on a line below them
   const line = textWidth(ui.fine, whole) <= w - (RAIL + 40) * 2 ? [whole] : [nick, st.tag];
-  const lineH = lineHeight(ui, line.length);
+  let lineH = lineHeight(ui, line.length);
+  // in the lowest windows the lines stand closer together
+  if (top + 1 + lineH + 4 + least > footer) lineH = lineHeight(ui, line.length, 2);
   const above = high ? TITLE_H + tagged : lineH;
   const { head, rowH, h } = numbers(footer - top - above - 12);
   const gap = Math.max(4, Math.min(16, Math.floor((footer - top - above - h) / 3)));
