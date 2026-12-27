@@ -28,8 +28,13 @@ export const DEFAULT_HOCKEY_SETUP: HockeySetup = {
   cpu: 'easy',
 };
 export const HOCKEY_SETUP_STORAGE_KEY = 'monster-league:hockey-setup:v1';
-/** E2E/page seam: direct ?home=&away= URLs boot straight into the rink. */
+/**
+ * E2E seam, like football's: gameplay specs set it to boot straight into a match.
+ * The page never sets it, so players always get the setup screen (with their last
+ * choices filled in) and start with the keyboard on the rink.
+ */
 export const SKIP_HOCKEY_SETUP_KEY = 'mla.hockey.skipSetup';
+/** Any of these in the URL describes a match, so it starts without the setup screen. */
 export const SETUP_PARAMS = ['home', 'away', 'cpu', 'players', 'seed'];
 
 function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
@@ -51,7 +56,7 @@ export function normalizeHockeySetup(raw: unknown): HockeySetup {
   };
 }
 
-/** True when a stranger arriving at /hockey/ should see the setup screen. */
+/** True when someone arriving at /hockey/ should see the setup screen. */
 export function shouldShowHockeySetup(
   search: string,
   storage: Pick<Storage, 'getItem'> | null,

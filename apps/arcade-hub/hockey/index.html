@@ -25,11 +25,12 @@
         >
           Sound: On [M]
         </button>
+        <button class="gsn-btn" type="button" data-testid="hockey-pause">Pause [P]</button>
       </div>
       <div id="scorebug" data-testid="scorebug"></div>
       <p class="gsn-preview-notice" data-testid="hockey-match-notice">
         FULL MATCH — 3 skaters and a goalie a side · three 60-second periods · ties go to a
-        shootout.
+        shootout. <span class="gsn-keys-hint">Click the rink to give it the keyboard.</span>
       </p>
       <div class="gsn-stage">
         <div class="gsn-canvas-bezel" id="game" data-testid="game"></div>
@@ -37,21 +38,10 @@
       <div class="gsn-banner" id="banner"></div>
       <div id="hockey-overlay" data-testid="hockey-overlay-host" hidden></div>
       <div class="gsn-control-bar" data-testid="control-bar">
-        <button
-          class="gsn-btn gsn-btn--small"
-          type="button"
-          data-testid="hockey-pause"
-          aria-label="Pause match"
-        >
-          Pause [P]
-        </button>
-        <span class="gsn-control-bar__prompt"
-          >Skate <b>[WASD]</b> / arrows / drag · <b>[Space]</b> Shoot · <b>[E]</b> Pass ·
-          <b>[Shift]</b> Check &amp; Turbo · <b>[Q]</b> Switch skater (click the rink to give it
-          keys)</span
-        >
+        <span class="gsn-control-bar__prompt"></span>
       </div>
       <div class="gsn-touch-pads" data-testid="touch-pads" aria-label="Touch controls">
+        <p class="gsn-touch-pads__hint">Hold a finger on the ice to skate</p>
         <button
           class="gsn-touchpad"
           type="button"
@@ -60,15 +50,6 @@
           aria-label="Switch skater"
         >
           SWITCH
-        </button>
-        <button
-          class="gsn-touchpad"
-          type="button"
-          data-hockey-order="pass"
-          data-testid="pad-pass"
-          aria-label="Pass"
-        >
-          PASS
         </button>
         <button
           class="gsn-touchpad"
@@ -87,6 +68,15 @@
           aria-label="Turbo (hold)"
         >
           TURBO
+        </button>
+        <button
+          class="gsn-touchpad"
+          type="button"
+          data-hockey-order="pass"
+          data-testid="pad-pass"
+          aria-label="Pass"
+        >
+          PASS
         </button>
         <button
           class="gsn-touchpad gsn-touchpad--shoot"

@@ -139,3 +139,151 @@ describe('hockey overlay pause screen does not clobber other screens', () => {
     expect(overlay.kind).toBe('pause');
   });
 });
+
+/** Every screen can be driven without a pointer, and each button does what it says. */
+describe('hockey overlay keyboard navigation', () => {
+  let host: HTMLElement;
+  let page: HTMLElement;
+  let overlay: HockeyOverlayHandle;
+  let clock = 0;
+  const calls: string[] = [];
+  const result = {
+    home: 3,
+    away: 2,
+    winner: 'home' as const,
+    reason: 'SHOOTOUT',
+    shootout: {
+      home: 2,
+      away: 1,
+      rounds: [
+        { team: 'home' as const, scored: true },
+        { team: 'away' as const, scored: false },
+      ],
+    },
+    homeName: 'Boneyard Reapers',
+    awayName: 'Salem Bayou Ghouls',
+  };
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    calls.length = 0;
+    clock = 0;
+    page = document.createElement('nav');
+    host = document.createElement('div');
+    host.hidden = true;
+    const chrome = document.createElement('div');
+    chrome.append(page, host);
+    document.body.append(chrome);
+    overlay = mountHockeyOverlay({
+      host,
+      now: () => clock,
+      onFaceoff: () => calls.push('faceoff'),
+      onResume: () => calls.push('resume'),
+      onRestart: () => calls.push('restart'),
+      onBack: () => calls.push('hub'),
+    });
+  });
+
+  afterEach(() => {
+    overlay.close();
+    document.body.replaceChildren();
+  });
+
+  const press = (code: string): void => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }),
+    );
+  };
+  const focused = (): string | undefined =>
+    (document.activeElement as HTMLElement | null)?.dataset.testid;
+  const activeRow = (): string | undefined =>
+    host.querySelector<HTMLElement>('[data-testid="hockey-overlay"]')!.dataset.activeRow;
+
+  it('opens setup with the cursor on the selected team', () => {
+    overlay.showSetup();
+    expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true');
+    expect((document.activeElement as HTMLElement).dataset.value).toBe('nightstalkers');
+  });
+
+  it('reaches How to Play from its row and comes back to it', () => {
+    overlay.showSetup();
+    for (let i = 0; i < 10 && activeRow() !== 'howto'; i++) press('ArrowDown');
+    expect(activeRow()).toBe('howto');
+    press('Space');
+    expect(overlay.kind).toBe('howto');
+    expect(focused()).toBe('hockey-howto-back');
+    press('KeyJ');
+    expect(overlay.kind).toBe('setup');
+    expect(activeRow()).toBe('howto');
+  });
+
+  it('Space, J and the arrows work on the pause menu', () => {
+    overlay.showPause();
+    expect(focused()).toBe('hockey-resume');
+    press('ArrowRight');
+    expect(focused()).toBe('hockey-pause-restart');
+    press('KeyS');
+    expect(focused()).toBe('hockey-pause-hub');
+    press('KeyD');
+    expect(focused()).toBe('hockey-resume');
+    press('KeyW');
+    press('KeyJ');
+    expect(calls).toEqual(['hub']);
+    overlay.showPause();
+    press('Space');
+    expect(calls).toEqual(['hub', 'resume']);
+    overlay.showPause();
+    press('Escape');
+    expect(calls).toEqual(['hub', 'resume', 'resume']);
+  });
+
+  it('Escape leaves setup: to the arcade first time, back to the result after a match', () => {
+    overlay.showSetup();
+    press('Escape');
+    expect(calls).toEqual(['hub']);
+    overlay.close();
+    overlay.showResults(result);
+    host.querySelector<HTMLButtonElement>('[data-testid="hockey-change-setup"]')!.click();
+    expect(overlay.kind).toBe('setup');
+    press('Escape');
+    expect(overlay.kind).toBe('results');
+    expect(calls).toEqual(['hub']);
+  });
+
+  it('ignores a key mashed at the horn, then accepts a deliberate one', () => {
+    clock = 1000;
+    overlay.showResults(result);
+    press('Space');
+    expect(overlay.kind).toBe('results');
+    expect(calls).toEqual([]);
+    clock = 2000;
+    press('Space');
+    expect(calls).toEqual(['restart']);
+  });
+
+  it('names the winner and shows every shootout attempt', () => {
+    overlay.showResults(result);
+    const text = host.querySelector('[data-testid="hockey-result"]')!.textContent!;
+    expect(text).toContain('BONEYARD REAPERS WIN!');
+    expect(text).toContain('SHOOTOUT 2 - 1');
+    const marks = [...host.querySelectorAll<HTMLElement>('[data-shot]')];
+    expect(marks.map((m) => `${m.dataset.team}:${m.dataset.shot}`)).toEqual([
+      'home:goal',
+      'away:miss',
+    ]);
+  });
+
+  it('keeps Tab inside the open menu and gives the page back on close', () => {
+    overlay.showPause();
+    expect(page.hasAttribute('inert')).toBe(true);
+    overlay.close();
+    expect(page.hasAttribute('inert')).toBe(false);
+  });
+
+  it('talks to the player, not about them', () => {
+    overlay.showHowTo(null);
+    const text = host.querySelector('[data-testid="hockey-howto"]')!.textContent!;
+    expect(text).not.toMatch(/stranger/i);
+    expect(text).toMatch(/shootout/i);
+  });
+});
