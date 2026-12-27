@@ -7,7 +7,7 @@ import { ARENA_PROMPTS, postcard } from './arenaSelect';
 import { drawCrest } from './crest';
 import { capHeight, drawText, fitText, textWidth } from './font';
 import { KNOB, RAIL, drawFrame, drawPlaque, snap, snapUp } from './frame';
-import { drawNamePlate, plateMin, plateWidth } from './nameplate';
+import { drawNamePlate, plateMin, plateWidth, tagRows } from './nameplate';
 import { drawGlow } from './playcard';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
 import {
@@ -218,8 +218,9 @@ function large(ui: Ui, st: TeamSelectState, t: number): Hot[] {
     const font = ui.plain;
     const w = textWidth(font, kind) + 26;
     const x = plate.x + Math.floor((plate.w - w) / 2);
-    drawPlaque(ui.s, x, plate.y + plate.h + 4, w, 20);
-    const y = plate.y + plate.h + 14 - (capHeight(font) >> 1);
+    const h = tagRows(ui);
+    drawPlaque(ui.s, x, plate.y + plate.h + 4, w, h);
+    const y = plate.y + plate.h + 4 + ((h - capHeight(font)) >> 1);
     drawText(ui.s, kind, x + 13, y, { font, style: 'gold' });
   }
   drawTitle(ui, TITLES[st.step], { mid: at.title.mid, y: at.title.y, room: at.title.w });
@@ -287,6 +288,7 @@ function homeField(ui: Ui, id: ArenaId, box: Rect): void {
   const font = ui.plain;
   const plate = textWidth(font, name) + 24;
   const x = box.x + Math.floor((box.w - plate) / 2);
-  drawPlaque(ui.s, x, box.y + box.h - 13, plate, 20);
-  drawText(ui.s, name, x + 12, box.y + box.h - 3 - (capHeight(font) >> 1), { font });
+  const [y, high] = [box.y + box.h - 13, tagRows(ui)];
+  drawPlaque(ui.s, x, y, plate, high);
+  drawText(ui.s, name, x + 12, y + ((high - capHeight(font)) >> 1), { font });
 }

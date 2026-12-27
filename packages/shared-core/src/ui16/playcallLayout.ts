@@ -1,4 +1,4 @@
-/** Where everything of the play call goes, for any window of 360 by 360 pixels or more. */
+/** Where everything of the play call goes, for any window docs/ui16.md speaks of. */
 import { badgeSize } from './badge';
 import { capHeight, fitText, textWidth, type Fitted, type FontName } from './font';
 import { KNOB, RAIL, snap, snapUp } from './frame';

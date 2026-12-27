@@ -15,6 +15,7 @@ import { pickGrid } from './grid';
 import { HUD_ART } from './hud';
 import { layoutMatchUp, tightMatchUp } from './matchup';
 import { MENU_ART } from './menus';
+import { tagRows } from './nameplate';
 import { layoutPause } from './pause';
 import { LIFT, boardOf, clockHeight, layoutPlayCall } from './playcallLayout';
 import { stripHeight } from './prompt';
@@ -150,7 +151,7 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
         if (at.hero && st.winner) {
           const { mid, w, plateY } = at.hero;
           // the plate with his name, and the tag below it
-          const h = (ui.portrait ? 40 : 48) + 24;
+          const h = (ui.portrait ? 40 : 48) + 4 + tagRows(ui);
           parts.push(...flat({ x: mid - w / 2, y: plateY, w, h }));
         } else if (at.hero && at.pair) {
           // two captains in frames, their plate hangs over the lower edge
@@ -340,7 +341,10 @@ describe('boxes in every window', () => {
     const bad: string[] = [];
     const texts = TRICKS.map((title, i) => ({ title, blurb: BLURBS[i]! }));
     for (const [size, ui] of all) {
-      const { view, form, pictured } = layoutPlayCall(ui, texts);
+      const plan = layoutPlayCall(ui, texts);
+      const { form, pictured } = plan;
+      // the word USED is stamped on the picture, or hangs over the edge of a card without one
+      const view = pictured ? plan.view : boardOf(ui, plan);
       if (!view) continue;
       for (const blurb of BLURBS) {
         const { picture, text, lines } = layoutTrick(ui, view, blurb, pictured);

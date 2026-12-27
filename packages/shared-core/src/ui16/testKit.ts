@@ -43,30 +43,45 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [900, 450, 1],
   [580, 480, 3],
   [360, 360, 1.1],
+  [511, 280, 2.541],
+  [300, 700, 3.053],
+  [820, 320, 2.013],
 ];
 
 /** What browsers report: phones, desktops at every system scale, and pages zoomed in or out. */
-const RATIOS = [
+const USUAL: readonly number[] = [
   ...[0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5],
   ...[1.75, 2, 2.25, 2.5, 2.625, 2.75, 3, 3.5, 4],
-] as const;
-/** The ones of phones. On its side a phone has 280 pixels left when its browser shows all bars. */
-const PHONES: readonly number[] = [1.75, 2, 2.5, 2.625, 2.75, 3, 3.5, 4];
+];
+/** And what lies between them: a system scale and a page zoom together make any number. */
+const ODD: readonly number[] = [
+  ...[0.55, 0.62, 0.71, 0.83, 0.96, 1.05, 1.084, 1.18, 1.32, 1.41, 1.6, 1.69, 1.83],
+  ...[1.94, 2.08, 2.17, 2.32, 2.38, 2.43, 2.57, 2.7, 2.86, 3.12, 3.24, 3.384, 3.65, 3.81],
+];
+
+/**
+ * The smallest side the kit promises for a pixel ratio: 360, and 280 on phones, which is what one
+ * has left on its side below all the bars of its browser. Around a ratio of 2.4 no whole zoom suits
+ * so small a side, and it needs 292. A page that is zoomed out needs 240 real pixels.
+ */
+const smallest = (dpr: number): number => {
+  if (dpr < 1.75) return Math.max(360, Math.ceil(240 / dpr));
+  return dpr > 2.33 && dpr < 2.43 ? 292 : 280;
+};
 
 /**
  * Windows all over the range the kit promises, lying and upright, from square to 3.6 times as long
- * as wide: at least 360 pixels on each side, 280 on phones, and 240 real pixels on pages that are
- * zoomed out. Every picture size that comes out appears once.
+ * as wide. Every picture size that comes out appears once.
  */
 export function everyWindow(step = 4): (readonly [number, number, number])[] {
   const seen = new Map<string, readonly [number, number, number]>();
-  for (const dpr of RATIOS) {
-    const least = Math.max(PHONES.includes(dpr) ? 280 : 360, Math.ceil(240 / dpr));
-    for (let short = least; short <= 2160; short += short < 800 ? step : step * 10)
+  for (const dpr of [...USUAL, ...ODD]) {
+    const by = ODD.includes(dpr) ? step * 2 : step;
+    for (let short = smallest(dpr); short <= 2160; short += short < 800 ? by : by * 10)
       for (
         let long = short;
         long <= Math.min(5120, short * 3.6);
-        long += short < 800 ? step * 5 : step * 30
+        long += short < 800 ? by * 5 : by * 30
       )
         for (const [w, h] of [
           [long, short],
@@ -87,7 +102,7 @@ export function everyWindow(step = 4): (readonly [number, number, number])[] {
 const ALL = Boolean(import.meta.env.VITE_ALL_WINDOWS);
 export const SWEEP: readonly (readonly [number, number, number])[] = everyWindow(
   ALL ? 12 : 20,
-).filter((_, i) => i % (ALL ? 5 : 71) === 0);
+).filter((_, i) => i % (ALL ? 8 : 101) === 0);
 /** Milliseconds for a test over the sweep. */
 export const SWEEP_TIME = ALL ? 600_000 : 20_000;
 

@@ -6,7 +6,7 @@ import { drawCrest } from './crest';
 import { capHeight, drawText, fitText, textWidth } from './font';
 import { RAIL, drawFrame, drawPlaque } from './frame';
 import { SKULL, STAR } from './icons';
-import { drawNamePlate } from './nameplate';
+import { drawNamePlate, tagRows } from './nameplate';
 import { drawFooter, type Prompt } from './prompt';
 import { AIR, layoutResult, type ResultLayout } from './resultLayout';
 import { captainWidth, drawBackdrop, drawCaptain, drawFog, drawTitle } from './scenery';
@@ -67,13 +67,14 @@ function tagPlate(ui: Ui, tag: string, mid: number, y: number, room: number): vo
   const starred = textWidth(font, tag) + 60 <= room;
   const w = Math.min(room, textWidth(font, tag) + (starred ? 60 : 20));
   const x = Math.floor(mid - w / 2);
-  drawPlaque(ui.s, x, y, w, 20, 'gold');
-  const textY = y + 10 - (capHeight(font) >> 1);
+  const h = tagRows(ui);
+  drawPlaque(ui.s, x, y, w, h, 'gold');
+  const textY = y + ((h - capHeight(font)) >> 1);
   drawText(ui.s, tag, Math.floor(mid), textY, { font, align: 'center', style: 'gold' });
   if (!starred) return;
   for (const sx of [x + 11, x + w - 20]) {
-    ui.s.blit(STAR, sx, y + 5);
-    ui.s.note('picture', sx, y + 5, STAR.w, STAR.h);
+    ui.s.blit(STAR, sx, y + (h >> 1) - 5);
+    ui.s.note('picture', sx, y + (h >> 1) - 5, STAR.w, STAR.h);
   }
 }
 

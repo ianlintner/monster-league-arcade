@@ -46,6 +46,9 @@ export const plateMin = (ui: Ui): number =>
       ),
   );
 
+/** Height of a small plate with one line of text on it: 20, more where the letters are taller. */
+export const tagRows = (ui: Ui): number => Math.max(20, capHeight(ui.plain) + 8);
+
 /** The end of a bone. It sticks out to the left, or to the right with `right`. */
 function boneEnd(right: boolean): Bitmap {
   return cached(`bone-end/${right}`, () => {
@@ -138,9 +141,11 @@ function names(
   const inner = w - (RAIL + BOW) * 2 - 2;
   const plain = [ui.plain, ui.fine];
   const one = fitText(place, inner, h >= 48 ? ['head', ...plain] : plain);
-  const gap = one.font === 'head' ? 3 : 4;
-  const high = h - RAIL * 2 - capHeight(one.font) - gap >= capHeight('head');
-  const two = fitText(nick, inner, high ? ['head', ...plain] : plain);
+  const air = one.font === 'head' ? 3 : 4;
+  const left = h - RAIL * 2 - capHeight(one.font);
+  const two = fitText(nick, inner, left - air >= capHeight('head') ? ['head', ...plain] : plain);
+  // the tallest letters stand closer together
+  const gap = Math.min(air, left - capHeight(two.font));
   const total = capHeight(one.font) + gap + capHeight(two.font);
   const top = y + Math.floor((h - total) / 2);
   const mid = x + Math.floor(w / 2);

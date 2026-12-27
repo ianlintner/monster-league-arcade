@@ -3,7 +3,7 @@ import type { Art } from './art';
 import type { Hands } from './device';
 import { capHeight, type FontName } from './font';
 import type { Grid } from './grid';
-import { LED_ROWS } from './led';
+import { LED_HEIGHTS } from './led';
 import { Surface, type Rect } from './surface';
 
 /** The smallest finger target, in CSS pixels. */
@@ -41,8 +41,9 @@ export interface Ui {
   calm: boolean;
 }
 
-const legible = (grid: Grid, fonts: readonly FontName[]): FontName =>
-  fonts.find((f) => capHeight(f) * grid.css >= TEXT_CSS) ?? fonts[fonts.length - 1]!;
+/** The first size that is 12 CSS pixels tall in this window, or the last one there is. */
+const legible = <T>(grid: Grid, sizes: readonly T[], rows: (size: T) => number): T =>
+  sizes.find((size) => rows(size) * grid.css >= TEXT_CSS) ?? sizes[sizes.length - 1]!;
 
 export function makeUi(
   grid: Grid,
@@ -56,9 +57,9 @@ export function makeUi(
     h: grid.h,
     css: grid.css,
     portrait: grid.h > grid.w,
-    fine: legible(grid, ['small', 'text', 'tall', 'high']),
-    plain: legible(grid, ['text', 'tall', 'high']),
-    led: LED_ROWS * grid.css >= TEXT_CSS ? LED_ROWS : LED_ROWS + 2,
+    fine: legible<FontName>(grid, ['small', 'text', 'tall', 'high'], capHeight),
+    plain: legible<FontName>(grid, ['text', 'tall', 'high'], capHeight),
+    led: legible(grid, LED_HEIGHTS, (rows) => rows),
     touch: Math.ceil(TOUCH_CSS / grid.css),
     safe: { top: 0, right: 0, bottom: 0, left: 0, ...o.safe },
     art,

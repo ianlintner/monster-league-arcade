@@ -1,7 +1,7 @@
-/** Where everything of the result goes, for any window of 360 by 360 pixels or more. */
+/** Where everything of the result goes, for any window docs/ui16.md speaks of. */
 import { capHeight, textWidth } from './font';
 import { KNOB, RAIL, snap, snapUp } from './frame';
-import { plateMin, plateWidth } from './nameplate';
+import { plateMin, plateWidth, tagRows } from './nameplate';
 import { stripHeight } from './prompt';
 import type { ResultState } from './result';
 import { splitColumns } from './scenery';
@@ -14,8 +14,8 @@ const boxWidth = (ui: Ui): number => (ui.fine === 'small' ? 208 : 240);
 const TITLE_H = 32;
 /** The score on two rows, a crest and a name in each. */
 const SCORE_H = 80;
-/** The winner's plate, the tag below it and the least of him that is worth showing. */
-const HERO_H = 40 + 22 + 60;
+/** The winner's plate, and the least of him that is worth showing above it. */
+const HERO_H = 40 + 60;
 /** Row with both crests on top of the numbers, where there is room. */
 const HEAD_H = 20;
 /** Narrowest column that holds the numbers. */
@@ -106,13 +106,15 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
   }
   const w = Math.min(boxWidth(ui), snap(free - 8));
   const x = half - w / 2;
-  if (footer - top - TITLE_H - HERO_H - SCORE_H - least >= 24) {
-    const { head, rowH, h } = numbers(footer - top - TITLE_H - HERO_H - SCORE_H - 42);
-    const fixed = TITLE_H + 40 + 22 + SCORE_H + h;
+  const tagH = tagRows(ui);
+  const under = tagH + 2;
+  if (footer - top - TITLE_H - HERO_H - under - SCORE_H - least >= 24) {
+    const { head, rowH, h } = numbers(footer - top - TITLE_H - HERO_H - under - SCORE_H - 42);
+    const fixed = TITLE_H + 40 + under + SCORE_H + h;
     const seen = Math.min(136, footer - top - fixed - 24);
     const gap = Math.max(5, Math.min(36, Math.floor((footer - top - fixed - seen) / 4)));
     const plateY = top + TITLE_H + gap + seen;
-    const scoreY = plateY + 40 + 22 + gap;
+    const scoreY = plateY + 40 + under + gap;
     return {
       hero: { mid: half, w: plateWidth(free), room: free, plateY, captainY: plateY - seen },
       pair: layoutPair(plateY, plateY - seen, free),
@@ -126,7 +128,7 @@ export function layoutResult(ui: Ui, st: ResultState): ResultLayout {
     };
   }
   // small windows: no captain, and in the lowest ones no plate for the title
-  const tagged = SCORE_H + 14;
+  const tagged = SCORE_H + tagH - 6;
   const high = footer - top - TITLE_H - tagged - least >= 16;
   const nick = winner ? teamLook(st[winner].team).nick : '';
   const whole = nick ? `${nick} ${st.tag}` : st.tag;

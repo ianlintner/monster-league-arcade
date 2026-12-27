@@ -138,9 +138,11 @@ function face(
     }),
   );
 
+  // a word on the lower rail takes a few rows; the one about a trick is stamped on its picture
   const drawing = boardOf(ui, plan);
   if (it.chalk && drawing) drawChalk(s, it.chalk, at(drawing), drawn, ui.hands);
-  else if (it.trick && view) drawTrick(ui, it.trick, view, plan.pictured);
+  else if (it.trick && view && drawing)
+    drawTrick(ui, it.trick, plan.pictured ? view : at(drawing), plan.pictured);
   if (!tag) return;
   if (onBoard) {
     tagPlate(ui, tag, box, tagHeight(ui), metal);
