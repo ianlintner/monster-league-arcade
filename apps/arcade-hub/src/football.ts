@@ -120,10 +120,9 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   if (!wantsNewLook(window.location.search)) return startInPage();
   leaveStage = showOnStage({
     pad,
-    load: () => import('@monster-league/football/stage'),
-    start: async ({ bootFootballStage }, place) => {
-      const started = await bootFootballStage(place, options);
-      return () => started.destroy(true);
+    load: async () => {
+      const { loadFootballStage } = await import('@monster-league/football/stage');
+      return loadFootballStage(options);
     },
     instead: startInPage,
   });

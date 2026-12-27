@@ -44,6 +44,7 @@ describe('the ball', () => {
       farRatio: FOOTBALL_LENS.farRatio,
     });
     const seen = new Set<string>();
+    let pictures = 0;
     const look = (): void => {
       const { u, w, lift } = stage.ball;
       const { x, y, scale } = lens.project(u, w, stage.camera);
@@ -60,7 +61,9 @@ describe('the ball', () => {
       expect(underThumb, name).toBe(false);
       expect(stage.players, name).toHaveLength(14);
       // With everything that is drawn over the field, and the words of the moment.
-      if (match.painted()) expect(shown(stage.picture), name).toBe(1);
+      if (!match.painted()) return;
+      pictures++;
+      expect(shown(stage.picture), name).toBe(1);
     };
     Object.assign(scene.session, { clock: 40 });
     const act = player();
@@ -90,5 +93,6 @@ describe('the ball', () => {
     }
     const moments = ['BANNER', 'FINAL', 'FLIGHT', 'LIVE', 'PICK', 'PRE_SNAP'];
     expect([...seen].sort()).toEqual(moments);
+    expect(pictures).toBeGreaterThan(200);
   });
 });

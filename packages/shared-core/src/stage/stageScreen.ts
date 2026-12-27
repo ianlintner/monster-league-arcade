@@ -26,6 +26,9 @@ export interface StagePlace {
   readonly covered: () => Cover;
 }
 
+/** Start a match whose code and pictures are all there. Returns how to end it. */
+export type StartOnStage = (place: StagePlace) => () => void;
+
 /** Follow the player's wish for less motion; returns how to stop following it. */
 export function onReducedMotion(tell: (reduced: boolean) => void): () => void {
   const wish = window.matchMedia('(prefers-reduced-motion: reduce)');

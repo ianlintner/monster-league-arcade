@@ -20,20 +20,21 @@ const open = (): boolean => document.body.classList.contains('stage-live');
 const count = (selector: string): number => document.querySelectorAll(selector).length;
 const NOTICE = '[data-testid="look-notice"]';
 
-function begin() {
-  const code = later<string>();
-  const pictures = later<void>();
+function begin(start: () => void = vi.fn()) {
+  const files = later<void>();
   const [stop, instead] = [vi.fn(), vi.fn()];
   const leave = showOnStage({
     pad: document.createElement('div'),
-    load: () => code.promise,
-    start: async () => {
-      await pictures.promise;
-      return stop;
+    load: async () => {
+      await files.promise;
+      return () => {
+        start();
+        return stop;
+      };
     },
     instead,
   });
-  return { code, pictures, stop, instead, leave };
+  return { files, start, stop, instead, leave };
 }
 
 describe('a match in the new look', () => {
@@ -53,16 +54,15 @@ describe('a match in the new look', () => {
     expect(wantsNewLook('')).toBe(false);
   });
 
-  it('fills the window as long as it lasts', async () => {
-    const { code, pictures, stop, instead, leave } = begin();
-    await settled();
-    expect(open()).toBe(false);
-    code.resolve('code');
+  it('fills the window as long as it lasts, also while it is loading', async () => {
+    const { files, start, stop, instead, leave } = begin();
     await settled();
     expect(open()).toBe(true);
     expect(document.querySelector('.stage-host')!.textContent).toBe('LOADING');
-    pictures.resolve();
+    expect(start).toHaveBeenCalledTimes(0);
+    files.resolve();
     await settled();
+    expect(start).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.stage-host')!.textContent).toBe('');
     leave();
     leave();
@@ -73,40 +73,55 @@ describe('a match in the new look', () => {
     expect(count(NOTICE)).toBe(0);
   });
 
-  it.each(['code', 'pictures'] as const)('is the ordinary one when its %s fail', async (what) => {
-    const { code, pictures, instead } = begin();
-    if (what === 'pictures') code.resolve('code');
-    await settled();
-    (what === 'code' ? code : pictures).reject(new Error('HTTP 503'));
-    await settled();
-    expect(instead).toHaveBeenCalledTimes(1);
+  /** The player has the ordinary match, once, and knows why. */
+  const expectOrdinary = (instead: ReturnType<typeof vi.fn>): void => {
     expect(open()).toBe(false);
     expect(count('.stage-host')).toBe(0);
+    expect(instead).toHaveBeenCalledTimes(1);
     expect(document.querySelector(NOTICE)!.textContent).toMatch(/could not be loaded/);
+  };
+
+  it.each([
+    ['at once', async () => {}],
+    ['after a while', settled],
+  ])('is the ordinary one when a file fails %s', async (_, wait) => {
+    const { files, start, instead } = begin();
+    await wait();
+    files.reject(new Error('HTTP 503'));
+    await settled();
+    expectOrdinary(instead);
+    expect(start).toHaveBeenCalledTimes(0);
   });
 
-  it('is the ordinary one when its pictures hang, and stays so when they come after all', async () => {
+  it('is the ordinary one when it cannot start', async () => {
+    const { files, instead } = begin(() => {
+      throw new Error('no canvas');
+    });
+    files.resolve();
+    await settled();
+    expectOrdinary(instead);
+  });
+
+  it('is the ordinary one when a file hangs, and stays so when it comes after all', async () => {
     vi.useFakeTimers();
-    const { code, pictures, stop, instead } = begin();
-    code.resolve('code');
+    const { files, start, instead } = begin();
     await import('./stagePage');
     await vi.advanceTimersByTimeAsync(29_000);
     expect(open()).toBe(true);
     expect(instead).toHaveBeenCalledTimes(0);
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(open()).toBe(false);
-    expect(instead).toHaveBeenCalledTimes(1);
-    pictures.resolve();
+    expectOrdinary(instead);
+    files.resolve();
     await vi.advanceTimersByTimeAsync(100);
-    expect(stop).toHaveBeenCalledTimes(1);
-    expect(open()).toBe(false);
+    // Both matches have the same controls: one that only starts to be stopped would take them away.
+    expect(start).toHaveBeenCalledTimes(0);
+    expectOrdinary(instead);
   });
 
   it('is not disturbed any more once it runs', async () => {
     vi.useFakeTimers();
-    const { code, pictures, stop, instead } = begin();
-    code.resolve('code');
-    pictures.resolve();
+    const { files, stop, instead } = begin();
+    files.resolve();
     await import('./stagePage');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(open()).toBe(true);
@@ -114,34 +129,28 @@ describe('a match in the new look', () => {
     expect(stop).toHaveBeenCalledTimes(0);
   });
 
-  it('never starts when it was left before its code came', async () => {
-    const { code, stop, leave } = begin();
+  it.each([
+    ['at once', async () => {}],
+    ['while it is loading', settled],
+  ])('never starts when it was left %s', async (_, wait) => {
+    const { files, start, instead, leave } = begin();
+    await wait();
     leave();
-    code.resolve('code');
+    files.resolve();
     await settled();
+    expect(start).toHaveBeenCalledTimes(0);
+    expect(instead).toHaveBeenCalledTimes(0);
     expect(open()).toBe(false);
-    expect(stop).toHaveBeenCalledTimes(0);
-  });
-
-  it('does not play on unseen when it was left before its pictures came', async () => {
-    const { code, pictures, stop, leave } = begin();
-    code.resolve('code');
-    await settled();
-    leave();
-    expect(open()).toBe(false);
-    pictures.resolve();
-    await settled();
-    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('starts nothing at all when it was left and then fails', async () => {
-    const { code, pictures, instead, leave } = begin();
-    code.resolve('code');
+    const { files, instead, leave } = begin();
     await settled();
     leave();
-    pictures.reject(new Error('HTTP 503'));
+    files.reject(new Error('HTTP 503'));
     await settled();
     expect(instead).toHaveBeenCalledTimes(0);
     expect(count(NOTICE)).toBe(0);
+    expect(open()).toBe(false);
   });
 });

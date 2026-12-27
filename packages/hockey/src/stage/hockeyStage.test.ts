@@ -124,6 +124,7 @@ describe('the puck', () => {
     watch(5, 120);
     const phases = ['FACEOFF', 'GOAL', 'MATCH_END', 'PENALTY', 'PERIOD_END', 'PLAY'];
     expect([...seen].sort()).toEqual(phases);
+    expect(frames).toBeGreaterThan(60 * 200);
   });
 
   /** The corners, the boards, behind both nets and the middle, as the engine counts them. */

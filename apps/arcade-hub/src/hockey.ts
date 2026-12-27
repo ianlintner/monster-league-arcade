@@ -241,9 +241,9 @@ function startOnStage(
   if (setup.players === 1 && params.get('humans') === 'away') config.humans = ['away'];
   const leave = showOnStage({
     pad,
-    load: () => import('@monster-league/hockey/stage'),
-    start: async ({ bootHockeyStage }, place) => {
-      const started = await bootHockeyStage(place, {
+    load: async () => {
+      const { loadHockeyStage } = await import('@monster-league/hockey/stage');
+      return loadHockeyStage({
         config,
         input,
         audio,
@@ -256,7 +256,6 @@ function startOnStage(
           overlay.showSetup();
         },
       });
-      return () => started.stop();
     },
     // The ordinary rink has order pads of its own.
     instead: () => {

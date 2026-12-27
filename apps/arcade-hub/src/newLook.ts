@@ -3,20 +3,19 @@
  * so they can fail to arrive, or hang. Nobody is left in front of an empty window then: the same
  * match starts in the ordinary look, and a line says why.
  */
-import type { StagePlace } from '@monster-league/shared-core/stage';
+import type { StartOnStage } from '@monster-league/shared-core/stage';
 import { el } from '@monster-league/shared-core/ui';
+import type { StagePage } from './stagePage';
 
 /** Whether the address asks for the new look. Nothing links to it yet. */
 export const wantsNewLook = (search: string): boolean =>
   new URLSearchParams(search).get('look') === 'new';
 
-export interface StageMatch<Code> {
+export interface StageMatch {
   /** The touch controls that lie over the picture. */
   readonly pad: HTMLElement;
-  /** Fetch the code of the match. */
-  readonly load: () => Promise<Code>;
-  /** Fetch the pictures and start. Tells how to stop the match again. */
-  readonly start: (code: Code, place: StagePlace) => Promise<() => void>;
+  /** Fetch the code and the pictures. */
+  readonly load: () => Promise<StartOnStage>;
   /** Start the same match in the ordinary look. */
   readonly instead: () => void;
 }
@@ -25,23 +24,27 @@ export interface StageMatch<Code> {
 const PATIENCE_SECONDS = 30;
 
 /** Show a match on the new stage. Returns how to leave it, which works at any moment. */
-export function showOnStage<Code>(match: StageMatch<Code>): () => void {
+export function showOnStage(match: StageMatch): () => void {
   let left = false;
   const undo: (() => void)[] = [];
   const leave = (): void => {
     left = true;
     while (undo.length > 0) undo.pop()!();
   };
-  const open = async (): Promise<void> => {
-    const [{ openStagePage }, code] = await Promise.all([import('./stagePage'), match.load()]);
-    if (left) return;
+  const openPage = async (): Promise<StagePage | null> => {
+    const { openStagePage } = await import('./stagePage');
+    if (left) return null;
     const page = openStagePage(match.pad);
     undo.push(page.close);
-    const stop = await match.start(code, page);
+    return page;
+  };
+  const open = async (): Promise<void> => {
+    const [page, start] = await Promise.all([openPage(), match.load()]);
+    // Left or given up on in the meantime. Even a start that is stopped at once would do harm: it
+    // takes the controls from the match that runs by now.
+    if (left || !page) return;
+    undo.push(start(page));
     page.ready();
-    // Left while the pictures were loading: do not play on unseen.
-    if (left) stop();
-    else undo.push(stop);
   };
   const tooLate = new Promise<never>((_, giveUp) => {
     const error = new Error(`nothing after ${PATIENCE_SECONDS} seconds`);

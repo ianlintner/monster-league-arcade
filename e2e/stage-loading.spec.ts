@@ -2,7 +2,8 @@
  * The new look needs code and pictures that the ordinary one does not. Whatever of it does not
  * arrive, the player gets a match: the ordinary one, with a line that says why.
  */
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { P1, tap } from './keys';
 
 const SPORTS = [
@@ -31,9 +32,22 @@ const SPORTS = [
           return view.__mlh?.state().clock ?? 60;
         });
       await expect.poll(clock, { timeout: 15_000 }).toBeLessThan(60);
+      await tap(page, P1.START);
+      await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'pause');
     },
   },
 ] as const;
+
+/** Hold a file back until the answer is called. */
+async function holdBack(page: Page, path: string): Promise<() => void> {
+  let send = (): void => {};
+  const wait = new Promise<void>((done) => (send = done));
+  await page.route(path, async (route) => {
+    await wait;
+    await route.continue();
+  });
+  return send;
+}
 
 /** The paths of everything a page asks this site for until it is ready. */
 async function askedFor(page: Page, address: string, ready: string): Promise<Set<string>> {
@@ -93,16 +107,32 @@ for (const { sport, address, plays } of SPORTS) {
   test(`${sport}: says that it is loading while the pictures are on their way`, async ({
     page,
   }) => {
-    let send = (): void => {};
-    const wait = new Promise<void>((done) => (send = done));
-    await page.route('**/assets/stage/props.png', async (route) => {
-      await wait;
-      await route.continue();
-    });
+    const send = await holdBack(page, '**/assets/stage/props.png');
     await page.goto(`${address}&look=new`);
     await expect(page.getByText('LOADING', { exact: true })).toBeVisible();
     send();
     await expect(page.getByTestId('stage')).toBeVisible();
     await expect(page.getByText('LOADING', { exact: true })).toHaveCount(0);
+  });
+
+  test(`${sport}: a file that hangs leads to the ordinary match, also when it comes after all`, async ({
+    page,
+  }) => {
+    const late = '**/assets/stage/props.png';
+    const send = await holdBack(page, late);
+    await page.clock.install();
+    await page.goto(`${address}&look=new`);
+    await expect(page.getByText('LOADING', { exact: true })).toBeVisible();
+    await page.clock.fastForward(31_000);
+    await expect(page.getByTestId('look-notice')).toBeVisible();
+    await expect(page.locator('#game canvas')).toBeVisible();
+
+    const arrived = page.waitForResponse(late);
+    send();
+    await (await arrived).finished();
+    // Time enough to start the match that nobody wants any more, which would take the keys away.
+    await page.waitForTimeout(700);
+    await plays(page);
+    await expect(page.getByTestId('stage')).toHaveCount(0);
   });
 }
