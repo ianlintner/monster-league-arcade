@@ -14,13 +14,13 @@ import { drawArenaSelect, drawTeamSelect } from './select';
 import { drawMatchUp } from './matchup';
 import { Surface } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
-import { TITLE_ART } from './titleScreen';
+import { TITLE_ART, drawTitleScreen } from './titleScreen';
 import { PICTURES, WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
 
 let art: Art;
 beforeAll(async () => {
   art = testArt();
-  await art.load([...MENU_ART, ...HUD_ART]);
+  await art.load([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
 });
 
 /** Solid pixels only: a see-through shadow over the match is not a colour of ours. */
@@ -67,6 +67,8 @@ describe('colours', () => {
       expect(offGrid(ui.s), `team select ${sizeName(size)}`).toBe(0);
       drawArenaSelect(ui, 'ectoplasm-swamp');
       expect(offGrid(ui.s), `arena select ${sizeName(size)}`).toBe(0);
+      drawTitleScreen(ui, 9);
+      expect(offGrid(ui.s), `title ${sizeName(size)}`).toBe(0);
     }
   });
 

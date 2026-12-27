@@ -4,10 +4,10 @@
  */
 import type { InputSnapshot } from '../input/InputManager';
 import { badgeWidth, drawBadge } from './badge';
-import { grain } from './carve';
 import { badgeFor, buttonName } from './device';
 import { drawText, textWidth } from './font';
 import { cached } from './frame';
+import { drawBank, growGrass } from './grass';
 import type { Screen } from './host';
 import { coverSky } from './scenery';
 import { Surface } from './surface';
@@ -86,7 +86,9 @@ function back(ui: Ui, horizon: number): void {
   const pic = ui.art.get('title-back');
   const paint = (): Surface => {
     const s = new Surface(ui.w, ui.h);
-    if (pic) coverSky(s, pic, horizon, HORIZON);
+    if (!pic) return s;
+    coverSky(s, pic, horizon, HORIZON);
+    growGrass(s, horizon);
     return s;
   };
   ui.s.copy(pic ? cached(`title/${ui.w}/${ui.h}/${horizon}`, paint) : paint());
@@ -117,16 +119,7 @@ function startLine(ui: Ui, y: number, t: number): Hot {
   const letters = textWidth('head', words);
   const w = Math.ceil((letters + (key ? badgeWidth(key) + 9 : 0)) / 2) * 2;
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  // a brush stroke of night behind the words, two rows at a time with ragged ends
-  for (let r = 0; r < 14; r++) {
-    const far = Math.abs(r - 6.5) / 7;
-    const reach = Math.round((w / 2 + 34) * Math.sqrt(1 - far * far * 0.75));
-    const [a, b] = [Math.round(grain(r, 1, 83) * 14), Math.round(grain(r, 2, 83) * 14)];
-    const row = y - 6 + r * 2;
-    ui.s.shade(x + w / 2 - reach + a, row, reach * 2 - a - b, 2, 1);
-    if (far < 0.95)
-      ui.s.shade(x + w / 2 - reach + 12 + b, row, reach * 2 - 24 - a - b, 2, far > 0.7 ? 1 : 3);
-  }
+  drawBank(ui.s, Math.floor(x + w / 2), y - 17, ui.portrait ? ui.w : Math.floor(w / 2) + 62);
   if (ui.calm || t % 1.1 < 0.75) {
     drawText(ui.s, words, x, y, { font: 'head', style: 'stone' });
     if (key) drawBadge(ui.s, key, x + letters + 9, y - 1);
