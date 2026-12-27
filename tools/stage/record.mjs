@@ -4,7 +4,7 @@
  * pictures at four window sizes, the script time per frame, and ten seconds of frames for a clip.
  *
  *   npm run build
- *   node tools/stage/record.mjs football OUT_FOLDER pictures speed clip
+ *   node tools/stage/record.mjs football OUT_FOLDER pictures stops speed clip
  *
  * The clip is a raw file, gzipped: one byte of red, green and blue per game pixel, frame after
  * frame. `clip.json` next to it has its size and frame rate, ready for ffmpeg.
@@ -53,6 +53,7 @@ async function open({ viewport, deviceScaleFactor = 1, touch = false }) {
   await context.addInitScript(() => {
     window.localStorage.setItem('mla.football.seenControls', '1');
     window.localStorage.setItem('mla.football.skipSetup', '1');
+    window.localStorage.setItem('mla.hockey.skipSetup', '1');
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
@@ -198,14 +199,9 @@ function film(seconds) {
 async function clip(seconds = 10) {
   const page = await open({ viewport: { width: 960, height: 540 } });
   const player = driver.create();
-  for (let take = 1; take <= 8; take++) {
-    await playUntil(page, player, driver.clipFrom);
-    const before = player.jumps;
-    await page.evaluate(film, seconds);
-    await playUntil(page, player, (state) => state.filmed, (seconds + 20) * 1000);
-    if (player.jumps === before) break;
-    console.log(`take ${take}: the rules moved the puck across the rink, filming again`);
-  }
+  await playUntil(page, player, driver.clipFrom);
+  await page.evaluate(film, seconds);
+  await playUntil(page, player, (state) => state.filmed, (seconds + 20) * 1000);
   const { width, height, times } = await page.evaluate(() => {
     const { width, height, times } = window.__film;
     return { width, height, times };
@@ -242,7 +238,22 @@ async function clip(seconds = 10) {
   await page.context().close();
 }
 
-const JOBS = { pictures, speed, clip };
+/** The moments in which play stands still: breaks, penalties and results. */
+async function stops() {
+  for (const size of WINDOWS) {
+    const page = await open(size);
+    for (const [name, go] of Object.entries(driver.stops)) {
+      await page.evaluate(go);
+      await page.waitForTimeout(1200);
+      const path = join(out, `${sport}-${size.name}-${name}.png`);
+      await page.screenshot({ path, scale: 'device' });
+      console.log(path, JSON.stringify(await page.evaluate(() => window.__stage.words)));
+    }
+    await page.context().close();
+  }
+}
+
+const JOBS = { pictures, stops, speed, clip };
 let failed = false;
 try {
   for (const job of jobs.length > 0 ? jobs : Object.keys(JOBS)) await JOBS[job]();

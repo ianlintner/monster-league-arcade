@@ -136,19 +136,12 @@ class FootballPlayer {
   }
 }
 
-/** Further than any shot goes between two looks, in feet. */
-const JUMP = 25;
-
 class HockeyPlayer {
   constructor() {
     this.thumbs = new Thumbs();
     this.phase = '';
     this.since = 0;
     this.pressed = 0;
-    this.puck = null;
-    this.jumped = 0;
-    /** How often the rules have put the puck on the other side of the rink in one go. */
-    this.jumps = 0;
   }
 
   async look(page) {
@@ -163,14 +156,8 @@ class HockeyPlayer {
       this.since = Date.now();
     }
     state.for = Date.now() - this.since;
-    const from = this.puck ?? state.puck;
-    if (Math.hypot(state.puck.u - from.u, state.puck.w - from.w) > JUMP) {
-      this.jumped = Date.now();
-      this.jumps++;
-    }
-    this.puck = state.puck;
-    // Right after a jump the camera is still on its way: no moment for a picture.
-    state.calm = state.phase === 'PLAY' && Date.now() - this.jumped > 700;
+    // Right after a face-off the camera may still be on its way: no moment for a picture.
+    state.calm = state.phase === 'PLAY' && state.for > 700;
     state.ours = state.mine !== undefined && state.carrier === state.mine.id;
     state.falling = state.players.some((p) => p.move === 'fall');
     return state;
@@ -214,6 +201,17 @@ class HockeyPlayer {
   }
 }
 
+/** Run in the page: let the time of a football quarter run out in the huddle. */
+const runOut = (quarter) =>
+  `Object.assign(window.__mlf.session, { quarter: ${quarter}, clock: 0.1, clockRunning: true })`;
+
+/** Run in the page: play hockey on until the match is in a phase, and a little longer. */
+const playTo = (phase, more = 150) => `(() => {
+  const { __stage: stage } = window;
+  for (let i = 0; i < 90000 && stage.match.phase !== '${phase}'; i++) stage.advance(1);
+  stage.advance(${more});
+})()`;
+
 export const DRIVERS = {
   football: {
     url: '/football/?look=new',
@@ -225,6 +223,7 @@ export const DRIVERS = {
       tackle: (s) => s.mode === 'BANNER' && s.for > 350 && s.falling,
       pass: (s) => s.mode === 'LIVE' && s.windowsOpen && s.for > 1200,
     },
+    stops: { break: runOut(1), halftime: runOut(2), result: runOut(4) },
     clipFrom: (s) => s.mode === 'PRE_SNAP' && s.for > 500,
   },
   hockey: {
@@ -235,6 +234,11 @@ export const DRIVERS = {
       rush: (s) => s.calm && s.ours && s.puck.w > 110,
       check: (s) => s.calm && s.falling,
       net: (s) => s.calm && s.puck.w > 156,
+    },
+    stops: {
+      penalty: playTo('PENALTY', 30),
+      break: playTo('PERIOD_END'),
+      result: playTo('MATCH_END', 60),
     },
     clipFrom: (s) => s.calm && s.for > 300,
   },
