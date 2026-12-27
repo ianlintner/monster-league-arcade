@@ -1,0 +1,212 @@
+/** The menu screens with their input: pick two teams, pick the arena, match-up, result. */
+import { ARENAS, type ArenaId, type FactionId } from '../factions/index';
+import type { InputSnapshot } from '../input/InputManager';
+import type { Screen } from './host';
+import { drawMatchUp } from './matchup';
+import { drawResult, type ResultState } from './result';
+import { drawArenaSelect, drawTeamSelect, type TeamSelectState } from './select';
+import { arenaWords, matchUpWords, resultWords, teamSelectWords } from './speak';
+import { Steps, turn } from './steps';
+import { TEAM_IDS, teamLook } from './teams';
+import type { Hot, Ui } from './ui';
+
+/** Pictures every menu needs before it opens. */
+export const MENU_ART: readonly string[] = [
+  'backdrop',
+  'floodlight',
+  'fog',
+  'vs',
+  'crests-32',
+  'crests-64',
+  ...TEAM_IDS.map((id) => teamLook(id).captain),
+  ...ARENAS.map((a) => `arena-${a.id}`),
+];
+
+export interface TeamSelectOptions {
+  home?: FactionId;
+  away?: FactionId;
+  onDone: (home: FactionId, away: FactionId) => void;
+  onBack?: () => void;
+}
+
+export class TeamSelectScreen implements Screen {
+  private readonly steps = new Steps();
+  private step: 'home' | 'away' = 'home';
+  private home: FactionId;
+  private away: FactionId;
+  private moved = 0;
+  private now = 0;
+  private readonly o: TeamSelectOptions;
+
+  constructor(o: TeamSelectOptions) {
+    this.o = o;
+    this.home = o.home ?? TEAM_IDS[0]!;
+    this.away = o.away ?? TEAM_IDS[1]!;
+  }
+
+  get state(): TeamSelectState {
+    const first = this.step === 'home';
+    return {
+      step: this.step,
+      team: first ? this.home : this.away,
+      taken: first ? null : this.home,
+      moved: this.now - this.moved,
+    };
+  }
+
+  draw(ui: Ui, t: number): readonly Hot[] {
+    this.now = t;
+    return drawTeamSelect(ui, this.state, t);
+  }
+
+  input(snap: InputSnapshot, t: number): void {
+    this.now = t;
+    const dir = this.steps.next(snap, t);
+    if (dir === 'left' || dir === 'right') this.move(dir === 'right' ? 1 : -1);
+    if (snap.pressed.A || snap.pressed.START) this.choose();
+    else if (snap.pressed.B) this.back();
+  }
+
+  tap(id: string): void {
+    const team = TEAM_IDS.find((x) => id === `team:${x}`);
+    if (!team || team === this.state.taken) return;
+    // the first touch shows a team, the second one takes it
+    if (team === this.state.team) this.choose();
+    else this.show(team);
+  }
+
+  words(): string {
+    return teamSelectWords(this.state);
+  }
+
+  private show(team: FactionId): void {
+    if (this.step === 'home') this.home = team;
+    else this.away = team;
+    this.moved = this.now;
+  }
+
+  private move(by: number): void {
+    const { team, taken } = this.state;
+    const free = TEAM_IDS.filter((id) => id !== taken);
+    this.show(turn(free, team, by));
+  }
+
+  private choose(): void {
+    if (this.step === 'away') {
+      this.o.onDone(this.home, this.away);
+      return;
+    }
+    this.step = 'away';
+    if (this.away === this.home) this.away = turn(TEAM_IDS, this.home, 1);
+    this.moved = this.now;
+  }
+
+  private back(): void {
+    if (this.step === 'home') {
+      this.o.onBack?.();
+      return;
+    }
+    this.step = 'home';
+    this.moved = this.now;
+  }
+}
+
+export interface ArenaSelectOptions {
+  arena?: ArenaId;
+  onDone: (arena: ArenaId) => void;
+  onBack?: () => void;
+}
+
+export class ArenaSelectScreen implements Screen {
+  private readonly steps = new Steps();
+  private arena: ArenaId;
+  private readonly o: ArenaSelectOptions;
+
+  constructor(o: ArenaSelectOptions) {
+    this.o = o;
+    this.arena = o.arena ?? ARENAS[0]!.id;
+  }
+
+  draw(ui: Ui): readonly Hot[] {
+    return drawArenaSelect(ui, this.arena);
+  }
+
+  input(snap: InputSnapshot, t: number): void {
+    const dir = this.steps.next(snap, t);
+    // cards stand side by side or one above the other, so both ways work
+    if (dir) this.arena = turn(ARENAS.map((a) => a.id), this.arena, dir === 'right' || dir === 'down' ? 1 : -1);
+    if (snap.pressed.A || snap.pressed.START) this.o.onDone(this.arena);
+    else if (snap.pressed.B) this.o.onBack?.();
+  }
+
+  tap(id: string): void {
+    const arena = ARENAS.find((a) => id === `arena:${a.id}`);
+    if (!arena) return;
+    if (arena.id === this.arena) this.o.onDone(arena.id);
+    else this.arena = arena.id;
+  }
+
+  words(): string {
+    return arenaWords(this.arena);
+  }
+}
+
+export interface MatchUpOptions {
+  home: FactionId;
+  away: FactionId;
+  onDone: () => void;
+  onBack?: () => void;
+}
+
+export class MatchUpScreen implements Screen {
+  private readonly o: MatchUpOptions;
+
+  constructor(o: MatchUpOptions) {
+    this.o = o;
+  }
+
+  draw(ui: Ui, t: number): readonly Hot[] {
+    return drawMatchUp(ui, this.o, t);
+  }
+
+  input(snap: InputSnapshot): void {
+    if (snap.pressed.A || snap.pressed.START) this.o.onDone();
+    else if (snap.pressed.B) this.o.onBack?.();
+  }
+
+  words(): string {
+    return matchUpWords(this.o);
+  }
+}
+
+export interface ResultOptions {
+  state: ResultState;
+  /** Button A. */
+  onDone: () => void;
+  /** Button B, when the footer offers it. */
+  onOther?: () => void;
+}
+
+export class ResultScreen implements Screen {
+  readonly urgent = true;
+  private readonly o: ResultOptions;
+
+  constructor(o: ResultOptions) {
+    this.o = o;
+  }
+
+  draw(ui: Ui, t: number): readonly Hot[] {
+    return drawResult(ui, this.o.state, t);
+  }
+
+  input(snap: InputSnapshot, t: number): void {
+    // a button still down from the last play must not skip the result
+    if (t < 0.6) return;
+    if (snap.pressed.A || snap.pressed.START) this.o.onDone();
+    else if (snap.pressed.B) this.o.onOther?.();
+  }
+
+  words(): string {
+    return resultWords(this.o.state);
+  }
+}

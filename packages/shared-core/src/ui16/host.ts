@@ -19,8 +19,10 @@ export interface Screen {
   tap?(id: string): void;
   /** What a screen reader hears; said again whenever it changes. */
   words?(ui: Ui): string;
+  /** The standing score, kept in hidden text without being read out by itself. */
+  facts?(): string;
   /** Say the words at once instead of politely (results). */
-  urgent?: boolean;
+  readonly urgent?: boolean;
 }
 
 /** Targets with these names press the game button itself. */
@@ -31,6 +33,11 @@ export interface HostOptions {
   input: InputManager;
   art: Art;
   player?: PlayerIndex;
+  /**
+   * Set to false when the game polls the input itself (a press is delivered only once). It then
+   * hands every snapshot on with `feed`.
+   */
+  poll?: boolean;
   win?: Window;
 }
 
@@ -55,6 +62,7 @@ export class UiHost {
   private readonly input: InputManager;
   private readonly art: Art;
   private readonly player: PlayerIndex;
+  private readonly polls: boolean;
   private readonly calm: MediaQueryList | null;
 
   constructor(o: HostOptions) {
@@ -62,6 +70,7 @@ export class UiHost {
     this.input = o.input;
     this.art = o.art;
     this.player = o.player ?? 0;
+    this.polls = o.poll ?? true;
     const doc = this.win.document;
     this.canvas = doc.createElement('canvas');
     this.canvas.dataset.testid = 'ui16';
@@ -117,7 +126,7 @@ export class UiHost {
     const t = Math.max(0, (now - this.opened) / 1000);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    screen.input?.(this.input.poll(this.player), t);
+    if (this.polls) screen.input?.(this.input.poll(this.player), t);
     // the input may have opened another screen; that one draws from its own start
     if (this.screen !== screen) return;
     const begun = this.win.performance.now();
@@ -130,7 +139,13 @@ export class UiHost {
     this.hots = screen.draw(ui, t, dt);
     if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
+    if (screen.facts) this.live.facts(screen.facts());
     if (screen.words) this.live.say(screen.words(ui), screen.urgent);
+  }
+
+  /** Input from a game that polls for itself. */
+  feed(snap: InputSnapshot): void {
+    this.screen?.input?.(snap, Math.max(0, (this.last - this.opened) / 1000));
   }
 
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };

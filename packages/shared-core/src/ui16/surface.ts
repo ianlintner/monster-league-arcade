@@ -2,7 +2,7 @@
  * A picture made of whole pixels. Everything in the interface is drawn into one of these at real
  * size, then shown at a whole-number zoom, so nothing can land between two pixels.
  */
-import { PLUM, shift, tinted, type Ink } from './colors';
+import { shift, tinted, type Ink } from './colors';
 
 export interface Bitmap {
   readonly w: number;
@@ -47,6 +47,11 @@ export function fromRows(rows: readonly string[], key: Readonly<Record<string, I
   });
   return out;
 }
+
+/** Clear, or only a shadow: nothing solid has been drawn here. */
+const isVeil = (c: Ink): boolean => c >>> 24 !== 255;
+const veil = (c: Ink, levels: number): Ink => (Math.min(235, (c >>> 24) + levels * 42) << 24) >>> 0;
+const level = (part: number): number => Math.round(part * 255);
 
 export class Surface implements Bitmap {
   readonly w: number;
@@ -120,15 +125,18 @@ export class Surface implements Bitmap {
     });
   }
 
-  /** Darken what is already there by whole colour levels (the console's shadow mode). */
+  /**
+   * Darken what is already there by whole colour levels (the console's shadow mode). Where nothing
+   * is drawn yet, a see-through black does the same to the match that lies under this picture.
+   */
   shade(x: number, y: number, w: number, h: number, levels = 2): void {
-    let last = 0;
+    let last = -1;
     let lastOut = 0;
     this.each(x, y, w, h, (i) => {
       const c = this.data[i]!;
       if (c !== last) {
         last = c;
-        lastOut = c === 0 ? 0 : shift(c, -levels) || PLUM;
+        lastOut = isVeil(c) ? veil(c, levels) : shift(c, -levels);
       }
       this.data[i] = lastOut;
     });
@@ -136,9 +144,11 @@ export class Surface implements Bitmap {
 
   /** Add coloured light: raise red, green and blue by whole levels (the console's highlight mode). */
   tint(x: number, y: number, w: number, h: number, add: readonly [number, number, number]): void {
+    const most = Math.max(...add, 1);
+    const glow = (((50 + most * 28) << 24) | (level(add[2] / most) << 16) | (level(add[1] / most) << 8) | level(add[0] / most)) >>> 0;
     this.each(x, y, w, h, (i) => {
       const c = this.data[i]!;
-      if (c !== 0) this.data[i] = tinted(c, add);
+      this.data[i] = isVeil(c) ? glow : tinted(c, add);
     });
   }
 

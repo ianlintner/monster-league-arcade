@@ -1,0 +1,172 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ARENAS, FACTIONS } from '../factions/index';
+import type { Art } from './art';
+import { drawBanner, type BannerKind } from './banner';
+import { onGrid } from './colors';
+import { canWrite, capHeight, textWidth, wrap } from './font';
+import { drawFrame, drawPlaque } from './frame';
+import { pickGrid } from './grid';
+import { MENU_ART } from './menus';
+import { HUD_ART } from './hud';
+import { decodePng } from './png';
+import { drawScoreBar } from './scorebar';
+import { drawArenaSelect, drawTeamSelect } from './select';
+import { drawMatchUp } from './matchup';
+import { Surface } from './surface';
+import { TEAM_IDS, teamLook } from './teams';
+import { PICTURES, WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
+
+let art: Art;
+beforeAll(async () => {
+  art = testArt();
+  await art.load([...MENU_ART, ...HUD_ART]);
+});
+
+/** Solid pixels only: a see-through shadow over the match is not a colour of ours. */
+const offGrid = (s: { data: Uint32Array }): number =>
+  s.data.reduce((n, c) => n + (c >>> 24 === 255 && !onGrid(c) ? 1 : 0), 0);
+
+describe('the pixel grid', () => {
+  it.each([
+    [1366, 768, 1, 3, 456, 256],
+    [1920, 1080, 1, 4, 480, 270],
+    [390, 844, 3, 4, 293, 633],
+    [844, 390, 3, 4, 633, 293],
+    [2560, 1440, 1, 5, 512, 288],
+  ])('gives %i x %i at %s a whole zoom of %i', (w, h, dpr, zoom, gw, gh) => {
+    expect(pickGrid(w, h, dpr)).toEqual({ w: gw, h: gh, zoom, css: zoom / dpr });
+  });
+
+  it('covers every window and keeps the short side at 240 to 320 game pixels', () => {
+    for (const [w, h, dpr] of WINDOWS) {
+      const g = pickGrid(w, h, dpr);
+      const name = sizeName([w, h, dpr]);
+      expect(Number.isInteger(g.zoom), name).toBe(true);
+      expect(g.w * g.css, name).toBeGreaterThanOrEqual(w - 0.5);
+      expect(g.h * g.css, name).toBeGreaterThanOrEqual(h - 0.5);
+      expect(Math.min(g.w, g.h), name).toBeGreaterThanOrEqual(240);
+      expect(Math.min(g.w, g.h), name).toBeLessThanOrEqual(320);
+    }
+  });
+
+  it('refuses to place a picture between two pixels or stretch a frame', () => {
+    const s = new Surface(64, 64);
+    expect(() => s.blit(new Surface(4, 4), 1.5, 2)).toThrow(/pixel grid/);
+    expect(() => drawFrame(s, 0, 0, 50, 48)).toThrow(/whole number of tiles/);
+  });
+});
+
+describe('colours', () => {
+  it('keeps every screen on the console colour grid', () => {
+    for (const size of WINDOWS.slice(0, 4)) {
+      const ui = uiFor(size, art, handsFor(size));
+      drawMatchUp(ui, { home: 'reapers', away: 'ghouls' }, 9);
+      expect(offGrid(ui.s), `match-up ${sizeName(size)}`).toBe(0);
+      drawTeamSelect(ui, { step: 'away', team: 'nightstalkers', taken: 'reapers', moved: 9 }, 9);
+      expect(offGrid(ui.s), `team select ${sizeName(size)}`).toBe(0);
+      drawArenaSelect(ui, 'ectoplasm-swamp');
+      expect(offGrid(ui.s), `arena select ${sizeName(size)}`).toBe(0);
+    }
+  });
+
+  it('keeps every painted picture on the grid, and captains to 15 colours at 150 pixels', async () => {
+    expect(PICTURES.size).toBeGreaterThan(10);
+    for (const [name, bytes] of PICTURES) {
+      const pic = await decodePng(bytes);
+      expect(offGrid(pic), name).toBe(0);
+      if (!name.startsWith('captain-')) continue;
+      expect(pic.h, name).toBe(150);
+      expect(new Set(pic.data.filter((c) => c !== 0)).size, name).toBeLessThanOrEqual(15);
+    }
+  });
+
+  it('has a picture for everything a screen asks for', () => {
+    for (const name of [...MENU_ART, ...HUD_ART]) expect(PICTURES.has(name), name).toBe(true);
+  });
+});
+
+describe('letters', () => {
+  it('can write every team, star, arena and hazard without a question mark', () => {
+    const texts = [
+      ...TEAM_IDS.map((id) => teamLook(id).name),
+      ...FACTIONS.flatMap((f) => [f.species, ...f.stars.map((p) => `${p.position} ${p.name}`)]),
+      ...ARENAS.flatMap((a) => [a.name, a.description, ...a.hazards]),
+      'Ærø Ødegård, Zoë Müller-Weiß & Łukasz? No: "Çelik" (3–1)!'.replace('Ł', 'L'),
+      '0123456789 +-%:./#',
+    ];
+    for (const font of ['small', 'text'] as const)
+      for (const text of texts) expect(canWrite(font, text), `${font}: ${text}`).toBe(true);
+    for (const id of TEAM_IDS) expect(canWrite('head', teamLook(id).name)).toBe(true);
+  });
+
+  it('is at least 8 pixels tall, with a 16 pixel headline font', () => {
+    expect(capHeight('small')).toBe(8);
+    expect(capHeight('text')).toBeGreaterThanOrEqual(8);
+    expect(capHeight('head')).toBe(16);
+    expect(capHeight('mega')).toBe(32);
+  });
+
+  it('breaks lines between words and never loses one', () => {
+    const text = 'HUNT THE NECRO-REF; SLAY HIM AND THE DEMON REF FLAGS YOU';
+    const lines = wrap('small', text, 120);
+    expect(lines.join(' ')).toBe(text);
+    for (const l of lines) expect(textWidth('small', l)).toBeLessThanOrEqual(120);
+  });
+
+  it('shows the zombie team under its new name', () => {
+    expect(teamLook('deadskins').name).toBe('FESTER VALLEY STIFFS');
+    expect(teamLook('deadskins').nick).toBe('STIFFS');
+  });
+});
+
+describe('score bar', () => {
+  it('fits every window, at most 26 pixels tall, with its longest text', () => {
+    for (const size of WINDOWS) {
+      const ui = uiFor(size, art, handsFor(size));
+      const box = drawScoreBar(ui, {
+        home: { team: 'reapers', score: 42 },
+        away: { team: 'nightstalkers', score: 38 },
+        ball: 'away',
+        period: '4TH',
+        clock: '12:47',
+        tab: '4TH & INCHES',
+      });
+      const name = sizeName(size);
+      expect(box.h, name).toBeLessThanOrEqual(26);
+      expect(box.x, name).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.w, name).toBeLessThanOrEqual(ui.w);
+      // nothing is drawn below it: the rest of the picture stays free
+      const below = ui.s.data.subarray((box.y + box.h + 3) * ui.w);
+      expect(below.every((c) => c === 0), name).toBe(true);
+    }
+  });
+});
+
+describe('banners', () => {
+  const kinds: BannerKind[] = ['touchdown', 'goal', 'firstDown', 'fumble', 'casualty', 'penalty'];
+  const inked = (kind: BannerKind, t: number, calm = false): number[] => {
+    const ui = uiFor(WINDOWS[0]!, art, undefined, calm);
+    const shown = drawBanner(ui, { kind, team: 'ghouls', line: 'SALEM BAYOU GHOULS 21 - 20' }, t);
+    const solid: number[] = [];
+    ui.s.data.forEach((c, i) => c >>> 24 === 255 && solid.push(i));
+    return shown ? solid : [];
+  };
+
+  it.each(kinds)('%s slides in, holds and leaves by itself', (kind) => {
+    const early = inked(kind, 0.05).length;
+    const held = inked(kind, 1).length;
+    expect(held).toBeGreaterThan(6000);
+    expect(early).toBeLessThan(held);
+    expect(inked(kind, 5)).toEqual([]);
+  });
+
+  it('stands still for players who asked for less motion', () => {
+    expect(inked('touchdown', 0.01, true)).toEqual(inked('touchdown', 1.2, true));
+  });
+
+  it('draws plates of any size without a gap in the rim', () => {
+    const s = new Surface(60, 30);
+    drawPlaque(s, 2, 2, 41, 17);
+    for (let x = 6; x < 38; x++) expect(s.get(x, 2)).not.toBe(0);
+  });
+});

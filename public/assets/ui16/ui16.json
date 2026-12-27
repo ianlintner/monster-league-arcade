@@ -20,7 +20,7 @@
  "backdrop": {
   "file": "backdrop.png",
   "w": 640,
-  "h": 360,
+  "h": 344,
   "colours": 31
  },
  "captain-ghouls": {

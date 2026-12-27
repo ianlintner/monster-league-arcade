@@ -15,6 +15,7 @@
     "./input": "./src/input/InputManager.ts",
     "./math": "./src/math/projection25d.ts",
     "./audio": "./src/audio/index.ts",
+    "./ui16": "./src/ui16/index.ts",
     "./styles.css": "./src/theme/styles.css"
   },
   "scripts": {

@@ -23,7 +23,9 @@ export function drawDirection(ui: Ui, dir: Direction, x: number, y: number): num
 }
 
 export interface Prompt {
-  button: ArcadeButton;
+  /** The button, or the directions that do it. Directions are left out on touch: you tap there. */
+  button?: ArcadeButton;
+  dirs?: readonly Direction[];
   label: string;
 }
 
@@ -41,15 +43,40 @@ export function drawStrip(ui: Ui, maxW = 640, dy = 0): Rect {
   return { x, y, w, h };
 }
 
+interface Laid {
+  p: Prompt;
+  w: number;
+  badge: number;
+}
+
+/** One cross stands for all directions on a pad; keyboards show a cap for each. */
+const dirsOf = (ui: Ui, p: Prompt): readonly Direction[] =>
+  ui.hands.device === 'pad' ? (p.dirs ?? []).slice(-1) : (p.dirs ?? []);
+
+/** Width of the badges in front of a prompt. */
+export function badgesWidth(ui: Ui, p: Prompt): number {
+  if (p.button) return badgeWidth(badgeFor(p.button, ui.hands));
+  return Math.max(0, dirsOf(ui, p).length * (directionWidth(ui) + 2) - 2);
+}
+
+export function drawBadges(ui: Ui, p: Prompt, x: number, y: number): void {
+  if (p.button) drawBadge(ui.s, badgeFor(p.button, ui.hands), x, y);
+  else dirsOf(ui, p).forEach((d, i) => drawDirection(ui, d, x + i * (directionWidth(ui) + 2), y));
+}
+
 /** Bottom strip with button prompts on a raised plate in the middle, split by small bones. */
 export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   const h = stripHeight(ui);
-  const looks = prompts.map((p) => badgeFor(p.button, ui.hands));
-  const sizes = prompts.map((p, i) => badgeWidth(looks[i]!) + 5 + textWidth('text', p.label));
-  const total = sizes.reduce((a, b) => a + b, 0);
+  const list: Laid[] = prompts
+    .filter((p) => p.button || ui.hands.device !== 'touch')
+    .map((p) => {
+      const badge = badgesWidth(ui, p);
+      return { p, badge, w: badge + 5 + textWidth('text', p.label) };
+    });
+  const total = list.reduce((a, b) => a + b.w, 0);
   const room = snap(ui.w - ui.safe.left - ui.safe.right - (KNOB + 3) * 2);
-  const gap = Math.max(4, Math.min(30, Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, prompts.length))));
-  const need = snapUp(total + gap * (prompts.length - 1) + RAIL * 2 + 22);
+  const gap = Math.max(4, Math.min(30, Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length))));
+  const need = snapUp(total + gap * (list.length - 1) + RAIL * 2 + 22);
   const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
   const y = ui.h - ui.safe.bottom - h - KNOB - 1;
   // a thinner beam runs out to both sides when there is room for one
@@ -59,15 +86,15 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
   }
   const w = Math.min(room, need);
   drawFrame(ui.s, mid - Math.floor(w / 2), y, w, h, { fill: 'pit' });
-  let x = mid - Math.floor((total + gap * (prompts.length - 1)) / 2);
+  let x = mid - Math.floor((total + gap * (list.length - 1)) / 2);
   const line = y + Math.floor(h / 2);
   const hots: Hot[] = [];
-  prompts.forEach((p, i) => {
-    const bw = drawBadge(ui.s, looks[i]!, x, line - 9);
-    drawText(ui.s, p.label, x + bw + 5, line - 5);
-    hots.push(hot(ui, p.button, { x: x - 2, y, w: sizes[i]! + 4, h }));
-    x += sizes[i]!;
-    if (i < prompts.length - 1 && gap >= 16) ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);
+  list.forEach(({ p, w: size, badge }, i) => {
+    drawBadges(ui, p, x, line - 9);
+    drawText(ui.s, p.label, x + badge + 5, line - 5);
+    if (p.button) hots.push(hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
+    x += size;
+    if (i < list.length - 1 && gap >= 16) ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);
     x += gap;
   });
   return hots;

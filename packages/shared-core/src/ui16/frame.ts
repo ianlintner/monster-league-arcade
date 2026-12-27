@@ -130,14 +130,14 @@ export interface FrameOptions {
   fill?: Fill;
   /** Rows (from the frame's top) where a cross rail starts. */
   cross?: readonly number[];
+  /** Leave out the shadow on what lies behind. */
+  flat?: boolean;
 }
 
 /** Draw a frame. `w` and `h` must be whole tiles; joints stand out by `KNOB` pixels. */
 export function drawFrame(s: Surface, x: number, y: number, w: number, h: number, o: FrameOptions = {}): void {
   if (w % TILE || h % TILE) throw new Error(`Frame ${w}x${h} is not a whole number of tiles`);
-  // hard shadow on whatever is behind
-  s.shade(x + 2, y + h, w, 2, 3);
-  s.shade(x + w, y + 3, 2, h - 3, 3);
+  if (!o.flat) dropShadow(s, x, y, w, h);
   const metal = o.metal ?? 'iron';
   const key = `frame/${w}/${h}/${metal}/${o.fill ?? 'pit'}/${(o.cross ?? []).join('-')}`;
   s.blit(
@@ -145,6 +145,12 @@ export function drawFrame(s: Surface, x: number, y: number, w: number, h: number
     x - KNOB,
     y - KNOB,
   );
+}
+
+/** Hard shadow on whatever is behind a frame. */
+export function dropShadow(s: Surface, x: number, y: number, w: number, h: number): void {
+  s.shade(x + 2, y + h, w, 2, 3);
+  s.shade(x + w, y + 3, 2, h - 3, 3);
 }
 
 function frame(w: number, h: number, metal: Metal, o: FrameOptions): Bitmap {

@@ -110,11 +110,14 @@ export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
   drawBackdrop(ui, Math.round(ui.h * 0.295));
   const strike = ui.calm || t > 0.32;
   const flicker = !ui.calm && Math.floor(t * 7) % 6 === 0;
-  if (strike && !ui.portrait) drawBolt(ui, midX - 2, 0, ui.h - stripHeight(ui) - 6, flicker ? 5 : 2);
+  const shape = flicker ? 5 : 2;
+  if (strike && !ui.portrait) drawBolt(ui, midX - 2, 0, ui.h - stripHeight(ui) - 6, shape);
   for (const { team, half, right } of sides)
     drawCaptain(ui, team, half.cx + slide(right, 0, 0.35), half.cy, half.plate.y + 24, right);
   for (const half of ui.portrait ? [at.home, at.away] : [at.home])
     drawFog(ui, half.plate.y - 6, half.bars.y - half.plate.y - 16, t + half.cy);
+  // one above the other: the lightning runs across, between the two
+  if (strike && ui.portrait) drawBolt(ui, at.vs + Math.floor(VS_H / 2), 0, ui.w, shape, true);
   for (const { team, half, right } of sides) {
     drawNamePlate(ui, team, half.plate.x + slide(right, 0.12, 0.3), half.plate.y, half.plate.h);
     teamRatings(team)

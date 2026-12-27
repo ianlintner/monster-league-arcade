@@ -33,7 +33,7 @@ function disc(look: BadgeLook): Bitmap {
     for (let x = 0; x < BADGE; x++) {
       const d = Math.hypot(x + 0.5 - m, y + 0.5 - m);
       let c: Ink = 0;
-      if (d <= 5.6) c = look.shape === 'tap' ? look.dark : PIT;
+      if (d <= 6.2) c = look.shape === 'tap' ? look.dark : PIT;
       else if (d <= 7.6) c = x + y < BADGE - 6 ? shift(look.ring, 1) : x + y > BADGE + 5 ? shift(look.ring, -1) : look.ring;
       else if (d <= 8.6) c = BLACK;
       out.data[y * BADGE + x] = c;
@@ -50,7 +50,7 @@ function typeKey(look: BadgeLook): Bitmap {
       const face = Math.hypot(x + 0.5 - m, y + 0.5 - 7.5);
       const low = Math.hypot(x + 0.5 - m, y + 0.5 - 9.8);
       let c: Ink = 0;
-      if (face <= 5) c = PIT;
+      if (face <= 5.9) c = PIT;
       else if (face <= 7) c = y < 4 ? shift(look.ring, 1) : look.ring;
       else if (low <= 7) c = look.dark;
       else if (Math.min(face, low) <= 8.1 || (Math.abs(x + 0.5 - m) < 8.4 && y > 7 && y < 11)) c = BLACK;

@@ -15,19 +15,20 @@ import {
   fitText,
   ledWidth,
   textWidth,
+  wrap,
   type Fitted,
   type FontName,
 } from './font';
-import { KNOB, RAIL, TILE, drawFrame, drawPlaque, pit, snap, snapUp } from './frame';
+import { KNOB, RAIL, TILE, cached, drawFrame, drawPlaque, dropShadow, pit, snap, snapUp } from './frame';
 import { BOMB } from './icons';
 import { directionWidth, drawDirection, drawStrip, stripHeight } from './prompt';
 import { BAR_H } from './scorebar';
-import type { Rect } from './surface';
+import { Surface, type Rect } from './surface';
 import { hot, type Hot, type Ui } from './ui';
 
 export interface PlayCard {
   title: string;
-  /** RUN, SHORT, DEEP ... */
+  /** RUN, SHORT, DEEP ... Empty for no tag. */
   tag: string;
   chalk?: Chalk;
   /** A dirty trick instead of a play: picture number, what it does, already used this half. */
@@ -75,7 +76,7 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
   const stacked = ui.portrait && third < 128;
   const w = stacked ? snap(right - left) : Math.min(168, snap(third));
   const room = stacked ? Math.floor((bottom - top - GAP * 2) / 3) : bottom - top;
-  const h = Math.max(TILE * 8, Math.min(stacked ? 120 : 112, snap(room)));
+  const h = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
   const names: FontName[] = ui.fine === 'small' ? ['text', 'small'] : ['text'];
   const textRoom = w - RAIL * 2 - BADGE - 12;
   const fitted = titles.map((t) => {
@@ -83,7 +84,7 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
     return one.width <= textRoom ? one : fitText(t, textRoom, names.slice(-1), 3);
   });
   const tall = Math.max(...fitted.map((f) => f.lines.length * (capHeight(f.font) + 2) - 2));
-  const header = Math.max(BADGE + 1, tall + 4);
+  const header = Math.max(BADGE + 1, tall + 5);
   const total = stacked ? h * 3 + GAP * 2 : w * 3 + GAP * 2;
   const x0 = stacked ? Math.floor((left + right - w) / 2) : Math.floor((left + right - total) / 2);
   const cards = SLOTS.map((_, i) =>
@@ -109,7 +110,7 @@ export function cardDrop(ui: Ui, box: Rect, slot: number, since: number, called?
 }
 
 /** Warm light around the golden card. */
-function glow(ui: Ui, b: Rect): void {
+export function drawGlow(ui: Ui, b: Rect): void {
   const rings = [[3, 1, 0], [2, 1, 0], [1, 0, 0], [1, 0, 0]] as const;
   rings.forEach((add, n) => {
     const d = KNOB + n;
@@ -122,23 +123,49 @@ function glow(ui: Ui, b: Rect): void {
   ui.s.tint(b.x - KNOB, b.y - KNOB, b.w + KNOB * 2, b.h + KNOB * 2, [2, 1, 0]);
 }
 
+const chalkIds = new WeakMap<Chalk, number>();
+let nextChalk = 1;
+const chalkId = (c: Chalk | undefined): number => {
+  if (!c) return 0;
+  if (!chalkIds.has(c)) chalkIds.set(c, nextChalk++);
+  return chalkIds.get(c)!;
+};
+
+/** One card. Once its diagram is finished the whole card is kept as a picture. */
 function card(ui: Ui, st: PlayCallState, plan: PlayCallLayout, i: number, box: Rect): void {
-  const { s } = ui;
   const it = st.cards[i]!;
   const gold = st.gold === i;
+  const down = gold && st.called !== undefined;
+  const drawn = ui.calm || !it.chalk ? 1 : Math.min(1, (st.since - 0.2 - i * 0.05) / 0.45);
+  if (gold) drawGlow(ui, box);
+  dropShadow(ui.s, box.x, box.y, box.w, box.h);
+  const paint = (): Surface => {
+    const s = new Surface(box.w + KNOB * 2, box.h + KNOB * 2);
+    face({ ...ui, s }, it, plan, i, { x: KNOB, y: KNOB, w: box.w, h: box.h }, gold, down, drawn);
+    return s;
+  };
+  const look = badgeFor(SLOTS[i]!, ui.hands);
+  const ready = drawn >= 1 && (!it.trick || ui.art.get('tricks') !== null);
+  const key = `card/${box.w}/${box.h}/${plan.header}/${ui.fine}/${i}/${look.shape}${look.label}${look.ring}/${it.title}/${it.tag}/${chalkId(it.chalk)}/${it.trick?.used}/${gold}/${down}`;
+  ui.s.blit(ready ? cached(key, paint) : paint(), box.x - KNOB, box.y - KNOB);
+}
+
+function face(ui: Ui, it: PlayCard, plan: PlayCallLayout, i: number, box: Rect, gold: boolean, down: boolean, drawn: number): void {
+  const { s } = ui;
   const metal = gold ? 'gold' : 'iron';
-  if (gold) glow(ui, box);
   const split = RAIL + plan.header;
-  drawFrame(s, box.x, box.y, box.w, box.h, { metal, fill: it.chalk ? 'board' : 'pit', cross: [split] });
+  drawFrame(s, box.x, box.y, box.w, box.h, { metal, fill: it.chalk ? 'board' : 'pit', cross: [split], flat: true });
   pit(s, box.x + RAIL, box.y + RAIL, box.w - RAIL * 2, plan.header);
   const look = badgeFor(SLOTS[i]!, ui.hands);
   const badgeX = box.x + RAIL + 2;
-  drawBadge(s, look, badgeX, box.y + RAIL + Math.ceil((plan.header - BADGE) / 2), st.called !== undefined && gold);
+  drawBadge(s, look, badgeX, box.y + RAIL + Math.ceil((plan.header - BADGE) / 2), down);
   const name = plan.titles[i]!;
   const step = capHeight(name.font) + 2;
   const nameX = Math.floor((badgeX + badgeWidth(look) + box.x + box.w - RAIL) / 2);
   const nameY = box.y + RAIL + Math.floor((plan.header - (name.lines.length * step - 2)) / 2);
-  name.lines.forEach((l, n) => drawText(s, l, nameX, nameY + n * step, { font: name.font, align: 'center', style: it.trick?.used ? 'dim' : 'bone' }));
+  name.lines.forEach((l, n) =>
+    drawText(s, l, nameX, nameY + n * step, { font: name.font, align: 'center', style: it.trick?.used ? 'dim' : 'bone' }),
+  );
   const inner = {
     x: box.x + RAIL,
     y: box.y + split + RAIL,
@@ -146,32 +173,37 @@ function card(ui: Ui, st: PlayCallState, plan: PlayCallLayout, i: number, box: R
     h: box.h - split - RAIL * 2,
   };
   const plaqueH = capHeight(ui.fine) + 9;
-  const overlap = plaqueH - RAIL - 1;
-  if (it.chalk) {
-    const drawn = ui.calm ? 1 : (st.since - 0.2 - i * 0.05) / 0.45;
-    drawChalk(s, it.chalk, { ...inner, h: inner.h - overlap }, drawn);
-  } else if (it.trick) trick(ui, it, { ...inner, h: inner.h - overlap });
+  if (it.chalk) drawChalk(s, it.chalk, { ...inner, h: inner.h - (plaqueH - RAIL - 1) }, drawn);
+  else if (it.trick) trick(ui, it, inner);
+  if (!it.tag) return;
   const plaqueW = Math.min(snap(box.w - 40), snapUp(textWidth(ui.fine, it.tag) + 36));
   drawPlaque(s, box.x + Math.floor((box.w - plaqueW) / 2), box.y + box.h - plaqueH + 2, plaqueW, plaqueH, metal);
   drawText(s, it.tag, box.x + Math.floor(box.w / 2), box.y + box.h - plaqueH + 6, { font: ui.fine, align: 'center' });
 }
 
+/** A dirty trick: its picture and the whole sentence about it, side by side on wide cards. */
 function trick(ui: Ui, it: PlayCard, box: Rect): void {
   const sheet = ui.art.get('tricks');
   const { icon, blurb, used } = it.trick!;
   const wide = box.w >= 180;
   const size = 40;
-  const lineH = capHeight(ui.fine) + 3;
-  const textW = wide ? box.w - size - 22 : box.w - 10;
-  const lines = fitText(blurb, textW, [ui.fine], 9).lines.slice(0, wide ? Math.floor(box.h / lineH) : Math.max(0, Math.floor((box.h - size - 4) / lineH)));
-  const blockH = wide ? size : size + 4 + lines.length * lineH;
-  const y = box.y + Math.max(2, Math.floor((box.h - blockH) / 2));
+  const lineH = capHeight(ui.fine) + (wide ? 4 : 2);
+  const textW = wide ? box.w - size - 24 : box.w - 8;
+  const lines = wrap(ui.fine, blurb.replace(/\.$/, '').toUpperCase(), textW);
+  const textH = lines.length * lineH - 2;
+  const blockH = wide ? size : size + 3 + textH;
+  const y = box.y + Math.max(0, Math.floor((box.h - blockH) / 2));
   const x = wide ? box.x + 8 : box.x + Math.floor((box.w - size) / 2);
   if (sheet) ui.s.blit(sheet, x, y, { part: { x: icon * size, y: 0, w: size, h: size } });
-  if (used) ui.s.shade(x, y, size, size, 3);
-  const tx = wide ? x + size + 8 : box.x + Math.floor(box.w / 2);
-  const ty = wide ? box.y + Math.floor((box.h - lines.length * lineH) / 2) + 1 : y + size + 5;
-  lines.forEach((l, n) => drawText(ui.s, l, tx, ty + n * lineH, { font: ui.fine, align: wide ? 'left' : 'center', style: 'dim' }));
+  const tx = wide ? x + size + 9 : box.x + Math.floor(box.w / 2);
+  const ty = wide ? box.y + Math.floor((box.h - textH) / 2) : y + size + 3;
+  lines.forEach((l, n) => drawText(ui.s, l, tx, ty + n * lineH, { font: ui.fine, align: wide ? 'left' : 'center' }));
+  if (!used) return;
+  ui.s.shade(box.x, box.y, box.w, box.h, 3);
+  const w = textWidth('text', 'USED') + 20;
+  const at = x + size / 2;
+  drawPlaque(ui.s, at - Math.floor(w / 2), y + 11, w, 19);
+  drawText(ui.s, 'USED', at, y + 16, { align: 'center' });
 }
 
 function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
@@ -182,7 +214,7 @@ function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
   const dir = directionWidth(ui);
   const words = (long: boolean): [string, string] => [
     tricks ? (long ? 'BACK TO PLAYS' : 'PLAYS') : long ? 'DIRTY TRICKS' : 'TRICKS',
-    long ? 'MORE PLAYS' : 'MORE',
+    long ? (tricks ? 'MORE TRICKS' : 'MORE PLAYS') : 'MORE',
   ];
   const count = tricks ? '' : ` ${st.tricksLeft}`;
   const size = ([a, b]: [string, string]): number =>
@@ -211,16 +243,17 @@ function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
   ];
 }
 
-/** The coach's tip, only where it fits between the two ends. */
+/** The coach's tip, or the rule for tricks, only where it fits between the two ends. */
 function middle(ui: Ui, st: PlayCallState, x0: number, x1: number, mid: number): void {
-  if (st.coach === undefined || st.coach === null || st.showing !== 'plays') return;
-  const words = 'COACH LIKES';
-  const look = badgeFor(SLOTS[st.coach]!, ui.hands);
-  const w = textWidth('small', words) + 6 + badgeWidth(look);
+  if (ui.fine !== 'small') return;
+  const look = st.showing === 'plays' && st.coach !== undefined && st.coach !== null ? badgeFor(SLOTS[st.coach]!, ui.hands) : null;
+  if (st.showing === 'plays' && !look) return;
+  const words = look ? 'COACH LIKES' : 'EACH ONCE A HALF';
+  const w = textWidth('small', words) + (look ? 6 + badgeWidth(look) : 0);
   if (x1 - x0 < w + 8) return;
   const x = Math.floor((x0 + x1 - w) / 2);
   drawText(ui.s, words, x, mid - 4, { font: 'small', style: { face: [GOLD[2]!, GOLD[2]!, GOLD[3]!] } });
-  drawBadge(ui.s, look, x + w - badgeWidth(look), mid - 9);
+  if (look) drawBadge(ui.s, look, x + w - badgeWidth(look), mid - 9);
 }
 
 /** Seconds left to call a play, on a small plate that hangs from the score bar. */

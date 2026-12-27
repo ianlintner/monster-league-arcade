@@ -1,0 +1,145 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Art } from './art';
+import { layoutBanner } from './banner';
+import { capHeight, textWidth } from './font';
+import { KNOB, TILE } from './frame';
+import { layoutMatchUp } from './matchup';
+import { METER_STEP, METER_W, PLATE_W } from './scenery';
+import { MENU_ART } from './menus';
+import { HUD_ART } from './hud';
+import { drawPause, layoutPause } from './pause';
+import { drawPlayCall, layoutPlayCall, type PlayCallState } from './playcall';
+import { drawResult, layoutResult } from './result';
+import { drawArenaSelect, drawTeamSelect, layoutArenaSelect, layoutTeamSelect } from './select';
+import type { Rect } from './surface';
+import { drawMatchUp } from './matchup';
+import { TEAM_IDS } from './teams';
+import { WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
+import { TEXT_CSS, TOUCH_CSS, type Hot, type Ui } from './ui';
+
+let art: Art;
+beforeAll(async () => {
+  art = testArt();
+  await art.load([...MENU_ART, ...HUD_ART]);
+});
+
+const inside = (ui: Ui, b: Rect, edge = 0): boolean =>
+  b.x - edge >= 0 && b.y - edge >= 0 && b.x + b.w + edge <= ui.w && b.y + b.h + edge <= ui.h;
+const apart = (a: Rect, b: Rect): boolean =>
+  a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+
+const NAMES = ['BOOTLEG BANSHEE', 'DEEP CROSSING COFFIN', 'FLEA-FLICKER FRIGHT'];
+const card = (title: string) => ({
+  title,
+  tag: 'DEEP',
+  chalk: { ours: [{ x: 0, y: -2 }], theirs: [{ x: 0, y: 2 }], routes: [] },
+});
+const call: PlayCallState = {
+  cards: [card(NAMES[0]!), card(NAMES[1]!), card(NAMES[2]!)],
+  gold: 1,
+  coach: 1,
+  showing: 'plays',
+  tricksLeft: 6,
+  playClock: 25,
+  since: 9,
+};
+const rows = ['TOTAL YARDS', 'RUSHING', 'PASSING', 'FIRST DOWNS', 'TURNOVERS', 'CASUALTIES'].map(
+  (label) => ({ label, home: 312, away: 9, best: 'high' as const }),
+);
+
+describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s', (_, size) => {
+  const make = (): Ui => uiFor(size, art, handsFor(size));
+  /** Finger targets: large enough on every device, inside the picture. */
+  const fingers = (ui: Ui, hots: readonly Hot[]): void => {
+    for (const h of hots) {
+      expect(h.box.w * ui.css, h.id).toBeGreaterThanOrEqual(TOUCH_CSS);
+      expect(h.box.h * ui.css, h.id).toBeGreaterThanOrEqual(TOUCH_CSS);
+      expect(inside(ui, h.box), h.id).toBe(true);
+    }
+  };
+
+  it('shows the three cards and the strip completely, clear of each other and of the score', () => {
+    const ui = make();
+    const at = layoutPlayCall(ui, NAMES);
+    const all = [...at.cards, at.strip];
+    for (const b of all) expect(inside(ui, b, KNOB)).toBe(true);
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+    // score bar, play clock below it, and the lifted golden card
+    for (const c of at.cards) expect(c.y).toBeGreaterThanOrEqual(28 + 6);
+    for (const c of at.cards) expect([c.w % TILE, c.h % TILE]).toEqual([0, 0]);
+    // every title fits between its badge and the frame
+    for (const t of at.titles) expect(t.width).toBeLessThanOrEqual(at.cards[0]!.w - 10 - 17 - 4);
+    fingers(ui, drawPlayCall(ui, call));
+  });
+
+  it('keeps small print at 8 game pixels and 12 CSS pixels or more', () => {
+    const ui = make();
+    expect(capHeight(ui.fine)).toBeGreaterThanOrEqual(8);
+    expect(capHeight(ui.fine) * ui.css).toBeGreaterThanOrEqual(TEXT_CSS);
+  });
+
+  it('keeps banners inside, whatever they say', () => {
+    const ui = make();
+    for (const words of ['TOUCHDOWN!', 'FIELD GOAL!', 'INTERCEPTED!', 'GOAL!']) {
+      const at = layoutBanner(ui, { kind: 'touchdown', team: 'reapers', words });
+      expect(inside(ui, at.plate, KNOB), words).toBe(true);
+      expect(at.text.x + at.text.w, words).toBeLessThanOrEqual(at.plate.x + at.plate.w - 5);
+      expect(textWidth(at.font, words)).toBe(at.text.w);
+    }
+  });
+
+  it('fits the match-up, both selections, pause and result', () => {
+    const ui = make();
+    const foot = ui.h - 24;
+    for (const home of TEAM_IDS)
+      for (const away of TEAM_IDS) {
+        const m = layoutMatchUp(ui, home, away);
+        const bars = (h: typeof m.home): Rect => ({ x: h.bars.x, y: h.bars.y, w: PLATE_W, h: 3 * METER_STEP });
+        const plate = (h: typeof m.home): Rect => ({ ...h.plate, w: PLATE_W });
+        const parts = [plate(m.home), bars(m.home), plate(m.away), bars(m.away)];
+        for (const b of parts) expect(inside(ui, b) && b.y + b.h <= foot, `${home} ${away}`).toBe(true);
+        parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+      }
+    fingers(ui, drawMatchUp(ui, { home: 'ghouls', away: 'nightstalkers' }, 9));
+    expect(METER_W).toBeLessThan(PLATE_W);
+
+    for (const step of ['home', 'away'] as const) {
+      const at = layoutTeamSelect(ui, step, 'nightstalkers');
+      const boxes: Rect[] = [...at.cards, { ...at.bars, w: PLATE_W, h: 4 * METER_STEP }, at.stars, { ...at.plate, w: PLATE_W }];
+      if (at.home) boxes.push(at.home);
+      for (const b of boxes) expect(inside(ui, b, 1) && b.y + b.h <= foot, step).toBe(true);
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b), step).toBe(true)));
+      fingers(ui, drawTeamSelect(ui, { step, team: 'reapers', moved: 9 }, 9));
+    }
+
+    const arena = layoutArenaSelect(ui);
+    const spots = [...arena.cards, arena.note];
+    for (const b of spots) expect(inside(ui, b, KNOB) && b.y + b.h <= foot).toBe(true);
+    spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+    fingers(ui, drawArenaSelect(ui, 'brimstone-hellfire-pit'));
+
+    for (const winner of ['home', 'away', null] as const) {
+      const at = layoutResult(ui, winner, rows.length);
+      for (const b of [at.score, at.table]) expect(inside(ui, b, KNOB) && b.y + b.h <= foot, String(winner)).toBe(true);
+      expect(apart(at.score, at.table)).toBe(true);
+      const state = { title: 'FINAL SCORE', home: { team: 'reapers', score: 24 }, away: { team: 'ghouls', score: 17 }, tag: 'WINNER', rows } as const;
+      fingers(ui, drawResult(ui, { ...state, winner }, 9));
+    }
+
+    const pause = { items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'], picked: 1, hints: [{ button: 'A' as const, label: 'DIVE TACKLE' }] };
+    const at = layoutPause(ui, pause);
+    expect(inside(ui, at.menu, KNOB)).toBe(true);
+    if (at.hints) expect(inside(ui, at.hints, KNOB) && apart(at.menu, at.hints)).toBe(true);
+    drawPause(ui, pause, 9);
+  });
+});
+
+it('respects notches and rounded corners', () => {
+  const ui = uiFor([844, 390, 3], art);
+  const plain = layoutPlayCall(ui, NAMES);
+  ui.safe = { top: 0, left: 36, right: 36, bottom: 16 };
+  const at = layoutPlayCall(ui, NAMES);
+  expect(at.strip.x).toBeGreaterThanOrEqual(36);
+  expect(at.strip.x + at.strip.w).toBeLessThanOrEqual(ui.w - 36);
+  expect(plain.strip.y - at.strip.y).toBe(16);
+});

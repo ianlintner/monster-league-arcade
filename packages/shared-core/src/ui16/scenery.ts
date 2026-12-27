@@ -6,7 +6,7 @@ import type { FactionId } from '../factions/index';
 import { grain } from './carve';
 import { BLACK, IRON, PIT, PLUM, ink, shift, type Ink } from './colors';
 import { capHeight, drawText, fitText, textWidth, type FontName, type StyleName } from './font';
-import { KNOB, RAIL, boneBar, cached, drawFrame, drawPlaque, type Metal } from './frame';
+import { KNOB, RAIL, boneBar, cached, drawFrame, drawPlaque, snap, snapUp, type Metal } from './frame';
 import { Surface, type Bitmap, type Rect } from './surface';
 import { teamLook } from './teams';
 import type { Ui } from './ui';
@@ -77,7 +77,7 @@ export function drawCaptain(ui: Ui, team: FactionId, x: number, y: number, floor
 
 export const captainWidth = (ui: Ui, team: FactionId): number => ui.art.get(teamLook(team).captain)?.w ?? 190;
 
-export const PLATE_W = 192;
+export const PLATE_W = 200;
 
 /** Name plate with two lines and bones sticking out at the sides. */
 export function drawNamePlate(ui: Ui, team: FactionId, x: number, y: number, h: 40 | 48, metal: Metal = 'iron', w = PLATE_W): void {
@@ -131,45 +131,51 @@ export function drawMeter(ui: Ui, team: FactionId, label: string, value: number,
   });
 }
 
-/** Lightning from top to bottom: long strokes to the left, short ones back, two thin branches. */
-export function drawBolt(ui: Ui, x: number, y0: number, y1: number, version: number): void {
+/**
+ * Lightning from `from` to `to`: long strokes to one side, short ones back, a few thin branches.
+ * It runs down the picture along `line`, or across it when `across` is set.
+ */
+export function drawBolt(ui: Ui, line: number, from: number, to: number, version: number, across = false): void {
   const { s } = ui;
   const dice = (n: number, seed: number): number => grain(n, version, seed);
-  const points: [number, number][] = [[x + 10, y0]];
-  for (let n = 0, [px, py] = points[0]!; py < y1; n++) {
-    const line = x + 10 - (18 * (py - y0)) / (y1 - y0);
-    const left = n % 2 === 0;
-    px += (left ? -7 - dice(n, 81) * 7 : 4 + dice(n, 81) * 5) + (line - px) * 0.3;
-    py += left ? 12 + dice(n, 82) * 12 : 6 + dice(n, 82) * 8;
-    points.push([Math.round(px), Math.min(y1, Math.round(py))]);
+  /** Points as [sideways, onward]; swapped at the end for a bolt that runs across. */
+  const points: [number, number][] = [[line + 10, from]];
+  for (let n = 0, [side, on] = points[0]!; on < to; n++) {
+    const wish = line + 10 - (18 * (on - from)) / (to - from);
+    const long = n % 2 === 0;
+    side += (long ? -7 - dice(n, 81) * 7 : 4 + dice(n, 81) * 5) + (wish - side) * 0.3;
+    on += long ? 12 + dice(n, 82) * 12 : 6 + dice(n, 82) * 8;
+    points.push([Math.round(side), Math.min(to, Math.round(on))]);
   }
-  const stroke = (thick: number, c: Ink): void => {
-    for (let i = 1; i < points.length; i++) {
-      const [ax, ay] = points[i - 1]!;
-      const [bx, by] = points[i]!;
-      const dx = -Math.floor(thick / 2);
-      s.line(ax + dx, ay, bx + dx, by, c, thick);
-    }
+  const draw = (a: [number, number], b: [number, number], c: Ink, thick: number): void => {
+    const d = Math.floor(thick / 2);
+    if (across) s.line(a[1], a[0] - d, b[1], b[0] - d, c, thick);
+    else s.line(a[0] - d, a[1], b[0] - d, b[1], c, thick);
   };
-  // warm light on whatever is behind, row by row
+  const light = (side: number, on: number, reach: number, add: readonly [number, number, number]): void => {
+    if (across) s.tint(on, side - reach, 1, reach * 2, add);
+    else s.tint(side - reach, on, reach * 2, 1, add);
+  };
   for (let i = 1; i < points.length; i++) {
-    const [ax, ay] = points[i - 1]!;
-    const [bx, by] = points[i]!;
-    for (let y = ay; y < by; y++) {
-      const at = Math.round(ax + ((bx - ax) * (y - ay)) / (by - ay));
-      s.tint(at - 10, y, 20, 1, [1, 0, 0]);
-      s.tint(at - 6, y, 12, 1, [1, 1, 0]);
+    const [a, b] = [points[i - 1]!, points[i]!];
+    // warm light on whatever is behind
+    for (let on = a[1]; on < b[1]; on++) {
+      const side = Math.round(a[0] + ((b[0] - a[0]) * (on - a[1])) / (b[1] - a[1]));
+      light(side, on, 10, [1, 0, 0]);
+      light(side, on, 6, [1, 1, 0]);
     }
     // a thin branch from some of the outer corners
-    if (i % 4 === 3) {
-      const reach = 8 + Math.floor(dice(i, 86) * 9);
-      s.line(ax, ay, ax - Math.floor(reach * 0.7), ay + reach, ink('610'), 2);
-      s.line(ax, ay, ax - Math.floor(reach * 0.35), ay + Math.floor(reach / 2), ink('750'), 1);
-    }
+    if (i % 4 !== 3) continue;
+    const reach = 8 + Math.floor(dice(i, 86) * 9);
+    draw(a, [a[0] - Math.floor(reach * 0.7), a[1] + reach], ink('610'), 2);
+    draw(a, [a[0] - Math.floor(reach * 0.35), a[1] + Math.floor(reach / 2)], ink('750'), 1);
   }
-  stroke(5, ink('610'));
-  stroke(3, ink('740'));
-  stroke(2, ink('775'));
+  for (const [thick, c] of [
+    [5, ink('610')],
+    [3, ink('740')],
+    [2, ink('775')],
+  ] as const)
+    for (let i = 1; i < points.length; i++) draw(points[i - 1]!, points[i]!, c, thick);
 }
 
 const BELT = 512;
@@ -205,14 +211,16 @@ export function drawFog(ui: Ui, y: number, depth: number, t: number): void {
   for (let x = -move; x < ui.w; x += BELT) ui.s.blit(belt, x, y);
 }
 
-/** Headline on a hanging plate at the top middle. Returns its box. */
-export function drawTitle(ui: Ui, text: string, dy = 0): Rect {
-  const font: FontName = textWidth('head', text) + 40 <= ui.w ? 'head' : 'text';
-  const w = Math.ceil((textWidth(font, text) + 28) / 8) * 8;
-  const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  const y = ui.safe.top + KNOB + 1 + dy;
-  drawFrame(ui.s, x, y, w, 32, { fill: 'pit' });
-  drawText(ui.s, text, x + Math.floor(w / 2), y + RAIL + (font === 'head' ? 3 : 6), {
+/** Headline on a hanging plate. Returns its box; without a place it hangs at the top middle. */
+export function drawTitle(ui: Ui, text: string, o: { mid?: number; y?: number; room?: number; metal?: Metal } = {}): Rect {
+  const room = o.room ?? ui.w - 16;
+  const font: FontName = textWidth('head', text) + 24 <= room ? 'head' : 'text';
+  const w = Math.min(snap(room), snapUp(textWidth(font, text) + 28));
+  const mid = o.mid ?? Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
+  const x = mid - Math.floor(w / 2);
+  const y = o.y ?? ui.safe.top + KNOB + 1;
+  drawFrame(ui.s, x, y, w, 32, { fill: 'pit', metal: o.metal });
+  drawText(ui.s, text, mid, y + (font === 'head' ? 8 : 11), {
     font,
     style: font === 'head' ? 'stone' : 'bone',
     align: 'center',

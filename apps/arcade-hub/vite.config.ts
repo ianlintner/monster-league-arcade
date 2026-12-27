@@ -1,5 +1,5 @@
 import { resolve, join, sep, extname } from 'node:path';
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 const root = import.meta.dirname;
@@ -59,6 +59,15 @@ function copyRepoAssets(): Plugin {
   };
 }
 
+/** Workshop pages under `lab/`. They are built only with `VITE_LAB=1` and never shipped. */
+function labPages(): Record<string, string> {
+  if (process.env.VITE_LAB !== '1') return {};
+  const pages = readdirSync(resolve(root, 'lab')).filter((name) => name.endsWith('.html'));
+  return Object.fromEntries(
+    pages.map((name) => [`lab-${name.slice(0, -5)}`, resolve(root, 'lab', name)]),
+  );
+}
+
 export default defineConfig({
   root,
   base: '/',
@@ -71,6 +80,7 @@ export default defineConfig({
         hub: resolve(root, 'index.html'),
         football: resolve(root, 'football/index.html'),
         hockey: resolve(root, 'hockey/index.html'),
+        ...labPages(),
       },
     },
   },
