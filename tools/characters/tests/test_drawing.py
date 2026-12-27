@@ -70,7 +70,6 @@ class Marks(unittest.TestCase):
             meta,
             joints,
             view.basis(facing, st["camera"]),
-            {},
             {"ink": 1, "trim1": 8},
             1.0,
         )

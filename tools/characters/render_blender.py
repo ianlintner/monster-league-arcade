@@ -122,12 +122,9 @@ class Camera:
 
     def shoot(self, joints, direction, shot):
         basis = view.basis(direction, self.st["camera"])
-        nudge = view.snap(joints, basis, self.cell, self.st.get("snap", view.SNAP))
+        joints = view.placed(joints, basis, self.cell, self.st)
         for o in self.objs:
-            j = o["joint"]
-            m = joints[j].copy()
-            m[:3, 3] += nudge.get(j, (0, 0, 0))
-            o.matrix_world = Matrix(m.tolist())
+            o.matrix_world = Matrix(joints[o["joint"]].tolist())
             o.hide_render = not moves.shows(o["part"], shot)
         self.cam.matrix_world = Matrix(view.camera_matrix(basis, self.cell).tolist())
         self.sun.matrix_world = Matrix(view.sun_matrix(basis, self.st["camera"]["light"]).tolist())

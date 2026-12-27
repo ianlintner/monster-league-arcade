@@ -75,12 +75,6 @@ def write_sheet(path, frames, colours, width=1024):
     return [[*places[k], box.shape[1], box.shape[0], *foot] for k, (box, foot) in zip(which, frames)]
 
 
-def grip(st, cid, move, f, facing, size):
-    """Where a held ball sits, from the foot point, and whether it covers the body (1) or hides behind it (0)."""
-    x, y, front = scene.hand_at(cid, move, f, facing, size, (0, 0), st=st)
-    return [round(float(x)), round(float(y)), int(front)]
-
-
 def about(move, st):
     """Timing and events of a move."""
     clip = moves.clip(move, st)
@@ -140,12 +134,13 @@ def write_size(path, cid, st, names, size):
     """The sheet of one drawn size. Returns the numbers of its frames: facing by facing, frame by frame, in one row."""
     flat, keys, held = [], [], []
     for move in names:
-        a, meta = preview.finished(cid, move, size, st, FACINGS)
+        samples, meta = facts.load(cid, move, size, st)
+        a = preview.finish(samples, meta, st, FACINGS)
         for d, facing in enumerate(FACINGS):
-            for f in range(len(a)):
+            for f, shot in enumerate(moves.clip(move, st)):
                 flat.append(trim(a[f, d], meta["cell"]["anchor"]))
                 keys.append(move)
-                held.append(grip(st, cid, move, f, facing, size))
+                held.append(scene.held_ball(st, shot["pose"], facing, facts.one(samples, meta, f, facing), meta))
     frames = {move: [] for move in names}
     for move, place, ball in zip(keys, write_sheet(path, flat, st["palette"]["home"]), held):
         frames[move] += [int(v) for v in place + ball]

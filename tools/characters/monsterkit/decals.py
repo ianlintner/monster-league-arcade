@@ -44,16 +44,14 @@ USUAL = {"spot": {"size": [1, 1]}, "number": {"joint": "chest", "slot": "trim1"}
 class Marker:
     """Draws one monster's marks on one picture."""
 
-    def __init__(self, slots, facts, meta, joints, basis, nudge, names, size):
+    def __init__(self, slots, facts, meta, joints, basis, names, size):
         self.out, self.part, self.cover = slots, facts["part"], facts["cover"]
-        self.parts, self.joints, self.basis, self.nudge = meta["parts"], joints, basis, nudge
+        self.parts, self.joints, self.basis = meta["parts"], joints, basis
         self.cell, self.slot, self.size = meta["cell"], names, size
 
     def place(self, joint, point):
         m = self.joints[joint]
-        return view.to_pixels(
-            m[:3, :3] @ np.array(point, float) + m[:3, 3] + self.nudge.get(joint, 0), self.basis, self.cell
-        )[0]
+        return view.to_pixels(m[:3, :3] @ np.array(point, float) + m[:3, 3], self.basis, self.cell)[0]
 
     def facing(self, joint, out):
         n = self.joints[joint][:3, :3] @ np.array(out, float)
@@ -181,9 +179,9 @@ class Marker:
 def draw(slots, facts, meta, settings, joints, direction, size):
     """All marks of the settings file, in order, on top of a finished picture."""
     basis = view.basis(direction, settings["camera"])
-    nudge = view.snap(joints, basis, meta["cell"], settings.get("snap", view.SNAP))
+    joints = view.placed(joints, basis, meta["cell"], settings)
     names = {n: i + 1 for i, n in enumerate(settings["palette"]["slots"])}
-    m = Marker(slots.copy(), facts, meta, joints, basis, nudge, names, size)
+    m = Marker(slots.copy(), facts, meta, joints, basis, names, size)
     for d in settings.get("marks", []):
         kind = d.get("kind", "spot")
         d = {"kind": kind, **USUAL.get(kind, {}), **d}

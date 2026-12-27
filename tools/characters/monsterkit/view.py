@@ -9,6 +9,7 @@ from .rig import rz
 # Degrees clockwise on screen from "running up the picture".
 HEADINGS = {"S": 180, "SE": 135, "E": 90, "NE": 45, "N": 0, "NW": -45, "W": -90, "SW": -135}
 SIZES = [1, 0.88, 0.76, 0.64]  # drawn sizes for distance, each one sampled on its own
+AWAY = 300  # from the camera to the body's origin
 # Rigid lumps that move by whole pixels only, so their pixels do not boil while they travel.
 SNAP = {
     "head~": ["head", "jaw"],
@@ -61,9 +62,23 @@ def snap(joints, b, cell_, groups):
     return out
 
 
+def placed(joints, b, cell_, settings):
+    """The joints where they are drawn: every lump nudged onto whole pixels."""
+    nudge = snap(joints, b, cell_, settings.get("snap", SNAP))
+    out = {k: m.copy() for k, m in joints.items()}
+    for k, shift in nudge.items():
+        out[k][:3, 3] += shift
+    return out
+
+
+def closeness(depth, cell_):
+    """Sampled depth on the scale of ``to_pixels``: how much nearer than the body's origin, in pixels."""
+    return (AWAY - depth.astype(float)) * cell_["px"]
+
+
 def camera_matrix(b, cell_):
     (w, h), (ax, ay), size = cell_["size"], cell_["anchor"], cell_["px"]
-    centre = b[0] * (-(ax - w / 2) / size) + b[1] * ((ay - h / 2) / size) + b[2] * 300
+    centre = b[0] * (-(ax - w / 2) / size) + b[1] * ((ay - h / 2) / size) + b[2] * AWAY
     m = np.eye(4)
     m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = b[0], b[1], b[2], centre
     return m

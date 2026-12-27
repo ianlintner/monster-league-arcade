@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from . import moves, preview, view
+from . import moves, view
 from .rig import Rig
 
 
@@ -39,17 +39,35 @@ def put(pic, slots, pal, anchor, at):
 
 
 GRIP = (0, 1.8, -4.4)  # middle of a held ball, seen from the wrist
+BALL = 5  # half a ball in pixels at full size, between its long and its short side
 
 
-def hand_at(cid, move, f, d, size, at, side="R", st=None):
-    """Picture position of a hand when the sprite's feet stand on ``at``, and whether it is in front."""
-    st = st or preview.settings(cid)
-    joints = Rig(st["body"]).solve(moves.seen_from(moves.clip(move, st)[f]["pose"], view.HEADINGS[d]))
-    cell, basis = view.cell(st, size), view.basis(d, st["camera"])
-    m = joints["hand" + side]
-    p = view.to_pixels(m[:3, :3] @ np.array(GRIP) + m[:3, 3], basis, cell)[0]
-    chest = view.to_pixels(joints["chest"][:3, 3], basis, cell)[0]
-    return p[0] - cell["anchor"][0] + at[0], p[1] - cell["anchor"][1] + at[1], p[2] > chest[2] - 4 * size
+def held_ball(st, pose, d, one, meta):
+    """Where a ball in the right hand goes: ``[x, y, in front]``, its middle counted from the foot point.
+
+    The game draws it whole, after the body or before it. The samples of the same picture say what is nearer at each
+    pixel of the ball. It goes in front when nothing but the hand that holds it covers its middle, and when that gets
+    more of its pixels right than hiding it. With nothing at all behind it, the fingers may lie over it.
+    """
+    cell, b = meta["cell"], view.basis(d, st["camera"])
+    joints = view.placed(Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[d])), b, cell, st)
+    hand = joints["handR"]
+    x, y, close = view.to_pixels(hand[:3, :3] @ np.array(GRIP) + hand[:3, 3], b, cell)[0]
+    h, w = one["part"].shape
+    yy, xx = np.mgrid[0:h, 0:w] + 0.5
+    dome = np.sqrt(np.maximum((BALL * meta["size"]) ** 2 - (xx - x) ** 2 - (yy - y) ** 2, 0))
+    body, ahead = one["cover"] > 127, view.closeness(one["depth"], cell) - close
+    holds = np.isin(one["part"], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
+    under = body & (dome > 0)
+    over = under & (ahead > dome)
+    if (body & ~holds & (ahead > 0))[int(y), int(x)]:
+        front = False
+    elif (under & ~over).any():
+        front = (over & ~holds).sum() <= (under & ~over).sum()
+    else:
+        front = not over.any()
+    ax, ay = cell["anchor"]
+    return [round(float(x - ax)), round(float(y - ay)), int(front)]
 
 
 def enlarge(pic, k):
