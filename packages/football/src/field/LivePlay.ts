@@ -452,16 +452,11 @@ export class LivePlay {
     const steerMag = Math.hypot(this.steerX, this.steerY);
     if (steerMag > 0.1) {
       const steer = { x: this.steerX / steerMag, y: this.steerY / steerMag };
-      const route = this.input.carrierRoute;
-      const wp = route[this.waypointIndex];
       const pushingDownfield = steer.x > 0.35 && Math.abs(steer.y) < steer.x;
-      if (pushingDownfield && wp && wp.x > this.carrier.x) {
+      if (pushingDownfield) {
         // Keep the lane the play design picked, including waypoint progress so
         // releasing the stick later resumes at the right point of the route.
-        const lane = this.routeHeadingForCarrier();
-        // A neutral heading means the final waypoint was reached: hand control
-        // back to the stick rather than freezing the carrier at the spot.
-        if (Math.hypot(lane.x, lane.y) > 0.1) return lane;
+        return this.routeHeadingForCarrier();
       }
       return steer;
     }
