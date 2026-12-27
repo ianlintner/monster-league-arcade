@@ -75,10 +75,15 @@ export function growGrass(s: Surface, top: number): void {
     const slide = Math.floor(grain(y, 4, 62) * 8);
     for (let x = 0; x < s.w; x++) {
       const c = s.get(x, y);
-      if (PAINT.has(c)) s.set(x, y, grain(x, y, 59) > 0.8 ? ink('332') : ink(near > 0.3 ? '554' : '443'));
+      if (PAINT.has(c))
+        s.set(x, y, grain(x, y, 59) > 0.8 ? ink('332') : ink(near > 0.3 ? '554' : '443'));
       // flecks two pixels wide, gathered into soft patches
       else if (GROUND.has(c))
-        s.set(x, y, turf(grain((x + slide) >> 1, y, 60) * 0.7 + grain(x >> 4, y >> 2, 61) * 0.3, near));
+        s.set(
+          x,
+          y,
+          turf(grain((x + slide) >> 1, y, 60) * 0.7 + grain(x >> 4, y >> 2, 61) * 0.3, near),
+        );
     }
   }
   for (let y = top + 7, n = 0; y < s.h + 4; n++) {
@@ -111,13 +116,18 @@ export function drawBank(s: Surface, mid: number, y: number, half: number): void
       for (let r = crest(x); r < out.h; r++) {
         const down = r - crest(x);
         const g = grain(x >> 1, r, 67);
-        out.set(x, r, down === 0 ? ink('110') : down < 3 && g > 0.6 ? ink('210') : g > 0.7 ? BLACK : PLUM);
+        out.set(
+          x,
+          r,
+          down === 0 ? ink('110') : down < 3 && g > 0.6 ? ink('210') : g > 0.7 ? BLACK : PLUM,
+        );
       }
     for (let x = -4, n = 0; x < wide; n++) {
       const g = grain(n, 5, 68);
       const tuft = TUFTS[g > 0.78 ? 4 : g > 0.42 ? 3 : g > 0.18 ? 2 : 1]!;
       const foot = crest(Math.max(0, Math.min(wide - 1, x + (tuft.w >> 1))));
-      if (foot < out.h) out.blit(tuft, x, foot - tuft.h + 3, { flipX: g * 10 - Math.floor(g * 10) > 0.5 });
+      if (foot < out.h)
+        out.blit(tuft, x, foot - tuft.h + 3, { flipX: g * 10 - Math.floor(g * 10) > 0.5 });
       x += Math.round(tuft.w * (0.55 + g * 0.3));
     }
     return out;
