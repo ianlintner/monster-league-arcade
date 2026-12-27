@@ -4,7 +4,15 @@
  */
 import { ARENAS, getArena, getFaction, type ArenaId, type FactionId } from '../factions/index';
 import { drawCrest } from './crest';
-import { capHeight, drawText, fitText, textWidth, wrap, type FontName, type StyleName } from './font';
+import {
+  capHeight,
+  drawText,
+  fitText,
+  textWidth,
+  wrap,
+  type FontName,
+  type StyleName,
+} from './font';
 import { KNOB, RAIL, drawFrame, drawPlaque, pit, snap } from './frame';
 import { drawNamePlate, plateWidth } from './nameplate';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
@@ -118,10 +126,20 @@ export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
   const at = layoutTeamSelect(ui, st.step, st.team);
   const faction = getFaction(st.team);
   drawBackdrop(ui, Math.round(ui.h * 0.295), 1);
-  const slide = ui.calm ? 0 : Math.round((1 - ease(st.moved / 0.22)) * ui.w * 0.5) * (at.hero.right ? 1 : -1);
+  const slide = ui.calm
+    ? 0
+    : Math.round((1 - ease(st.moved / 0.22)) * ui.w * 0.5) * (at.hero.right ? 1 : -1);
   drawCaptain(ui, st.team, at.hero.x + slide, at.hero.y, at.plate.y + 24, at.hero.right);
   drawFog(ui, at.plate.y - 6, 40, t);
-  drawNamePlate(ui, st.team, at.plate.x + Math.round(slide / 3), at.plate.y, at.plate.h, 'steel', at.plate.w);
+  drawNamePlate(
+    ui,
+    st.team,
+    at.plate.x + Math.round(slide / 3),
+    at.plate.y,
+    at.plate.h,
+    'steel',
+    at.plate.w,
+  );
   if (!ui.portrait) {
     const kind = faction.species.toUpperCase();
     const w = textWidth('text', kind) + 26;
@@ -133,7 +151,16 @@ export function drawTeamSelect(ui: Ui, st: TeamSelectState, t: number): Hot[] {
   const hots = at.cards.map((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, at.bars.y));
   teamRatings(st.team).forEach((r, i) => {
     const fill = ui.calm ? 1 : ease((st.moved - i * 0.04) / 0.3);
-    drawMeter(ui, st.team, r.label, r.value, at.bars.x, at.bars.y + i * meterStep(ui), at.bars.w, fill);
+    drawMeter(
+      ui,
+      st.team,
+      r.label,
+      r.value,
+      at.bars.x,
+      at.bars.y + i * meterStep(ui),
+      at.bars.w,
+      fill,
+    );
   });
   stars(ui, st.team, at.stars);
   if (at.home) homeField(ui, faction.homeArena, at.home);
@@ -154,7 +181,10 @@ function crestCard(ui: Ui, st: TeamSelectState, id: FactionId, box: Rect, below:
     // a tag that hangs below the card, clear of the face and of the ratings
     const tag = Math.min(y + box.h - 7, below - 19);
     drawPlaque(s, box.x + 5, tag, box.w - 10, 18);
-    drawText(s, 'YOU', box.x + Math.floor(box.w / 2) + 1, tag + 4, { align: 'center', style: 'gold' });
+    drawText(s, 'YOU', box.x + Math.floor(box.w / 2) + 1, tag + 4, {
+      align: 'center',
+      style: 'gold',
+    });
   }
   return hot(ui, `team:${id}`, box);
 }
@@ -175,14 +205,24 @@ function stars(ui: Ui, id: FactionId, box: Rect): void {
 function postcard(ui: Ui, id: ArenaId, view: Rect, dim: number): void {
   const pic = ui.art.get(`arena-${id}`);
   if (!pic) return;
-  const part = { x: Math.floor((pic.w - view.w) / 2), y: Math.floor((pic.h - view.h) / 2), w: view.w, h: view.h };
+  const part = {
+    x: Math.floor((pic.w - view.w) / 2),
+    y: Math.floor((pic.h - view.h) / 2),
+    w: view.w,
+    h: view.h,
+  };
   ui.s.blit(pic, view.x, view.y, { part });
   if (dim) ui.s.shade(view.x, view.y, view.w, view.h, dim);
 }
 
 function homeField(ui: Ui, id: ArenaId, box: Rect): void {
   drawFrame(ui.s, box.x, box.y, box.w, box.h, { fill: 'pit' });
-  postcard(ui, id, { x: box.x + RAIL, y: box.y + RAIL, w: box.w - RAIL * 2, h: box.h - RAIL * 2 }, 0);
+  postcard(
+    ui,
+    id,
+    { x: box.x + RAIL, y: box.y + RAIL, w: box.w - RAIL * 2, h: box.h - RAIL * 2 },
+    0,
+  );
   const name = getArena(id).name.toUpperCase();
   const w = textWidth('text', name) + 24;
   const x = box.x + Math.floor((box.w - w) / 2);
@@ -266,11 +306,22 @@ function arenaCard(ui: Ui, id: ArenaId, at: ArenaSelectLayout, box: Rect, on: bo
     const split = RAIL + at.header;
     drawFrame(s, box.x, y, box.w, box.h, { metal, fill: 'pit', cross: [split] });
     pit(s, box.x + RAIL, y + RAIL, box.w - RAIL * 2, at.header);
-    paint({ x: box.x + RAIL, y: y + split + RAIL, w: box.w - RAIL * 2, h: box.h - split - RAIL * 2 });
+    paint({
+      x: box.x + RAIL,
+      y: y + split + RAIL,
+      w: box.w - RAIL * 2,
+      h: box.h - split - RAIL * 2,
+    });
     const fit = fitText(name, box.w - RAIL * 2 - 6, ['text', 'small'], 2);
     const step = capHeight(fit.font) + 2;
     const top = y + RAIL + Math.floor((at.header - fit.lines.length * step + 2) / 2);
-    fit.lines.forEach((l, i) => drawText(s, l, box.x + Math.floor(box.w / 2), top + i * step, { font: fit.font, align: 'center', style }));
+    fit.lines.forEach((l, i) =>
+      drawText(s, l, box.x + Math.floor(box.w / 2), top + i * step, {
+        font: fit.font,
+        align: 'center',
+        style,
+      }),
+    );
   }
   return hot(ui, `arena:${id}`, { ...box, y });
 }
@@ -297,5 +348,11 @@ function note(ui: Ui, arena: ArenaId, box: Rect): void {
   }
   const step = capHeight(lines[0]![2]) + 4;
   const top = box.y + Math.floor((box.h - lines.length * step + 4) / 2);
-  lines.forEach(([l, style, font], i) => drawText(ui.s, l, box.x + Math.floor(box.w / 2), top + i * step, { font, align: 'center', style }));
+  lines.forEach(([l, style, font], i) =>
+    drawText(ui.s, l, box.x + Math.floor(box.w / 2), top + i * step, {
+      font,
+      align: 'center',
+      style,
+    }),
+  );
 }

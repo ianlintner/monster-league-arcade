@@ -75,7 +75,10 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
     });
   const total = list.reduce((a, b) => a + b.w, 0);
   const room = snap(ui.w - ui.safe.left - ui.safe.right - (KNOB + 3) * 2);
-  const gap = Math.max(4, Math.min(30, Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length))));
+  const gap = Math.max(
+    4,
+    Math.min(30, Math.floor((room - total - RAIL * 2 - 12) / Math.max(1, list.length))),
+  );
   const need = snapUp(total + gap * (list.length - 1) + RAIL * 2 + 22);
   const mid = Math.floor((ui.w + ui.safe.left - ui.safe.right) / 2);
   const y = ui.h - ui.safe.bottom - h - KNOB - 1;
@@ -94,7 +97,8 @@ export function drawFooter(ui: Ui, prompts: readonly Prompt[]): Hot[] {
     drawText(ui.s, p.label, x + badge + 5, line - 5);
     if (p.button) hots.push(hot(ui, p.button, { x: x - 2, y, w: size + 4, h }));
     x += size;
-    if (i < list.length - 1 && gap >= 16) ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);
+    if (i < list.length - 1 && gap >= 16)
+      ui.s.blit(boneUpright(h + 2), x + Math.floor(gap / 2) - 4, y - 1);
     x += gap;
   });
   return hots;

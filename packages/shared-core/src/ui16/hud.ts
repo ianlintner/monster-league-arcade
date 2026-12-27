@@ -196,8 +196,10 @@ export class MatchHud implements Screen {
   private cards(open: Open): PlayCallState {
     const page = this.page(open);
     const { call, showing } = open;
-    const coach = showing === 'plays' && call.coach ? page.findIndex((c) => c.id === call.coach) : -1;
-    const slot = open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
+    const coach =
+      showing === 'plays' && call.coach ? page.findIndex((c) => c.id === call.coach) : -1;
+    const slot =
+      open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
     return {
       cards: [page[0].card, page[1].card, page[2].card],
       gold: slot,
@@ -227,7 +229,8 @@ export class MatchHud implements Screen {
     if (open.showing === 'plays') {
       open.called = { slot, at: this.clock };
       open.call.onPlay(choice.id);
-    } else if (!choice.card.trick?.used && open.call.onTrick(choice.id)) open.trick = { slot, at: this.clock };
+    } else if (!choice.card.trick?.used && open.call.onTrick(choice.id))
+      open.trick = { slot, at: this.clock };
   }
 
   private get items(): PauseItem[] {

@@ -84,7 +84,13 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
     const plateY = footer - 48 - 27;
     const scoreY = top + 32 + gap;
     return {
-      hero: { mid: cols.hero, w: plateWidth(cols.heroW), room: cols.heroW, plateY, captainY: Math.max(1, plateY + 14 - 150) },
+      hero: {
+        mid: cols.hero,
+        w: plateWidth(cols.heroW),
+        room: cols.heroW,
+        plateY,
+        captainY: Math.max(1, plateY + 14 - 150),
+      },
       title: { mid, y: top, room: cols.sideW - 12 },
       score: { x, y: scoreY, w, h: SCORE_H },
       table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
@@ -109,7 +115,8 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
 
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 /** Numbers count up while the screen opens. */
-const rolling = (ui: Ui, n: number, t: number): number => (ui.calm ? n : Math.round(n * ease((t - 0.25) / 0.8)));
+const rolling = (ui: Ui, n: number, t: number): number =>
+  ui.calm ? n : Math.round(n * ease((t - 0.25) / 0.8));
 
 export function drawResult(ui: Ui, st: ResultState, t: number): Hot[] {
   const at = layoutResult(ui, st.winner, st.rows.length);
@@ -128,14 +135,25 @@ function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
   const slide = ui.calm ? 0 : Math.round((1 - ease(t / 0.35)) * ui.w * 0.5) * (right ? 1 : -1);
   if (st.winner) {
     const { team } = st[st.winner];
-    drawCaptain(ui, team, mid - Math.floor(captainWidth(ui, team) / 2) + slide, captainY, plateY + 24, right);
+    drawCaptain(
+      ui,
+      team,
+      mid - Math.floor(captainWidth(ui, team) / 2) + slide,
+      captainY,
+      plateY + 24,
+      right,
+    );
     drawFog(ui, plateY - 6, 40, t);
     drawNamePlate(ui, team, mid - plateW / 2, plateY, h, 'gold', plateW);
   } else {
     // nobody won: both captains look at each other from their own frames
     const w = Math.min(112, snap((at.hero.room - 12) / 2));
     const low = plateY + 10;
-    const box = { y: low - snap(low - Math.max(6, captainY)), w, h: snap(low - Math.max(6, captainY)) };
+    const box = {
+      y: low - snap(low - Math.max(6, captainY)),
+      w,
+      h: snap(low - Math.max(6, captainY)),
+    };
     portrait(ui, st.home.team, { ...box, x: mid - 4 - w + slide }, false);
     portrait(ui, st.away.team, { ...box, x: mid + 4 - slide }, true);
     drawTitle(ui, st.tag, { mid, y: plateY + 2, room: plateW, metal: 'gold' });
@@ -165,7 +183,10 @@ function portrait(ui: Ui, team: FactionId, box: Rect, right: boolean): void {
   if (!pic) return;
   const air = 5;
   const h = Math.min(pic.h, view.h - air);
-  s.blit(pic, view.x, view.y + view.h - h, { flipX: right, part: { x: FACE_X - Math.floor(view.w / 2), y: 0, w: view.w, h } });
+  s.blit(pic, view.x, view.y + view.h - h, {
+    flipX: right,
+    part: { x: FACE_X - Math.floor(view.w / 2), y: 0, w: view.w, h },
+  });
 }
 
 /** Two rows: head, short name, big score. The side that is behind steps back. */
@@ -183,7 +204,10 @@ function scores(ui: Ui, st: ResultState, box: Rect, t: number): void {
     const { font, width } = fitText(nick, room, ['head', 'text', 'small']);
     // very narrow windows: the crest says who it is
     if (width <= room)
-      drawText(s, nick, box.x + 47, y + Math.floor((35 - capHeight(font)) / 2), { font, style: font === 'head' ? 'stone' : 'bone' });
+      drawText(s, nick, box.x + 47, y + Math.floor((35 - capHeight(font)) / 2), {
+        font,
+        style: font === 'head' ? 'stone' : 'bone',
+      });
     drawText(s, String(rolling(ui, score, t)), box.x + box.w - 13, y + 2, {
       font: 'mega',
       align: 'right',
@@ -212,16 +236,21 @@ function table(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
     if (at.head) drawCrest(s, ui.art, st[who].team, 16, crest, start + 1);
     else drawCrest(s, ui.art, st[who].team, 16, corner, box.y - 6);
   }
-  if (at.head) drawText(s, 'MATCH STATS', box.x + box.w / 2, start + 5, { align: 'center', style: 'gold' });
+  if (at.head)
+    drawText(s, 'MATCH STATS', box.x + box.w / 2, start + 5, { align: 'center', style: 'gold' });
   st.rows.forEach((r, i) => {
     const y = top + i * at.rowH;
     if (i % 2 === 0) s.rect(x0 + 4, y, x1 - x0 - 8, at.rowH, ink('212'));
     const ty = y + Math.floor((at.rowH - 10) / 2);
-    const lead = r.home === r.away || !r.best ? 0 : r.home > r.away === (r.best === 'high') ? -1 : 1;
+    const lead =
+      r.home === r.away || !r.best ? 0 : r.home > r.away === (r.best === 'high') ? -1 : 1;
     const value = (n: number, left: boolean): void => {
       const x = left ? x0 + 10 : x1 - 10;
       const style = lead === (left ? -1 : 1) ? 'gold' : 'bone';
-      const w = drawText(s, String(rolling(ui, n, t)), x, ty, { style, align: left ? 'left' : 'right' });
+      const w = drawText(s, String(rolling(ui, n, t)), x, ty, {
+        style,
+        align: left ? 'left' : 'right',
+      });
       if (r.skull) s.blit(SKULL, left ? x + w + 4 : x - w - 4 - SKULL.w, ty);
     };
     value(r.home, true);

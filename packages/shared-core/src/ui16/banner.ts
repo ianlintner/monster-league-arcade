@@ -4,7 +4,15 @@
  * They are part of the picture, so nothing on the page ever moves.
  */
 import type { FactionId } from '../factions/index';
-import { capHeight, drawText, fitText, textWidth, type FontName, type StyleName, type TextStyle } from './font';
+import {
+  capHeight,
+  drawText,
+  fitText,
+  textWidth,
+  type FontName,
+  type StyleName,
+  type TextStyle,
+} from './font';
 import { ink } from './colors';
 import { KNOB, RAIL, boneBar, drawFrame, drawPlaque, snapUp, type Metal } from './frame';
 import { SKULL, SKULL_EMPTY } from './icons';
@@ -39,12 +47,33 @@ interface Spec {
 }
 
 const SPECS: Record<BannerKind, Spec> = {
-  touchdown: { words: 'TOUCHDOWN!', sign: 0, metal: 'gold', style: 'goldStone', hold: 1.8, big: true },
+  touchdown: {
+    words: 'TOUCHDOWN!',
+    sign: 0,
+    metal: 'gold',
+    style: 'goldStone',
+    hold: 1.8,
+    big: true,
+  },
   goal: { words: 'GOAL!', sign: 1, metal: 'gold', style: 'goldStone', hold: 1.8, big: true },
   fumble: { words: 'FUMBLE!', sign: 2, metal: 'iron', style: 'stone', hold: 1.4, big: true },
-  casualty: { words: 'CASUALTY!', sign: 3, metal: 'iron', style: 'bloodStone', hold: 1.7, big: true },
+  casualty: {
+    words: 'CASUALTY!',
+    sign: 3,
+    metal: 'iron',
+    style: 'bloodStone',
+    hold: 1.7,
+    big: true,
+  },
   penalty: { words: 'PENALTY!', sign: 4, metal: 'iron', style: 'goldStone', hold: 1.5, big: true },
-  firstDown: { words: 'FIRST DOWN!', sign: 5, metal: 'iron', style: 'stone', hold: 0.9, big: false },
+  firstDown: {
+    words: 'FIRST DOWN!',
+    sign: 5,
+    metal: 'iron',
+    style: 'stone',
+    hold: 0.9,
+    big: false,
+  },
 };
 
 const ENTER = 0.26;
@@ -93,7 +122,15 @@ function ribbon(ui: Ui, team: FactionId, y: number, h: number, dx: number): void
 }
 
 /** Two passes of light over the letters: a slanted white band that moves to the right. */
-function glint(ui: Ui, word: string, font: FontName, x: number, y: number, w: number, t: number): void {
+function glint(
+  ui: Ui,
+  word: string,
+  font: FontName,
+  x: number,
+  y: number,
+  w: number,
+  t: number,
+): void {
   const at = Math.round(((t - ENTER - 0.12) / 0.45) * (w + 40)) - 20;
   if (at < -20 || at > w + 20) return;
   const rows = capHeight(font);
@@ -131,13 +168,21 @@ export function layoutBanner(ui: Ui, b: Banner): Plan {
   const h = snapUp(capHeight(font) + RAIL * 2 + 6);
   const w = Math.max(snapUp(textW + RAIL * 2 + 14 + (stacked ? 0 : beside)), 160);
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  const top = ui.safe.top + BAR_H + (ui.portrait ? 60 : 28) + (stacked ? SIGN - 14 : 0) + (spec.big ? 0 : 6);
+  const top =
+    ui.safe.top + BAR_H + (ui.portrait ? 60 : 28) + (stacked ? SIGN - 14 : 0) + (spec.big ? 0 : 6);
   const plate = { x, y: top, w, h };
-  const textX = stacked ? x + Math.floor((w - textW) / 2) : x + beside + Math.floor((w - beside - textW) / 2);
+  const textX = stacked
+    ? x + Math.floor((w - textW) / 2)
+    : x + beside + Math.floor((w - beside - textW) / 2);
   const sign = stacked
     ? { x: x + Math.floor((w - SIGN) / 2), y: top - SIGN + 14 }
     : { x: x - 2, y: top + Math.floor((h - SIGN) / 2) - 1 };
-  return { plate, sign, font, text: { x: textX, y: top + Math.floor((h - capHeight(font)) / 2), w: textW } };
+  return {
+    plate,
+    sign,
+    font,
+    text: { x: textX, y: top + Math.floor((h - capHeight(font)) / 2), w: textW },
+  };
 }
 
 /** Draw the banner `t` seconds after it started. Returns false when it is over. */
@@ -189,7 +234,12 @@ function underline(ui: Ui, b: Banner, plate: Rect, dx: number, t: number, spec: 
   for (let n = 0; n < (b.skulls?.limit ?? 0); n++) {
     const at = x + 12 + fit.width + gap + n * (SKULL.w + 2);
     // the newest skull blinks in
-    const fresh = n === b.skulls!.lost - 1 && !ui.calm && t < ENTER + 0.7 && Math.floor(t * 12) % 2 === 0;
-    s.blit(n < b.skulls!.lost && !fresh ? SKULL : SKULL_EMPTY, at, ty + Math.floor((capHeight(fit.font) - SKULL.h) / 2));
+    const fresh =
+      n === b.skulls!.lost - 1 && !ui.calm && t < ENTER + 0.7 && Math.floor(t * 12) % 2 === 0;
+    s.blit(
+      n < b.skulls!.lost && !fresh ? SKULL : SKULL_EMPTY,
+      at,
+      ty + Math.floor((capHeight(fit.font) - SKULL.h) / 2),
+    );
   }
 }

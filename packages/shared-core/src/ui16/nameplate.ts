@@ -6,7 +6,18 @@ import type { FactionId } from '../factions/index';
 import { carve } from './carve';
 import { BLACK, BONE } from './colors';
 import { capHeight, drawText, fitText, type FontName, type StyleName } from './font';
-import { KNOB, RAIL, RIVET, cached, corner, dropShadow, pit, railTone, snap, type Metal } from './frame';
+import {
+  KNOB,
+  RAIL,
+  RIVET,
+  cached,
+  corner,
+  dropShadow,
+  pit,
+  railTone,
+  snap,
+  type Metal,
+} from './frame';
 import { Surface, type Bitmap } from './surface';
 import { teamLook } from './teams';
 import type { Ui } from './ui';
@@ -66,11 +77,23 @@ function plate(w: number, h: number, metal: Metal): Surface {
 }
 
 /** Draw the plate. `x` is where the wall stands out most; bones reach `BONE_OUT` further. */
-export function drawNamePlate(ui: Ui, team: FactionId, x: number, y: number, h: 40 | 48, metal: Metal = 'steel', w = PLATE_W): void {
+export function drawNamePlate(
+  ui: Ui,
+  team: FactionId,
+  x: number,
+  y: number,
+  h: 40 | 48,
+  metal: Metal = 'steel',
+  w = PLATE_W,
+): void {
   const { s } = ui;
   const look = teamLook(team);
   dropShadow(s, x + BOW, y, w - BOW * 2, h);
-  s.blit(cached(`wing/${w}/${h}/${metal}`, () => plate(w, h, metal)), x, y);
+  s.blit(
+    cached(`wing/${w}/${h}/${metal}`, () => plate(w, h, metal)),
+    x,
+    y,
+  );
   for (const right of [false, true]) {
     for (const low of [false, true]) {
       const joint = corner(metal, right, low);
@@ -80,12 +103,24 @@ export function drawNamePlate(ui: Ui, team: FactionId, x: number, y: number, h: 
         low ? y + h - joint.h + KNOB : y - KNOB,
       );
     }
-    s.blit(boneEnd(right), right ? x + w - BONE_IN : x - BONE_OUT, y + Math.floor((h - BONE_H) / 2));
+    s.blit(
+      boneEnd(right),
+      right ? x + w - BONE_IN : x - BONE_OUT,
+      y + Math.floor((h - BONE_H) / 2),
+    );
   }
   names(ui, look.place, look.nick, x, y, w, h);
 }
 
-function names(ui: Ui, place: string, nick: string, x: number, y: number, w: number, h: number): void {
+function names(
+  ui: Ui,
+  place: string,
+  nick: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
   const { s } = ui;
   const inner = w - (RAIL + BOW) * 2 - 2;
   const one = fitText(place, inner, h >= 48 ? ['head', 'text'] : ['text']);
@@ -96,7 +131,11 @@ function names(ui: Ui, place: string, nick: string, x: number, y: number, w: num
   const mid = x + Math.floor(w / 2);
   const styleOf = (f: FontName): StyleName => (f === 'head' ? 'stone' : 'bone');
   drawText(s, place, mid, top, { font: one.font, style: styleOf(one.font), align: 'center' });
-  drawText(s, nick, mid, top + capHeight(one.font) + gap, { font: two.font, style: styleOf(two.font), align: 'center' });
+  drawText(s, nick, mid, top + capHeight(one.font) + gap, {
+    font: two.font,
+    style: styleOf(two.font),
+    align: 'center',
+  });
   // two rivets inside each bone, where the names leave room
   if (Math.max(one.width, two.width) > w - (RAIL + 9) * 2) return;
   for (const rx of [x + RAIL + 4, x + w - RAIL - 8])

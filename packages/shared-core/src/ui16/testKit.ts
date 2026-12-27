@@ -27,18 +27,25 @@ export const WINDOWS: readonly (readonly [number, number, number])[] = [
   [1024, 768, 1],
 ];
 
-const files = import.meta.glob<string>('../../../../public/assets/ui16/*.png', {
-  query: '?inline',
-  import: 'default',
-  eager: true,
-});
+/**
+ * Pictures are read straight from the disk: Vitest keeps the result of `import.meta.glob` from run
+ * to run, so a picture that was just added would be missing. Typed by hand, because this package
+ * has no Node types.
+ */
+interface Disk {
+  readdirSync(folder: string): string[];
+  readFileSync(file: string): Uint8Array;
+}
+const disk = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as Disk;
+const here = decodeURIComponent(new URL(import.meta.url).pathname);
+const FOLDER = `${here.slice(0, here.lastIndexOf('/packages/'))}/public/assets/ui16/`;
 
 /** Bytes of every picture in public/assets/ui16, by name. */
 export const PICTURES: ReadonlyMap<string, Uint8Array<ArrayBuffer>> = new Map(
-  Object.entries(files).map(([path, uri]) => {
-    const text = atob(uri.slice(uri.indexOf(',') + 1));
-    return [path.split('/').pop()!.replace('.png', ''), Uint8Array.from(text, (c) => c.charCodeAt(0))];
-  }),
+  disk
+    .readdirSync(FOLDER)
+    .filter((file) => file.endsWith('.png'))
+    .map((file) => [file.replace('.png', ''), new Uint8Array(disk.readFileSync(FOLDER + file))]),
 );
 
 export const testArt = (): Art =>
@@ -47,7 +54,12 @@ export const testArt = (): Art =>
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error(`no picture ${name}`));
   });
 
-export function uiFor(size: readonly [number, number, number], art: Art, hands: Hands = KEYS, calm = false): Ui {
+export function uiFor(
+  size: readonly [number, number, number],
+  art: Art,
+  hands: Hands = KEYS,
+  calm = false,
+): Ui {
   return makeUi(pickGrid(...size), art, hands, { calm });
 }
 
@@ -55,4 +67,5 @@ export function uiFor(size: readonly [number, number, number], art: Art, hands: 
 export const handsFor = ([w, h, dpr]: readonly [number, number, number]): Hands =>
   dpr >= 2 && Math.min(w, h) < 900 ? TOUCH : KEYS;
 
-export const sizeName = ([w, h, dpr]: readonly [number, number, number]): string => `${w}x${h}@${dpr}`;
+export const sizeName = ([w, h, dpr]: readonly [number, number, number]): string =>
+  `${w}x${h}@${dpr}`;

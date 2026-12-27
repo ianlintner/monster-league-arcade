@@ -95,7 +95,11 @@ function upright(ui: Ui, home: FactionId, away: FactionId, footer: number): Matc
   });
   const first = place(home, top + Math.floor(rest / 2), false);
   const end = first.bars.y + bars;
-  return { home: first, away: place(away, end + row + Math.ceil(rest / 2), true), vs: end + 3 + Math.floor(rest / 4) };
+  return {
+    home: first,
+    away: place(away, end + row + Math.ceil(rest / 2), true),
+    vs: end + 3 + Math.floor(rest / 4),
+  };
 }
 
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
@@ -129,7 +133,16 @@ export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
       .forEach((r, i) => {
         const x = half.bars.x + slide(right, 0.2 + i * 0.05, 0.3);
         const fill = ui.calm ? 1 : ease((t - 0.5 - i * 0.08) / 0.5);
-        drawMeter(ui, team, r.label, r.value, x, half.bars.y + i * meterStep(ui), half.bars.w, fill);
+        drawMeter(
+          ui,
+          team,
+          r.label,
+          r.value,
+          x,
+          half.bars.y + i * meterStep(ui),
+          half.bars.w,
+          fill,
+        );
       });
   }
   const vs = ui.art.get('vs');

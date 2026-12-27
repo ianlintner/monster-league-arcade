@@ -134,7 +134,12 @@ export class ArenaSelectScreen implements Screen {
   input(snap: InputSnapshot, t: number): void {
     const dir = this.steps.next(snap, t);
     // cards stand side by side or one above the other, so both ways work
-    if (dir) this.arena = turn(ARENAS.map((a) => a.id), this.arena, dir === 'right' || dir === 'down' ? 1 : -1);
+    if (dir)
+      this.arena = turn(
+        ARENAS.map((a) => a.id),
+        this.arena,
+        dir === 'right' || dir === 'down' ? 1 : -1,
+      );
     if (snap.pressed.A || snap.pressed.START) this.o.onDone(this.arena);
     else if (snap.pressed.B) this.o.onBack?.();
   }

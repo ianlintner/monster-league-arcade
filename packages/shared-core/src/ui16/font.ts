@@ -29,7 +29,11 @@ export interface TextStyle {
 }
 
 export const STYLES = {
-  bone: { face: [BONE[1]!, BONE[1]!, ink('766'), ink('766'), BONE[2]!], outline: BLACK, drop: BLACK },
+  bone: {
+    face: [BONE[1]!, BONE[1]!, ink('766'), ink('766'), BONE[2]!],
+    outline: BLACK,
+    drop: BLACK,
+  },
   dim: { face: [ink('665'), ink('655'), ink('554')], outline: BLACK, drop: BLACK },
   gold: { face: [GOLD[1]!, GOLD[2]!, GOLD[3]!, GOLD[4]!], outline: BLACK, drop: BLACK },
   blood: { face: [ink('766'), ink('733'), ink('711'), ink('600')], outline: PLUM, drop: BLACK },
@@ -172,7 +176,11 @@ function letters(name: FontName, text: string): (Letter | null)[] {
 /** True when every sign of `text` has its own drawing in the font. */
 export function canWrite(name: FontName, text: string): boolean {
   const f = font(name);
-  const plain = text.replace(/ß/g, '\u1e9e').toUpperCase().replace(/\u1e9e/g, 'ß').normalize('NFD');
+  const plain = text
+    .replace(/ß/g, '\u1e9e')
+    .toUpperCase()
+    .replace(/\u1e9e/g, 'ß')
+    .normalize('NFD');
   return [...plain].every((c) => /\s/.test(c) || c in MARKS || c === CEDILLA || f.shapes.has(c));
 }
 
@@ -227,7 +235,8 @@ export function inkShape(s: Shape, st: TextStyle, bevel: number): Bitmap {
 }
 
 function touches(at: (x: number, y: number) => boolean, x: number, y: number): boolean {
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x + dx, y + dy)) return true;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) if (at(x + dx, y + dy)) return true;
   return false;
 }
 
@@ -238,7 +247,13 @@ export interface TextOptions {
 }
 
 /** Draw one line. `x`, `y` is the top left (or top middle, top right) of the capitals themselves. */
-export function drawText(s: Surface, text: string, x: number, y: number, o: TextOptions = {}): number {
+export function drawText(
+  s: Surface,
+  text: string,
+  x: number,
+  y: number,
+  o: TextOptions = {},
+): number {
   const name = o.font ?? 'text';
   const f = font(name);
   const style = typeof o.style === 'object' ? o.style : STYLES[o.style ?? 'bone'];
@@ -292,7 +307,12 @@ export interface Fitted {
 }
 
 /** The first font (largest first) that sets the text inside `width` in at most `lines` lines. */
-export function fitText(text: string, width: number, fonts: readonly FontName[], lines = 1): Fitted {
+export function fitText(
+  text: string,
+  width: number,
+  fonts: readonly FontName[],
+  lines = 1,
+): Fitted {
   let last: Fitted | null = null;
   for (const name of fonts) {
     for (let n = 1; n <= lines; n++) {
@@ -316,7 +336,13 @@ const LED_STEP = LED_WIDTH + 2;
 const LED_COLON = 4;
 
 /** Stadium clock digits. Returns the width drawn; dark lamps stay faintly visible. */
-export function drawLed(s: Surface, text: string, x: number, y: number, c: LedInk = LED_AMBER): number {
+export function drawLed(
+  s: Surface,
+  text: string,
+  x: number,
+  y: number,
+  c: LedInk = LED_AMBER,
+): number {
   let cx = x;
   for (const sign of text) {
     if (sign === ':') {
@@ -329,7 +355,8 @@ export function drawLed(s: Surface, text: string, x: number, y: number, c: LedIn
     const lamps = LED_DIGITS[sign] ?? '';
     LED_LAMPS.forEach((row, py) =>
       [...row].forEach((lamp, px) => {
-        if (lamp !== '.') s.set(cx + px, y + py, !lamps.includes(lamp) ? LED_OFF : py < 5 ? c.hot : c.lit);
+        if (lamp !== '.')
+          s.set(cx + px, y + py, !lamps.includes(lamp) ? LED_OFF : py < 5 ? c.hot : c.lit);
       }),
     );
     cx += LED_STEP;

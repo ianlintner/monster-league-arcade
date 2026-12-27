@@ -2,7 +2,12 @@
  * Which device is in the player's hands right now, and what its buttons are called. The game reads
  * input only through `InputManager`; this file only looks at where the last press came from.
  */
-import { KEY_MAPS, GAMEPAD_BUTTONS, type ArcadeButton, type PlayerIndex } from '../input/InputManager';
+import {
+  KEY_MAPS,
+  GAMEPAD_BUTTONS,
+  type ArcadeButton,
+  type PlayerIndex,
+} from '../input/InputManager';
 import { SLOT_INK, ink, type Ink } from './colors';
 
 export type Device = 'keys' | 'pad' | 'touch';
@@ -47,7 +52,10 @@ export const keyName = (code: string): string =>
   KEY_NAMES[code] ?? code.replace(/^(Key|Digit)/, '').toUpperCase();
 
 /** What each face button is called on each make of pad, in the order A, B, C of the game. */
-const PAD_FACE: Record<PadBrand, Record<'A' | 'B' | 'C', { label: string; sign?: Sign; ink: string[] }>> = {
+const PAD_FACE: Record<
+  PadBrand,
+  Record<'A' | 'B' | 'C', { label: string; sign?: Sign; ink: string[] }>
+> = {
   xbox: {
     A: { label: 'A', ink: ['260', '130'] },
     B: { label: 'B', ink: ['710', '400'] },
@@ -81,7 +89,8 @@ export function badgeFor(button: ArcadeButton, hands: Hands): BadgeLook {
     const label = hands.device === 'pad' && hands.brand === 'playstation' ? 'OPTIONS' : 'START';
     return { shape: 'pill', label, ring: own.ring, dark: own.dark };
   }
-  if (hands.device === 'touch') return { shape: 'tap', label: button, ring: own.ring, dark: own.dark };
+  if (hands.device === 'touch')
+    return { shape: 'tap', label: button, ring: own.ring, dark: own.dark };
   const face = PAD_FACE[hands.brand][button];
   return {
     shape: 'round',
@@ -93,16 +102,25 @@ export function badgeFor(button: ArcadeButton, hands: Hands): BadgeLook {
 }
 
 /** The badge for a direction on a keyboard; pads show their own cross, touch needs none. */
-export function directionKey(dir: 'up' | 'down' | 'left' | 'right', player: PlayerIndex): BadgeLook {
+export function directionKey(
+  dir: 'up' | 'down' | 'left' | 'right',
+  player: PlayerIndex,
+): BadgeLook {
   const own = SLOT_INK.START;
-  return { shape: 'key', label: keyName(KEY_MAPS[player][dir][0]!), ring: own.ring, dark: own.dark };
+  return {
+    shape: 'key',
+    label: keyName(KEY_MAPS[player][dir][0]!),
+    ring: own.ring,
+    dark: own.dark,
+  };
 }
 
-/** Spoken name of a button for screen readers: "J key", "A button". */
+/** Spoken name of a button at the start of a sentence: "J key", "Lower button", "Tap A". */
 export function buttonName(button: ArcadeButton, hands: Hands): string {
   const look = badgeFor(button, hands);
   if (hands.device === 'keys') return `${look.label} key`;
-  return hands.device === 'touch' ? `tap ${look.label}` : `${look.label.toLowerCase()} button`.replace(/^./, (c) => c.toUpperCase());
+  if (hands.device === 'touch') return `Tap ${look.label}`;
+  return `${look.label.charAt(0)}${look.label.slice(1).toLowerCase()} button`;
 }
 
 const MAPPED = new Set(Object.values(KEY_MAPS).flatMap((m) => Object.values(m).flat() as string[]));
@@ -119,7 +137,8 @@ export class DeviceWatch {
     this.win = win;
     win.addEventListener('keydown', this.onKey, true);
     win.addEventListener('pointerdown', this.onPointer, true);
-    const coarse = typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches;
+    const coarse =
+      typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches;
     if (coarse) this.use('touch');
     this.sample();
   }

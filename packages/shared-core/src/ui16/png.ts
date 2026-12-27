@@ -15,7 +15,8 @@ async function inflate(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
   writer.close().catch(() => undefined);
   const parts: Uint8Array[] = [];
   const reader = unzip.readable.getReader();
-  for (let step = await reader.read(); !step.done; step = await reader.read()) parts.push(step.value);
+  for (let step = await reader.read(); !step.done; step = await reader.read())
+    parts.push(step.value);
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((n, p) => (out.set(p, n), n + p.length), 0);
   return out;
@@ -71,7 +72,8 @@ export async function decodePng(file: Uint8Array<ArrayBuffer>): Promise<Bitmap> 
     at += 12 + size;
   }
   const channels = { 2: 3, 3: 1, 6: 4 }[type];
-  if (!channels || (type !== 3 && depth !== 8)) throw new Error(`Unsupported PNG type ${type}/${depth}`);
+  if (!channels || (type !== 3 && depth !== 8))
+    throw new Error(`Unsupported PNG type ${type}/${depth}`);
   const packed = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((n, p) => (packed.set(p, n), n + p.length), 0);
   const stride = Math.ceil((w * channels * depth) / 8);
@@ -83,7 +85,8 @@ export async function decodePng(file: Uint8Array<ArrayBuffer>): Promise<Bitmap> 
       if (type === 3) {
         const bit = x * depth;
         const i = (px[y * stride + (bit >> 3)]! >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
-        if ((alpha[i] ?? 255) >= 128) c = pack(palette[i * 3]!, palette[i * 3 + 1]!, palette[i * 3 + 2]!);
+        if ((alpha[i] ?? 255) >= 128)
+          c = pack(palette[i * 3]!, palette[i * 3 + 1]!, palette[i * 3 + 2]!);
       } else {
         const i = y * stride + x * channels;
         if (channels === 3 || px[i + 3]! >= 128) c = pack(px[i]!, px[i + 1]!, px[i + 2]!);

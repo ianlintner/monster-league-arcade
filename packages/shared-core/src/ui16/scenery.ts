@@ -29,7 +29,9 @@ export function drawBackdrop(ui: Ui, horizon: number, dim = 0): void {
     return s;
   };
   // kept once both pictures are there
-  ui.s.copy(pic && lamp ? cached(`night/${ui.w}/${ui.h}/${horizon}/${ui.safe.top}/${dim}`, paint) : paint());
+  ui.s.copy(
+    pic && lamp ? cached(`night/${ui.w}/${ui.h}/${horizon}/${ui.safe.top}/${dim}`, paint) : paint(),
+  );
 }
 
 /**
@@ -50,7 +52,8 @@ export function coverSky(s: Surface, pic: Bitmap, horizon: number, foot: number)
   for (let y = 0; y < Math.min(top + 10, s.h); y++)
     for (let x = 0; x < s.w; x++) {
       const g = grain(x, y, 71);
-      if (y < top || g > (y - top) / 10) s.set(x, y, g > 0.9985 ? ink('657') : g > 0.997 ? ink('324') : PLUM);
+      if (y < top || g > (y - top) / 10)
+        s.set(x, y, g > 0.9985 ? ink('657') : g > 0.997 ? ink('324') : PLUM);
     }
   // the lowest rows of grass run back and forth, so tall screens show no seam
   for (let y = top + pic.h; y < s.h; y++) {
@@ -68,7 +71,8 @@ function floodlights(s: Surface, pic: Bitmap | null, y: number): void {
     if (d > reach * 0.55 && d % 2) continue;
     for (const right of [false, true]) {
       const x = right ? s.w - to : from;
-      if (d % 2 === 0 || d < reach * 0.3) s.tint(x, y + 22 + d, to - from, 1, [1, 1, d < reach * 0.5 ? 0 : 1]);
+      if (d % 2 === 0 || d < reach * 0.3)
+        s.tint(x, y + 22 + d, to - from, 1, [1, 1, d < reach * 0.5 ? 0 : 1]);
     }
   }
   if (!pic) return;
@@ -77,14 +81,22 @@ function floodlights(s: Surface, pic: Bitmap | null, y: number): void {
 }
 
 /** A captain, cut off at `floor`. The pictures look to the right; `right` turns them round. */
-export function drawCaptain(ui: Ui, team: FactionId, x: number, y: number, floor: number, right = false): void {
+export function drawCaptain(
+  ui: Ui,
+  team: FactionId,
+  x: number,
+  y: number,
+  floor: number,
+  right = false,
+): void {
   const pic = ui.art.get(teamLook(team).captain);
   if (!pic) return;
   const h = Math.min(pic.h, floor - y);
   if (h > 0) ui.s.blit(pic, x, y, { flipX: right, part: { x: 0, y: 0, w: pic.w, h } });
 }
 
-export const captainWidth = (ui: Ui, team: FactionId): number => ui.art.get(teamLook(team).captain)?.w ?? 190;
+export const captainWidth = (ui: Ui, team: FactionId): number =>
+  ui.art.get(teamLook(team).captain)?.w ?? 190;
 
 export interface Columns {
   /** Middle and width of the captain's column. */
@@ -100,7 +112,12 @@ export function splitColumns(w: number, heroRight: boolean, facts: number): Colu
   const heroW = Math.max(164, Math.min(Math.floor(w / 2), w - facts));
   const hero = Math.floor(heroW / 2);
   const side = heroW + Math.floor((w - heroW) / 2);
-  return { hero: heroRight ? w - hero : hero, heroW, side: heroRight ? w - side : side, sideW: w - heroW };
+  return {
+    hero: heroRight ? w - hero : hero,
+    heroW,
+    side: heroRight ? w - side : side,
+    sideW: w - heroW,
+  };
 }
 
 const CELLS = 10;
@@ -115,7 +132,16 @@ export const meterStep = (ui: Ui): number => (ui.fine === 'small' ? meterH(ui) +
  * One rating: a riveted plate with the name, and next to it a slimmer bar of ten slanted cells.
  * `fill` runs from 0 to 1.
  */
-export function drawMeter(ui: Ui, team: FactionId, label: string, value: number, x: number, y: number, w: number, fill = 1): void {
+export function drawMeter(
+  ui: Ui,
+  team: FactionId,
+  label: string,
+  value: number,
+  x: number,
+  y: number,
+  w: number,
+  fill = 1,
+): void {
   const { s } = ui;
   const h = meterH(ui);
   const cell = Math.max(4, Math.min(13, Math.floor((w - LABEL_W - 11) / CELLS)));
@@ -137,7 +163,8 @@ export function drawMeter(ui: Ui, team: FactionId, label: string, value: number,
         const line = ((c % cell) + cell) % cell === cell - 1;
         let color = line ? BLACK : PIT;
         if (!line && c < end - 3) color = ramp[row === 0 ? 3 : row < rows - 1 ? 2 : 1]!;
-        else if (c >= end - 3 && c < end && end > 0) color = row < rows - 2 ? spark : shift(spark, -2);
+        else if (c >= end - 3 && c < end && end > 0)
+          color = row < rows - 2 ? spark : shift(spark, -2);
         s.set(bx + 4 + c + lean - 2, y + 5 + row, color);
       }
     }
@@ -148,7 +175,14 @@ export function drawMeter(ui: Ui, team: FactionId, label: string, value: number,
  * Lightning from `from` to `to`: long strokes to one side, short ones back, a few thin branches.
  * It runs down the picture along `line`, or across it when `across` is set.
  */
-export function drawBolt(ui: Ui, line: number, from: number, to: number, version: number, across = false): void {
+export function drawBolt(
+  ui: Ui,
+  line: number,
+  from: number,
+  to: number,
+  version: number,
+  across = false,
+): void {
   const { s } = ui;
   const dice = (n: number, seed: number): number => grain(n, version, seed);
   /** Points as [sideways, onward]; swapped at the end for a bolt that runs across. */
@@ -165,7 +199,12 @@ export function drawBolt(ui: Ui, line: number, from: number, to: number, version
     if (across) s.line(a[1], a[0] - d, b[1], b[0] - d, c, thick);
     else s.line(a[0] - d, a[1], b[0] - d, b[1], c, thick);
   };
-  const light = (side: number, on: number, reach: number, add: readonly [number, number, number]): void => {
+  const light = (
+    side: number,
+    on: number,
+    reach: number,
+    add: readonly [number, number, number],
+  ): void => {
     if (across) s.tint(on, side - reach, 1, reach * 2, add);
     else s.tint(side - reach, on, reach * 2, 1, add);
   };
@@ -225,7 +264,11 @@ export function drawFog(ui: Ui, y: number, depth: number, t: number): void {
 }
 
 /** Headline on a hanging plate. Returns its box; without a place it hangs at the top middle. */
-export function drawTitle(ui: Ui, text: string, o: { mid?: number; y?: number; room?: number; metal?: Metal } = {}): Rect {
+export function drawTitle(
+  ui: Ui,
+  text: string,
+  o: { mid?: number; y?: number; room?: number; metal?: Metal } = {},
+): Rect {
   const room = o.room ?? ui.w - 16;
   const font: FontName = textWidth('head', text) + 24 <= room ? 'head' : 'text';
   const w = Math.min(snap(room), snapUp(textWidth(font, text) + 28));

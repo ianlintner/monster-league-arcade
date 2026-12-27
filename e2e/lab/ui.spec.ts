@@ -69,7 +69,9 @@ for (const size of SIZES) {
     });
 
     for (const [name, query] of SHOTS) {
-      test(`${name} fills the window on whole pixels and never moves the page`, async ({ page }) => {
+      test(`${name} fills the window on whole pixels and never moves the page`, async ({
+        page,
+      }) => {
         const errors = trackErrors(page);
         const v = await open(page, query);
         const m = await page.evaluate(() => {
@@ -212,14 +214,20 @@ test('badges change with the device in use', async ({ page }) => {
       connected: true,
       mapping: 'standard',
       axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 13, touched: false, value: 0 })),
+      buttons: Array.from({ length: 17 }, (_, i) => ({
+        pressed: i === 13,
+        touched: false,
+        value: 0,
+      })),
     };
     navigator.getGamepads = () => [pad as unknown as Gamepad, null, null, null];
   });
   await expect.poll(async () => (await view(page)).device).toBe('pad');
 });
 
-test('less motion: a banner is there at once, and drawing stays far below one frame', async ({ page }) => {
+test('less motion: a banner is there at once, and drawing stays far below one frame', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 'screen=play');
   await page.waitForTimeout(1500);

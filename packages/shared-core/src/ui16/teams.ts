@@ -26,7 +26,10 @@ export interface TeamLook {
   captain: string;
 }
 
-const LOOK: Record<FactionId, { ramp: [string, string, string, string]; spark: string; art: string }> = {
+const LOOK: Record<
+  FactionId,
+  { ramp: [string, string, string, string]; spark: string; art: string }
+> = {
   reapers: { ramp: ['102', '304', '406', '627'], spark: '077', art: 'reapers' },
   deadskins: { ramp: ['200', '400', '611', '742'], spark: '760', art: 'stiffs' },
   nightstalkers: { ramp: ['201', '401', '602', '734'], spark: '763', art: 'nightstalkers' },

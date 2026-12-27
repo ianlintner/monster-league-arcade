@@ -23,7 +23,13 @@ export interface FormationShape {
   positions: Record<string, Spot>;
 }
 
-export type Route = { points: Spot[]; color: Ink; head: boolean; dashed?: boolean; button?: 'A' | 'B' | 'C' };
+export type Route = {
+  points: Spot[];
+  color: Ink;
+  head: boolean;
+  dashed?: boolean;
+  button?: 'A' | 'B' | 'C';
+};
 export interface Chalk {
   ours: Spot[];
   theirs: Spot[];
@@ -64,36 +70,71 @@ const RUSH = ink('731');
 const COVER = ink('467');
 
 /** Defence: our crosses with rush lanes and drops, their circles in a plain set. */
-export function defenseChalk(play: Pick<PlayShape, 'assignments'>, ours: FormationShape, theirs: FormationShape): Chalk {
+export function defenseChalk(
+  play: Pick<PlayShape, 'assignments'>,
+  ours: FormationShape,
+  theirs: FormationShape,
+): Chalk {
   const routes: Route[] = [];
   for (const [slot, a] of Object.entries(play.assignments)) {
     const from = ours.positions[slot];
     if (!from || a.route.length === 0) continue;
     const hot = a.role === 'BLITZ' || a.role === 'RUSH';
-    routes.push({ points: [from, ...a.route], color: hot ? RUSH : COVER, head: true, dashed: a.role === 'MAN' });
+    routes.push({
+      points: [from, ...a.route],
+      color: hot ? RUSH : COVER,
+      head: true,
+      dashed: a.role === 'MAN',
+    });
   }
   return { ours: Object.values(theirs.positions), theirs: Object.values(ours.positions), routes };
 }
 
 const ring = (c: Ink): Bitmap =>
   fromRows(
-    ['..#####..', '.##...##.', '##.....##', '#.......#', '#.......#', '#.......#', '##.....##', '.##...##.', '..#####..'],
+    [
+      '..#####..',
+      '.##...##.',
+      '##.....##',
+      '#.......#',
+      '#.......#',
+      '#.......#',
+      '##.....##',
+      '.##...##.',
+      '..#####..',
+    ],
     { '#': c },
   );
-const ringSmall = (c: Ink): Bitmap => fromRows(['.####.', '##..##', '#....#', '#....#', '##..##', '.####.'], { '#': c });
-const plus = (c: Ink): Bitmap => fromRows(['..##..', '..##..', '######', '######', '..##..', '..##..'], { '#': c });
-const plusSmall = (c: Ink): Bitmap => fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': c });
+const ringSmall = (c: Ink): Bitmap =>
+  fromRows(['.####.', '##..##', '#....#', '#....#', '##..##', '.####.'], { '#': c });
+const plus = (c: Ink): Bitmap =>
+  fromRows(['..##..', '..##..', '######', '######', '..##..', '..##..'], { '#': c });
+const plusSmall = (c: Ink): Bitmap =>
+  fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': c });
 
-const HEAD_UP = ['....##....', '...####...', '..######..', '.########.', '##########', '####..####'].map((r) => r.slice(1, 9));
+const HEAD_UP = [
+  '....##....',
+  '...####...',
+  '..######..',
+  '.########.',
+  '##########',
+  '####..####',
+].map((r) => r.slice(1, 9));
 const HEAD_DIAG = ['.#######', '..######', '...#####', '....####', '.....###', '......##'];
 /** Arrow heads for the eight directions; index 0 is up, then clockwise. */
 function arrow(dir: number, c: Ink): { pic: Bitmap; flipX: boolean; flipY: boolean } {
   const turn = (rows: readonly string[]): string[] =>
     [...rows[0]!].map((_, x) => rows.map((r) => r[x]!).join(''));
   const key = { '#': c };
-  if (dir === 0 || dir === 4) return { pic: fromRows(HEAD_UP, key), flipX: false, flipY: dir === 4 };
-  if (dir === 6 || dir === 2) return { pic: fromRows(turn(HEAD_UP), key), flipX: dir === 2, flipY: false };
-  return { pic: fromRows(HEAD_DIAG, key), flipX: dir === 7 || dir === 5, flipY: dir === 3 || dir === 5 };
+  if (dir === 0 || dir === 4)
+    return { pic: fromRows(HEAD_UP, key), flipX: false, flipY: dir === 4 };
+  if (dir === 6 || dir === 2)
+    return { pic: fromRows(turn(HEAD_UP), key), flipX: dir === 2, flipY: false };
+  return {
+    pic: fromRows(HEAD_DIAG, key),
+    flipX: dir === 7 || dir === 5,
+    flipY: dir === 3 || dir === 5,
+  };
 }
 
 type Knot = readonly [number, number];
@@ -131,9 +172,15 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
     [22, 56 * k],
     [27, 60 * k],
   ];
-  const backs = [...new Set([...chalk.ours, ...chalk.theirs].filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)))].sort((a, b) => a - b);
+  const backs = [
+    ...new Set(
+      [...chalk.ours, ...chalk.theirs].filter((p) => p.y < 0).map((p) => Math.min(8, -p.y)),
+    ),
+  ].sort((a, b) => a - b);
   const deep: Knot[] = [[0, 0]];
-  backs.forEach((b, i) => deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]));
+  backs.forEach((b, i) =>
+    deep.push([b, Math.max((i + 1) * (small ? 7 : 10), Math.min(b * 2.6, small ? 16 : 20))]),
+  );
   if (deep.length === 1) deep.push([8, 14]);
   const back = deep[deep.length - 1]![1];
   const los = box.y + box.h - (small ? 4 : 6) - Math.round(back);
@@ -150,8 +197,13 @@ export function mapBoard(chalk: Chalk, box: Rect): BoardMap {
   return {
     small,
     at: (p) => ({
-      x: mid + Math.round(Math.sign(p.x) * Math.min(half + (small ? 2 : 6), along(across, Math.abs(p.x)))),
-      y: p.y >= 0 ? los - Math.round(Math.min(room, along(up, p.y))) : los + Math.round(Math.min(back + 2, along(deep, -p.y))),
+      x:
+        mid +
+        Math.round(Math.sign(p.x) * Math.min(half + (small ? 2 : 6), along(across, Math.abs(p.x)))),
+      y:
+        p.y >= 0
+          ? los - Math.round(Math.min(room, along(up, p.y)))
+          : los + Math.round(Math.min(back + 2, along(deep, -p.y))),
     }),
   };
 }
@@ -164,7 +216,10 @@ function trace(points: readonly Mark[]): Mark[] {
     const b = points[i]!;
     const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
     for (let t = i === 1 ? 0 : 1; t <= n; t++)
-      out.push({ x: Math.round(a.x + ((b.x - a.x) * t) / (n || 1)), y: Math.round(a.y + ((b.y - a.y) * t) / (n || 1)) });
+      out.push({
+        x: Math.round(a.x + ((b.x - a.x) * t) / (n || 1)),
+        y: Math.round(a.y + ((b.y - a.y) * t) / (n || 1)),
+      });
   }
   return out;
 }
@@ -207,7 +262,10 @@ function throughLine(path: Mark[], ours: readonly Mark[], los: number): Mark[] {
   const wish = a.x + ((b.x - a.x) * (los - a.y)) / (b.y - a.y);
   const line = ours.filter((c) => Math.abs(c.y - los) <= 4);
   const free = (x: number): boolean => line.every((c) => Math.abs(c.x - x) >= ROOM);
-  const gap = Array.from({ length: 60 }, (_, i) => Math.round(wish) + (i % 2 ? -1 : 1) * Math.ceil(i / 2)).find(free);
+  const gap = Array.from(
+    { length: 60 },
+    (_, i) => Math.round(wish) + (i % 2 ? -1 : 1) * Math.ceil(i / 2),
+  ).find(free);
   if (gap === undefined) return path;
   const own = [...path.slice(0, n).filter((q) => q.y > los + ROOM), { x: gap, y: los + ROOM }];
   // everyone else in the backfield is passed on the side of the gap
@@ -215,8 +273,10 @@ function throughLine(path: Mark[], ours: readonly Mark[], los: number): Mark[] {
   const out: Mark[] = [from];
   for (let i = 1; i < own.length; i++) {
     for (const c of others)
-      if (near(c, out[out.length - 1]!, own[i]!) < ROOM + 1) out.push({ x: c.x + (gap < c.x ? -1 : 1) * (ROOM + 3), y: c.y });
-    if (i === own.length - 1 || others.every((c) => near(c, own[i]!, own[i]!) > ROOM)) out.push(own[i]!);
+      if (near(c, out[out.length - 1]!, own[i]!) < ROOM + 1)
+        out.push({ x: c.x + (gap < c.x ? -1 : 1) * (ROOM + 3), y: c.y });
+    if (i === own.length - 1 || others.every((c) => near(c, own[i]!, own[i]!) > ROOM))
+      out.push(own[i]!);
   }
   return [...out, { x: gap, y: los - ROOM }, ...path.slice(n)];
 }
@@ -224,7 +284,10 @@ function throughLine(path: Mark[], ours: readonly Mark[], los: number): Mark[] {
 /** Distance from a mark to a straight line from a to b. */
 function near(p: Mark, a: Mark, b: Mark): number {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+  );
   return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
@@ -241,7 +304,9 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
   const { at, small } = mapBoard(chalk, box);
   const ours = chalk.ours.map(at);
   const los = at({ x: 0, y: 0 }).y;
-  const paths = chalk.routes.map((r) => (r.head && !small ? throughLine(r.points.map(at), ours, los) : r.points.map(at)));
+  const paths = chalk.routes.map((r) =>
+    r.head && !small ? throughLine(r.points.map(at), ours, los) : r.points.map(at),
+  );
   const busy: Mark[] = [];
   chalk.routes.forEach((r, i) => {
     if (!r.head) return;
@@ -263,7 +328,9 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
     [...ours, ...theirs].every((q) => Math.abs(q.x - m.x) > r * 2 || Math.abs(q.y - m.y) > r * 2);
   for (const t of chalk.theirs) {
     const home = at(t);
-    const step = starts.has(t) ? undefined : STEPS.find(([dx, dy]) => clear({ x: home.x + dx, y: home.y + dy }));
+    const step = starts.has(t)
+      ? undefined
+      : STEPS.find(([dx, dy]) => clear({ x: home.x + dx, y: home.y + dy }));
     theirs.push(step ? { x: home.x + step[0], y: home.y + step[1] } : home);
   }
   const all = { small, ours, theirs, paths };
@@ -272,9 +339,10 @@ export function placeMarks(chalk: Chalk, box: Rect): Placed {
 }
 
 /** Steps aside, nearest first; sideways before back. */
-const STEPS: readonly (readonly [number, number])[] = Array.from({ length: 41 * 33 }, (_, i) => [(i % 41) - 20, Math.floor(i / 41) - 16] as const).sort(
-  (a, b) => Math.abs(a[0]) + Math.abs(a[1]) * 1.4 - Math.abs(b[0]) - Math.abs(b[1]) * 1.4,
-);
+const STEPS: readonly (readonly [number, number])[] = Array.from(
+  { length: 41 * 33 },
+  (_, i) => [(i % 41) - 20, Math.floor(i / 41) - 16] as const,
+).sort((a, b) => Math.abs(a[0]) + Math.abs(a[1]) * 1.4 - Math.abs(b[0]) - Math.abs(b[1]) * 1.4);
 
 /** Draw a play. `drawn` from 0 to 1 is how much of the routes the chalk has covered. */
 export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void {
@@ -298,7 +366,9 @@ export function drawChalk(s: Surface, chalk: Chalk, box: Rect, drawn = 1): void 
 /** One path; it starts at the `rim` of the player's own mark. */
 function route(s: Surface, r: Route, all: readonly Mark[], rim: number, drawn: number): void {
   const from = all[0]!;
-  const steps = r.head ? all.filter((q) => Math.max(Math.abs(q.x - from.x), Math.abs(q.y - from.y)) >= rim) : all;
+  const steps = r.head
+    ? all.filter((q) => Math.max(Math.abs(q.x - from.x), Math.abs(q.y - from.y)) >= rim)
+    : all;
   const reach = Math.floor(steps.length * Math.max(0, Math.min(1, drawn)));
   if (reach < 2) return;
   const line = steps.slice(0, reach);

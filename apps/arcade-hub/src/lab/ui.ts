@@ -42,7 +42,11 @@ const known = <T extends string>(list: readonly T[], value: string | null, other
 const teams = FACTIONS.map((f) => f.id);
 let home: FactionId = known(teams, query.get('home'), 'reapers');
 let away: FactionId = known(teams, query.get('away'), 'deadskins');
-let arena: ArenaId = known(ARENAS.map((a) => a.id), query.get('arena'), 'cursed-graveyard');
+let arena: ArenaId = known(
+  ARENAS.map((a) => a.id),
+  query.get('arena'),
+  'cursed-graveyard',
+);
 const seed = Number(query.get('seed') ?? 1993);
 
 const root = document.getElementById('stage')!;
@@ -160,9 +164,17 @@ function rushed(until: 'half' | 'final'): ResultState {
   return out ?? m.result('FINAL SCORE', 'WINNER');
 }
 
+/** The score each banner speaks of; the bar above shows the same. */
+const SCORES: Partial<Record<BannerKind, readonly [number, number]>> = {
+  touchdown: [20, 10],
+  goal: [3, 2],
+};
+const scored = (kind: BannerKind): string =>
+  `${teamLook(home).name} ${SCORES[kind]?.join(' - ') ?? ''}`;
+
 const NEWS: Record<BannerKind, Banner> = {
-  touchdown: { kind: 'touchdown', team: home, line: `${teamLook(home).name} 20 - 10` },
-  goal: { kind: 'goal', team: home, line: `${teamLook(home).name} 3 - 2` },
+  touchdown: { kind: 'touchdown', team: home, line: scored('touchdown') },
+  goal: { kind: 'goal', team: home, line: scored('goal') },
   firstDown: { kind: 'firstDown', team: home, line: '12 YARDS' },
   fumble: { kind: 'fumble', team: away, line: `${teamLook(away).nick} BALL` },
   casualty: { kind: 'casualty', team: away, line: 'LURCH LOMBARDI', skulls: { lost: 3, limit: 4 } },
@@ -194,9 +206,11 @@ const SCREENS: Record<string, () => void> = {
     name = 'pause';
   },
   banner: () => {
-    const { hud } = play();
+    const kind = known(Object.keys(NEWS) as BannerKind[], query.get('kind'), 'touchdown');
+    const { hud, session } = play();
+    [session.score.home, session.score.away] = SCORES[kind] ?? [14, 10];
     hud.clear();
-    hud.announce(NEWS[known(Object.keys(NEWS) as BannerKind[], query.get('kind'), 'touchdown')]);
+    hud.announce(NEWS[kind]);
     name = 'banner';
   },
   half: () => result('half', rushed('half'), [{ button: 'A', label: 'SECOND HALF' }], pickTeams),

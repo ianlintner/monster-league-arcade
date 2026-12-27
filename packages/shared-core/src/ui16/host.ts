@@ -82,7 +82,10 @@ export class UiHost {
       'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     this.live = new LiveText(doc);
     o.parent.append(this.canvas, this.live.root, this.probe);
-    this.calm = typeof this.win.matchMedia === 'function' ? this.win.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.calm =
+      typeof this.win.matchMedia === 'function'
+        ? this.win.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
     this.devices.hands = { ...this.devices.hands, player: this.player };
     this.devices.attach(this.win);
     this.canvas.addEventListener('pointerdown', this.onDown);
@@ -160,7 +163,8 @@ export class UiHost {
       canvas.width = grid.w;
       canvas.height = grid.h;
       this.surface = new Surface(grid.w, grid.h);
-      this.image = typeof ImageData === 'undefined' ? null : new ImageData(this.surface.bytes, grid.w, grid.h);
+      this.image =
+        typeof ImageData === 'undefined' ? null : new ImageData(this.surface.bytes, grid.w, grid.h);
     }
     const pad = win.getComputedStyle(this.probe);
     const px = (v: string): number => Math.ceil((parseFloat(v) || 0) / grid.css);
@@ -175,7 +179,11 @@ export class UiHost {
   private readonly onDown = (e: PointerEvent): void => {
     if (e.button > 0) return;
     const box = this.canvas.getBoundingClientRect();
-    const id = pick(this.hots, (e.clientX - box.left) / this.grid.css, (e.clientY - box.top) / this.grid.css);
+    const id = pick(
+      this.hots,
+      (e.clientX - box.left) / this.grid.css,
+      (e.clientY - box.top) / this.grid.css,
+    );
     if (!id) return;
     // keep keyboard focus where it is, so keys still reach the game
     e.preventDefault();

@@ -10,7 +10,7 @@ import { meterStep } from './scenery';
 import { MENU_ART } from './menus';
 import { HUD_ART } from './hud';
 import { drawPause, layoutPause } from './pause';
-import { drawPlayCall, layoutPlayCall, type PlayCallState } from './playcall';
+import { cardInside, drawPlayCall, layoutPlayCall, type PlayCallState } from './playcall';
 import { drawResult, layoutResult } from './result';
 import { drawArenaSelect, drawTeamSelect, layoutArenaSelect, layoutTeamSelect } from './select';
 import type { Rect } from './surface';
@@ -18,6 +18,7 @@ import { drawMatchUp } from './matchup';
 import { TEAM_IDS } from './teams';
 import { TITLE_ART, drawTitleScreen, layoutTitle } from './titleScreen';
 import { WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
+import { layoutTrick } from './trickCard';
 import { TEXT_CSS, TOUCH_CSS, type Hot, type Ui } from './ui';
 
 let art: Art;
@@ -31,6 +32,15 @@ const inside = (ui: Ui, b: Rect, edge = 0): boolean =>
 const apart = (a: Rect, b: Rect): boolean =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
 
+const within = (room: Rect, b: Rect): boolean =>
+  b.x >= room.x && b.y >= room.y && b.x + b.w <= room.x + room.w && b.y + b.h <= room.y + room.h;
+
+/** As long as the longest ones in the game. */
+const BLURBS = [
+  'Toxic cloud stuns and poisons tacklers (Button B).',
+  "RB gets 3 jack-o'-lantern grenades (Button B).",
+  'Hunt the Necro-Ref; slay him and the Demon Ref flags you.',
+];
 const NAMES = ['BOOTLEG BANSHEE', 'DEEP CROSSING COFFIN', 'FLEA-FLICKER FRIGHT'];
 const card = (title: string) => ({
   title,
@@ -75,6 +85,21 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
     fingers(ui, drawPlayCall(ui, call));
   });
 
+  it('keeps the picture and the whole sentence of a dirty trick on its card', () => {
+    const ui = make();
+    const names = ['PUMPKIN BOMB PASS', 'DYNAMITE PITCH', 'KILL REF'];
+    const at = layoutPlayCall(ui, names, BLURBS);
+    at.cards.forEach((c, i) => {
+      const room = cardInside(c, at.header);
+      const spot = layoutTrick(ui, room, BLURBS[i]!);
+      expect(within(room, spot.picture), names[i]).toBe(true);
+      expect(within(room, spot.text), names[i]).toBe(true);
+      expect(apart(spot.picture, spot.text), names[i]).toBe(true);
+      expect(spot.lines.join(' ').length, names[i]).toBeGreaterThanOrEqual(BLURBS[i]!.length - 1);
+      expect(inside(ui, c, KNOB) && c.y >= 34, names[i]).toBe(true);
+    });
+  });
+
   it('keeps small print at 8 game pixels and 12 CSS pixels or more', () => {
     const ui = make();
     expect(capHeight(ui.fine)).toBeGreaterThanOrEqual(8);
@@ -94,16 +119,23 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
   it('shows the whole logo and both players on the title screen', () => {
     const ui = make();
     const at = layoutTitle(ui);
-    const box = (name: string, spot: { x: number; y: number }): Rect => ({ ...spot, w: ui.art.get(name)!.w, h: ui.art.get(name)!.h });
+    const box = (name: string, spot: { x: number; y: number }): Rect => ({
+      ...spot,
+      w: ui.art.get(name)!.w,
+      h: ui.art.get(name)!.h,
+    });
     const logo = box('title-logo', at.logo);
     expect(inside(ui, logo)).toBe(true);
     expect(logo.y + logo.h).toBeLessThan(at.start);
     const vampire = box('title-vampire', at.vampire);
     expect(vampire.x).toBeGreaterThanOrEqual(0);
     expect(vampire.y + vampire.h).toBeLessThanOrEqual(ui.h);
-    expect(drawTitleScreen(ui, 9)).toEqual([{ id: 'START', box: { x: 0, y: 0, w: ui.w, h: ui.h } }]);
+    expect(drawTitleScreen(ui, 9)).toEqual([
+      { id: 'START', box: { x: 0, y: 0, w: ui.w, h: ui.h } },
+    ]);
     // nothing covers the glowing eyes: cyan for the skeleton, red for the vampire
-    const lit = (code: string): number => ui.s.data.reduce((n, c) => n + Number(c === ink(code)), 0);
+    const lit = (code: string): number =>
+      ui.s.data.reduce((n, c) => n + Number(c === ink(code)), 0);
     expect(lit('277')).toBeGreaterThanOrEqual(20);
     expect(lit('711')).toBeGreaterThanOrEqual(6);
   });
@@ -116,7 +148,8 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
         const m = layoutMatchUp(ui, home, away);
         const bars = (h: typeof m.home): Rect => ({ ...h.bars, h: 3 * meterStep(ui) });
         const parts = [m.home.plate, bars(m.home), m.away.plate, bars(m.away)];
-        for (const b of parts) expect(inside(ui, b) && b.y + b.h <= foot, `${home} ${away}`).toBe(true);
+        for (const b of parts)
+          expect(inside(ui, b) && b.y + b.h <= foot, `${home} ${away}`).toBe(true);
         parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
       }
     fingers(ui, drawMatchUp(ui, { home: 'ghouls', away: 'nightstalkers' }, 9));
@@ -126,7 +159,9 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
       const boxes: Rect[] = [...at.cards, { ...at.bars, h: 4 * meterStep(ui) }, at.stars, at.plate];
       if (at.home) boxes.push(at.home);
       for (const b of boxes) expect(inside(ui, b, 1) && b.y + b.h <= foot, step).toBe(true);
-      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b), step).toBe(true)));
+      boxes.forEach((a, i) =>
+        boxes.slice(i + 1).forEach((b) => expect(apart(a, b), step).toBe(true)),
+      );
       fingers(ui, drawTeamSelect(ui, { step, team: 'reapers', moved: 9 }, 9));
     }
 
@@ -138,13 +173,24 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
 
     for (const winner of ['home', 'away', null] as const) {
       const at = layoutResult(ui, winner, rows.length);
-      for (const b of [at.score, at.table]) expect(inside(ui, b, KNOB) && b.y + b.h <= foot, String(winner)).toBe(true);
+      for (const b of [at.score, at.table])
+        expect(inside(ui, b, KNOB) && b.y + b.h <= foot, String(winner)).toBe(true);
       expect(apart(at.score, at.table)).toBe(true);
-      const state = { title: 'FINAL SCORE', home: { team: 'reapers', score: 24 }, away: { team: 'ghouls', score: 17 }, tag: 'WINNER', rows } as const;
+      const state = {
+        title: 'FINAL SCORE',
+        home: { team: 'reapers', score: 24 },
+        away: { team: 'ghouls', score: 17 },
+        tag: 'WINNER',
+        rows,
+      } as const;
       fingers(ui, drawResult(ui, { ...state, winner }, 9));
     }
 
-    const pause = { items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'], picked: 1, hints: [{ button: 'A' as const, label: 'DIVE TACKLE' }] };
+    const pause = {
+      items: ['RESUME', 'RESTART', 'NEW TEAMS', 'QUIT'],
+      picked: 1,
+      hints: [{ button: 'A' as const, label: 'DIVE TACKLE' }],
+    };
     const at = layoutPause(ui, pause);
     expect(inside(ui, at.menu, KNOB)).toBe(true);
     if (at.hints) expect(inside(ui, at.hints, KNOB) && apart(at.menu, at.hints)).toBe(true);

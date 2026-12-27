@@ -91,7 +91,17 @@ export const BALL_MARK = fromRows(
 );
 
 export const STAR = fromRows(
-  ['....k....', '...kYk...', 'kkkYYYkkk', 'kYYYYYOOk', '.kYYYOOk.', '..kYYOk..', '.kYOkOOk.', '.kOk.kOk.', '..k...k..'],
+  [
+    '....k....',
+    '...kYk...',
+    'kkkYYYkkk',
+    'kYYYYYOOk',
+    '.kYYYOOk.',
+    '..kYYOk..',
+    '.kYOkOOk.',
+    '.kOk.kOk.',
+    '..k...k..',
+  ],
   { k: PLUM, Y: ink('762'), O: ink('640') },
 );
 

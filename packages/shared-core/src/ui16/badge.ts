@@ -37,7 +37,13 @@ function disc(look: BadgeLook): Bitmap {
       const d = Math.hypot(x + 0.5 - HUB.x, y + 0.5 - HUB.y);
       let c: Ink = 0;
       if (d <= 6.6) c = look.shape === 'tap' ? look.dark : PIT;
-      else if (d <= 8.3) c = x + y < BADGE - 7 ? shift(look.ring, 1) : x + y > BADGE + 6 ? shift(look.ring, -1) : look.ring;
+      else if (d <= 8.3)
+        c =
+          x + y < BADGE - 7
+            ? shift(look.ring, 1)
+            : x + y > BADGE + 6
+              ? shift(look.ring, -1)
+              : look.ring;
       else if (d <= 9.3) c = BLACK;
       out.data[y * BADGE + x] = c;
     }
@@ -74,7 +80,8 @@ function key(look: BadgeLook, w: number): Bitmap {
       const side = Math.min(x, w - 1 - x);
       if (side === 0 || y === 0 || y === BADGE - 1) put(x, y, BLACK);
       else if (y >= BADGE - 4) put(x, y, y === BADGE - 4 ? shift(look.ring, -2) : look.dark);
-      else if (side === 1 || y === 1 || y === BADGE - 5) put(x, y, y === 1 || x === 1 ? shift(look.ring, 1) : look.ring);
+      else if (side === 1 || y === 1 || y === BADGE - 5)
+        put(x, y, y === 1 || x === 1 ? shift(look.ring, 1) : look.ring);
       else put(x, y, PIT);
     }
   return out;
@@ -98,7 +105,10 @@ export function drawBadge(s: Surface, look: BadgeLook, x: number, y: number, dow
   } else {
     const style = faceStyle(look.shape === 'tap' ? ink('777') : look.ring);
     const font = wide ? 'small' : 'text';
-    drawText(s, look.label, x + Math.floor((w - textWidth(font, look.label)) / 2), y + dy + 4, { font, style });
+    drawText(s, look.label, x + Math.floor((w - textWidth(font, look.label)) / 2), y + dy + 4, {
+      font,
+      style,
+    });
   }
   return w;
 }

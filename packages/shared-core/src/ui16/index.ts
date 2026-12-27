@@ -10,7 +10,14 @@ export { bannerTime, drawBanner, type Banner, type BannerKind } from './banner';
 export { defenseChoices, offenseChoices, playTag, trickChoices, type Choice } from './cards';
 export { ink, onGrid, type Ink } from './colors';
 export { drawCrest, type CrestSize } from './crest';
-export { DeviceWatch, badgeFor, buttonName, type Device, type Hands, type PadBrand } from './device';
+export {
+  DeviceWatch,
+  badgeFor,
+  buttonName,
+  type Device,
+  type Hands,
+  type PadBrand,
+} from './device';
 export { capHeight, drawText, textWidth, type FontName, type StyleName } from './font';
 export { drawFrame, drawPlaque } from './frame';
 export { pickGrid, type Grid } from './grid';

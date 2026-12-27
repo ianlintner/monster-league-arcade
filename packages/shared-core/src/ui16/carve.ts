@@ -51,7 +51,10 @@ function hit(p: Part, x: number, y: number): Hit | null {
     if (along < lo || along > hi) return null;
     const n = ((across ? y - p.y0 : x - p.x0) as number) / p.r;
     if (Math.abs(n) > 1) return null;
-    return { z: base + Math.sqrt(1 - n * n) * p.r, light: across ? lit(0, n * 0.94) : lit(n * 0.94, 0) };
+    return {
+      z: base + Math.sqrt(1 - n * n) * p.r,
+      light: across ? lit(0, n * 0.94) : lit(n * 0.94, 0),
+    };
   }
   const nx = (x - p.x) / p.rx;
   const ny = (y - p.y) / p.ry;
@@ -65,7 +68,8 @@ function hit(p: Part, x: number, y: number): Hit | null {
 
 /** Same scratch marks every time: a small hash of the position. */
 export function grain(x: number, y: number, seed = 0): number {
-  let h = Math.imul(x + 131, 374761393) ^ Math.imul(y + 17, 668265263) ^ Math.imul(seed + 7, 2147483647);
+  let h =
+    Math.imul(x + 131, 374761393) ^ Math.imul(y + 17, 668265263) ^ Math.imul(seed + 7, 2147483647);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
@@ -125,7 +129,9 @@ export function carve(w: number, h: number, parts: readonly Part[], o: CarveOpti
         ),
       );
       if (drop > 0.9 && !o.soft) out.data[i] = line;
-      else if (o.soft) out.data[i] = ramp[Math.max(0, Math.min(last, step + (drop > 0.7 ? 3 : drop > 0.35 ? 1 : 0)))]!;
+      else if (o.soft)
+        out.data[i] =
+          ramp[Math.max(0, Math.min(last, step + (drop > 0.7 ? 3 : drop > 0.35 ? 1 : 0)))]!;
       else out.data[i] = ramp[drop > 0.3 ? last : Math.max(0, Math.min(last, step))]!;
     }
   return out;

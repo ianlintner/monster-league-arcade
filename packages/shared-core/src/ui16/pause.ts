@@ -58,7 +58,9 @@ export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
     title: { mid, y },
     menu,
     rowH,
-    hints: fits ? { x: mid - Math.floor(hintW / 2), y: top + menuH + 12, w: hintW, h: hintH } : null,
+    hints: fits
+      ? { x: mid - Math.floor(hintW / 2), y: top + menuH + 12, w: hintW, h: hintH }
+      : null,
   };
 }
 
@@ -66,7 +68,8 @@ const badgeColumn = (ui: Ui, hints: readonly Prompt[]): number =>
   Math.max(0, ...hints.map((h) => badgesWidth(ui, h)));
 
 /** On touch the pad is on the screen already, so only the buttons are explained. */
-const shown = (ui: Ui, st: PauseState): Prompt[] => st.hints.filter((h) => h.button || ui.hands.device !== 'touch');
+const shown = (ui: Ui, st: PauseState): Prompt[] =>
+  st.hints.filter((h) => h.button || ui.hands.device !== 'touch');
 
 export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
   const { s } = ui;
@@ -87,7 +90,11 @@ export function drawPause(ui: Ui, st: PauseState, t: number): Hot[] {
       s.blit(bone, menu.x + RAIL + 5 + nudge, by);
       s.blit(bone, menu.x + menu.w - RAIL - 23 - nudge, by);
     }
-    drawText(s, item, mid, y + Math.floor((at.rowH - capHeight('head')) / 2), { font: 'head', align: 'center', style: on ? 'goldStone' : 'stone' });
+    drawText(s, item, mid, y + Math.floor((at.rowH - capHeight('head')) / 2), {
+      font: 'head',
+      align: 'center',
+      style: on ? 'goldStone' : 'stone',
+    });
     return hot(ui, `item:${i}`, { x: menu.x, y, w: menu.w, h: at.rowH });
   });
   if (at.hints) hintList(ui, shown(ui, st), at.hints);

@@ -40,8 +40,10 @@ export function cached(key: string, make: () => Bitmap): Bitmap {
 
 /** Steps on the ramp for the three visible rows of a rail: highlight, face, underside. */
 function railSteps(metal: Metal, g: number, nick: boolean): readonly [number, number, number] {
-  if (metal === 'gold') return [g > 0.72 ? 0 : g < 0.15 ? 2 : 1, nick ? 5 : g > 0.55 ? 2 : 3, g < 0.3 ? 6 : 5];
-  if (metal === 'steel') return [nick ? 3 : g > 0.7 ? 0 : 1, nick ? 5 : g > 0.75 ? 3 : 4, g < 0.4 ? 6 : 5];
+  if (metal === 'gold')
+    return [g > 0.72 ? 0 : g < 0.15 ? 2 : 1, nick ? 5 : g > 0.55 ? 2 : 3, g < 0.3 ? 6 : 5];
+  if (metal === 'steel')
+    return [nick ? 3 : g > 0.7 ? 0 : 1, nick ? 5 : g > 0.75 ? 3 : 4, g < 0.4 ? 6 : 5];
   return [nick ? 4 : g > 0.85 ? 2 : 3, nick ? 5 : g > 0.72 ? 3 : 4, g < 0.35 ? 6 : 5];
 }
 
@@ -69,10 +71,22 @@ function railTile(metal: Metal, across: boolean, version: number): Bitmap {
   });
 }
 
-function rail(s: Surface, x: number, y: number, length: number, across: boolean, metal: Metal): void {
+function rail(
+  s: Surface,
+  x: number,
+  y: number,
+  length: number,
+  across: boolean,
+  metal: Metal,
+): void {
   for (let n = 0; n * TILE < length; n++) {
     const tile = railTile(metal, across, Math.floor(grain(n, across ? 1 : 2, 5) * 4));
-    const part = { x: 0, y: 0, w: across ? Math.min(TILE, length - n * TILE) : RAIL, h: across ? RAIL : Math.min(TILE, length - n * TILE) };
+    const part = {
+      x: 0,
+      y: 0,
+      w: across ? Math.min(TILE, length - n * TILE) : RAIL,
+      h: across ? RAIL : Math.min(TILE, length - n * TILE),
+    };
     s.blit(tile, x + (across ? n * TILE : 0), y + (across ? 0 : n * TILE), { part });
   }
 }
@@ -92,7 +106,12 @@ export function corner(metal: Metal, right: boolean, low: boolean): Bitmap {
       { kind: 'knob', x: fx(5.6), y: fy(10.2), rx: 2.4, ry: 2.2, z: 0.4 },
       { kind: 'knob', x: fx(7), y: fy(7.2), rx: 2.6, ry: 2.4, z: 0.5 },
     ];
-    return carve(JOINT, JOINT, parts, { ramp: joint, seed: (right ? 1 : 0) + (low ? 2 : 0), wear: 0.08, soft: true });
+    return carve(JOINT, JOINT, parts, {
+      ramp: joint,
+      seed: (right ? 1 : 0) + (low ? 2 : 0),
+      wear: 0.08,
+      soft: true,
+    });
   });
 }
 
@@ -125,7 +144,8 @@ function worn(x: number, y: number): Ink {
 /** Dark painted metal behind text, with a shadow under the top and left rails. */
 export function pit(s: Surface, x: number, y: number, w: number, h: number): void {
   for (let py = 0; py < h; py++)
-    for (let px = 0; px < w; px++) s.set(x + px, y + py, py === 0 || px === 0 ? BLACK : worn(x + px, y + py));
+    for (let px = 0; px < w; px++)
+      s.set(x + px, y + py, py === 0 || px === 0 ? BLACK : worn(x + px, y + py));
 }
 
 /** Chalk board: calm dark green with a few flecks of old chalk, dark at the edges. */
@@ -148,7 +168,14 @@ export interface FrameOptions {
 }
 
 /** Draw a frame. `w` and `h` must be whole tiles; joints stand out by `KNOB` pixels. */
-export function drawFrame(s: Surface, x: number, y: number, w: number, h: number, o: FrameOptions = {}): void {
+export function drawFrame(
+  s: Surface,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  o: FrameOptions = {},
+): void {
   if (w % TILE || h % TILE) throw new Error(`Frame ${w}x${h} is not a whole number of tiles`);
   if (!o.flat) dropShadow(s, x, y, w, h);
   const metal = o.metal ?? 'iron';
@@ -169,7 +196,8 @@ export function dropShadow(s: Surface, x: number, y: number, w: number, h: numbe
 function frame(w: number, h: number, metal: Metal, o: FrameOptions): Bitmap {
   const s = new Surface(w + KNOB * 2, h + KNOB * 2);
   const [x, y] = [KNOB, KNOB];
-  if (o.fill !== 'none') (o.fill === 'board' ? board : pit)(s, x + RAIL, y + RAIL, w - RAIL * 2, h - RAIL * 2);
+  if (o.fill !== 'none')
+    (o.fill === 'board' ? board : pit)(s, x + RAIL, y + RAIL, w - RAIL * 2, h - RAIL * 2);
   rail(s, x + RAIL, y, w - RAIL * 2, true, metal);
   rail(s, x + RAIL, y + h - RAIL, w - RAIL * 2, true, metal);
   rail(s, x, y + RAIL, h - RAIL * 2, false, metal);
@@ -265,7 +293,15 @@ export function boneUpright(h: number, w = 9): Bitmap {
   return cached(`upright/${w}/${h}`, () => {
     const m = w / 2;
     const joint = BONE.slice(1);
-    const knob = (x: number, y: number, z: number): Part => ({ kind: 'knob', x, y, rx: 2, ry: 2.6, z, ramp: joint });
+    const knob = (x: number, y: number, z: number): Part => ({
+      kind: 'knob',
+      x,
+      y,
+      rx: 2,
+      ry: 2.6,
+      z,
+      ramp: joint,
+    });
     return carve(
       w,
       h,

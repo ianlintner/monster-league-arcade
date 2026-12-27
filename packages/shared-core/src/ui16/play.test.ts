@@ -47,12 +47,15 @@ describe('buttons follow the device', () => {
     expect(words(TOUCH)).toEqual(['A', 'B', 'C', 'START']);
     expect(badgeFor('A', { ...KEYS, device: 'pad', brand: 'playstation' }).sign).toBe('cross');
     expect(buttonName('C', KEYS)).toBe('L key');
+    expect(buttonName('A', TOUCH)).toBe('Tap A');
     expect(directionKey('right', 1).label).toBe('→');
   });
 
   it('knows a pad by its id', () => {
     expect(padBrand('Xbox 360 Controller (XInput STANDARD GAMEPAD)')).toBe('xbox');
-    expect(padBrand('DualSense Wireless Controller (Vendor: 054c Product: 0ce6)')).toBe('playstation');
+    expect(padBrand('DualSense Wireless Controller (Vendor: 054c Product: 0ce6)')).toBe(
+      'playstation',
+    );
     expect(padBrand('Pro Controller (Vendor: 057e Product: 2009)')).toBe('nintendo');
     expect(padBrand('Generic USB Joystick')).toBe('other');
   });
@@ -70,7 +73,11 @@ describe('buttons follow the device', () => {
     expect(watch.hands.device, 'a key the game does not use').toBe('touch');
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
     expect(watch.hands.device).toBe('keys');
-    const pad = { id: 'Xbox pad', buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] };
+    const pad = {
+      id: 'Xbox pad',
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
+      axes: [0, 0],
+    };
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
     watch.sample();
     expect(watch.hands.device, 'a pad lying on the table').toBe('keys');
@@ -97,7 +104,10 @@ describe('Steps', () => {
 });
 
 describe('over the match', () => {
-  const plays: Choice[] = Array.from({ length: 9 }, (_, i) => ({ id: `play${i}`, card: { title: `PLAY ${i}`, tag: 'RUN' } }));
+  const plays: Choice[] = Array.from({ length: 9 }, (_, i) => ({
+    id: `play${i}`,
+    card: { title: `PLAY ${i}`, tag: 'RUN' },
+  }));
   let used: Set<string>;
   let call: PlayCall & { onPlay: Mock<PlayCall['onPlay']>; onTrick: Mock<PlayCall['onTrick']> };
   let hud: MatchHud;
@@ -117,7 +127,11 @@ describe('over the match', () => {
     const kinds = ['PUMPKIN_BOMB_PASS', 'DYNAMITE_PITCH', 'GHOUL_GAS', 'BRIBE_REF'];
     call = {
       plays,
-      tricks: () => trickChoices(kinds.map((kind) => ({ kind, name: kind, blurb: 'Boom.' })), (k) => used.has(k)),
+      tricks: () =>
+        trickChoices(
+          kinds.map((kind) => ({ kind, name: kind, blurb: 'Boom.' })),
+          (k) => used.has(k),
+        ),
       coach: 'play4',
       tricksLeft: () => kinds.length - used.size,
       playClock: () => 18,
@@ -128,7 +142,11 @@ describe('over the match', () => {
       }),
     };
     onPause = vi.fn<(paused: boolean) => void>();
-    hud = new MatchHud({ bar: () => BAR, onPause, pauseItems: [{ label: 'RESTART', run: restart }] });
+    hud = new MatchHud({
+      bar: () => BAR,
+      onPause,
+      pauseItems: [{ label: 'RESTART', run: restart }],
+    });
     ui = uiFor([1366, 768, 1], art);
   });
 
@@ -185,8 +203,18 @@ describe('over the match', () => {
 
   it('shows banners one after the other and tells when each has left', () => {
     const order: string[] = [];
-    hud.announce({ kind: 'casualty', team: 'deadskins', line: 'LURCH LOMBARDI', skulls: { lost: 2, limit: 4 } }, () => order.push('casualty'));
-    hud.announce({ kind: 'touchdown', team: 'reapers', line: 'BONEYARD REAPERS 20 - 10' }, () => order.push('touchdown'));
+    hud.announce(
+      {
+        kind: 'casualty',
+        team: 'deadskins',
+        line: 'LURCH LOMBARDI',
+        skulls: { lost: 2, limit: 4 },
+      },
+      () => order.push('casualty'),
+    );
+    hud.announce({ kind: 'touchdown', team: 'reapers', line: 'BONEYARD REAPERS 20 - 10' }, () =>
+      order.push('touchdown'),
+    );
     run(0.5);
     expect(hud.words(ui)).toBe('Casualty! Lurch Lombardi. 2 of 4 lost.');
     expect(hud.urgent).toBe(true);
@@ -283,14 +311,30 @@ describe('words', () => {
     expect(barWords(BAR)).toBe(
       'Boneyard Reapers 14, Fester Valley Stiffs 10. Second quarter, 1:47 left. Third and 6, Reapers have the ball.',
     );
-    expect(barWords({ ...BAR, tab: undefined, period: '1ST' }, 'period')).toContain('First period, 1:47 left.');
+    expect(barWords({ ...BAR, tab: undefined, period: '1ST' }, 'period')).toContain(
+      'First period, 1:47 left.',
+    );
     expect(bannerWords({ kind: 'goal', team: 'ghouls', words: 'FIELD GOAL!' })).toBe('Field goal!');
   });
 
   it('writes clock, downs and periods like television', () => {
-    expect([clockText(107), clockText(59.2), clockText(0), clockText(-3)]).toEqual(['1:47', '1:00', '0:00', '0:00']);
-    expect([downText(3, 6, 40), downText(4, 0.4, 40), downText(1, 8, 92)]).toEqual(['3RD & 6', '4TH & INCHES', '1ST & GOAL']);
-    expect([periodName(1), periodName(4), periodName(5), periodName(4, 3)]).toEqual(['1ST', '4TH', 'OT', 'OT']);
+    expect([clockText(107), clockText(59.2), clockText(0), clockText(-3)]).toEqual([
+      '1:47',
+      '1:00',
+      '0:00',
+      '0:00',
+    ]);
+    expect([downText(3, 6, 40), downText(4, 0.4, 40), downText(1, 8, 92)]).toEqual([
+      '3RD & 6',
+      '4TH & INCHES',
+      '1ST & GOAL',
+    ]);
+    expect([periodName(1), periodName(4), periodName(5), periodName(4, 3)]).toEqual([
+      '1ST',
+      '4TH',
+      'OT',
+      'OT',
+    ]);
   });
 
   it('reads out the result at once', () => {
@@ -325,7 +369,13 @@ describe('on the page', () => {
     return { host, input, parent, now: performance.now() };
   };
   const point = (type: string, x: number, y: number, id = 1): Event =>
-    Object.assign(new Event(type, { cancelable: true, bubbles: true }), { clientX: x, clientY: y, pointerId: id, button: 0, pointerType: 'touch' });
+    Object.assign(new Event(type, { cancelable: true, bubbles: true }), {
+      clientX: x,
+      clientY: y,
+      pointerId: id,
+      button: 0,
+      pointerType: 'touch',
+    });
 
   it('fills the window without taking space on the page', () => {
     const { host, parent } = setup({ draw: () => [] });

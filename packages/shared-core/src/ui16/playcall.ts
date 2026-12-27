@@ -14,15 +14,26 @@ import {
   fitText,
   ledWidth,
   textWidth,
-  wrap,
   type Fitted,
   type FontName,
 } from './font';
-import { KNOB, RAIL, TILE, cached, drawFrame, drawPlaque, dropShadow, pit, snap, snapUp } from './frame';
+import {
+  KNOB,
+  RAIL,
+  TILE,
+  cached,
+  drawFrame,
+  drawPlaque,
+  dropShadow,
+  pit,
+  snap,
+  snapUp,
+} from './frame';
 import { BOMB } from './icons';
 import { directionWidth, drawDirection, drawStrip, stripHeight } from './prompt';
 import { BAR_H } from './scorebar';
 import { Surface, type Rect } from './surface';
+import { drawTrick, layoutTrick, type TrickFace } from './trickCard';
 import { hot, type Hot, type Ui } from './ui';
 
 export interface PlayCard {
@@ -30,8 +41,8 @@ export interface PlayCard {
   /** RUN, SHORT, DEEP ... Empty for no tag. */
   tag: string;
   chalk?: Chalk;
-  /** A dirty trick instead of a play: picture number, what it does, already used this half. */
-  trick?: { icon: number; blurb: string; used: boolean };
+  /** A dirty trick instead of a play. */
+  trick?: TrickFace;
 }
 
 export interface PlayCallState {
@@ -64,7 +75,11 @@ export interface PlayCallLayout {
 }
 
 /** Work out sizes for a window. Pure, so every window size can be tested. */
-export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayout {
+export function layoutPlayCall(
+  ui: Ui,
+  titles: readonly string[],
+  blurbs: readonly string[] = [],
+): PlayCallLayout {
   const left = ui.safe.left + KNOB + 3;
   const right = ui.w - ui.safe.right - KNOB - 3;
   const stripH = stripHeight(ui);
@@ -75,7 +90,6 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
   const stacked = ui.portrait && third < 128;
   const w = stacked ? snap(right - left) : Math.min(168, snap(third));
   const room = stacked ? Math.floor((bottom - top - GAP * 2) / 3) : bottom - top;
-  const h = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
   const names: FontName[] = ui.fine === 'small' ? ['text', 'small'] : ['text'];
   const textRoom = w - RAIL * 2 - BADGE - 7;
   const fitted = titles.map((t) => {
@@ -84,6 +98,10 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
   });
   const tall = Math.max(...fitted.map((f) => f.lines.length * (capHeight(f.font) + 2) - 2));
   const header = Math.max(BADGE + 1, tall + 5);
+  const usual = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
+  // cards with a dirty trick grow until the whole sentence fits
+  const sentence = blurbs.map((b) => layoutTrick(ui, { x: 0, y: 0, w: w - RAIL * 2, h: 0 }, b).height);
+  const h = Math.max(usual, Math.min(snap(room), snapUp(Math.max(0, ...sentence) + RAIL * 3 + header)));
   const total = stacked ? h * 3 + GAP * 2 : w * 3 + GAP * 2;
   const x0 = stacked ? Math.floor((left + right - w) / 2) : Math.floor((left + right - total) / 2);
   const cards = SLOTS.map((_, i) =>
@@ -91,13 +109,34 @@ export function layoutPlayCall(ui: Ui, titles: readonly string[]): PlayCallLayou
       ? { x: x0, y: bottom - total + i * (h + GAP), w, h }
       : { x: x0 + i * (w + GAP), y: bottom - h, w, h },
   );
-  return { stacked, cards, header, titles: fitted, strip: { x: left, y: stripY, w: right - left, h: stripH } };
+  return {
+    stacked,
+    cards,
+    header,
+    titles: fitted,
+    strip: { x: left, y: stripY, w: right - left, h: stripH },
+  };
 }
+
+/** The part of a card below its name bar, inside the frame. */
+export const cardInside = (card: Rect, header: number): Rect => ({
+  x: card.x + RAIL,
+  y: card.y + RAIL * 2 + header,
+  w: card.w - RAIL * 2,
+  h: card.h - RAIL * 3 - header,
+});
 
 const easeOut = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
 /** How far below its place a card is, in pixels, `since` seconds after the cards came up. */
-export function cardDrop(ui: Ui, box: Rect, slot: number, since: number, called?: number, gold?: number | null): number {
+export function cardDrop(
+  ui: Ui,
+  box: Rect,
+  slot: number,
+  since: number,
+  called?: number,
+  gold?: number | null,
+): number {
   const travel = ui.h - box.y + KNOB;
   if (called !== undefined) {
     const wait = slot === gold ? 0.22 : 0.02 * slot;
@@ -110,7 +149,12 @@ export function cardDrop(ui: Ui, box: Rect, slot: number, since: number, called?
 
 /** Warm light around the golden card. */
 export function drawGlow(ui: Ui, b: Rect): void {
-  const rings = [[3, 1, 0], [2, 1, 0], [1, 0, 0], [1, 0, 0]] as const;
+  const rings = [
+    [3, 1, 0],
+    [2, 1, 0],
+    [1, 0, 0],
+    [1, 0, 0],
+  ] as const;
   rings.forEach((add, n) => {
     const d = KNOB + n;
     const [x, y, w, h] = [b.x - d - 1, b.y - d - 1, b.w + d * 2 + 2, b.h + d * 2 + 2];
@@ -149,11 +193,25 @@ function card(ui: Ui, st: PlayCallState, plan: PlayCallLayout, i: number, box: R
   ui.s.blit(ready ? cached(key, paint) : paint(), box.x - KNOB, box.y - KNOB);
 }
 
-function face(ui: Ui, it: PlayCard, plan: PlayCallLayout, i: number, box: Rect, gold: boolean, down: boolean, drawn: number): void {
+function face(
+  ui: Ui,
+  it: PlayCard,
+  plan: PlayCallLayout,
+  i: number,
+  box: Rect,
+  gold: boolean,
+  down: boolean,
+  drawn: number,
+): void {
   const { s } = ui;
   const metal = gold ? 'gold' : 'iron';
   const split = RAIL + plan.header;
-  drawFrame(s, box.x, box.y, box.w, box.h, { metal, fill: it.chalk ? 'board' : 'pit', cross: [split], flat: true });
+  drawFrame(s, box.x, box.y, box.w, box.h, {
+    metal,
+    fill: it.chalk ? 'board' : 'pit',
+    cross: [split],
+    flat: true,
+  });
   pit(s, box.x + RAIL, box.y + RAIL, box.w - RAIL * 2, plan.header);
   const look = badgeFor(SLOTS[i]!, ui.hands);
   const badgeX = box.x + RAIL + 2;
@@ -163,46 +221,30 @@ function face(ui: Ui, it: PlayCard, plan: PlayCallLayout, i: number, box: Rect, 
   const nameX = Math.floor((badgeX + badgeWidth(look) + box.x + box.w - RAIL) / 2);
   const nameY = box.y + RAIL + Math.floor((plan.header - (name.lines.length * step - 2)) / 2);
   name.lines.forEach((l, n) =>
-    drawText(s, l, nameX, nameY + n * step, { font: name.font, align: 'center', style: it.trick?.used ? 'dim' : 'bone' }),
+    drawText(s, l, nameX, nameY + n * step, {
+      font: name.font,
+      align: 'center',
+      style: it.trick?.used ? 'dim' : 'bone',
+    }),
   );
-  const inner = {
-    x: box.x + RAIL,
-    y: box.y + split + RAIL,
-    w: box.w - RAIL * 2,
-    h: box.h - split - RAIL * 2,
-  };
+  const inner = cardInside(box, plan.header);
   const plaqueH = capHeight(ui.fine) + 9;
   if (it.chalk) drawChalk(s, it.chalk, { ...inner, h: inner.h - (plaqueH - RAIL - 1) }, drawn);
-  else if (it.trick) trick(ui, it, inner);
+  else if (it.trick) drawTrick(ui, it.trick, inner);
   if (!it.tag) return;
   const plaqueW = Math.min(snap(box.w - 40), snapUp(textWidth(ui.fine, it.tag) + 36));
-  drawPlaque(s, box.x + Math.floor((box.w - plaqueW) / 2), box.y + box.h - plaqueH + 2, plaqueW, plaqueH, metal);
-  drawText(s, it.tag, box.x + Math.floor(box.w / 2), box.y + box.h - plaqueH + 6, { font: ui.fine, align: 'center' });
-}
-
-/** A dirty trick: its picture and the whole sentence about it, side by side on wide cards. */
-function trick(ui: Ui, it: PlayCard, box: Rect): void {
-  const sheet = ui.art.get('tricks');
-  const { icon, blurb, used } = it.trick!;
-  const wide = box.w >= 180;
-  const size = 40;
-  const lineH = capHeight(ui.fine) + (wide ? 4 : 2);
-  const textW = wide ? box.w - size - 24 : box.w - 8;
-  const lines = wrap(ui.fine, blurb.replace(/\.$/, '').toUpperCase(), textW);
-  const textH = lines.length * lineH - 2;
-  const blockH = wide ? size : size + 3 + textH;
-  const y = box.y + Math.max(0, Math.floor((box.h - blockH) / 2));
-  const x = wide ? box.x + 8 : box.x + Math.floor((box.w - size) / 2);
-  if (sheet) ui.s.blit(sheet, x, y, { part: { x: icon * size, y: 0, w: size, h: size } });
-  const tx = wide ? x + size + 9 : box.x + Math.floor(box.w / 2);
-  const ty = wide ? box.y + Math.floor((box.h - textH) / 2) : y + size + 3;
-  lines.forEach((l, n) => drawText(ui.s, l, tx, ty + n * lineH, { font: ui.fine, align: wide ? 'left' : 'center' }));
-  if (!used) return;
-  ui.s.shade(box.x, box.y, box.w, box.h, 3);
-  const w = textWidth('text', 'USED') + 20;
-  const at = x + size / 2;
-  drawPlaque(ui.s, at - Math.floor(w / 2), y + 11, w, 19);
-  drawText(ui.s, 'USED', at, y + 16, { align: 'center' });
+  drawPlaque(
+    s,
+    box.x + Math.floor((box.w - plaqueW) / 2),
+    box.y + box.h - plaqueH + 2,
+    plaqueW,
+    plaqueH,
+    metal,
+  );
+  drawText(s, it.tag, box.x + Math.floor(box.w / 2), box.y + box.h - plaqueH + 6, {
+    font: ui.fine,
+    align: 'center',
+  });
 }
 
 function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
@@ -217,7 +259,12 @@ function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
   ];
   const count = tricks ? '' : ` ${st.tricksLeft}`;
   const size = ([a, b]: [string, string]): number =>
-    BOMB.w + 6 + textWidth('text', a + count) + textWidth('text', `→ ${b}`) + (dir ? dir * 2 + 10 : 0) + 36;
+    BOMB.w +
+    6 +
+    textWidth('text', a + count) +
+    textWidth('text', `→ ${b}`) +
+    (dir ? dir * 2 + 10 : 0) +
+    36;
   const pair = size(words(true)) <= box.w ? words(true) : words(false);
   let x = box.x + RAIL + 5;
   s.blit(BOMB, x, mid - 12);
@@ -261,7 +308,11 @@ function playClock(ui: Ui, seconds: number, dy: number): void {
 
 /** Draw everything; returns what can be touched. */
 export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
-  const plan = layoutPlayCall(ui, st.cards.map((c) => c.title.toUpperCase()));
+  const plan = layoutPlayCall(
+    ui,
+    st.cards.map((c) => c.title.toUpperCase()),
+    st.cards.flatMap((c) => (c.trick ? [c.trick.blurb] : [])),
+  );
   const hots: Hot[] = [];
   const place = (i: number): Rect => {
     const b = plan.cards[i]!;

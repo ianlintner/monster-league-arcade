@@ -81,7 +81,10 @@ function box(ui: Ui, x: number, w: number, y: number): void {
   // bone caps on the four corners
   const cap = (low: boolean): Bitmap =>
     cached(`cap/${low}`, () =>
-      carve(9, 9, [{ kind: 'knob', x: 4.5, y: 4.5, rx: 3.4, ry: 3 }], { ramp: BONE, seed: low ? 3 : 4 }),
+      carve(9, 9, [{ kind: 'knob', x: 4.5, y: 4.5, rx: 3.4, ry: 3 }], {
+        ramp: BONE,
+        seed: low ? 3 : 4,
+      }),
     );
   for (const cx of [x - 1, x + w - 8]) {
     s.blit(cap(false), cx, y - 1);
@@ -150,7 +153,8 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
         };
     const text = digits(t.score);
     const room = Math.max(textWidth('text', '00'), textWidth('text', text)) + plan.pad;
-    const style: StyleName = (t.flash ?? 0) > 0 && Math.floor((t.flash ?? 0) * 10) % 2 === 0 ? 'gold' : 'bone';
+    const style: StyleName =
+      (t.flash ?? 0) > 0 && Math.floor((t.flash ?? 0) * 10) % 2 === 0 ? 'gold' : 'bone';
     const score: Piece = {
       w: room,
       draw: (x) => {
@@ -163,7 +167,8 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
   const font: FontName = plan.brief ? ui.fine : 'text';
   const words = (text: string): Piece => ({
     w: textWidth(font, text) + plan.pad,
-    draw: (x) => drawText(s, text, x + Math.floor(plan.pad / 2), textY + (font === 'small' ? 1 : 0), { font }),
+    draw: (x) =>
+      drawText(s, text, x + Math.floor(plan.pad / 2), textY + (font === 'small' ? 1 : 0), { font }),
   });
   const clock: Piece = {
     w: Math.max(ledWidth('0:00'), ledWidth(st.clock)) + Math.max(6, plan.pad),
@@ -176,7 +181,9 @@ function pieces(ui: Ui, st: BarState, plan: Plan, y: number): Piece[] {
     },
   };
   const out = [...side('home'), bone, ...side('away'), bone, words(st.period), thin, clock];
-  const tab = plan.brief ? BRIEF.reduce((t, [long, short]) => t.replace(long, short), st.tab ?? '') : st.tab;
+  const tab = plan.brief
+    ? BRIEF.reduce((t, [long, short]) => t.replace(long, short), st.tab ?? '')
+    : st.tab;
   if (tab) out.push(bone, words(tab));
   return out;
 }
@@ -209,7 +216,8 @@ export function drawScoreBar(ui: Ui, st: BarState, dy = 0): Rect {
 }
 
 const PERIODS = ['', '1ST', '2ND', '3RD', '4TH'];
-export const periodName = (n: number, last = 4): string => (n > last ? 'OT' : (PERIODS[n] ?? `${n}TH`));
+export const periodName = (n: number, last = 4): string =>
+  n > last ? 'OT' : (PERIODS[n] ?? `${n}TH`);
 
 /** 107 seconds is 1:47. */
 export function clockText(seconds: number): string {

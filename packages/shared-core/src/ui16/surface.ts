@@ -120,7 +120,8 @@ export class Surface implements Bitmap {
   /** Two colours in a fine pattern: `every` 2 is a checkerboard, 4 a sparse one. */
   dither(x: number, y: number, w: number, h: number, c: Ink, every = 2): void {
     this.each(x, y, w, h, (i, px, py) => {
-      const hit = every === 2 ? ((px + py) & 1) === 0 : (px & 1) === 0 && ((px >> 1) + py) % 2 === 0;
+      const hit =
+        every === 2 ? ((px + py) & 1) === 0 : (px & 1) === 0 && ((px >> 1) + py) % 2 === 0;
       if (hit) this.data[i] = c;
     });
   }
@@ -145,7 +146,12 @@ export class Surface implements Bitmap {
   /** Add coloured light: raise red, green and blue by whole levels (the console's highlight mode). */
   tint(x: number, y: number, w: number, h: number, add: readonly [number, number, number]): void {
     const most = Math.max(...add, 1);
-    const glow = (((50 + most * 28) << 24) | (level(add[2] / most) << 16) | (level(add[1] / most) << 8) | level(add[0] / most)) >>> 0;
+    const glow =
+      (((50 + most * 28) << 24) |
+        (level(add[2] / most) << 16) |
+        (level(add[1] / most) << 8) |
+        level(add[0] / most)) >>>
+      0;
     this.each(x, y, w, h, (i) => {
       const c = this.data[i]!;
       this.data[i] = isVeil(c) ? glow : tinted(c, add);

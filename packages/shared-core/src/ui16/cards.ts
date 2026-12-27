@@ -49,13 +49,18 @@ export function offenseChoices(
 ): Choice[] {
   const make = (p: OffenseShape): Choice => ({
     id: p.id,
-    card: { title: title(p.name), tag: playTag(p), chalk: offenseChalk(p, formations[p.formation]!, against) },
+    card: {
+      title: title(p.name),
+      tag: playTag(p),
+      chalk: offenseChalk(p, formations[p.formation]!, against),
+    },
   });
   const by = (tag: string): Choice[] => plays.filter((p) => playTag(p) === tag).map(make);
   const columns = [by('RUN'), by('SHORT'), by('DEEP')];
   const pages = Math.max(...columns.map((c) => c.length));
   const out: Choice[] = [];
-  for (let page = 0; page < pages; page++) for (const c of columns) if (c.length) out.push(c[page % c.length]!);
+  for (let page = 0; page < pages; page++)
+    for (const c of columns) if (c.length) out.push(c[page % c.length]!);
   const kicks = plays.filter((p) => p.kind !== 'RUN' && p.kind !== 'PASS').map(make);
   // a page always has three cards; the first run fills it up
   while (kicks.length % 3) kicks.push(out[0]!);
@@ -71,20 +76,34 @@ export function defenseChoices(
   const out = plays.map((p) => {
     const best = Math.max(p.runStop, p.passCover, p.pressure);
     const tag = best === p.pressure ? 'BLITZ' : best === p.runStop ? 'STOP RUN' : 'COVER';
-    return { id: p.id, card: { title: title(p.name), tag, chalk: defenseChalk(p, formations[p.formation]!, against) } };
+    return {
+      id: p.id,
+      card: {
+        title: title(p.name),
+        tag,
+        chalk: defenseChalk(p, formations[p.formation]!, against),
+      },
+    };
   });
   while (out.length % 3) out.push(out[out.length % 3]!);
   return out;
 }
 
 /** Dirty tricks with their pictures, in the order of the picture sheet. */
-export function trickChoices(tricks: readonly TrickShape[], used: (kind: string) => boolean): Choice[] {
+export function trickChoices(
+  tricks: readonly TrickShape[],
+  used: (kind: string) => boolean,
+): Choice[] {
   return tricks.map((t, icon) => ({
     id: t.kind,
     card: {
       title: title(t.name),
       tag: '',
-      trick: { icon: TRICK_ORDER.indexOf(t.kind) >= 0 ? TRICK_ORDER.indexOf(t.kind) : icon, blurb: t.blurb, used: used(t.kind) },
+      trick: {
+        icon: TRICK_ORDER.indexOf(t.kind) >= 0 ? TRICK_ORDER.indexOf(t.kind) : icon,
+        blurb: t.blurb,
+        used: used(t.kind),
+      },
     },
   }));
 }

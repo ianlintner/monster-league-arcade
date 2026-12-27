@@ -82,7 +82,8 @@ describe('colours', () => {
   });
 
   it('has a picture for everything a screen asks for', () => {
-    for (const name of [...TITLE_ART, ...MENU_ART, ...HUD_ART]) expect(PICTURES.has(name), name).toBe(true);
+    for (const name of [...TITLE_ART, ...MENU_ART, ...HUD_ART])
+      expect(PICTURES.has(name), name).toBe(true);
   });
 });
 
@@ -126,17 +127,34 @@ describe('score bar', () => {
     for (const size of WINDOWS) {
       const ui = uiFor(size, art, handsFor(size));
       const name = sizeName(size);
-      const sides = { home: { team: 'reapers', score: 42 }, away: { team: 'nightstalkers', score: 38 } } as const;
-      const hockey = drawScoreBar(ui, { ...sides, period: '3RD', clock: '19:59', tab: 'POWER PLAY' });
+      const sides = {
+        home: { team: 'reapers', score: 42 },
+        away: { team: 'nightstalkers', score: 38 },
+      } as const;
+      const hockey = drawScoreBar(ui, {
+        ...sides,
+        period: '3RD',
+        clock: '19:59',
+        tab: 'POWER PLAY',
+      });
       expect(hockey.w, name).toBeLessThanOrEqual(ui.w);
       ui.s.clear();
-      const box = drawScoreBar(ui, { ...sides, ball: 'away', period: '4TH', clock: '12:47', tab: '4TH & INCHES' });
+      const box = drawScoreBar(ui, {
+        ...sides,
+        ball: 'away',
+        period: '4TH',
+        clock: '12:47',
+        tab: '4TH & INCHES',
+      });
       expect(box.h, name).toBeLessThanOrEqual(26);
       expect(box.x, name).toBeGreaterThanOrEqual(0);
       expect(box.x + box.w, name).toBeLessThanOrEqual(ui.w);
       // nothing is drawn below it: the rest of the picture stays free
       const below = ui.s.data.subarray((box.y + box.h + 3) * ui.w);
-      expect(below.every((c) => c === 0), name).toBe(true);
+      expect(
+        below.every((c) => c === 0),
+        name,
+      ).toBe(true);
     }
   });
 });

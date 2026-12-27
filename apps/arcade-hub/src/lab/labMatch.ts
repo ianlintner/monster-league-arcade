@@ -112,7 +112,14 @@ export class LabMatch {
       this.next();
     } else if (late) {
       this.hud.clear();
-      this.hud.announce({ kind: 'penalty', team: this.session.possession === 'home' ? this.o.home : this.o.away, line: 'DELAY OF GAME: 5 YARDS' }, () => this.huddle());
+      this.hud.announce(
+        {
+          kind: 'penalty',
+          team: this.session.possession === 'home' ? this.o.home : this.o.away,
+          line: 'DELAY OF GAME: 5 YARDS',
+        },
+        () => this.huddle(),
+      );
     }
   }
 
@@ -146,7 +153,11 @@ export class LabMatch {
       ball: kicking ? null : s.possession,
       period: periodName(s.quarter),
       clock: clockText(s.clock),
-      tab: kicking ? 'KICKOFF' : s.phase === 'EXTRA_POINT' ? 'EXTRA POINT' : downText(s.down, s.yardsToGo, s.los),
+      tab: kicking
+        ? 'KICKOFF'
+        : s.phase === 'EXTRA_POINT'
+          ? 'EXTRA POINT'
+          : downText(s.down, s.yardsToGo, s.los),
     };
   }
 
@@ -284,11 +295,38 @@ export class LabMatch {
         team: this.team(p.against),
         line: `${p.label.replace(/!$/, '').toUpperCase()}: ${p.appliedYards} YARDS`,
       });
-    if (r.touchdown) out.push({ kind: 'touchdown', team: this.team(r.scoringTeam ?? r.offense), line: line(r.scoringTeam ?? r.offense) });
-    else if (r.fieldGoalGood) out.push({ kind: 'goal', team: this.team(r.offense), words: 'FIELD GOAL!', line: line(r.offense) });
-    else if (r.fumble && r.turnover) out.push({ kind: 'fumble', team: this.team(r.defense), line: `${teamLook(this.team(r.defense)).nick} BALL` });
-    else if (r.kind === 'INTERCEPTION') out.push({ kind: 'fumble', team: this.team(r.defense), words: 'PICKED OFF!', line: `${teamLook(this.team(r.defense)).nick} BALL` });
-    else if (r.firstDown) out.push({ kind: 'firstDown', team: this.team(r.offense), line: `${Math.round(r.yards)} YARDS` });
+    if (r.touchdown)
+      out.push({
+        kind: 'touchdown',
+        team: this.team(r.scoringTeam ?? r.offense),
+        line: line(r.scoringTeam ?? r.offense),
+      });
+    else if (r.fieldGoalGood)
+      out.push({
+        kind: 'goal',
+        team: this.team(r.offense),
+        words: 'FIELD GOAL!',
+        line: line(r.offense),
+      });
+    else if (r.fumble && r.turnover)
+      out.push({
+        kind: 'fumble',
+        team: this.team(r.defense),
+        line: `${teamLook(this.team(r.defense)).nick} BALL`,
+      });
+    else if (r.kind === 'INTERCEPTION')
+      out.push({
+        kind: 'fumble',
+        team: this.team(r.defense),
+        words: 'PICKED OFF!',
+        line: `${teamLook(this.team(r.defense)).nick} BALL`,
+      });
+    else if (r.firstDown)
+      out.push({
+        kind: 'firstDown',
+        team: this.team(r.offense),
+        line: `${Math.round(r.yards)} YARDS`,
+      });
     return out;
   }
 
@@ -308,7 +346,11 @@ export class LabMatch {
       home: { team: this.o.home, score: home },
       away: { team: this.o.away, score: away },
       winner,
-      tag: winner ? (s.endReason === 'FORFEIT_BY_CARNAGE' ? 'LAST ONES STANDING' : ahead) : 'TIE GAME',
+      tag: winner
+        ? s.endReason === 'FORFEIT_BY_CARNAGE'
+          ? 'LAST ONES STANDING'
+          : ahead
+        : 'TIE GAME',
       rows: [
         row('TOTAL YARDS', (t) => totals[t].rush + totals[t].pass, 'high'),
         row('RUSHING', (t) => totals[t].rush, 'high'),
@@ -320,7 +362,11 @@ export class LabMatch {
     };
   }
 
-  private hints(): { button?: 'A' | 'B' | 'C'; dirs?: ('up' | 'left' | 'down' | 'right')[]; label: string }[] {
+  private hints(): {
+    button?: 'A' | 'B' | 'C';
+    dirs?: ('up' | 'left' | 'down' | 'right')[];
+    label: string;
+  }[] {
     const attack = this.session.possession === YOU;
     return attack
       ? [
