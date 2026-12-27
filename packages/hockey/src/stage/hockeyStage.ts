@@ -4,6 +4,7 @@
  */
 import {
   RINGS,
+  RING_EDGE,
   Stage,
   colourTable,
   drawnFrame,
@@ -91,6 +92,8 @@ export class HockeyStage {
   private phase: MatchState['phase'] | null = null;
   /** The skater with the puck. */
   private carrier: string | null = null;
+  /** Nobody has the puck, and it is not a shot. */
+  private loose = false;
 
   constructor(art: PropBox, teams: Readonly<Record<TeamId, HockeyTeam>>, up: TeamId) {
     this.up = up;
@@ -141,6 +144,7 @@ export class HockeyStage {
     const start = this.phase === null;
     this.phase = match.phase;
     this.carrier = match.phase === 'PLAY' ? match.puck.carrier : null;
+    this.loose = match.phase === 'PLAY' && !match.puck.carrier && !match.puck.shotActive;
     const target = this.lookAt(match);
     if (start) this.stage.follow.jumpTo(target);
     this.weather.blow(dt, this.cast, this.stage.view, this.stage.camera);
@@ -207,6 +211,7 @@ export class HockeyStage {
     this.stage.draw([...this.bodies(controlled)], (picture) => {
       this.drawGoalLight(picture);
       this.drawStreak(picture);
+      if (this.loose) this.drawLooseLight(picture);
     });
   }
 
@@ -237,6 +242,13 @@ export class HockeyStage {
     if (left <= 0 || (!calm && Math.floor(left * 7) % 2 === 1)) return;
     const { x, y } = this.stage.floor.stand(0, w, this.stage.camera);
     picture.glow(x, y, 96, 40, GOAL_LIGHT);
+  }
+
+  /** Around a puck that nobody has: a pulsing light on the ice shows where to go. */
+  private drawLooseLight(picture: Picture): void {
+    const { floor, camera, time } = this.stage;
+    const { x, y } = floor.stand(this.puck.u, this.puck.w, camera);
+    picture.ring(x, y, 11 + Math.round(Math.sin(time * 9) * 2), RINGS.carrier, RING_EDGE);
   }
 
   /** The streak behind a shot, as strokes on the ice. */

@@ -61,6 +61,22 @@ describe('HockeyStage', () => {
     expect(goalie(up === 'home' ? 'away' : 'home').w).toBeGreaterThan(160);
   });
 
+  it('lights up a puck that nobody has, so everybody sees where to go', () => {
+    const loose = (match: MatchState): void => {
+      match.players.forEach((skater, i) => Object.assign(skater, { x: -60 + i * 12, y: -30 }));
+      Object.assign(match.puck, { x: 2, y: 0, carrier: null, state: 'LOOSE' });
+    };
+    const { show, match, amount } = play(loose);
+    show.draw('home-1');
+    const lit = amount(RINGS.carrier);
+    expect(lit).toBeGreaterThan(20);
+    expect(lit).toBeLessThan(120);
+    match.phase = 'FACEOFF';
+    show.update(1 / 60, match, (skater) => skater, match.puck);
+    show.draw('home-1');
+    expect(amount(RINGS.carrier)).toBe(0);
+  });
+
   it('puts a ring under you, and another one under an opponent with the puck', () => {
     for (const [carrier, hunted] of [
       ['home-1', false],

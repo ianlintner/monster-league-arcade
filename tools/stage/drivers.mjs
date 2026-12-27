@@ -136,12 +136,19 @@ class FootballPlayer {
   }
 }
 
+/** Further than any shot goes between two looks, in feet. */
+const JUMP = 25;
+
 class HockeyPlayer {
   constructor() {
     this.thumbs = new Thumbs();
     this.phase = '';
     this.since = 0;
     this.pressed = 0;
+    this.puck = null;
+    this.jumped = 0;
+    /** How often the rules have put the puck on the other side of the rink in one go. */
+    this.jumps = 0;
   }
 
   async look(page) {
@@ -156,6 +163,14 @@ class HockeyPlayer {
       this.since = Date.now();
     }
     state.for = Date.now() - this.since;
+    const from = this.puck ?? state.puck;
+    if (Math.hypot(state.puck.u - from.u, state.puck.w - from.w) > JUMP) {
+      this.jumped = Date.now();
+      this.jumps++;
+    }
+    this.puck = state.puck;
+    // Right after a jump the camera is still on its way: no moment for a picture.
+    state.calm = state.phase === 'PLAY' && Date.now() - this.jumped > 700;
     state.ours = state.mine !== undefined && state.carrier === state.mine.id;
     state.falling = state.players.some((p) => p.move === 'fall');
     return state;
@@ -217,10 +232,10 @@ export const DRIVERS = {
     create: () => new HockeyPlayer(),
     moments: {
       faceoff: (s) => s.phase === 'FACEOFF' && s.for > 1500,
-      rush: (s) => s.phase === 'PLAY' && s.ours && s.puck.w > 110,
-      check: (s) => s.phase === 'PLAY' && s.falling,
-      net: (s) => s.phase === 'PLAY' && s.puck.w > 166,
+      rush: (s) => s.calm && s.ours && s.puck.w > 110,
+      check: (s) => s.calm && s.falling,
+      net: (s) => s.calm && s.puck.w > 156,
     },
-    clipFrom: (s) => s.phase === 'PLAY' && s.for > 300,
+    clipFrom: (s) => s.calm && s.for > 300,
   },
 };

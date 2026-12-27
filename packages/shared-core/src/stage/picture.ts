@@ -2,8 +2,11 @@
  * The picture: one array of game pixels and the few ways to draw on it. No canvas in here, so
  * every frame can be drawn and checked in a plain test.
  */
-import { GLOW_TABLE, SHADOW_TABLE, tableIndex } from './colour9';
+import { GLOW_TABLE, SHADOW_TABLE, colourTable, tableIndex } from './colour9';
 import type { SpriteFrame } from './sprites';
+
+/** The white-hot middle of a ring. */
+const RING_CORE = colourTable((r, g, b) => [r + 4, g + 4, b + 4]);
 
 export class Picture {
   readonly width: number;
@@ -115,23 +118,24 @@ export class Picture {
   }
 
   /**
-   * An oval ring lying on the ground, two pixels wide with a dark outer edge. Only `share` of it
-   * is lit, clockwise from its far side; the rest is as dark as the edge.
+   * An oval ring lying on the ground: a light core between two lines of its colour, with a dark
+   * edge outside. Only `share` of it is lit, clockwise from its far side; the rest is dark.
    */
   ring(x: number, y: number, reachX: number, colour: number, edge: number, share = 1): void {
-    const reachY = Math.max(2, Math.round(reachX * 0.3));
-    const out = { x: reachX + 1, y: reachY + 1 };
-    for (let dy = -out.y; dy <= out.y; dy++) {
-      const outer = halfOval(out.x, out.y, dy);
+    const reachY = Math.max(3, Math.round(reachX * 0.3));
+    const core = RING_CORE[tableIndex(colour)]!;
+    for (let dy = -reachY - 1; dy <= reachY + 1; dy++) {
+      const outer = halfOval(reachX + 1, reachY + 1, dy);
       const lit = halfOval(reachX, reachY, dy);
-      const hole = halfOval(reachX - 2, reachY - 1, dy);
-      const inner = halfOval(reachX - 3, reachY - 3, dy);
+      const bright = halfOval(reachX - 1, reachY - 1, dy);
+      const inner = halfOval(reachX - 3, reachY - 2, dy);
+      const hole = halfOval(reachX - 4, reachY - 3, dy);
       for (let dx = -outer; dx <= outer; dx++) {
         const far = Math.abs(dx);
-        if (far <= inner) continue;
+        if (far <= hole) continue;
         const turn = (Math.atan2(dx, (-dy * reachX) / reachY) / (Math.PI * 2) + 1) % 1;
-        const bright = far <= lit && far > hole && (share >= 1 || turn <= share);
-        this.dot(x + dx, y + dy, bright ? colour : edge);
+        const dark = far > lit || (share < 1 && turn > share);
+        this.dot(x + dx, y + dy, dark ? edge : far > inner && far <= bright ? core : colour);
       }
     }
   }

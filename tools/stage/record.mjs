@@ -168,31 +168,39 @@ async function speed() {
   await page.context().close();
 }
 
+/** Runs in the page: keep every frame of the picture for so many seconds. */
+function film(seconds) {
+  const { picture } = window.__stage;
+  const { width, height, pixels } = picture;
+  const reel = (window.__film = { width, height, frames: [], times: [], done: false });
+  const from = performance.now();
+  const shoot = () => {
+    const now = performance.now() - from;
+    const frame = new Uint8Array(width * height * 3);
+    for (let i = 0, o = 0; i < pixels.length; i++) {
+      frame[o++] = pixels[i] & 255;
+      frame[o++] = (pixels[i] >> 8) & 255;
+      frame[o++] = (pixels[i] >> 16) & 255;
+    }
+    reel.frames.push(frame);
+    reel.times.push(now);
+    if (now < seconds * 1000) requestAnimationFrame(shoot);
+    else reel.done = true;
+  };
+  requestAnimationFrame(shoot);
+}
+
 async function clip(seconds = 10) {
   const page = await open({ viewport: { width: 960, height: 540 } });
   const player = driver.create();
-  await playUntil(page, player, driver.clipFrom, 60_000);
-  await page.evaluate((length) => {
-    const { picture } = window.__stage;
-    const { width, height, pixels } = picture;
-    const film = (window.__film = { width, height, frames: [], times: [], done: false });
-    const from = performance.now();
-    const shoot = () => {
-      const now = performance.now() - from;
-      const frame = new Uint8Array(width * height * 3);
-      for (let i = 0, o = 0; i < pixels.length; i++) {
-        frame[o++] = pixels[i] & 255;
-        frame[o++] = (pixels[i] >> 8) & 255;
-        frame[o++] = (pixels[i] >> 16) & 255;
-      }
-      film.frames.push(frame);
-      film.times.push(now);
-      if (now < length * 1000) requestAnimationFrame(shoot);
-      else film.done = true;
-    };
-    requestAnimationFrame(shoot);
-  }, seconds);
-  await playUntil(page, player, (state) => state.filmed, (seconds + 20) * 1000);
+  for (let take = 1; take <= 8; take++) {
+    await playUntil(page, player, driver.clipFrom);
+    const before = player.jumps;
+    await page.evaluate(film, seconds);
+    await playUntil(page, player, (state) => state.filmed, (seconds + 20) * 1000);
+    if (player.jumps === before) break;
+    console.log(`take ${take}: the rules moved the puck across the rink, filming again`);
+  }
   const { width, height, times } = await page.evaluate(() => {
     const { width, height, times } = window.__film;
     return { width, height, times };
