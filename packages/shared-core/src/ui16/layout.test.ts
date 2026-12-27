@@ -184,6 +184,14 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
       for (const b of [at.score, at.table])
         expect(inside(ui, b, KNOB) && b.y + b.h <= foot, String(winner)).toBe(true);
       expect(apart(at.score, at.table)).toBe(true);
+      // two captains in frames, their plate below, both clear of the numbers and of the footer
+      const { y, h, w, tag } = at.pair;
+      const both = { x: at.hero.mid - 4 - w, y, w: w * 2 + 8, h };
+      const plate = { x: at.hero.mid - at.hero.w / 2, y: tag, w: at.hero.w, h: 32 };
+      for (const b of [both, plate]) {
+        expect(inside(ui, b, 1) && b.y + b.h <= foot, `pair ${winner}`).toBe(true);
+        expect(apart(b, at.score) && apart(b, at.table), `pair ${winner}`).toBe(true);
+      }
       const state = {
         title: 'FINAL SCORE',
         home: { team: 'reapers', score: 24 },

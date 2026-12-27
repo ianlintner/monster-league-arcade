@@ -62,6 +62,15 @@ export interface ResultLayout {
   rowH: number;
   /** Height of the row with the crests; 0 where the numbers need the room. */
   head: number;
+  /** Two captains in frames when nobody is ahead: top and height of the frames, row of the plate. */
+  pair: { y: number; h: number; w: number; tag: number };
+}
+
+/** The pair stands on its plate, or level with the numbers beside it. */
+function layoutPair(plateY: number, captainY: number, room: number, middle?: number): ResultLayout['pair'] {
+  const h = snap(plateY + 10 - Math.max(6, captainY));
+  const tag = middle === undefined ? plateY + 2 : middle + Math.floor((h + 24) / 2) - 32;
+  return { y: tag + 8 - h, h, w: Math.min(112, snap((room - 12) / 2)), tag };
 }
 
 export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number): ResultLayout {
@@ -83,14 +92,17 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
     const gap = Math.max(4, Math.min(16, Math.floor((footer - top - 32 - SCORE_H - tableH) / 3)));
     const plateY = footer - 48 - 27;
     const scoreY = top + 32 + gap;
+    const captainY = Math.max(1, plateY + 14 - 150);
+    const middle = Math.floor((top + scoreY + SCORE_H + gap + tableH) / 2);
     return {
       hero: {
         mid: cols.hero,
         w: plateWidth(cols.heroW),
         room: cols.heroW,
         plateY,
-        captainY: Math.max(1, plateY + 14 - 150),
+        captainY,
       },
+      pair: layoutPair(plateY, captainY, cols.heroW, middle),
       title: { mid, y: top, room: cols.sideW - 12 },
       score: { x, y: scoreY, w, h: SCORE_H },
       table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
@@ -105,6 +117,7 @@ export function layoutResult(ui: Ui, winner: ResultState['winner'], rows: number
   const scoreY = plateY + 40 + 22 + gap;
   return {
     hero: { mid, w: plateWidth(ui.w), room: ui.w, plateY, captainY: plateY - seen },
+    pair: layoutPair(plateY, plateY - seen, ui.w),
     title: { mid, y: top, room: ui.w - 16 },
     score: { x, y: scoreY, w, h: SCORE_H },
     table: { x, y: scoreY + SCORE_H + gap, w, h: tableH },
@@ -131,8 +144,8 @@ export function drawResult(ui: Ui, st: ResultState, t: number): Hot[] {
 function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
   const { mid, w: plateW, plateY, captainY } = at.hero;
   const right = st.winner === 'away';
-  const h = ui.portrait ? 40 : 48;
   const slide = ui.calm ? 0 : Math.round((1 - ease(t / 0.35)) * ui.w * 0.5) * (right ? 1 : -1);
+  const h = ui.portrait ? 40 : 48;
   if (st.winner) {
     const { team } = st[st.winner];
     drawCaptain(
@@ -147,16 +160,10 @@ function hero(ui: Ui, st: ResultState, at: ResultLayout, t: number): void {
     drawNamePlate(ui, team, mid - plateW / 2, plateY, h, 'gold', plateW);
   } else {
     // nobody won: both captains look at each other from their own frames
-    const w = Math.min(112, snap((at.hero.room - 12) / 2));
-    const low = plateY + 10;
-    const box = {
-      y: low - snap(low - Math.max(6, captainY)),
-      w,
-      h: snap(low - Math.max(6, captainY)),
-    };
-    portrait(ui, st.home.team, { ...box, x: mid - 4 - w + slide }, false);
-    portrait(ui, st.away.team, { ...box, x: mid + 4 - slide }, true);
-    drawTitle(ui, st.tag, { mid, y: plateY + 2, room: plateW, metal: 'gold' });
+    const { y, h: tall, w, tag } = at.pair;
+    portrait(ui, st.home.team, { x: mid - 4 - w + slide, y, w, h: tall }, false);
+    portrait(ui, st.away.team, { x: mid + 4 - slide, y, w, h: tall }, true);
+    drawTitle(ui, st.tag, { mid, y: tag, room: plateW, metal: 'gold' });
     return;
   }
   const w = textWidth('text', st.tag) + 60;
