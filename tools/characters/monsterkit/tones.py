@@ -32,7 +32,14 @@ def brightness(facts, lamp):
     n = facts["normal"].astype(float) / 127
     light, sky = facts["light"] / 255.0, facts["sky"] / 255.0
     side, up, face = n[..., 0], n[..., 1], n[..., 2]
-    return lamp["base"] + lamp["key"] * light + lamp["sky"] * sky + lamp["side"] * side + lamp["up"] * up + lamp["face"] * face
+    return (
+        lamp["base"]
+        + lamp["key"] * light
+        + lamp["sky"] * sky
+        + lamp["side"] * side
+        + lamp["up"] * up
+        + lamp["face"] * face
+    )
 
 
 def gloss(facts, lamp):

@@ -11,16 +11,28 @@ import numpy as np
 from . import tones, view
 
 SMALL = {
-    "0": "111 101 101 101 111", "1": "11 01 01 01 01", "2": "111 001 111 100 111", "3": "111 001 111 001 111",
-    "4": "101 101 111 001 001", "5": "111 100 111 001 111", "6": "111 100 111 101 111", "7": "111 001 001 010 010",
-    "8": "111 101 111 101 111", "9": "111 101 111 001 111",
+    "0": "111 101 101 101 111",
+    "1": "11 01 01 01 01",
+    "2": "111 001 111 100 111",
+    "3": "111 001 111 001 111",
+    "4": "101 101 111 001 001",
+    "5": "111 100 111 001 111",
+    "6": "111 100 111 101 111",
+    "7": "111 001 001 010 010",
+    "8": "111 101 111 101 111",
+    "9": "111 101 111 001 111",
 }
 BIG = {
-    "0": "01110 11011 11011 11011 11011 11011 01110", "1": "0110 1110 0110 0110 0110 0110 1111",
-    "2": "11110 00011 00011 01110 11000 11000 11111", "3": "11110 00011 00011 01110 00011 00011 11110",
-    "4": "11011 11011 11011 11111 00011 00011 00011", "5": "11111 11000 11110 00011 00011 11011 01110",
-    "6": "01110 11000 11000 11110 11011 11011 01110", "7": "11111 00011 00011 00110 00110 01100 01100",
-    "8": "01110 11011 11011 01110 11011 11011 01110", "9": "01110 11011 11011 01111 00011 00011 01110",
+    "0": "01110 11011 11011 11011 11011 11011 01110",
+    "1": "0110 1110 0110 0110 0110 0110 1111",
+    "2": "11110 00011 00011 01110 11000 11000 11111",
+    "3": "11110 00011 00011 01110 00011 00011 11110",
+    "4": "11011 11011 11011 11111 00011 00011 00011",
+    "5": "11111 11000 11110 00011 00011 11011 01110",
+    "6": "01110 11000 11000 11110 11011 11011 01110",
+    "7": "11111 00011 00011 00110 00110 01100 01100",
+    "8": "01110 11011 11011 01110 11011 11011 01110",
+    "9": "01110 11011 11011 01111 00011 00011 01110",
 }
 
 
@@ -39,7 +51,9 @@ class Marker:
 
     def place(self, joint, point):
         m = self.joints[joint]
-        return view.to_pixels(m[:3, :3] @ np.array(point, float) + m[:3, 3] + self.nudge.get(joint, 0), self.basis, self.cell)[0]
+        return view.to_pixels(
+            m[:3, :3] @ np.array(point, float) + m[:3, 3] + self.nudge.get(joint, 0), self.basis, self.cell
+        )[0]
 
     def facing(self, joint, out):
         n = self.joints[joint][:3, :3] @ np.array(out, float)
@@ -47,7 +61,13 @@ class Marker:
 
     def dot(self, x, y, slot, allowed):
         h, w = self.out.shape
-        if 0 <= x < w and 0 <= y < h and self.cover[y, x] > 110 and self.out[y, x] and self.parts[self.part[y, x]] in allowed:
+        if (
+            0 <= x < w
+            and 0 <= y < h
+            and self.cover[y, x] > 110
+            and self.out[y, x]
+            and self.parts[self.part[y, x]] in allowed
+        ):
             self.out[y, x] = slot
 
     def spot(self, d, flip):
@@ -112,7 +132,17 @@ class Marker:
         """Single studs, each a point and the way it faces. ``twin`` is the other pad, with the same ones mirrored."""
         for joint, side in ((d["joint"], 1), (d.get("twin"), -1)):
             for x, y, z, *out in d["places"] if joint else ():
-                self.spot({**d, "joint": joint, "at": [side * x, y, z], "out": [side * out[0], *out[1:]], "size": [1, 1], "on": [joint]}, False)
+                self.spot(
+                    {
+                        **d,
+                        "joint": joint,
+                        "at": [side * x, y, z],
+                        "out": [side * out[0], *out[1:]],
+                        "size": [1, 1],
+                        "on": [joint],
+                    },
+                    False,
+                )
 
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
@@ -121,7 +151,6 @@ class Marker:
         from the front. Ribs fall away from it on every second row, lit on the left. Rows count from
         the chest's own pixel, so the pattern rides along and never crawls.
         """
-        h, w = self.out.shape
         on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
         other = (self.out > 0) & ~on
         near = np.zeros_like(on)  # one dark pixel stays next to the cloth

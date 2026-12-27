@@ -44,14 +44,14 @@
         "lip": 0.6,
         "stripe": 1.4,
         "stripeLabel": "fold",
-        "spikes": [42, 66, 90, 114, 138, 162],
-        "spikeSize": [1.5, 2.9],
+        "spikes": [44, 74, 104, 134, 164],
+        "spikeSize": [1.45, 4.6],
         "spikeSplay": 0,
         "bars": [],
         "barSize": 0.62,
         "spikeSides": 6,
-        "spikeTaper": 0.05,
-        "spikeBend": 0.15,
+        "spikeTaper": 0.1,
+        "spikeBend": 0.12,
         "marks": [
           [3.8, 3.0, 9.0, 1.0, 0.5, "lite"],
           [-4.6, -2.0, 7.6, 1.2, 0.4, "fold"]
@@ -252,8 +252,7 @@
     "cloth": { "ramp": [2, 3, 4, 5, 6], "steps": [0.27, 0.41, 0.8, 0.97], "edge": 2 }
   },
   "paint": {
-    "portrait": [0, 0, 0.5, 1],
-    "who": "a skeleton quarterback. Royal purple football helmet, round and glossy, with a ridge of six short pointed bone spikes from forehead to nape (never side horns), no face cage. Ivory skull face: deep black eye sockets with one tiny cyan spark each, black nose hole, row of square teeth, separate jaw. Two huge rounded purple shoulder pads, scuffed, each with a pale lavender-white hem. Short torn purple jersey, torn open in the middle of the back and of the belly so that the ivory rib cage and spine show against black. Waist that is nothing but spine. Thin pale belt. Tight purple pants with one thin pale side stripe and rolled cuffs above the knee. Bare arms and shins: each upper arm one bone, each forearm and each shin a pair of bones with a black gap, round knobby elbows and knees. Big bony fists. Big dark purple cleats with black soles",
+    "who": "a skeleton quarterback. Royal purple football helmet, round and glossy, with a ridge of five separate pointed bone spikes from forehead to nape (never side horns), no face cage. Ivory skull face: deep black eye sockets with one tiny cyan spark each, black nose hole, row of square teeth, separate jaw. Two huge rounded purple shoulder pads, scuffed, each with a pale lavender-white hem. Short torn purple jersey, torn open in the middle of the back and of the belly so that the ivory rib cage and spine show against black. Waist that is nothing but spine. Thin pale belt. Tight purple pants with one thin pale side stripe and rolled cuffs above the knee. Bare arms and shins: each upper arm one bone, each forearm and each shin a pair of bones with a black gap, round knobby elbows and knees. Big bony fists. Big dark purple cleats with black soles",
     "rules": "Bones are bright warm ivory with brown shadows, never brown skin. The jersey, pads, helmet, pants and boots use only purples. The pale trim is lavender white, clearly different from the bone."
   },
   "marks": [

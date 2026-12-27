@@ -22,7 +22,12 @@ class Bones(unittest.TestCase):
                 for i, shot in enumerate(moves.clip(move, st)):
                     for facing, heading in view.HEADINGS.items():
                         j = rig.solve(moves.seen_from(shot["pose"], heading))
-                        for a, b, key in (("arm", "fore", "upperArm"), ("fore", "hand", "forearm"), ("thigh", "shin", "thigh"), ("shin", "foot", "shin")):
+                        for a, b, key in (
+                            ("arm", "fore", "upperArm"),
+                            ("fore", "hand", "forearm"),
+                            ("thigh", "shin", "thigh"),
+                            ("shin", "foot", "shin"),
+                        ):
                             for side in "RL":
                                 gap = np.linalg.norm(j[a + side][:3, 3] - j[b + side][:3, 3])
                                 self.assertAlmostEqual(gap, body[key], 3, f"{cid} {move} {i} {facing} {a}{side}")
@@ -69,7 +74,6 @@ class Clips(unittest.TestCase):
         self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k != "side"})
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
 
-
     def test_boots_stay_apart_when_running_at_us_at_an_angle(self):
         for cid in CAST:
             st = preview.settings(cid)
@@ -95,8 +99,14 @@ class Pixels(unittest.TestCase):
 
     def sampled(self, label, part=None):
         h, w = label.shape
-        return {"label": label, "part": np.ones((h, w), int) if part is None else part, "normal": np.tile([0, 0, 1.0], (h, w, 1)),
-                "light": np.ones((h, w)), "sky": np.ones((h, w)), "depth": np.zeros((h, w))}
+        return {
+            "label": label,
+            "part": np.ones((h, w), int) if part is None else part,
+            "normal": np.tile([0, 0, 1.0], (h, w, 1)),
+            "light": np.ones((h, w)),
+            "sky": np.ones((h, w)),
+            "depth": np.zeros((h, w)),
+        }
 
     def test_thin_line_never_breaks_and_hardly_ever_doubles(self):
         zoom, kit, seam = 16, resolve.INDEX["kit"], resolve.INDEX["seam"]
@@ -104,7 +114,7 @@ class Pixels(unittest.TestCase):
             wide, seen = round(0.7 * size * zoom), []
             for start in range(3 * zoom, 5 * zoom):
                 label = np.full((zoom, 10 * zoom), kit)
-                label[:, start:start + wide] = seam
+                label[:, start : start + wide] = seam
                 got = resolve.resolve(self.sampled(label), zoom, resolve.weights(size=size))["label"][0]
                 seen.append(int((got == seam).sum()))
             self.assertGreaterEqual(min(seen), 1, f"size {size}")

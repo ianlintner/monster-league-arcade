@@ -21,10 +21,14 @@ def ball(size=24, radius=8.0, label="kit"):
     n = np.stack([x, -y, z], -1) / radius
     light = np.clip(n @ (np.array([-0.56, 0.68, 0.48]) / np.linalg.norm([-0.56, 0.68, 0.48])), 0, 1)
     return {
-        "label": np.where(inside, INDEX[label], 0).astype(np.uint8), "part": inside.astype(np.uint8),
-        "cover": (inside * 255).astype(np.uint8), "share": (inside * 255).astype(np.uint8),
-        "normal": np.round(np.where(inside[..., None], n, 0) * 127).astype(np.int8), "light": np.round(light * inside * 255).astype(np.uint8),
-        "sky": (inside * 200).astype(np.uint8), "depth": (300 - z).astype(np.float16),
+        "label": np.where(inside, INDEX[label], 0).astype(np.uint8),
+        "part": inside.astype(np.uint8),
+        "cover": (inside * 255).astype(np.uint8),
+        "share": (inside * 255).astype(np.uint8),
+        "normal": np.round(np.where(inside[..., None], n, 0) * 127).astype(np.int8),
+        "light": np.round(light * inside * 255).astype(np.uint8),
+        "sky": (inside * 200).astype(np.uint8),
+        "depth": (300 - z).astype(np.float16),
     }
 
 
@@ -61,11 +65,30 @@ class Marks(unittest.TestCase):
         joints = {"chest": np.eye(4)}
         st = preview.settings("skeleton-qb")
         meta = {"parts": ["none", "jersey"], "cell": {"size": [w, h], "anchor": [30, 40], "px": 1.0}}
-        m = decals.Marker(np.full((h, w), 3, np.uint8), facts, meta, joints, view.basis(facing, st["camera"]), {}, {"ink": 1, "trim1": 8}, 1.0)
-        m.number({"kind": "number", "joint": "chest", "at": [0, -5, 10], "out": [0, -1, 0.3], "slot": "trim1", "on": ["jersey"]}, text)
+        m = decals.Marker(
+            np.full((h, w), 3, np.uint8),
+            facts,
+            meta,
+            joints,
+            view.basis(facing, st["camera"]),
+            {},
+            {"ink": 1, "trim1": 8},
+            1.0,
+        )
+        m.number(
+            {
+                "kind": "number",
+                "joint": "chest",
+                "at": [0, -5, 10],
+                "out": [0, -1, 0.3],
+                "slot": "trim1",
+                "on": ["jersey"],
+            },
+            text,
+        )
         hit = m.out == 8
         ys, xs = np.nonzero(hit)
-        return hit[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(int) if len(ys) else None
+        return hit[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].astype(int) if len(ys) else None
 
     def test_number_is_never_mirrored(self):
         straight = self.number("N")

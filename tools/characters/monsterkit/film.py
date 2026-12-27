@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
-from . import preview, scene, view
+from . import moves, preview, scene, view
 
 ROUND = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
 
@@ -33,7 +33,7 @@ def panel(slots, pal, anchor, box, pad=4, ground=preview.GRASS):
     scene.shade(pic, dark)
     scene.put(pic, slots, pal, anchor, anchor)
     x0, y0, x1, y1 = box
-    return pic[max(y0 - pad, 0): y1 + pad, max(x0 - pad, 0): x1 + pad]
+    return pic[max(y0 - pad, 0) : y1 + pad, max(x0 - pad, 0) : x1 + pad]
 
 
 def turntable(cid, path, scale=5, size=1.0):
@@ -68,31 +68,11 @@ def silhouettes(cids, path, scale=5, facings=("N", "NE", "E", "SE", "S"), move="
     print("wrote", path)
 
 
-def compare(ground, box, routes, spots, scale, path_png, path_gif, ms=70):
-    """Two ways of drawing the same frames, side by side on one crop of the field.
-
-    ``routes`` maps a title to ``frames(heading, f)``; ``spots`` lists ``(heading, x, y)`` on the field.
-    """
-    x0, y0, x1, y1 = box
-    films = []
-    for f in range(8):
-        halves = []
-        for title, (frame, pal, anchor) in routes.items():
-            pic, dark = ground.copy(), np.zeros(ground.shape[:2], bool)
-            for heading, x, y in spots:
-                scene.shadow(dark, frame(heading, f), anchor, (x, y - 1))
-            scene.shade(pic, dark)
-            for heading, x, y in sorted(spots, key=lambda s: s[2]):
-                scene.put(pic, frame(heading, f), pal, anchor, (x, y))
-            halves.append(captioned(pic[y0:y1, x0:x1], title, scale))
-        gap = np.full((halves[0].shape[0], 2, 3), 255, np.uint8)
-        films.append(np.concatenate([halves[0], gap, halves[1]], 1))
-    scene.enlarge(films[1], scale).save(path_png)
-    save_gif(films, ms, path_gif, scale)
-
-
-def captioned(pic, title, scale):
-    """The picture with its name on a strip below, in plain small letters."""
-    strip = Image.new("RGB", (pic.shape[1], 11 if scale > 1 else 13), (20, 16, 26))
-    ImageDraw.Draw(strip).text((3, -1 if scale > 1 else 0), title, fill=(236, 226, 200), font=ImageFont.load_default(10))
-    return np.concatenate([pic, np.array(strip)])
+def review(cids, out):
+    """Everything worth looking at: a turntable and each move per monster, and all of them in black."""
+    for cid in cids:
+        turntable(cid, Path(out) / f"{cid}-turntable.gif")
+        for move in moves.names(preview.settings(cid)):
+            if preview.facts_file(cid, move, 1).exists():
+                cycle(cid, move, Path(out) / f"{cid}-{move}.gif")
+    silhouettes(cids, Path(out) / "silhouettes.png")

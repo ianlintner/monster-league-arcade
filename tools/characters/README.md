@@ -3,24 +3,30 @@
 Makes the players for the 16-bit look: 8 directions, 8 to 10 frames a move, four drawn sizes, 15
 colours each. One settings file per monster, no drawing by hand.
 
-![Run cycle of both characters](docs/cast.png)
+![Both characters from eight sides, running in both kits, and in the smaller sizes](docs/cast.png)
+
+![Run cycle of both characters](docs/run.gif)
 
 ## The decision: build them, do not paint them over
 
 Both ways were tried on the same eight frames of the skeleton's run, from behind, from the side and
 from the front.
 
-|                                                 | 1. Built in 3D, finished as pixels | 2. Same frames painted over by an image model |
-| ----------------------------------------------- | ---------------------------------- | --------------------------------------------- |
-| Helmet pixels that change from frame to frame   | 5.5 %                              | 43 %                                          |
-| Shoulder pad pixels that change                 | 40 % (they swing)                  | 44 %                                          |
-| Frames that lost the pose, the size or a number | none of 24                         | at least 4 of 24                              |
-| Look of a single frame, blind score out of 10   | 8.5                                | 7.8                                           |
-| Time for one character, 1,984 frames            | about 3 and a half minutes         | about 4 hours, two paintings at a time        |
+|                                               | 1. Built in 3D, finished as pixels | 2. Same frames painted over by an image model |
+| --------------------------------------------- | ---------------------------------- | --------------------------------------------- |
+| Helmet pixels that change from frame to frame | 6.5 %                              | 45 %                                          |
+| Shoulder pad pixels that change               | 41 % (they swing)                  | 48 %                                          |
+| Body area that jumps from frame to frame      | 6.7 %                              | 12 %                                          |
+| Look of the frames, blind score out of 10     | 7.6                                | 7.5                                           |
+| Time for one character, 1,984 frames          | 3 to 4 minutes                     | about 4 hours, two paintings at a time        |
 
-The blind score is an image model ranking the versions with the captions A, B and C, each version
-once in each place. It is a second opinion, not proof. The flicker numbers come from
-`monsterkit/flicker.py`.
+One frame at a time it is a tie. In motion it is not: the painted helmet is a slightly different
+helmet in every frame, and one painted body shrank from 45 to 38 pixels. The built frames hold
+together, and a change to a monster is a new number in a file instead of a new round of paintings.
+
+The blind score is an image model judging the two versions under the captions A and B, in both
+orders, on two sets of frames. It is a second opinion, not proof. The other numbers come from
+`monsterkit/flicker.py`. The four hours are worked out from six real paintings of 57 seconds each.
 
 Painting is still useful once per monster: a painted model sheet shows what the settings should aim
 for. The tones here were read off such sheets and off the target picture.
@@ -35,11 +41,12 @@ how much light reaches it. The drawing happens afterwards, by the rules a pixel 
 - Each pixel belongs to one material and one tone. Nothing is blended or scaled down.
 - The parts vote inside each pixel. Thin lines (seams, cracks, folds) get a louder voice, so they stay
   one pixel wide at every size.
-- Head, chest, pads, hands and boots move in whole pixels. While running, the helmet is the same
-  drawing in all eight frames.
+- Head, chest, pads, hands and boots move in whole pixels. While running, the helmet only bobs, so
+  it is the same drawing in all eight frames.
 - Eyes, teeth, stitches, ribs, rivets and numbers are set on the finished pixel grid.
 - Dark coloured outlines, softer where the light falls. Far limbs are a tone darker.
-- From the side, the pose is cheated a little so that no leg or arm hides behind the body.
+- The pose is cheated a little for each side it is seen from, so that no leg or arm hides behind the
+  body.
 
 ## Make another monster
 
@@ -47,27 +54,33 @@ how much light reaches it. The drawing happens afterwards, by the rules a pixel 
    any code.
 2. Take a first look (about 15 seconds):
 
-       export BLENDER_HOST=<machine with Blender> BLENDER_BIN=<path to blender>
-       python make.py sample ghoul-runner --moves stance,run
-       python make.py look ghoul-runner --moves run --dirs N,E,S --out look.png
+   ```sh
+   export BLENDER_HOST=<machine with Blender> BLENDER_BIN=<path to blender>
+   python make.py sample ghoul-runner --moves stance,run
+   python make.py look ghoul-runner --moves run --dirs N,E,S --out look.png
+   python make.py film ghoul-runner,skeleton-qb # turntables, moves as GIFs, black shapes side by side
+   ```
 
 3. When it looks right, make every move, direction and size, and pack them (3 to 4 minutes):
 
-       python make.py sample ghoul-runner --moves all --sizes 1,0.88,0.76,0.64
-       python make.py pack ghoul-runner
+   ```sh
+   python make.py sample ghoul-runner --moves all --sizes 1,0.88,0.76,0.64
+   python make.py pack ghoul-runner
+   ```
 
-Without `BLENDER_HOST`, Blender runs on this machine. Python needs numpy and Pillow.
+Without `BLENDER_HOST`, Blender runs on this machine. It was made with Blender 5.3. Python needs the
+packages in `requirements.txt`.
 
 What a settings file holds:
 
-| Block       | What it decides                                                                  |
-| ----------- | -------------------------------------------------------------------------------- |
-| `body`      | Bone lengths and joints, in pixels at full size                                  |
-| `look`      | Shapes: head and helmet, trunk, pads, arms, hands, hips, legs, boots             |
-| `moves`     | Acting: stance, stride, lean, arm swing, tempo of each move                      |
-| `palette`   | 15 named colours for home, and the kit colours that change for away              |
+| Block       | What it decides                                                                   |
+| ----------- | --------------------------------------------------------------------------------- |
+| `body`      | Bone lengths and joints, in pixels at full size                                   |
+| `look`      | Shapes: head and helmet, trunk, pads, arms, hands, hips, legs, boots              |
+| `moves`     | Acting: stance, stride, lean, arm swing, tempo of each move                       |
+| `palette`   | 15 colours: name, home, and away where it differs                                 |
 | `materials` | Which colours a material uses, dark to light, and where one tone turns to another |
-| `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                     |
+| `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                      |
 
 ## What the game gets
 
@@ -81,19 +94,23 @@ What a settings file holds:
   facing `d` starts at `(d * frameCount + f) * 9`.
 - `footX` and `footY` are the point between the feet, inside the trimmed box. Put it on the player's
   place on the field.
-- `ballX`, `ballY` (from the foot point) is where a ball sits in the right hand. Draw the ball after
-  the player when `ballInFront` is 1, before the player when it is 0.
+- `ballX` and `ballY`, counted from the foot point, are where a ball sits in the right hand. Draw the
+  ball after the player when `ballInFront` is 1, before the player when it is 0.
 - `ms` is the time of each frame, `events` names frames such as `step`, `release`, `contact`, `land`.
 
 ## Tests
 
-    python -m unittest discover -s tests
+```sh
+python -m unittest discover -s tests
+```
 
-They check that limbs keep their length, hands and boots stay above the ground, thin lines never
-break, numbers are never mirrored, and that every packed frame comes back pixel for pixel.
+They check that limbs keep their length, that hands and boots stay above the ground, that thin lines
+never break, that numbers are never mirrored, that the skeleton and the zombie cannot be confused in
+black, and that every packed frame comes back pixel for pixel.
 
 ## Not done yet
 
 - Numbers are part of the drawing. Another number means `make.py pack` again, not another render.
 - No sliding, blocking or skating moves yet, and no puck or stick in the hands.
-- The ghoul is a proof that the tools carry over, not a finished character. Its sheets are not packed.
+- The ghoul proves that the tools carry over. It is not a finished character, and its sheets are not
+  packed.

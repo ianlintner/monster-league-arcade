@@ -10,12 +10,48 @@ from __future__ import annotations
 import numpy as np
 
 LABELS = [
-    "none", "dark", "kit", "cloth", "fold", "trim", "number", "bone", "spike", "tooth", "eye", "metal",
-    "skin", "sore", "cream", "creamShade", "boot", "bootCap", "sole", "pants", "ball", "lace",
-    "lite", "crease", "seam", "hollow", "shade", "gold", "hair",
+    "none",
+    "dark",
+    "kit",
+    "cloth",
+    "fold",
+    "trim",
+    "number",
+    "bone",
+    "spike",
+    "tooth",
+    "eye",
+    "metal",
+    "skin",
+    "sore",
+    "cream",
+    "creamShade",
+    "boot",
+    "bootCap",
+    "sole",
+    "pants",
+    "ball",
+    "lace",
+    "lite",
+    "crease",
+    "seam",
+    "hollow",
+    "shade",
+    "gold",
+    "hair",
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
-VOICE = {"eye": 4.0, "tooth": 1.8, "spike": 1.5, "number": 1.25, "trim": 1.25, "metal": 1.9, "cream": 1.3, "sore": 1.1, "lace": 2.0}
+VOICE = {
+    "eye": 4.0,
+    "tooth": 1.8,
+    "spike": 1.5,
+    "number": 1.25,
+    "trim": 1.25,
+    "metal": 1.9,
+    "cream": 1.3,
+    "sore": 1.1,
+    "lace": 2.0,
+}
 LINES = ("fold", "lite", "crease", "seam", "hollow")  # modelled about 0.7 pixels wide, see weights()
 FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth")
 

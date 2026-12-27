@@ -1,8 +1,7 @@
 """Runs inside Blender: builds a monster from its settings file and samples every pose.
 
   blender -b --factory-startup -P render_blender.py -- --settings settings/skeleton-qb.json \\
-      --out OUT [--moves run,stance] [--dirs N,E] [--sizes 1,0.88] [--zoom 8] [--blend file.blend]
-  ... --guide      only the open pose from eight sides, for the painter
+      --out OUT [--moves run,stance] [--dirs N,E] [--sizes 1,0.88] [--zoom 8]
 
 Nothing here picks colours. It writes, per final pixel, which material and part is there, which way
 it faces and how much light reaches it. ``make.py`` turns that into sprites.
@@ -153,7 +152,8 @@ class Camera:
             "label": np.where(solid, np.round(ch["label.X"]), 0).astype(np.int32),
             "part": self.part_of[owner],
             "normal": np.stack([ch["Normal.X"], ch["Normal.Y"], ch["Normal.Z"]], -1) @ basis.T,
-            "light": ch["Diffuse Direct.R"], "sky": ch["Ambient Occlusion.R"],
+            "light": ch["Diffuse Direct.R"],
+            "sky": ch["Ambient Occlusion.R"],
             "depth": np.where(solid, ch["Depth.Z"], 0),
         }
 
@@ -167,35 +167,39 @@ def main():
     p.add_argument("--sizes", default="1")
     p.add_argument("--zoom", type=int, default=8)
     p.add_argument("--threads", type=int, default=0)
-    p.add_argument("--guide", action="store_true")
-    p.add_argument("--blend")
-    a = p.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    a = p.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     st = json.loads(Path(a.settings).read_text())
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     dirs = list(view.HEADINGS) if a.dirs == "all" else a.dirs.split(",")
-    names = ["skin"] if a.guide else moves.names(st) if a.moves == "all" else a.moves.split(",")
+    names = moves.names(st) if a.moves == "all" else a.moves.split(",")
     rig, t0, total = Rig(st["body"]), time.time(), 0
-    fine = 2 if a.guide else a.zoom
     for size in [float(s) for s in a.sizes.split(",")]:
         cam, voice = Camera(st, size, a.zoom, a.threads), resolve.weights(st.get("voice"), size)
         for move in names:
-            clip = [{"pose": moves.skin_pose(st), "ms": 0}] if a.guide else moves.clip(move, st)
+            clip = moves.clip(move, st)
             frames = []
             for shot in clip:
                 row = []
                 for d in dirs:
                     joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
-                    row.append(resolve.resolve(cam.shoot(joints, d, shot), fine, voice))
+                    row.append(resolve.resolve(cam.shoot(joints, d, shot), a.zoom, voice))
                 frames.append(row)
-            meta = {"move": move, "size": size, "dirs": dirs, "parts": cam.names, "cell": cam.cell, "labels": resolve.LABELS,
-                    "ms": [s["ms"] for s in clip], "events": [s.get("event") for s in clip],
-                    "loop": moves.loops(move), "fine": fine < a.zoom}
+            meta = {
+                "move": move,
+                "size": size,
+                "dirs": dirs,
+                "parts": cam.names,
+                "cell": cam.cell,
+                "labels": resolve.LABELS,
+                "ms": [s["ms"] for s in clip],
+                "events": [s.get("event") for s in clip],
+                "loop": moves.loops(move),
+            }
             resolve.save(out / f"{move}@{size:g}.npz", frames, json.dumps(meta))
-            print(f"DONE {st['id']} {move} @{size:g}: {len(clip)} frames x {len(dirs)} directions, {time.time() - t0:.1f}s", flush=True)
+            took = f"{time.time() - t0:.1f}s"
+            print(f"DONE {st['id']} {move} @{size:g}: {len(clip)} frames x {len(dirs)} directions, {took}", flush=True)
         total += cam.count
-        if a.blend:
-            bpy.ops.wm.save_as_mainfile(filepath=str(Path(a.blend).resolve()))
     print(f"TOTAL {total} pictures in {time.time() - t0:.1f}s", flush=True)
 
 

@@ -83,7 +83,9 @@ def vote(slots, solid, zoom, family, least=0.3, voice=None, punch=1.15):
     def blocks(a):
         return a[: h * zoom, : w * zoom].reshape(h, zoom, w, zoom).transpose(0, 2, 1, 3).reshape(n, cells)
 
-    count = np.bincount((np.arange(n)[:, None] * 16 + blocks(slots)).ravel(), minlength=n * 16).reshape(n, 16).astype(float)
+    count = (
+        np.bincount((np.arange(n)[:, None] * 16 + blocks(slots)).ravel(), minlength=n * 16).reshape(n, 16).astype(float)
+    )
     painted = cells - count[:, 0]
     count[:, 0] = 0
     top = family.max() + 1
@@ -132,7 +134,10 @@ def line_up(painted, guide_mask, k):
     h, w = guide_mask.shape
     small = Image.fromarray((a * 255).astype(np.uint8))
     for s in base * np.linspace(0.92, 1.08, 9):
-        q = np.array(small.resize((max(1, round(a.shape[1] * s / k)), max(1, round(a.shape[0] * s / k))), Image.BOX)) > 127
+        q = (
+            np.array(small.resize((max(1, round(a.shape[1] * s / k)), max(1, round(a.shape[0] * s / k))), Image.BOX))
+            > 127
+        )
         for dx in range(-3, 4):
             for dy in range(-3, 4):
                 ox, oy = np.round(goal / k - foot * s / k).astype(int) + [dx, dy]
@@ -141,7 +146,7 @@ def line_up(painted, guide_mask, k):
                 if y1 <= y0 or x1 <= x0:
                     continue
                 m = np.zeros_like(guide_mask)
-                m[y0:y1, x0:x1] = q[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
+                m[y0:y1, x0:x1] = q[y0 - oy : y1 - oy, x0 - ox : x1 - ox]
                 iou = (m & guide_mask).sum() / max((m | guide_mask).sum(), 1)
                 if best is None or iou > best[0]:
                     best = (iou, s, ox, oy)
@@ -158,7 +163,7 @@ def to_slots(painted, fit, shape, palette, slots, zoom=8, cover=0.5, keep_ink=Tr
     full = np.zeros((h * zoom, w * zoom, 4), np.uint8)
     y0, x0 = max(oy * zoom, 0), max(ox * zoom, 0)
     y1, x1 = min(oy * zoom + im.shape[0], h * zoom), min(ox * zoom + im.shape[1], w * zoom)
-    full[y0:y1, x0:x1] = im[y0 - oy * zoom:y1 - oy * zoom, x0 - ox * zoom:x1 - ox * zoom]
+    full[y0:y1, x0:x1] = im[y0 - oy * zoom : y1 - oy * zoom, x0 - ox * zoom : x1 - ox * zoom]
     solid = full[..., 3] > 127
     near = to_palette(full[..., :3], slots, palette)
     near[~solid] = 0
@@ -170,8 +175,11 @@ def to_slots(painted, fit, shape, palette, slots, zoom=8, cover=0.5, keep_ink=Tr
 def split(img, n):
     cols, rows = grid(n)
     w, h = img.size
-    return [img.crop((c * w // cols, r * h // rows, (c + 1) * w // cols, (r + 1) * h // rows))
-            for r in range(rows) for c in range(cols)][:n]
+    return [
+        img.crop((c * w // cols, r * h // rows, (c + 1) * w // cols, (r + 1) * h // rows))
+        for r in range(rows)
+        for c in range(cols)
+    ][:n]
 
 
 def repaint(frames, pal, names, prompt, style_images, out, call=None):
@@ -191,25 +199,32 @@ def repaint(frames, pal, names, prompt, style_images, out, call=None):
 
 
 SEEN = {
-    "N": "seen from behind, running away from us", "S": "seen from the front, running towards us",
-    "E": "seen from the side, running to the right", "W": "seen from the side, running to the left",
-    "NE": "seen from behind at an angle, running away to the right", "SE": "seen from the front at an angle, running to the lower right",
-    "NW": "seen from behind at an angle, running away to the left", "SW": "seen from the front at an angle, running to the lower left",
+    "N": "seen from behind, running away from us",
+    "S": "seen from the front, running towards us",
+    "E": "seen from the side, running to the right",
+    "W": "seen from the side, running to the left",
+    "NE": "seen from behind at an angle, running away to the right",
+    "SE": "seen from the front at an angle, running to the lower right",
+    "NW": "seen from behind at an angle, running away to the left",
+    "SW": "seen from the front at an angle, running to the lower left",
 }
 
 
 def order(st, move, first, count, total, heading):
     """The painter's brief for up to four frames of one move."""
     return (
-        "Image 1 is our target art: a 16-bit style football game picture. Image 2 is the approved model sheet of one character. "
-        f"Image 3 is a pose guide made from a 3D dummy: a 2 by 2 grid with {count} consecutive frames (frames {first + 1} to {first + count} "
-        f"of {total}, reading order) of the character's {move}, {SEEN[heading]}. "
-        "Repaint the frames of image 3 as finished hand-made pixel art of the character of image 2, in the style of image 1: one figure per cell, "
-        "exactly the same pose, limb positions, size and place in the cell as in image 3, same viewing direction in all of them. "
+        "Image 1 is our target art: a 16-bit style football game picture. Image 2 is the approved model sheet of one "
+        "character. Image 3 is a pose guide made from a 3D dummy: a 2 by 2 grid with "
+        f"{count} consecutive frames (frames {first + 1} to {first + count} of {total}, reading order) of the "
+        f"character's {move}, {SEEN[heading]}. "
+        "Repaint the frames of image 3 as finished hand-made pixel art of the character of image 2, in the style of "
+        "image 1: one figure per cell, exactly the same pose, limb positions, size and place in the cell as in "
+        "image 3, same viewing direction in all of them. "
         f"CHARACTER (identical in every frame): {st['paint']['who']}. RULES: {st['paint']['rules']} "
-        "Animation frames: helmet, pads, trims and stripes keep the same shape, size, colours and shading in all frames, only the pose changes. "
-        "Near-black outlines and gaps, chunky hand-placed square pixels, 4 or 5 clear tones per material, small bright highlights on the upper left "
-        f"of every form, no gradients, no blur. Jersey number {st['number']} where the chest or the back is visible. "
+        "Animation frames: helmet, pads, trims and stripes keep the same shape, size, colours and shading in all "
+        "frames, only the pose changes. Near-black outlines and gaps, chunky hand-placed square pixels, 4 or 5 clear "
+        "tones per material, small bright highlights on the upper left of every form, no gradients, no blur. "
+        f"Jersey number {st['number']} where the chest or the back is visible. "
         "Fully transparent background, no ground, no shadow, no motion lines, no grid lines, no text."
     )
 
@@ -218,14 +233,21 @@ def repaint_move(cid, move, headings, style_picture, model_picture, out, call=No
     """Route 2 for one move at full size: paint four frames at a time, then bring them to the grid."""
     st = preview.settings(cid)
     pal, names = preview.colours(st), st["palette"]["slots"]
-    a, meta = preview.finished(cid, move, 1.0, st, headings)
+    a, _ = preview.finished(cid, move, 1.0, st, headings)
     done = np.zeros_like(a)
     for d, heading in enumerate(headings):
         for first in range(0, len(a), 4):
             frames = [a[i, d] for i in range(first, min(first + 4, len(a)))]
-            got = repaint(frames, pal, names, order(st, move, first, len(frames), len(a), heading), [style_picture, model_picture],
-                          Path(out) / f"{move}-{heading}-{first // 4}.png", call)
-            for i, (slots, overlap) in enumerate(got):
+            got = repaint(
+                frames,
+                pal,
+                names,
+                order(st, move, first, len(frames), len(a), heading),
+                [style_picture, model_picture],
+                Path(out) / f"{move}-{heading}-{first // 4}.png",
+                call,
+            )
+            for i, (slots, _) in enumerate(got):
                 done[first + i, d] = slots
             print(heading, first // 4, "overlap with the guide", [o for _, o in got], flush=True)
     np.savez_compressed(Path(out) / f"{move}.npz", slots=done, dirs=headings)

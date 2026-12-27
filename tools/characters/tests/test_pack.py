@@ -23,7 +23,7 @@ def made_up(seed, count=12):
     for _ in range(count):
         a = np.zeros((60, 70), np.uint8)
         y, x, h, w = rng.integers(2, 12), rng.integers(2, 12), rng.integers(9, 40), rng.integers(9, 50)
-        a[y:y + h, x:x + w] = rng.integers(1, 16, (h, w))
+        a[y : y + h, x : x + w] = rng.integers(1, 16, (h, w))
         out.append(a)
     return out
 
@@ -49,7 +49,7 @@ class Shelves(unittest.TestCase):
         for (x, y), (h, w) in zip(places, sizes):
             self.assertLessEqual(x + w, width)
             self.assertLessEqual(y + h, height)
-            used[y:y + h + 1, x:x + w + 1] += 1  # with one clear pixel to the right and below
+            used[y : y + h + 1, x : x + w + 1] += 1  # with one clear pixel to the right and below
         self.assertEqual(used.max(), 1)
 
 
@@ -65,7 +65,7 @@ class Sheet(unittest.TestCase):
             for a, (x, y, w, h, fx, fy) in zip(frames, entries):
                 back = np.zeros_like(a)
                 top, left = 41 - fy, 30 - fx
-                back[top:top + h, left:left + w] = slots[y:y + h, x:x + w]
+                back[top : top + h, left : left + w] = slots[y : y + h, x : x + w]
                 np.testing.assert_array_equal(back, a)
 
     def test_colours_in_the_file_are_the_home_kit(self):
@@ -78,7 +78,9 @@ class Sheet(unittest.TestCase):
     def test_same_drawing_is_stored_once(self):
         a = made_up(4, 1)[0]
         with tempfile.TemporaryDirectory() as folder:
-            entries = pack.write_sheet(Path(folder) / "s.png", [pack.trim(a, (30, 41)), pack.trim(a, (31, 41))], COLOURS, 256)
+            entries = pack.write_sheet(
+                Path(folder) / "s.png", [pack.trim(a, (30, 41)), pack.trim(a, (31, 41))], COLOURS, 256
+            )
         self.assertEqual(entries[0][:4], entries[1][:4])
         self.assertEqual(entries[1][4] - entries[0][4], 1)
 

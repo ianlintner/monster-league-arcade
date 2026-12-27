@@ -33,35 +33,36 @@ def colours(st, kit="home"):
     """Slot number to RGBA. Slot 0 is clear."""
     out = np.zeros((256, 4), np.uint8)
     for i, c in enumerate(st["palette"][kit]):
-        out[i + 1] = [int(c[j:j + 2], 16) for j in (0, 2, 4)] + [255]
+        out[i + 1] = [int(c[j : j + 2], 16) for j in (0, 2, 4)] + [255]
     return out
 
 
-def load(cid, move, size, kind="facts"):
-    z = np.load(ROOT / "build" / cid / kind / f"{move}@{size:g}.npz")
+def facts_file(cid, move, size):
+    return ROOT / "build" / cid / "facts" / f"{move}@{size:g}.npz"
+
+
+def load(cid, move, size):
+    z = np.load(facts_file(cid, move, size))
     meta = json.loads(str(z["meta"]))
     return {k: z[k] for k in z.files if k != "meta"}, meta
 
 
-def finished(cid, move, size, st=None, dirs=None, kind="facts"):
+def finished(cid, move, size, st=None, dirs=None):
     """All frames of a move as slot pictures: array (frame, direction, height, width) and its notes."""
     st = st or settings(cid)
-    facts, meta = load(cid, move, size, kind)
+    facts, meta = load(cid, move, size)
     style = style_of(st)
     pick = [meta["dirs"].index(d) for d in dirs] if dirs else range(len(meta["dirs"]))
     rig = Rig(st["body"])
-    clip = [{"pose": moves.skin_pose(st)}] if move == "skin" else moves.clip(move, st)
     out = []
-    for f, shot in enumerate(clip):
+    for f, shot in enumerate(moves.clip(move, st)):
         row = []
         for d in pick:
             joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[meta["dirs"][d]]))
             one = {k: v[f, d] for k, v in facts.items()}
             one["behind"] = tones.behind(one, st["camera"]["tilt"], meta["cell"]["px"])
             slots = tones.finish(one, style, meta["parts"])
-            if not meta["fine"]:
-                slots = decals.draw(slots, one, meta, st, joints, meta["dirs"][d], size)
-            row.append(slots)
+            row.append(decals.draw(slots, one, meta, st, joints, meta["dirs"][d], size))
         out.append(row)
     meta["dirs"] = [meta["dirs"][i] for i in pick]
     return np.array(out), meta
@@ -74,13 +75,13 @@ def crop_box(a):
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
 
-def poses(cid, moves, dirs, sizes, out, scale=6, back="grass", kind="facts"):
+def poses(cid, names, dirs, sizes, out, scale=6, back="grass"):
     st = settings(cid)
     pal = colours(st)
     rows = []
     for size in sizes:
-        for move in moves:
-            a, meta = finished(cid, move, size, st, dirs, kind)
+        for move in names:
+            a, meta = finished(cid, move, size, st, dirs)
             x0, y0, x1, y1 = crop_box(a)
             a = np.pad(a[:, :, y0:y1, x0:x1], ((0, 0), (0, 0), (2, 2), (2, 2)))
             for d in range(a.shape[1]):

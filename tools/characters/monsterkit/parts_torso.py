@@ -8,9 +8,16 @@ from .rig import rx, ry
 from .shapes import block, ellipsoid, loft, tube
 
 DIGITS = {
-    "0": "111101101101111", "1": "110010010010111", "2": "111001111100111", "3": "111001111001111",
-    "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001010010",
-    "8": "111101111101111", "9": "111101111001111",
+    "0": "111101101101111",
+    "1": "110010010010111",
+    "2": "111001111100111",
+    "3": "111001111001111",
+    "4": "101101111001001",
+    "5": "111100111001111",
+    "6": "111100111101111",
+    "7": "111001001010010",
+    "8": "111101111101111",
+    "9": "111101111001111",
 }
 
 
@@ -66,7 +73,18 @@ def rib_cage(t):
             pts = np.stack([s * np.cos(a) * wx, np.sin(a) * wy + 0.2, z - fall], 1)
             parts.append(("chest", f"rib{i}", tube(pts, k["thick"], "bone", 12)))
     top, low = k["breast"]
-    parts.append(("chest", "breast", tube([(0, k["rows"][0][2] + 0.4, top), (0, k["rows"][-1][2] + 0.5, low)], k.get("breastThick", 1.0), "bone", 12)))
+    parts.append(
+        (
+            "chest",
+            "breast",
+            tube(
+                [(0, k["rows"][0][2] + 0.4, top), (0, k["rows"][-1][2] + 0.5, low)],
+                k.get("breastThick", 1.0),
+                "bone",
+                12,
+            ),
+        )
+    )
     return parts
 
 
@@ -102,7 +120,18 @@ def jersey(t, number):
     if j.get("collar"):
         z, cx, cy, thick = j["collar"]
         a = np.linspace(0, 2 * np.pi, 40)
-        parts.append(("chest", "collar", tube(np.stack([cx * np.cos(a), cy * np.sin(a) + j.get("collarY", 0), np.full_like(a, z)], 1), thick, "trim", 10)))
+        parts.append(
+            (
+                "chest",
+                "collar",
+                tube(
+                    np.stack([cx * np.cos(a), cy * np.sin(a) + j.get("collarY", 0), np.full_like(a, z)], 1),
+                    thick,
+                    "trim",
+                    10,
+                ),
+            )
+        )
     return parts
 
 
@@ -143,7 +172,13 @@ def pads(p):
         for c in k.get("cracks", []):
             m.paint("dark", _crack(c, s))
         for h in k.get("holes", []):
-            m.paint(h[4], lambda x, y, z, h=h: ((s * x - h[0]) ** 2 + (y - h[1]) ** 2 + (z - h[2]) ** 2) < (h[3] * (1 + 0.3 * np.sin(5 * np.arctan2(z - h[2], y - h[1])))) ** 2)
+            m.paint(
+                h[4],
+                lambda x, y, z, h=h: (
+                    ((s * x - h[0]) ** 2 + (y - h[1]) ** 2 + (z - h[2]) ** 2)
+                    < (h[3] * (1 + 0.3 * np.sin(5 * np.arctan2(z - h[2], y - h[1])))) ** 2
+                ),
+            )
         for u in k.get("scuffs", []):
             m.paint(u[5] if len(u) > 5 else "lite", _stroke(u, s))
         skirt = _skirt(k) if k.get("skirt") else []
@@ -162,9 +197,18 @@ def _skirt(k):
     v = k["skirt"]
     x, y = k["size"][0] * v["wide"], k["size"][1] * v["wide"]
     top, low = v["top"], v["low"]
-    m = loft([(top, x * 0.86, y * 0.86), ((top + low) / 2, x * 0.95, y * 0.95), (low, x * 1.04, y * 1.04)], "kit", 110, 8, square=v.get("square", 2.3), caps=False)
+    m = loft(
+        [(top, x * 0.86, y * 0.86), ((top + low) / 2, x * 0.95, y * 0.95), (low, x * 1.04, y * 1.04)],
+        "kit",
+        110,
+        8,
+        square=v.get("square", 2.3),
+        caps=False,
+    )
     m.paint(v.get("hemLabel", "trim"), lambda a, b, c: c < low + v["hem"])
-    lining = loft([(top, x * 0.8, y * 0.8), (low + 0.3, x * 0.96, y * 0.96)], "dark", 48, 3, square=v.get("square", 2.3))
+    lining = loft(
+        [(top, x * 0.8, y * 0.8), (low + 0.3, x * 0.96, y * 0.96)], "dark", 48, 3, square=v.get("square", 2.3)
+    )
     return [m, lining]
 
 
@@ -201,7 +245,21 @@ def hips(h):
             half.paint("dark", lambda px, py, pz: (abs(px) < h.get("crease", 0.0)) & (py < 0))
             parts.append(("pelvis", "seat" + "RL"[s < 0], half))
     b = h["belt"]
-    parts.append(("pelvis", "belt", loft([(b["z"] - b["h"] / 2, b["rx"], b["ry"]), (b["z"] + b["h"] / 2, b["rx"], b["ry"])], b["label"], 64, 2, square=2.5)))
+    parts.append(
+        (
+            "pelvis",
+            "belt",
+            loft(
+                [(b["z"] - b["h"] / 2, b["rx"], b["ry"]), (b["z"] + b["h"] / 2, b["rx"], b["ry"])],
+                b["label"],
+                64,
+                2,
+                square=2.5,
+            ),
+        )
+    )
     if b.get("buckle"):
-        parts.append(("pelvis", "buckle", block((b["buckle"], 1.2, b["h"] * 1.3), "metal", 5, (20, 12)).move(0, b["ry"], b["z"])))
+        parts.append(
+            ("pelvis", "buckle", block((b["buckle"], 1.2, b["h"] * 1.3), "metal", 5, (20, 12)).move(0, b["ry"], b["z"]))
+        )
     return parts

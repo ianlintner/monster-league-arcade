@@ -26,9 +26,9 @@ class Shipped(unittest.TestCase):
         """One drawing and its nine numbers, read the way the game reads them."""
         count, wide = len(note["moves"][move]["ms"]), len(note["frame"])
         at = (note["facings"].index(facing) * count + f) * wide
-        n = note["sizes"][size]["frames"][move][at:at + wide]
+        n = note["sizes"][size]["frames"][move][at : at + wide]
         x, y, w, h = n[:4]
-        return sheets[size][y:y + h, x:x + w], n
+        return sheets[size][y : y + h, x : x + w], n
 
     def every_frame(self):
         for note, sheets in self.cast:
@@ -62,14 +62,16 @@ class Shipped(unittest.TestCase):
             for size in note["sizes"].values():
                 image = Image.open(pack.PUBLIC / size["sheet"])
                 self.assertEqual((image.mode, image.info.get("transparency")), ("P", 0))
-                got = np.array(image.getpalette()[3:3 + 3 * len(c["home"])]).reshape(-1, 3)
+                got = np.array((image.getpalette() or [])[3 : 3 + 3 * len(c["home"])]).reshape(-1, 3)
                 self.assertEqual(["%02X%02X%02X" % tuple(v) for v in got], c["home"])
 
     def test_frames_are_trimmed_and_stand_on_their_feet(self):
         for note, size, move, facing, f, a, (_, _, w, h, fx, fy, *_) in self.every_frame():
             where = f"{note['id']} {size} {move} {facing} {f}"
             self.assertEqual(a.shape, (h, w), where)
-            self.assertTrue(a[0].any() and a[-1].any() and a[:, 0].any() and a[:, -1].any(), where + " has a clear border")
+            self.assertTrue(
+                a[0].any() and a[-1].any() and a[:, 0].any() and a[:, -1].any(), where + " has a clear border"
+            )
             self.assertLessEqual(a.max(), 15, where)
             if move in ("stance", "run"):
                 self.assertTrue(0 < fx < w, where)
@@ -80,11 +82,31 @@ class Shipped(unittest.TestCase):
             tall = np.median([self.frame(note, sheets, "1", "stance", d, 0)[0].shape[0] for d in note["facings"]])
             self.assertLess(abs(tall - note["tall"]), 3, note["id"])
 
+    def test_black_shapes_of_skeleton_and_zombie_cannot_be_confused(self):
+        cast = {n["id"]: (n, s) for n, s in self.cast}
+        for facing in pack.FACINGS:
+            thin, wide = (
+                self.frame(*cast[c], "1", "stance", facing, 0)[0] > 0 for c in ("skeleton-qb", "zombie-lineman")
+            )
+            self.assertGreater(wide.sum(), 4 / 3 * thin.sum(), f"{facing}: the zombie has to look much heavier")
+            best = max(self.overlap(thin, wide, shift) for shift in range(-15, 16))
+            self.assertLess(best, 2 / 3, f"{facing}: the two shapes are too much alike")
+
+    @staticmethod
+    def overlap(a, b, shift):
+        """Shared part of two shapes that stand on the same line."""
+        both = np.zeros((2, 90, 140), bool)
+        for i, (shape, x) in enumerate(((a, 30), (b, 30 + shift))):
+            both[i, 90 - shape.shape[0] :, x : x + shape.shape[1]] = shape
+        return (both[0] & both[1]).sum() / (both[0] | both[1]).sum()
+
     def test_left_views_are_drawn_not_mirrored(self):
         for note, sheets in self.cast:
             for right, left in (("NE", "NW"), ("SE", "SW")):
                 a, b = (self.frame(note, sheets, "1", "run", d, 0)[0] for d in (right, left))
-                self.assertFalse(a.shape == b.shape and np.array_equal(a[:, ::-1], b), f"{note['id']} {left} is a mirror picture")
+                self.assertFalse(
+                    a.shape == b.shape and np.array_equal(a[:, ::-1], b), f"{note['id']} {left} is a mirror picture"
+                )
 
 
 if __name__ == "__main__":

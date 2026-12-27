@@ -11,9 +11,15 @@ HEADINGS = {"S": 180, "SE": 135, "E": 90, "NE": 45, "N": 0, "NW": -45, "W": -90,
 SIZES = [1, 0.88, 0.76, 0.64]  # drawn sizes for distance, each one sampled on its own
 # Rigid lumps that move by whole pixels only, so their pixels do not boil while they travel.
 SNAP = {
-    "head~": ["head", "jaw"], "chest": ["chest", "belly"], "pelvis": ["pelvis"],
-    "padR": ["padR"], "padL": ["padL"], "handR": ["handR"], "handL": ["handL"],
-    "footR": ["footR"], "footL": ["footL"],
+    "head~": ["head", "jaw"],
+    "chest": ["chest", "belly"],
+    "pelvis": ["pelvis"],
+    "padR": ["padR"],
+    "padL": ["padL"],
+    "handR": ["handR"],
+    "handL": ["handL"],
+    "footR": ["footR"],
+    "footL": ["footL"],
 }
 
 

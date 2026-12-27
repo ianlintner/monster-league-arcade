@@ -59,7 +59,9 @@ def flesh_arm(a, name, s):
     fore = loft(a["foreRings"], "skin", 72, 6)
     for joint, x, y, z, r, label in a.get("marks", []):
         m = up if joint == "arm" else fore
-        blotch = lambda px, py, pz, x=x, y=y, z=z, r=r: ((px * s - x) ** 2 + (py - y) ** 2 + ((pz - z) * 0.8) ** 2) < r * r
+        blotch = lambda px, py, pz, x=x, y=y, z=z, r=r: (
+            ((px * s - x) ** 2 + (py - y) ** 2 + ((pz - z) * 0.8) ** 2) < r * r
+        )
         m.paint(label, blotch)
     for joint, z, slope, width in a.get("creases", []):
         m = up if joint == "arm" else fore
@@ -90,7 +92,10 @@ def flesh_arm(a, name, s):
     w = a.get("wrap")
     if w:
         m = loft(w["rings"], "cream", 72, 8)
-        m.paint("creamShade", lambda x, y, z: np.abs(((z + 0.3 * x) / w["pitch"]) % 1 - 0.5) > 0.5 - w.get("line", 0.4) / w["pitch"])
+        m.paint(
+            "creamShade",
+            lambda x, y, z: np.abs(((z + 0.3 * x) / w["pitch"]) % 1 - 0.5) > 0.5 - w.get("line", 0.4) / w["pitch"],
+        )
         parts.append(("fore" + name, "wrap" + name, m))
     parts += bands(a, name)
     return parts
@@ -118,9 +123,17 @@ def hands(h, name, s):
         root = np.array([u * w * 0.86, 0, -t * 0.6])
         tip = root + np.array([u * w * h.get("spread", 0.7), reach * 0.42, -reach])
         mid = (root + tip) / 2 + np.array([0, -reach * 0.12, -reach * 0.12])
-        parts.append(("hand" + name, "open" + name, tube([root, mid, tip], [thick, thick * 1.05, thick * 0.8], lab, 12)))
+        parts.append(
+            ("hand" + name, "open" + name, tube([root, mid, tip], [thick, thick * 1.05, thick * 0.8], lab, 12))
+        )
     a = np.array([-s * w * 0.4, 0.2, -t * 0.25])
-    parts.append(("hand" + name, "open" + name, tube([a, a + [-s * w * 0.34, reach * 0.3, -reach * 0.45]], thick * 1.05, lab, 12)))
+    parts.append(
+        (
+            "hand" + name,
+            "open" + name,
+            tube([a, a + [-s * w * 0.34, reach * 0.3, -reach * 0.45]], thick * 1.05, lab, 12),
+        )
+    )
     return parts
 
 
@@ -131,7 +144,7 @@ def legs(k, name, s):
         thigh.paint("trim", lambda x, y, z: (s * x > 0) & (np.abs(y - k.get("stripeY", 0)) < k["stripe"]))
     for f in k.get("folds", []):
         z0, slope, width = f
-        thigh.paint("fold", lambda x, y, z: (np.abs(z - z0 - slope * np.abs(x)) < width))
+        thigh.paint("fold", lambda x, y, z: np.abs(z - z0 - slope * np.abs(x)) < width)
     if k.get("hole"):
         x0, y0, z0, r = k["hole"]
         rag = lambda x, y, z: 1 + 0.28 * np.sin(6 * np.arctan2(z - z0, x - x0))
@@ -139,7 +152,17 @@ def legs(k, name, s):
     parts = [("thigh" + name, "thigh" + name, thigh)]
     if k.get("cuff"):
         z, r, h = k["cuff"]
-        roll = loft([(z - h / 2, r * 0.9, r * 0.86), (z - h * 0.2, r, r * 0.96), (z + h * 0.2, r, r * 0.96), (z + h / 2, r * 0.9, r * 0.86)], k.get("cuffLabel", k["label"]), 48, 3)
+        roll = loft(
+            [
+                (z - h / 2, r * 0.9, r * 0.86),
+                (z - h * 0.2, r, r * 0.96),
+                (z + h * 0.2, r, r * 0.96),
+                (z + h / 2, r * 0.9, r * 0.86),
+            ],
+            k.get("cuffLabel", k["label"]),
+            48,
+            3,
+        )
         parts.append(("thigh" + name, "cuff" + name, roll))
     if k["type"] == "bone":
         parts += [("shin" + name, "shin" + name, m) for m in bone_pair(k["shin"], s > 0)]
@@ -168,7 +191,16 @@ def boot(b, name, s):
     if b.get("cap"):
         m.paint("bootCap", lambda x, y, z: (y > toe - b["cap"]) & (z > -ankle + b["sole"]))
     if b.get("laces"):
-        m.paint(b.get("laceLabel", "trim"), lambda x, y, z: (np.abs(x) < w * 0.24) & (z > -ankle + b["sole"] + 0.6) & (y > 0.4) & (y < toe - 2.0) & (((y * 0.55) % 1) < 0.5))
+        m.paint(
+            b.get("laceLabel", "trim"),
+            lambda x, y, z: (
+                (np.abs(x) < w * 0.24)
+                & (z > -ankle + b["sole"] + 0.6)
+                & (y > 0.4)
+                & (y < toe - 2.0)
+                & (((y * 0.55) % 1) < 0.5)
+            ),
+        )
     parts = [("foot" + name, "boot" + name, m)]
     z, r, ch = b["collar"]
     collar = loft([(z - ch / 2, r, r * 1.05), (z + ch / 2, r * 0.92, r * 0.96)], b.get("collarLabel", "boot"), 48, 3)

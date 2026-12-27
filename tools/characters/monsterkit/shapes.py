@@ -99,7 +99,7 @@ def ellipsoid(r, label, square=(2.0, 2.0), seg=(56, 28), smooth=True):
 
 def loft(rings, label, seg=48, steps=6, smooth=True, square=2.0, caps=True):
     """Tube along Z through rings ``(z, rx, ry[, cx[, cy[, square]]])``, rounded between them."""
-    rows = [tuple(r) + (0.0, 0.0, square)[len(r) - 3:] for r in rings]
+    rows = [tuple(r) + (0.0, 0.0, square)[len(r) - 3 :] for r in rings]
     a = np.array(rows, float)
     if a[0, 0] > a[-1, 0]:
         a = a[::-1]
@@ -156,11 +156,13 @@ def tube(points, radius, label, seg=14, smooth=True):
     i = np.arange(seg)
     j = (i + 1) % seg
     last = (len(p) - 1) * seg
-    f = np.concatenate([
-        _grid_faces(len(p), seg)[:, ::-1],
-        np.stack([np.full(seg, n), i, j], 1),
-        np.stack([np.full(seg, n + 1), last + j, last + i], 1),
-    ])
+    f = np.concatenate(
+        [
+            _grid_faces(len(p), seg)[:, ::-1],
+            np.stack([np.full(seg, n), i, j], 1),
+            np.stack([np.full(seg, n + 1), last + j, last + i], 1),
+        ]
+    )
     return Mesh(v, f, label, smooth)
 
 

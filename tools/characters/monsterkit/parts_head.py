@@ -46,7 +46,12 @@ def helmet(h):
     if dent:
         _cracks(shell, dent)
     for x, y, z, rx_, rz_, label in k.get("marks", []):
-        shell.paint(label, lambda a, b, c, x=x, y=y, z=z, u=rx_, v=rz_: ((a - x) / u) ** 2 + ((b - y) / u) ** 2 + ((c - z) / v) ** 2 < 1)
+        shell.paint(
+            label,
+            lambda a, b, c, x=x, y=y, z=z, u=rx_, v=rz_: (
+                ((a - x) / u) ** 2 + ((b - y) / u) ** 2 + ((c - z) / v) ** 2 < 1
+            ),
+        )
     inner = ellipsoid(r * 0.9, "dark", square, (48, 28)).move(cx, cy, cz)
     inner.cut(face_hole).cut(below)
     rim = _rim(k, r, (cx, cy, cz))
@@ -75,7 +80,15 @@ def spikes(k, r, c):
         lean = k.get("spikeSplay", 0) * (1 if i % 2 else -1)
         size = k["spikeSize"]
         grow = 1 - k.get("spikeTaper", 0.1) * abs(i - (len(k["spikes"]) - 1) / 2)
-        tooth = spike(foot, ry(lean) @ d, size[0], size[1] * grow, "spike", seg=k.get("spikeSides", 20), bend=k.get("spikeBend", 0.22))
+        tooth = spike(
+            foot,
+            ry(lean) @ d,
+            size[0],
+            size[1] * grow,
+            "spike",
+            seg=k.get("spikeSides", 20),
+            bend=k.get("spikeBend", 0.22),
+        )
         tooth.smooth = k.get("spikeSides", 20) > 8
         out.append(("head", f"spike{i}", tooth))
     return out
@@ -190,7 +203,9 @@ def zombie(h):
     parts = [("head", "face", m)]
     y = cy + r[1] * np.sqrt(max(1 - (ex / r[0]) ** 2 - ((ez - cz) / r[2]) ** 2, 0.05))
     for s, size in ((-1, k["glow"][0]), (1, k["glow"][1])):
-        parts.append(("head", "eyes", ellipsoid((size, 0.5, size * 0.8), "eye", seg=(20, 12)).move(s * ex, y + 0.3, ez - 0.1)))
+        parts.append(
+            ("head", "eyes", ellipsoid((size, 0.5, size * 0.8), "eye", seg=(20, 12)).move(s * ex, y + 0.3, ez - 0.1))
+        )
     a = np.linspace(-1, 1, 15)
     brow = np.stack([a * (ex + 1.9), y + 0.5 - 1.4 * a**2, ez + er[1] + 0.5 + 0.35 * np.abs(a)], 1)
     parts.append(("head", "brow", tube(brow, 0.95, "skin")))
@@ -203,7 +218,11 @@ def zombie(h):
         tooth = spike((x, face_y - 1.0, top - 0.5), (0, 0.1, 1), size[0], size[1], "tooth")
         parts.append(("jaw", "teeth", tooth))
     for s in (-1, 1):
-        ear = ellipsoid((0.8, 1.2, 1.5), "skin", seg=(20, 12)).turn(rz(20 * s) @ rx(10)).move(s * (r[0] + 0.2), cy - 0.5, cz - 0.6)
+        ear = (
+            ellipsoid((0.8, 1.2, 1.5), "skin", seg=(20, 12))
+            .turn(rz(20 * s) @ rx(10))
+            .move(s * (r[0] + 0.2), cy - 0.5, cz - 0.6)
+        )
         if k.get("ears"):
             parts.append(("head", "face", ear))
     return parts

@@ -27,7 +27,7 @@ def check_colours(colours, stored=True):
     if stored and len({c.upper() for c in colours}) != len(colours):
         raise ValueError("two slots share a colour, the game could not tell them apart")
     for c in colours:
-        if not {int(c[i:i + 2], 16) for i in (0, 2, 4)} <= LEVELS:
+        if not {int(c[i : i + 2], 16) for i in (0, 2, 4)} <= LEVELS:
             raise ValueError(f"{c} is not on the 9-bit colour grid")
 
 
@@ -37,7 +37,7 @@ def trim(slots, foot):
     if len(ys) == 0:
         raise ValueError("a frame without a single pixel")
     y, x = ys.min(), xs.min()
-    return slots[y:ys.max() + 1, x:xs.max() + 1], (int(foot[0] - x), int(foot[1] - y))
+    return slots[y : ys.max() + 1, x : xs.max() + 1], (int(foot[0] - x), int(foot[1] - y))
 
 
 def shelves(sizes, width):
@@ -65,9 +65,9 @@ def write_sheet(path, frames, colours, width=1024):
     places, (w, h) = shelves([b.shape for b in unique], width)
     sheet = np.zeros((h, w), np.uint8)
     for box, (x, y) in zip(unique, places):
-        sheet[y:y + box.shape[0], x:x + box.shape[1]] = box
+        sheet[y : y + box.shape[0], x : x + box.shape[1]] = box
     image = Image.fromarray(sheet, "P")
-    image.putpalette([0, 0, 0] + [int(c[i:i + 2], 16) for c in colours for i in (0, 2, 4)])
+    image.putpalette([0, 0, 0] + [int(c[i : i + 2], 16) for c in colours for i in (0, 2, 4)])
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     image.save(path, transparency=0, bits=4, optimize=True)
     return [[*places[k], box.shape[1], box.shape[0], *foot] for k, (box, foot) in zip(which, frames)]
@@ -86,11 +86,23 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
     sizes = sizes or view.SIZES
     names = names or moves.names(st)
     note = {
-        "format": 1, "id": st["id"], "name": st["name"], "team": st["team"], "role": st["role"], "number": st.get("number"),
+        "format": 1,
+        "id": st["id"],
+        "name": st["name"],
+        "team": st["team"],
+        "role": st["role"],
+        "number": st.get("number"),
         "tall": st["height"],
-        "colours": {"slots": slots, "kit": [i + 1 for i, n in enumerate(slots) if n.startswith(("kit", "trim"))],
-                    "home": palette["home"], "away": palette["away"]},
-        "facings": FACINGS, "frame": FRAME, "moves": {}, "sizes": {},
+        "colours": {
+            "slots": slots,
+            "kit": [i + 1 for i, n in enumerate(slots) if n.startswith(("kit", "trim"))],
+            "home": palette["home"],
+            "away": palette["away"],
+        },
+        "facings": FACINGS,
+        "frame": FRAME,
+        "moves": {},
+        "sizes": {},
     }
     check_colours(palette["home"])
     check_colours(palette["away"], stored=False)
@@ -99,8 +111,11 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
         for move in names:
             a, meta = preview.finished(cid, move, size, st, FACINGS)
             foot = view.cell(st, size)["anchor"]
-            note["moves"][move] = {"loop": meta["loop"], "ms": [s["ms"] for s in moves.clip(move, st)],
-                                   "events": {str(i): e for i, e in enumerate(meta["events"]) if e}}
+            note["moves"][move] = {
+                "loop": meta["loop"],
+                "ms": [s["ms"] for s in moves.clip(move, st)],
+                "events": {str(i): e for i, e in enumerate(meta["events"]) if e},
+            }
             for d, facing in enumerate(FACINGS):
                 for f in range(len(a)):
                     flat.append(trim(a[f, d], foot))
@@ -112,7 +127,8 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
         for move, place, ball in zip(keys, places, held):
             frames[move] += [int(v) for v in place + ball]
         note["sizes"][f"{size:g}"] = {"sheet": name, "frames": frames}
-        print(f"{name}: {len(flat)} frames, {(Path(out) / name).stat().st_size // 1024} KB, {Image.open(Path(out) / name).size}")
+        file = Path(out) / name
+        print(f"{name}: {len(flat)} frames, {file.stat().st_size // 1024} KB, {Image.open(file).size}")
     path = Path(out) / f"{cid}.json"
     path.write_text(to_json(note) + "\n")
     print(path.name, path.stat().st_size // 1024, "KB")
