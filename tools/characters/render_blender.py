@@ -22,7 +22,7 @@ from mathutils import Matrix
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from monsterkit import moves, resolve, view  # noqa: E402
+from monsterkit import choose, facts, moves, resolve, view  # noqa: E402
 from monsterkit.body import build, scaled_look  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
@@ -165,16 +165,17 @@ def main():
     p.add_argument("--moves", default="all")
     p.add_argument("--dirs", default="all")
     p.add_argument("--sizes", default="1")
-    p.add_argument("--zoom", type=int, default=8)
+    p.add_argument("--zoom", type=int, default=facts.ZOOM)
     p.add_argument("--threads", type=int, default=0)
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     st = json.loads(Path(a.settings).read_text())
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    dirs = list(view.HEADINGS) if a.dirs == "all" else a.dirs.split(",")
-    names = moves.names(st) if a.moves == "all" else a.moves.split(",")
+    dirs = choose.some(a.dirs, view.HEADINGS, "directions")
+    names = choose.some(a.moves, moves.names(st), "moves")
+    sizes = [float(s) for s in choose.some(a.sizes, view.SIZES, "sizes")]
     rig, t0, total = Rig(st["body"]), time.time(), 0
-    for size in [float(s) for s in a.sizes.split(",")]:
+    for size in sizes:
         cam, voice = Camera(st, size, a.zoom, a.threads), resolve.weights(st.get("voice"), size)
         for move in names:
             clip = moves.clip(move, st)
@@ -188,13 +189,11 @@ def main():
             meta = {
                 "move": move,
                 "size": size,
+                "zoom": a.zoom,
                 "dirs": dirs,
                 "parts": cam.names,
                 "cell": cam.cell,
-                "labels": resolve.LABELS,
-                "ms": [s["ms"] for s in clip],
-                "events": [s.get("event") for s in clip],
-                "loop": moves.loops(move),
+                "recipe": facts.recipe(st, move, size),
             }
             resolve.save(out / f"{move}@{size:g}.npz", frames, json.dumps(meta))
             took = f"{time.time() - t0:.1f}s"

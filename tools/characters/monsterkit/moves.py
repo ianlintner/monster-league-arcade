@@ -203,12 +203,17 @@ def loops(move):
     return move in LOOPS
 
 
+def acting(move, settings):
+    """What the settings say about one move: what all moves share, the stance they end in, and its own numbers."""
+    book = settings["moves"]
+    shared = {k: v for k, v in book.items() if not isinstance(v, dict) and k != "list"}
+    stance = {k: v for k, v in book.get("stance", {}).items() if k in ("stance", "stancePose")}
+    return merge({**shared, **stance}, book.get(move))
+
+
 def clip(move, settings):
     """Frames of a move for this monster: a list of ``{"pose", "ms", "event", "hands"}``."""
-    book = settings["moves"]
-    shared = {k: v for k, v in book.items() if not isinstance(v, dict)}
-    own = {k: v for k, v in book.get("stance", {}).items() if k in ("stance", "stancePose")}  # other moves end in it
-    style = merge({**shared, **own}, book.get(move))
+    style = acting(move, settings)
     if move not in BOOK:
         from . import moves_action  # noqa: F401  (registers the action moves)
     out = BOOK[move](style)

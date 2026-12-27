@@ -8,17 +8,20 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import choose, decals, moves, tones, view
+from . import choose, decals, facts, moves, tones, view
 from .body import merge
 from .rig import Rig
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = facts.ROOT
 GRASS = (62, 76, 32)
 
 
 def settings(cid):
     """A monster's settings. The colour table ``[name, home, away]`` comes back as three lists."""
-    st = json.loads((ROOT / "settings" / f"{choose.monster(cid)}.json").read_text())
+    file = ROOT / "settings" / f"{choose.monster(cid)}.json"
+    st = json.loads(file.read_text()) if file.exists() else {}
+    if st.get("id") != cid:
+        raise ValueError(f"no file in settings describes a monster with the ID {cid!r}")
     rows = st["palette"]
     st["palette"] = {"slots": [r[0] for r in rows], "home": [r[1] for r in rows], "away": [r[-1] for r in rows]}
     return st
@@ -37,35 +40,28 @@ def colours(st, kit="home"):
     return out
 
 
-def facts_file(cid, move, size):
-    return ROOT / "build" / choose.monster(cid) / "facts" / f"{move}@{size:g}.npz"
-
-
-def load(cid, move, size):
-    z = np.load(facts_file(cid, move, size))
-    meta = json.loads(str(z["meta"]))
-    return {k: z[k] for k in z.files if k != "meta"}, meta
+def finish(samples, meta, st, dirs):
+    """Samples of a move to slot pictures: array (frame, direction, height, width)."""
+    style, rig = style_of(st), Rig(st["body"])
+    out = []
+    for f, shot in enumerate(moves.clip(meta["move"], st)):
+        row = []
+        for d in dirs:
+            joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
+            one = facts.one(samples, meta, f, d)
+            one["behind"] = tones.behind(one, st["camera"]["tilt"], meta["cell"]["px"])
+            slots = tones.finish(one, style, meta["parts"])
+            row.append(decals.draw(slots, one, meta, st, joints, d, meta["size"]))
+        out.append(row)
+    return np.array(out)
 
 
 def finished(cid, move, size, st=None, dirs=None):
-    """All frames of a move as slot pictures: array (frame, direction, height, width) and its notes."""
+    """The finished frames of a move and their notes, for looking at them."""
     st = st or settings(cid)
-    facts, meta = load(cid, move, size)
-    style = style_of(st)
-    pick = [meta["dirs"].index(d) for d in dirs] if dirs else range(len(meta["dirs"]))
-    rig = Rig(st["body"])
-    out = []
-    for f, shot in enumerate(moves.clip(move, st)):
-        row = []
-        for d in pick:
-            joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[meta["dirs"][d]]))
-            one = {k: v[f, d] for k, v in facts.items()}
-            one["behind"] = tones.behind(one, st["camera"]["tilt"], meta["cell"]["px"])
-            slots = tones.finish(one, style, meta["parts"])
-            row.append(decals.draw(slots, one, meta, st, joints, meta["dirs"][d], size))
-        out.append(row)
-    meta["dirs"] = [meta["dirs"][i] for i in pick]
-    return np.array(out), meta
+    samples, meta = facts.load(cid, move, size, st, dirs or ())
+    meta["dirs"], a = dirs or meta["dirs"], finish(samples, meta, st, dirs or meta["dirs"])
+    return a, meta
 
 
 def crop_box(a):

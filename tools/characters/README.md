@@ -64,18 +64,31 @@ how much light reaches it. The drawing happens afterwards, by the rules a pixel 
    export BLENDER_HOST=<machine with Blender> BLENDER_BIN=<path to blender>
    python make.py sample ghoul-runner --moves stance,run
    python make.py look ghoul-runner --moves run --dirs N,E,S --out look.png
-   python make.py film ghoul-runner,skeleton-qb # turntables, moves as GIFs, black shapes side by side
+   python make.py film ghoul-runner,skeleton-qb   # turntables, moves as GIFs, black shapes
    ```
 
 3. When it looks right, make every move, direction and size, and pack them (3 to 4 minutes):
 
    ```sh
-   python make.py sample ghoul-runner --moves all --sizes 1,0.88,0.76,0.64
+   python make.py sample ghoul-runner --sizes all
    python make.py pack ghoul-runner
    ```
 
 Without `BLENDER_HOST`, Blender runs on this machine. It was made with Blender 5.3. Python needs the
 packages in `requirements.txt`.
+
+An ID has letters, digits and hyphens. `--moves`, `--dirs` and `--sizes` take names with commas
+between, or `all`. Moves and directions start with `all`, sizes with `1`, in every command.
+
+### When does a change need Blender again?
+
+Blender leaves samples in `build/`. `sample` replaces them once a render is complete; when Blender
+fails, the command fails and the old ones stay. Each file remembers what it was taken with: body,
+look, acting, camera, and the code that shapes them. When one of those has changed since, `look`,
+`film`, `repaint` and `pack` name the files and stop, and no sheet is touched.
+
+Colours, materials, marks, the number and the names are added after sampling. Change them and run
+`pack` again, that takes about ten seconds.
 
 What a settings file holds:
 

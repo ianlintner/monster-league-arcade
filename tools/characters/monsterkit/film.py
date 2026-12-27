@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import choose, moves, preview, scene, view
+from . import facts, moves, preview, scene, view
 
 ROUND = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
 
@@ -50,7 +50,7 @@ def cycle(cid, move, path, dirs=("N", "NE", "E", "SE", "S"), scale=4, size=1.0, 
     a, meta = preview.finished(cid, move, size, st, list(dirs))
     box, pal, anchor = preview.crop_box(a), preview.colours(st), view.cell(st, size)["anchor"]
     frames = [np.concatenate([panel(a[f, d], pal, anchor, box) for d in range(len(dirs))], 1) for f in range(len(a))]
-    save_gif(frames, ms or meta["ms"], path, scale)
+    save_gif(frames, ms or [shot["ms"] for shot in moves.clip(move, st)], path, scale)
 
 
 def silhouettes(cids, path, scale=5, facings=("N", "NE", "E", "SE", "S"), move="stance"):
@@ -70,9 +70,9 @@ def silhouettes(cids, path, scale=5, facings=("N", "NE", "E", "SE", "S"), move="
 
 def review(cids, out):
     """Everything worth looking at: a turntable and each move per monster, and all of them in black."""
-    for cid in [choose.monster(c) for c in cids]:  # look at every name before the first picture is written
+    for cid, st in [(c, preview.settings(c)) for c in cids]:  # read every name before the first picture is written
         turntable(cid, Path(out) / f"{cid}-turntable.gif")
-        for move in moves.names(preview.settings(cid)):
-            if preview.facts_file(cid, move, 1).exists():
+        for move in moves.names(st):
+            if facts.file_of(cid, move, 1).exists():
                 cycle(cid, move, Path(out) / f"{cid}-{move}.gif")
     silhouettes(cids, Path(out) / "silhouettes.png")

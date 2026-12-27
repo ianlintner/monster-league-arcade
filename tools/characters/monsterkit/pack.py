@@ -2,17 +2,19 @@
 
 Pixels are stored as slot numbers in a 16-colour picture whose palette is the home kit, so the file
 looks right in any viewer and the away kit is a colour swap. Every frame carries its foot point.
+Sheets that exist are only replaced once all the new ones are done.
 """
 
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from . import moves, preview, scene, view
+from . import facts, moves, preview, scene, view
 
 FACINGS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # eighths of a turn, clockwise from up the screen
 FRAME = ["x", "y", "width", "height", "footX", "footY", "ballX", "ballY", "ballInFront"]  # numbers per frame
@@ -32,7 +34,7 @@ def check_colours(colours, stored=True):
 
 
 def trim(slots, foot):
-    """Cut away the clear border. Returns the box and the foot point inside it."""
+    """Cut away the clear border. Returns the box and the foot point from its corner, outside when the feet are up."""
     ys, xs = np.nonzero(slots)
     if len(ys) == 0:
         raise ValueError("a frame without a single pixel")
@@ -79,14 +81,28 @@ def grip(st, cid, move, f, facing, size):
     return [round(float(x)), round(float(y)), int(front)]
 
 
+def about(move, st):
+    """Timing and events of a move."""
+    clip = moves.clip(move, st)
+    note = {
+        "loop": moves.loops(move),
+        "ms": [shot["ms"] for shot in clip],
+        "events": {str(i): shot["event"] for i, shot in enumerate(clip) if shot.get("event")},
+    }
+    if move == "run":
+        note["ground"] = round(moves.ground_per_cycle(st))
+    return note
+
+
 def pack(cid, out=PUBLIC, names=None, sizes=None):
     st = preview.settings(cid)
-    if st["id"] != cid:
-        raise ValueError(f"settings/{cid}.json says that it is {st['id']!r}")
     palette = st["palette"]
     slots = palette["slots"]
     sizes = sizes or view.SIZES
     names = names or moves.names(st)
+    facts.check(cid, st, names, sizes, FACINGS, facts.ZOOM)
+    check_colours(palette["home"])
+    check_colours(palette["away"], stored=False)
     note = {
         "format": 1,
         "id": st["id"],
@@ -103,40 +119,37 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
         },
         "facings": FACINGS,
         "frame": FRAME,
-        "moves": {},
+        "moves": {move: about(move, st) for move in names},
         "sizes": {},
     }
-    check_colours(palette["home"])
-    check_colours(palette["away"], stored=False)
-    for size in sizes:
-        flat, keys, held = [], [], []
-        for move in names:
-            a, meta = preview.finished(cid, move, size, st, FACINGS)
-            foot = view.cell(st, size)["anchor"]
-            note["moves"][move] = {
-                "loop": meta["loop"],
-                "ms": [s["ms"] for s in moves.clip(move, st)],
-                "events": {str(i): e for i, e in enumerate(meta["events"]) if e},
-            }
-            if move == "run":
-                note["moves"][move]["ground"] = round(moves.ground_per_cycle(st))
-            for d, facing in enumerate(FACINGS):
-                for f in range(len(a)):
-                    flat.append(trim(a[f, d], foot))
-                    keys.append(move)
-                    held.append(grip(st, cid, move, f, facing, size))
-        name = f"{cid}-{round(size * 100)}.png"
-        places = write_sheet(Path(out) / name, flat, palette["home"])
-        frames = {move: [] for move in names}  # facing by facing, frame by frame, all in one row of numbers
-        for move, place, ball in zip(keys, places, held):
-            frames[move] += [int(v) for v in place + ball]
-        note["sizes"][f"{size:g}"] = {"sheet": name, "frames": frames}
-        file = Path(out) / name
-        print(f"{name}: {len(flat)} frames, {file.stat().st_size // 1024} KB, {Image.open(file).size}")
-    path = Path(out) / f"{cid}.json"
-    path.write_text(to_json(note) + "\n")
-    print(path.name, path.stat().st_size // 1024, "KB")
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out) as desk:
+        for size in sizes:
+            name = f"{cid}-{round(size * 100)}.png"
+            frames = write_size(Path(desk) / name, cid, st, names, size)
+            note["sizes"][f"{size:g}"] = {"sheet": name, "frames": frames}
+        (Path(desk) / f"{cid}.json").write_text(to_json(note) + "\n")
+        for file in sorted(Path(desk).iterdir()):
+            print(f"{file.name}: {file.stat().st_size // 1024} KB")
+            file.replace(out / file.name)
     return note
+
+
+def write_size(path, cid, st, names, size):
+    """The sheet of one drawn size. Returns the numbers of its frames: facing by facing, frame by frame, in one row."""
+    flat, keys, held = [], [], []
+    for move in names:
+        a, meta = preview.finished(cid, move, size, st, FACINGS)
+        for d, facing in enumerate(FACINGS):
+            for f in range(len(a)):
+                flat.append(trim(a[f, d], meta["cell"]["anchor"]))
+                keys.append(move)
+                held.append(grip(st, cid, move, f, facing, size))
+    frames = {move: [] for move in names}
+    for move, place, ball in zip(keys, write_sheet(path, flat, st["palette"]["home"]), held):
+        frames[move] += [int(v) for v in place + ball]
+    return frames
 
 
 def to_json(value, pad=0):
