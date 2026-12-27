@@ -37,14 +37,19 @@ export function drawBackdrop(ui: Ui, horizon: number, dim = 0): void {
 /**
  * Fill the whole surface with a painted view whose grass begins at row `foot`, so that it begins at
  * `horizon`. Night grows above it, grass below it, and mirrored stands at the sides of very wide
- * windows.
+ * windows. `left` is the column where the picture starts; the middle if left out.
  */
-export function coverSky(s: Surface, pic: Bitmap, horizon: number, foot: number): void {
+export function coverSky(
+  s: Surface,
+  pic: Bitmap,
+  horizon: number,
+  foot: number,
+  left = Math.floor((s.w - pic.w) / 2),
+): void {
   const top = horizon - foot;
-  const left = Math.floor((s.w - pic.w) / 2);
   const rows = (y: number, part: Rect): void => {
     s.blit(pic, left, y, { part });
-    if (left <= 0) return;
+    if (left <= 0 && left + pic.w >= s.w) return;
     for (const x of [left - pic.w, left + pic.w]) s.blit(pic, x, y, { part, flipX: true });
   };
   rows(top, { x: 0, y: 0, w: pic.w, h: pic.h });

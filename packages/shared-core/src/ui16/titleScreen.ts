@@ -22,8 +22,17 @@ export const TITLE_ART: readonly string[] = [
   'title-ice',
 ];
 
-/** Row of the painted background where the grass begins. */
+/** The painted background: the row where the grass begins, and the last column of the moon. */
 const HORIZON = 167;
+const MOON = 472;
+
+/** Where the background starts, so that the whole moon is in the picture, and only once. */
+export function skyLeft(w: number, pic: number): number {
+  const middle = Math.floor((w - pic) / 2);
+  // wider than the painting: the mirrored strip on the right ends before its moon
+  if (w >= pic) return Math.max(middle, w - pic - (pic - MOON - 4));
+  return Math.max(w - pic, Math.min(middle, w - MOON - 8));
+}
 
 const ease = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
@@ -87,7 +96,7 @@ function back(ui: Ui, horizon: number): void {
   const paint = (): Surface => {
     const s = new Surface(ui.w, ui.h);
     if (!pic) return s;
-    coverSky(s, pic, horizon, HORIZON);
+    coverSky(s, pic, horizon, HORIZON, skyLeft(ui.w, pic.w));
     growGrass(s, horizon);
     return s;
   };

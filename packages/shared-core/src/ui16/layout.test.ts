@@ -16,7 +16,7 @@ import { drawArenaSelect, drawTeamSelect, layoutArenaSelect, layoutTeamSelect } 
 import type { Rect } from './surface';
 import { drawMatchUp } from './matchup';
 import { TEAM_IDS } from './teams';
-import { TITLE_ART, drawTitleScreen, layoutTitle } from './titleScreen';
+import { TITLE_ART, drawTitleScreen, layoutTitle, skyLeft } from './titleScreen';
 import { WINDOWS, handsFor, sizeName, testArt, uiFor } from './testKit';
 import { layoutTrick } from './trickCard';
 import { TEXT_CSS, TOUCH_CSS, type Hot, type Ui } from './ui';
@@ -133,6 +133,11 @@ describe.each(WINDOWS.map((size) => [sizeName(size), size] as const))('window %s
     const vampire = box('title-vampire', at.vampire);
     expect(vampire.x).toBeGreaterThanOrEqual(0);
     expect(vampire.y + vampire.h).toBeLessThanOrEqual(ui.h);
+    // the whole moon is in the sky, and only once: wide windows mirror the painting at the sides
+    const sky = ui.art.get('title-back')!.w;
+    const left = skyLeft(ui.w, sky);
+    expect(left + 472).toBeLessThan(ui.w);
+    expect(left + sky * 2 - 472).toBeGreaterThanOrEqual(ui.w);
     expect(drawTitleScreen(ui, 9)).toEqual([
       { id: 'START', box: { x: 0, y: 0, w: ui.w, h: ui.h } },
     ]);
