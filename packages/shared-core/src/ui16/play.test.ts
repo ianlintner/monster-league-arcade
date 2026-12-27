@@ -199,10 +199,8 @@ describe('the title', () => {
     screen.input(press('START'));
     screen.input(press('A'));
     expect(start).toHaveBeenCalledTimes(2);
-    screen.draw(uiFor([1366, 768, 1], art), 1);
-    expect(screen.words()).toBe('Monster League. Press P key to start.');
-    screen.draw(uiFor([390, 844, 3], art, TOUCH), 1);
-    expect(screen.words()).toBe('Monster League. Touch to start.');
+    expect(screen.words(uiFor([1366, 768, 1], art))).toBe('Monster League. Press P key to start.');
+    expect(screen.words(uiFor([390, 844, 3], art, TOUCH))).toBe('Monster League. Touch to start.');
   });
 });
 

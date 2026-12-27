@@ -145,7 +145,7 @@ export class MatchHud implements Screen {
     const line = this.o.bar();
     const bar = drawScoreBar(ui, line);
     // touching the score pauses the match
-    const hots: Hot[] = hot(ui, 'START', { ...bar, y: 0, h: bar.y + bar.h });
+    const hots: Hot[] = hot(ui, 'START', bar);
     const open = this.open;
     if (open) hots.push(...drawPlayCall(ui, this.cards(open)));
     if (this.up) drawBanner(ui, this.up.banner, this.clock - this.up.at);

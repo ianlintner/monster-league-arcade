@@ -84,6 +84,12 @@ describe('cards and banners', () => {
   });
 });
 
+it('pauses on a touch of the score bar, and nowhere above it', () => {
+  ui.safe = { top: 16, right: 0, bottom: 0, left: 0 };
+  const [bar] = hud.draw(ui, 0, 1 / 60);
+  expect(bar).toMatchObject({ id: 'START', seen: { y: 18, h: 26 } });
+});
+
 describe('a stick that is still pushed', () => {
   it('does not turn pages when the cards come up under it', () => {
     for (let f = 0; f < 60; f++) hud.input(push(1, 0));

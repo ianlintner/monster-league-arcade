@@ -1,7 +1,9 @@
 /**
- * Chalk diagrams of plays, made from the play data itself: where each of our own players lines up
- * and the path he runs in the match. Nobody knows before the snap how the other side stands; where
- * a game does know, it hands over their formation, else a line stands for them. Play data is matched
+ * Chalk diagrams of plays, made from the play data itself: where each of our own players lines up,
+ * and his line in the play. The attack runs these lines in the match. The defenders of the match
+ * chase the ball whatever the play says, so on a card for the defence the lines are the plan only:
+ * who rushes and who drops back. Nobody knows before the snap how the other side stands; where a
+ * game does know, it hands over their formation, else a line stands for them. Play data is matched
  * by shape, so this file does not depend on the football package. `chalkDraw.ts` puts it on a board.
  */
 import { BOARD, BONE, ink, type Ink } from './colors';

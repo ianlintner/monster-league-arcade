@@ -74,14 +74,12 @@ function startLine(ui: Ui, y: number, t: number): Hot[] {
 
 export class TitleScreen implements Screen {
   private readonly onStart: () => void;
-  private ui: Ui | null = null;
 
   constructor(onStart: () => void) {
     this.onStart = onStart;
   }
 
   draw(ui: Ui, t: number): readonly Hot[] {
-    this.ui = ui;
     return drawTitleScreen(ui, t);
   }
 
@@ -89,11 +87,8 @@ export class TitleScreen implements Screen {
     if (snap.pressed.A || snap.pressed.START) this.onStart();
   }
 
-  words(): string {
-    const how =
-      this.ui && this.ui.hands.device !== 'touch'
-        ? `Press ${buttonName('START', this.ui.hands)}`
-        : 'Touch';
+  words({ hands }: Ui): string {
+    const how = hands.device === 'touch' ? 'Touch' : `Press ${buttonName('START', hands)}`;
     return `Monster League. ${how} to start.`;
   }
 }
