@@ -41,8 +41,10 @@ describe('a match in the new look', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.replaceChildren();
+    document.body.className = '';
   });
 
   it('is asked for by the address', () => {
@@ -81,6 +83,35 @@ describe('a match in the new look', () => {
     expect(open()).toBe(false);
     expect(count('.stage-host')).toBe(0);
     expect(document.querySelector(NOTICE)!.textContent).toMatch(/could not be loaded/);
+  });
+
+  it('is the ordinary one when its pictures hang, and stays so when they come after all', async () => {
+    vi.useFakeTimers();
+    const { code, pictures, stop, instead } = begin();
+    code.resolve('code');
+    await import('./stagePage');
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(open()).toBe(true);
+    expect(instead).toHaveBeenCalledTimes(0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(open()).toBe(false);
+    expect(instead).toHaveBeenCalledTimes(1);
+    pictures.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(open()).toBe(false);
+  });
+
+  it('is not disturbed any more once it runs', async () => {
+    vi.useFakeTimers();
+    const { code, pictures, stop, instead } = begin();
+    code.resolve('code');
+    pictures.resolve();
+    await import('./stagePage');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(open()).toBe(true);
+    expect(instead).toHaveBeenCalledTimes(0);
+    expect(stop).toHaveBeenCalledTimes(0);
   });
 
   it('never starts when it was left before its code came', async () => {

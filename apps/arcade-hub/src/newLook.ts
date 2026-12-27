@@ -1,7 +1,7 @@
 /**
  * The new look behind `?look=new`. Its code and its pictures are fetched when a match starts in it,
- * so they can fail to arrive. Nobody is left in front of an empty window then: the same match
- * starts in the ordinary look, and a line says why.
+ * so they can fail to arrive, or hang. Nobody is left in front of an empty window then: the same
+ * match starts in the ordinary look, and a line says why.
  */
 import type { StagePlace } from '@monster-league/shared-core/stage';
 import { el } from '@monster-league/shared-core/ui';
@@ -20,6 +20,9 @@ export interface StageMatch<Code> {
   /** Start the same match in the ordinary look. */
   readonly instead: () => void;
 }
+
+/** Whoever has waited this long for the new look gets the ordinary one, which is there already. */
+const PATIENCE_SECONDS = 30;
 
 /** Show a match on the new stage. Returns how to leave it, which works at any moment. */
 export function showOnStage<Code>(match: StageMatch<Code>): () => void {
@@ -40,7 +43,11 @@ export function showOnStage<Code>(match: StageMatch<Code>): () => void {
     if (left) stop();
     else undo.push(stop);
   };
-  open().catch((error: unknown) => {
+  const tooLate = new Promise<never>((_, giveUp) => {
+    const error = new Error(`nothing after ${PATIENCE_SECONDS} seconds`);
+    setTimeout(() => giveUp(error), PATIENCE_SECONDS * 1000);
+  });
+  Promise.race([open(), tooLate]).catch((error: unknown) => {
     if (left) return;
     console.warn('The new look could not be loaded:', error);
     leave();
