@@ -9,7 +9,7 @@ Our flagship title is **Halloween Monster League Football** (`/football/`) — a
 
 ## 2. Unified Art Direction & UI Design System ("16-Bit Midnight Broadcast")
 
-Every screen—from the `/` Arcade Hub to the `/football/` Huddle, on-field sprites, and `/hockey/` preview—MUST adhere to a single, strict, unified visual bible. No unstyled browser buttons, mismatched fonts, or inconsistent asset styles are allowed.
+Every screen—from the `/` Arcade Hub to the `/football/` Huddle, on-field sprites, and `/hockey/`—MUST adhere to a single, strict, unified visual bible. No unstyled browser buttons, mismatched fonts, or inconsistent asset styles are allowed.
 
 ### 2.1 Aesthetic Pillars
 1. **"Sega Genesis Heavy Metal Broadcast meets Modern HD-2D Arcade"**:
@@ -150,11 +150,11 @@ We implement a clean-room mechanical homage based on documented 1993 Genesis mec
 - **Monorepo Layout (`npm workspaces`)**:
   - `packages/shared-core`: Unified UI Design System (`GSN 66.6` theme tokens, 9-slice panels, broadcast banners, CRT shader), Gamepad/Keyboard/Touch input manager, 2.5D tilted projection math, deterministic PRNG, Monster faction/roster data, Audio Synth & Voice manager.
   - `packages/football`: Complete Phaser 4 *Halloween Monster League Football* application.
-  - `packages/hockey`: Interactive *Monster League Hockey* preview & rink physics prototype sharing the unified `GSN 66.6` UI chrome, monster factions, and input engine.
+  - `packages/hockey`: Full *Monster League Hockey* match (sim, rink scene and menus) sharing the unified `GSN 66.6` UI chrome, monster factions, and input engine.
   - `apps/arcade-hub`: Root Vite multi-page build that outputs:
     - `/` — Retro-modern **Monster League Arcade Cabinet Hub** (select Football or Hockey, inspect the 4 Monster Factions & star rosters, test audio/CRT settings, view controls).
     - `/football/` — *Halloween Monster League Football*.
-    - `/hockey/` — *Monster League Hockey* preview mode.
+    - `/hockey/` — *Monster League Hockey* full match.
 - **Hosting (Cat Herding Games hub)**:
   - Served at `https://games.cat-herding.net/monster-league-arcade/` from the hub's shared Azure Static Web App; the hub builds this repo with `--base=/monster-league-arcade/` (this repo no longer deploys its own SWA).
 
