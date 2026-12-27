@@ -65,15 +65,24 @@ test('front-door CTA buttons are thumb-sized and readable', async ({ page }) => 
     const font = await cta.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(font, `${id} text`).toBeGreaterThanOrEqual(12);
   }
-  // The one-casualty-left warning must stay legible when it appears in portrait.
+  // Hub toolbar controls share the same coarse-pointer floor as in-match chrome.
+  const crt = page.locator('.gsn-toolbar .gsn-btn').first();
+  await expect(crt).toBeVisible();
+  expect((await crt.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await crt.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(12);
+
+  // The one-casualty-left warning must stay legible in portrait in-match: read
+  // the real scorebug label (it is always present, hidden until the warning fires).
+  await page.goto('/football/');
+  await expect(page.getByTestId('touch-controls')).toBeVisible();
   const warningFont = await page.evaluate(() => {
-    const probe = document.createElement('span');
-    probe.className = 'gsn-skulls__warning';
-    probe.textContent = '1 MORE = FORFEIT';
-    document.body.append(probe);
-    const size = parseFloat(getComputedStyle(probe).fontSize);
-    probe.remove();
-    return size;
+    const label = document.querySelector(
+      '[data-testid="skulls-home"] .gsn-skulls__warning',
+    ) as HTMLElement | null;
+    if (!label) throw new Error('scorebug has no forfeit warning label');
+    return parseFloat(getComputedStyle(label).fontSize);
   });
   expect(warningFont).toBeGreaterThanOrEqual(12);
 });

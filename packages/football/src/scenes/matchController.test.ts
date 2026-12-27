@@ -800,33 +800,66 @@ describe('extra-point result on the last snap of a period', () => {
 });
 
 describe('banner detail adds to its headline', () => {
-  it('names the scoring team and the new score after a touchdown', () => {
-    const session = new GameSession();
-    session.coinToss('away');
+  const HOME = 'BONEYARD REAPERS';
+  const AWAY = 'ROTTING DEADSKINS';
+
+  /** Real committed snap: coin toss + touchback kickoff, then a selected play. */
+  function committed(offense: 'home' | 'away', play = 'INSIDE_GORE_RUN') {
+    const session = new GameSession({ seed: 7 });
+    session.coinToss(offense);
     session.kickoff({ touchback: true });
-    session.score.home = 7;
-    session.score.away = 0;
-    session.lastResult = {
-      ...session.lastResult!,
-      touchdown: true,
-      scoringTeam: 'home',
-      banner: 'TOUCHDOWN!',
-    };
+    session.selectPlays(play, 'BONE_CRUSH_BASE');
+    return session;
+  }
+
+  it('names the scoring team and the new score after a real touchdown', () => {
+    const session = committed('home');
+    const result = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(result.touchdown).toBe(true);
+    expect(result.scoringTeam).toBe('home');
+
     const headline = bannerTitle('TOUCHDOWN');
-    const detail = detailForKind('TOUCHDOWN', 'TOUCHDOWN!', session);
+    const detail = detailForKind('TOUCHDOWN', result.banner, session);
     expect(detail).not.toBe(headline);
     expect(detail).not.toContain('TOUCHDOWN');
-    expect(detail).toContain('REAPERS');
-    expect(detail).toContain('7-0');
+    expect(detail).toContain(HOME);
+    expect(detail).toContain(`${session.score.home}-${session.score.away}`);
   });
 
-  it.each([
-    ['TURNOVER', 'INTERCEPTED!'],
-    ['FUMBLE', 'FUMBLE LOST!'],
-  ] as const)('does not repeat the %s headline', (kind, raw) => {
-    const session = new GameSession();
-    const detail = detailForKind(kind, raw, session);
-    expect(detail.toLowerCase()).not.toBe(bannerTitle(kind).toLowerCase());
-    expect(detail.toLowerCase()).not.toContain(raw.toLowerCase().replace('!', ''));
+  it('does not blame the throwing team for a real interception', () => {
+    const session = committed('away', 'QUICK_SLANTS');
+    const before = session.possession;
+    const result = session.snap({
+      force: { complete: false, sacked: false, intercepted: true, yards: 6 },
+    });
+    expect(before).toBe('away');
+    expect(session.possession).toBe('home'); // the team that made the pick
+    const detail = detailForKind('TURNOVER', result.banner, session);
+    expect(detail).toContain('PICK BY');
+    expect(detail).toContain(HOME);
+    expect(detail).not.toContain(AWAY);
+    expect(detail.toLowerCase()).not.toContain(result.banner.toLowerCase().replace('!', ''));
+  });
+
+  it('names the recovering team after a real lost fumble', () => {
+    const session = committed('away');
+    const result = session.snap({ force: { yards: 2, fumble: true, tackleDamage: 1 } });
+    expect(result.fumble && result.turnover).toBe(true);
+    expect(session.possession).toBe('home');
+    const detail = detailForKind('FUMBLE', result.banner, session);
+    expect(detail).toContain(HOME);
+    expect(detail).not.toContain(AWAY);
+    expect(detail).not.toBe(bannerTitle('FUMBLE'));
+  });
+
+  it('reports the safety scorer and the new score instead of echoing the headline', () => {
+    const session = committed('home');
+    session.los = 0;
+    const result = session.snap({ force: { yards: -1, fumble: false, tackleDamage: 1 } });
+    expect(result.safety).toBe(true);
+    const detail = detailForKind('NEUTRAL', result.banner, session);
+    expect(detail).toContain(AWAY);
+    expect(detail).toContain(`${session.score.home}-${session.score.away}`);
+    expect(detail.toLowerCase()).not.toBe(result.banner.toLowerCase());
   });
 });

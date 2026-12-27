@@ -70,21 +70,30 @@ function teamName(team: TeamId, ctx: BannerContext | undefined): string {
  * Banner body line for a classified broadcast banner. It must add information
  * the headline does not already say — repeating `TOUCHDOWN! TOUCHDOWN!` (or
  * `INTERCEPTED! INTERCEPTED!`) reads like a broken ticker.
+ *
+ * Post-snap contract: `GameSession.snap()` has already moved the ball and
+ * updated the score, so `ctx.possession` is the team that owns the ball NOW
+ * (the intercepting/recovering team on a turnover), never the offense that
+ * just lost it. `lastResult.scoringTeam` is authoritative for scores.
  */
 export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext): string {
   switch (kind) {
     case 'TOUCHDOWN': {
-      const scorer = ctx?.lastResult?.scoringTeam ?? ctx?.possession;
-      if (!ctx || !scorer) return raw.replace(/^TOUCHDOWN!?\s*/i, '').trim() || 'SIX POINTS!';
-      return `${teamName(scorer, ctx)} SCORES · ${ctx.score.home}-${ctx.score.away}`;
+      const scorer = ctx?.lastResult?.scoringTeam;
+      if (!scorer) return `${raw.replace(/^TOUCHDOWN!?\s*/i, '').trim() || 'SIX POINTS!'}`;
+      return ctx
+        ? `${teamName(scorer, ctx)} SCORES · ${ctx.score.home}-${ctx.score.away}`
+        : `${scorer.toUpperCase()} SCORES`;
     }
     case 'TURNOVER': {
+      // ctx.possession is post-flip: the team that came down with the ball.
       if (/^INTERCEPTED/i.test(raw)) {
-        return ctx ? `${teamName(ctx.possession, ctx)} BALL AFTER THE PICK` : 'PICKED OFF!';
+        return ctx ? `PICK BY ${teamName(ctx.possession, ctx)}` : 'PICKED OFF!';
       }
       return ctx ? `${teamName(ctx.possession, ctx)} TAKES OVER ON DOWNS` : 'TURNOVER ON DOWNS';
     }
     case 'FUMBLE':
+      // Post-snap possession is the recovering team (a lost fumble flips it).
       return ctx ? `${teamName(ctx.possession, ctx)} RECOVERS THE FUMBLE` : 'BALL ON THE GROUND';
     case 'PENALTY':
     case 'REF_LIQUIDATED':
@@ -99,8 +108,23 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
       return raw.replace(/^FORFEIT BY CARNAGE[!]?\s*/, '');
     case 'CASUALTY':
       return raw;
-    case 'NEUTRAL':
+    case 'NEUTRAL': {
+      // Scoring and routine plays land here; name the side involved and the
+      // score when a score changed, instead of echoing the control-bar line.
+      if (/^SAFETY/i.test(raw) && ctx) {
+        const scorer = ctx.lastResult?.scoringTeam;
+        return scorer
+          ? `${teamName(scorer, ctx)} SCORES A SAFETY · ${ctx.score.home}-${ctx.score.away}`
+          : `SAFETY · ${ctx.score.home}-${ctx.score.away}`;
+      }
+      if (/^FIELD GOAL IS GOOD/i.test(raw) && ctx) {
+        return `${teamName(ctx.lastResult?.scoringTeam ?? ctx.possession, ctx)} · ${ctx.score.home}-${ctx.score.away}`;
+      }
+      if (/^FIELD GOAL NO GOOD/i.test(raw) && ctx) {
+        return `${teamName(opponentOf(ctx.possession), ctx)} MISSES · NO POINTS`;
+      }
       return raw;
+    }
   }
 }
 
