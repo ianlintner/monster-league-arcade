@@ -96,6 +96,14 @@ export class RinkScene extends Phaser.Scene {
   private readonly frames = new FrameRecorder();
   private paused = false;
   private ended = false;
+  /**
+   * True once this scene has been torn down (Phaser shutdown/destroy nulls the
+   * geom of every shape, so `puckDot.radius` throws). The debug handle checks
+   * this and reports the last known values instead of touching dead objects.
+   */
+  private disposed = false;
+  /** Last drawn puck radius in logical canvas pixels (what state() reports after teardown). */
+  private puckRadiusLogical = PUCK_RADIUS_LOGICAL;
 
   constructor(options: HockeySceneOptions = {}) {
     super('frozen-crypt-rink');
@@ -146,12 +154,27 @@ export class RinkScene extends Phaser.Scene {
     this.input.on('pointerup', this.onPointerUp);
     this.input.on('pointerupoutside', this.onPointerUp);
     this.game.canvas?.addEventListener('pointercancel', this.onPointerUp);
-    this.events.once('shutdown', () => this.detach());
+    this.events.once('shutdown', () => this.onShutdown());
+  }
+
+  /**
+   * Scene teardown (Phaser shutdown emitted by game.destroy / reboot): drop
+   * every page listener, then mark the scene disposed so the debug handle (and
+   * anything else still holding it) stops reading Phaser objects whose geom was
+   * nulled by Shape.preDestroy. Also drop the window.__mlh reference to a dead
+   * handle so a stale script never reads a demolished scene — the next boot
+   * installs its own handle.
+   */
+  private onShutdown(): void {
+    this.disposed = true;
+    this.keys?.detach();
+    this.detach();
+    const w = window as unknown as { __mlh?: HockeyDebugHandle };
+    if (w.__mlh === this.debug) delete w.__mlh;
   }
 
   /** Remove every listener this scene added to the page. */
   private detach(): void {
-    this.keys?.detach();
     this.pad?.detach();
     this.pad = undefined;
     window
@@ -261,8 +284,8 @@ export class RinkScene extends Phaser.Scene {
             steer: this.inputState.steer ? { ...this.inputState.steer } : null,
           };
         })(),
-        puckRadiusPx: this.puckDot.radius * this.scaleFactor(),
-        puckDiameterPx: this.puckDot.radius * 2 * this.scaleFactor(),
+        puckRadiusPx: this.puckRadiusLogicalNow() * this.scaleFactor(),
+        puckDiameterPx: this.puckRadiusLogicalNow() * 2 * this.scaleFactor(),
         frame: { ...this.cameraFrame },
         frameMs: [...this.frameTimes],
         pageFrames: this.frames.snapshot().frames,
@@ -272,7 +295,7 @@ export class RinkScene extends Phaser.Scene {
         reducedMotion: this.reduced,
       }),
       advance: (ticks: number) => {
-        if (this.paused) return;
+        if (this.paused || this.disposed) return;
         for (let i = 0; i < ticks; i++) this.tickSim();
         this.render(0);
       },
@@ -284,6 +307,7 @@ export class RinkScene extends Phaser.Scene {
       isPaused: () => this.paused,
       matchResult: () => this.finalResult(),
       demoShot: () => {
+        if (this.disposed) return;
         if (this.match.phase !== 'PLAY') {
           this.match.phase = 'PLAY';
           this.match.phaseDelay = 0;
@@ -300,6 +324,7 @@ export class RinkScene extends Phaser.Scene {
         this.render(0);
       },
       demoGoal: () => {
+        if (this.disposed) return;
         this.match.phase = 'PLAY';
         this.match.phaseDelay = 0;
         const scorer: 'home' | 'away' = this.match.puck.x >= 0 ? 'home' : 'away';
@@ -311,6 +336,11 @@ export class RinkScene extends Phaser.Scene {
       },
       setReducedMotion: (on: boolean) => this.setReducedMotion(on),
       bench: (ticks: number) => {
+        // A tore-down scene has no canvas to measure; report an empty bench
+        // rather than rendering into a destroyed display list.
+        if (this.disposed) {
+          return { frames: 0, avgMs: 0, p95Ms: 0, maxMs: 0, totalMs: 0, over33: 0 };
+        }
         const id = this.controlledSkater().id;
         return runBench<InputFrame>(
           ticks,
@@ -330,14 +360,18 @@ export class RinkScene extends Phaser.Scene {
         );
       },
       press: (order, down) => {
+        if (this.disposed) return;
         // Turbo is a hold; the others are one-shot orders that fire on the next tick.
         if (order === 'turbo') this.inputState.turbo = down;
         else if (down) this.inputState[order] = true;
       },
       steer: (target) => {
+        if (this.disposed) return;
         this.inputState.steer = target ? { x: target.x, y: target.y } : null;
       },
-      cycleSkater: () => this.cycleSkater(),
+      cycleSkater: () => {
+        if (!this.disposed) this.cycleSkater();
+      },
       key: (code, down) => {
         // Parity with the page wiring: a press is owned only while the rink
         // slot has focus and the target is not a control. A release is always
@@ -351,8 +385,9 @@ export class RinkScene extends Phaser.Scene {
       },
       score: () => scoreSnapshot(this.match),
       resetFrameStats: () => this.frames.reset(),
-      flashAlpha: () => this.effects.flashAlpha(),
+      flashAlpha: () => (this.disposed ? { fill: 0, alpha: 0 } : this.effects.flashAlpha()),
       advanceEffects: (seconds: number) => {
+        if (this.disposed) return;
         const step = 1 / 60;
         for (let t = 0; t < seconds; t += step) this.effects.update(step);
       },
@@ -368,8 +403,21 @@ export class RinkScene extends Phaser.Scene {
 
   /** Canvas CSS pixels per logical canvas pixel. */
   private scaleFactor(): number {
+    if (this.disposed) return 1;
     const canvas = this.game.canvas;
     return canvas ? canvas.clientWidth / VIEW.width : 1;
+  }
+
+  /**
+   * The puck dot's logical radius, tracking the last drawn value once the scene
+   * is torn down: Shape.preDestroy nulls the Arc's geom, so reading `radius`
+   * after shutdown throws (CIE 2026-12-27, hockey-full-match desktop spec).
+   */
+  private puckRadiusLogicalNow(): number {
+    if (this.disposed) return this.puckRadiusLogical;
+    const r = this.puckDot.radius;
+    if (Number.isFinite(r)) this.puckRadiusLogical = r;
+    return r;
   }
 
   private sheetFor(p: Skater): string {
@@ -510,7 +558,7 @@ export class RinkScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
-    if (!this.match || !this.rinkGfx) return;
+    if (!this.match || !this.rinkGfx || this.disposed) return;
     this.pumpGamepad();
     const now = performance.now();
     if (this.lastFrameAt) {
@@ -529,6 +577,9 @@ export class RinkScene extends Phaser.Scene {
   }
 
   private render(dt: number): void {
+    // Once Phaser tore the display list down every Arc/Rectangle here has a
+    // null geom; rendering into it would throw. A disposed scene draws nothing.
+    if (this.disposed) return;
     const target = cameraForPuck(this.match.puck);
     // Reduced motion: no camera easing, the frame snaps to the target.
     this.cameraFrame = this.reduced ? target : easeCamera(this.cameraFrame, target, dt);
