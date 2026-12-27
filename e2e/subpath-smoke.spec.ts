@@ -131,3 +131,21 @@ test('hockey loads and gallery resolves art relative to the base', async ({ page
   expect(outside).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('leaving a hockey match lands on the arcade under the base path', async ({ page }) => {
+  const { outside } = trackRequests(page);
+  await page.goto('hockey/');
+  // From the setup screen...
+  await page.getByTestId('hockey-setup-hub').click();
+  await expect(page.getByTestId('card-hockey')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${BASE}$`));
+  // ...and from the pause menu.
+  await page.getByTestId('card-hockey').click();
+  await page.getByTestId('hockey-faceoff').click();
+  await page.waitForFunction(() => Boolean((window as unknown as { __mlh?: unknown }).__mlh));
+  await page.getByTestId('hockey-pause').click();
+  await page.getByTestId('hockey-pause-hub').click();
+  await expect(page.getByTestId('card-hockey')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${BASE}$`));
+  expect(outside).toEqual([]);
+});

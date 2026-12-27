@@ -120,7 +120,7 @@ test('football: broadcast banner (TOUCHDOWN!)', async ({ page }) => {
   expect(loaded.length).toBeGreaterThan(0);
 });
 
-test('hockey: rink preview with shared GSN chrome and art', async ({ page }) => {
+test('hockey: rink with shared GSN chrome and art', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('mla.hockey.skipSetup', '1'));
   const { errors, loaded } = trackAssets(page);
   await page.goto('/hockey/');

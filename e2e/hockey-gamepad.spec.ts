@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeGamepad, padStick, padTap } from './gamepad';
+import { hockeyState, playOut, skipFaceoff, waitForMatch } from './hockey-page';
 
 /**
  * The full hockey match routes every order through the shared `InputManager`:
@@ -165,4 +166,64 @@ test('gamepad Start and P never clobber the results screen', async ({ page }) =>
   await page.waitForTimeout(120);
   await expect(page.getByTestId('hockey-overlay')).toHaveAttribute('data-screen', 'setup');
   await expect(page.getByTestId('hockey-faceoff')).toBeVisible();
+});
+
+/** Push the stick one way until the page has seen it, then let it centre again. */
+async function padFlick(page: Page, x: number, y: number): Promise<void> {
+  await padStick(page, x, y);
+  await page.waitForTimeout(60);
+  await padStick(page, 0, 0);
+  await page.waitForTimeout(60);
+}
+
+test('a controller alone plays setup, How to Play, pause, results and a rematch', async ({
+  page,
+}) => {
+  await installFakeGamepad(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/hockey/');
+  const overlay = page.getByTestId('hockey-overlay');
+  await expect(overlay).toHaveAttribute('data-screen', 'setup');
+  const toRow = async (row: string): Promise<void> => {
+    for (let i = 0; i < 10 && (await overlay.getAttribute('data-active-row')) !== row; i++)
+      await padFlick(page, 0, 1);
+    await expect(overlay).toHaveAttribute('data-active-row', row);
+  };
+  await toRow('cpu');
+  await padFlick(page, 1, 0);
+  await expect(overlay).toHaveAttribute('data-cpu', 'normal');
+  await toRow('howto');
+  await padTap(page, 'A');
+  await expect(overlay).toHaveAttribute('data-screen', 'howto');
+  await padTap(page, 'B');
+  await expect(overlay).toHaveAttribute('data-screen', 'setup');
+  await toRow('faceoff');
+  await padTap(page, 'A');
+  await expect(overlay).toBeHidden();
+  await skipFaceoff(page);
+
+  // Shots fired during play must not be replayed on the menu that opens next.
+  await padTap(page, 'A');
+  await padTap(page, 'START');
+  await expect(overlay).toHaveAttribute('data-screen', 'pause');
+  await page.waitForTimeout(150);
+  await expect(overlay).toHaveAttribute('data-screen', 'pause');
+  await padTap(page, 'A');
+  await expect(overlay).toBeHidden();
+  expect((await hockeyState(page)).paused).toBe(false);
+
+  await playOut(page);
+  await expect(overlay).toHaveAttribute('data-screen', 'results');
+  await page.waitForTimeout(800);
+  await padTap(page, 'A');
+  await expect(overlay).toBeHidden();
+  await waitForMatch(page);
+
+  await playOut(page);
+  await expect(overlay).toHaveAttribute('data-screen', 'results');
+  await page.waitForTimeout(800);
+  await padFlick(page, 1, 0);
+  await expect(page.getByTestId('hockey-change-setup')).toBeFocused();
+  await padTap(page, 'A');
+  await expect(overlay).toHaveAttribute('data-screen', 'setup');
 });
