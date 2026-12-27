@@ -1,5 +1,5 @@
 /** The play call over a match: what answers when, with every list a game can hand over. */
-import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { emptySnapshot, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import type { Choice } from './cards';
@@ -91,17 +91,58 @@ it('pauses on a touch of the score bar, and nowhere above it', () => {
 });
 
 describe('a stick that is still pushed', () => {
+  let now = 0;
+  beforeEach(() => {
+    now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  /** Hold the stick like this, long enough to repeat its steps; returns what was chosen meanwhile. */
+  const hold = (x: number, y: number, seconds = 1): string[] => {
+    const seen = new Set<string>();
+    for (let f = 0; f < seconds * 60; f++) {
+      now += 1000 / 60;
+      hud.input(push(x, y));
+      hud.draw(ui, 0, 1 / 60);
+      const words = hud.words(ui);
+      seen.add(/Play \d|\d of \d/.exec(words)?.[0] ?? words);
+    }
+    return [...seen];
+  };
+
+  it('goes on turning pages, so the tests below mean something', () => {
+    hud.callPlay(call);
+    expect(hold(1, 0)).toEqual(['Play 3', 'Play 6', 'Play 0']);
+  });
+
   it('does not turn pages when the cards come up under it', () => {
-    for (let f = 0; f < 60; f++) hud.input(push(1, 0));
+    hold(1, 0);
     hud.callPlay(call);
-    for (let f = 0; f < 60; f++) hud.input(push(1, 0));
-    hud.input(press('A'));
-    expect(call.onPlay).toHaveBeenCalledExactlyOnceWith('play0');
+    expect(hold(1, 0)).toEqual(['Play 0']);
+    hold(0, 0, 0.1);
+    expect(hold(1, 0, 0.1), 'let go and pushed again').toEqual(['Play 3']);
+  });
+
+  it('does not turn pages when the cards come back after a banner', () => {
     hud.callPlay(call);
-    hud.input(still);
-    hud.input(push(1, 0));
-    hud.input(press('A'));
-    expect(call.onPlay).toHaveBeenLastCalledWith('play3');
+    hold(0, 0);
+    hud.announce({ kind: 'penalty', team: 'reapers', line: 'DELAY OF GAME' });
+    expect(hold(1, 0, 6)).toEqual(['Penalty! Delay Of Game.', 'Play 0']);
+  });
+
+  it('does not run down the pause menu, nor turn pages after it', () => {
+    hud = new MatchHud({ bar: () => BAR, pauseItems: [{ label: 'QUIT', run: vi.fn() }] });
+    hold(0, 1);
+    hud.input({ ...push(0, 1), pressed: press('START').pressed });
+    expect(hold(0, 1)).toEqual(['1 of 2']);
+    hold(0, 0, 0.1);
+    expect(hold(0, 1, 0.1), 'let go and pushed again').toEqual(['2 of 2']);
+    hud.callPlay(call);
+    hold(1, 0);
+    hud.pause(false);
+    expect(hold(1, 0)).toEqual(['Play 0']);
   });
 });
 

@@ -158,6 +158,22 @@ describe('what the picture shows is said', () => {
     });
 });
 
+describe('the way to tricks and other pages', () => {
+  it.each([
+    ['keys', KEYS, 'W key', 'S key', 'D key'],
+    ['touch', TOUCH, 'Tap', 'Tap', 'Tap'],
+    ['pad', PAD, 'Pad up', 'Pad down', 'Pad right'],
+  ] as const)('is told in the terms of the device: %s', (_, hands, up, down, right) => {
+    const ui = uiFor([1366, 768, 1], art, hands);
+    const plays = hudWith(nothing).words(ui);
+    const tricks = `${down}: dirty tricks, 4 left, 2 set for this play.`;
+    expect(plays.endsWith(` ${tricks} ${right}: more plays.`), plays).toBe(true);
+    const others = hudWith(toTricks).words(ui);
+    const back = `${up}: back to the plays.`;
+    expect(others.endsWith(` ${back} ${right}: more tricks.`), others).toBe(true);
+  });
+});
+
 describe('what the buttons do', () => {
   const page = (screen: Screen): { host: UiHost; tick: () => void; actions: () => string } => {
     const parent = document.createElement('div');

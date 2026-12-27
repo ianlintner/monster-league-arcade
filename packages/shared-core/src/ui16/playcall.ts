@@ -59,7 +59,7 @@ function falling(ui: Ui, box: Rect, since: number): number {
 }
 
 /**
- * Card `i` comes up from behind the strip, whose upper edge is at row `edge`. After a call the
+ * Card `i` comes up from behind row `edge`, the upper edge of the strip. After a call the
  * others leave first, the lowest one ahead where they stand one above the other.
  */
 function cardDrop(ui: Ui, box: Rect, i: number, st: PlayCallState, edge: number): number {
@@ -111,10 +111,13 @@ function stripWords(ui: Ui, st: PlayCallState, room: number): StripWords {
   return all.find((x) => x.w <= room) ?? all[3]!;
 }
 
+/** There is another list or another page to go to. */
+const hasStrip = (st: PlayCallState): boolean =>
+  st.showing === 'tricks' || st.tricksLeft !== null || st.more;
+
 /** The strip offers only what there is: the other list on the left, the next page on the right. */
 function strip(ui: Ui, st: PlayCallState, dy: number): Hot[] {
   const tricks = st.showing === 'tricks';
-  if (!tricks && st.tricksLeft === null && !st.more) return [];
   const { s } = ui;
   const box = drawStrip(ui, dy);
   const mid = box.y + Math.floor(box.h / 2);
@@ -203,12 +206,15 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
   );
   const hots: Hot[] = [];
   const low = stripDrop(ui, plan, st);
-  const edge = plan.strip.y + low;
+  // without a strip the cards come up from the edge of the window
+  const shown = hasStrip(st);
+  const edge = shown ? plan.strip.y + low : ui.h;
   const order = st.cards
     .map((_, i) => i)
     .sort((a, b) => Number(st.gold === a) - Number(st.gold === b));
   if (st.playClock !== undefined && low < 24) playClock(ui, st.playClock, low);
-  ui.s.clip({ x: 0, y: 0, w: ui.w, h: edge + Math.floor(plan.strip.h / 2) }, () => {
+  const behind = shown ? Math.floor(plan.strip.h / 2) : 0;
+  ui.s.clip({ x: 0, y: 0, w: ui.w, h: edge + behind }, () => {
     for (const i of order) {
       const b = plan.cards[i]!;
       const up = { ...b, y: b.y - (st.gold === i && !plan.stacked ? LIFT : 0) };
@@ -218,6 +224,6 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
     }
   });
   if (!st.cards.length && !low) nothing(ui, st, plan.strip.y);
-  if (edge < ui.h + KNOB) hots.push(...strip(ui, st, low));
+  if (shown && edge < ui.h + KNOB) hots.push(...strip(ui, st, low));
   return st.called === undefined ? hots : [];
 }

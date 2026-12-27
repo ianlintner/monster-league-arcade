@@ -47,8 +47,11 @@ describe('names', () => {
     expect(words({ ...KEYS, player: 1 })).toEqual(['Z', 'X', 'C', 'ENTER']);
     expect(words({ ...KEYS, device: 'pad', brand: 'xbox' })).toEqual(['A', 'B', 'X', 'START']);
     expect(words({ ...KEYS, device: 'pad', brand: 'nintendo' })).toEqual(['B', 'A', 'Y', 'START']);
+    const sony = { ...KEYS, device: 'pad', brand: 'playstation' } as const;
+    expect(words(sony)).toEqual(['CROSS', 'CIRCLE', 'SQUARE', 'OPTIONS']);
     expect(words(TOUCH)).toEqual(['A', 'B', 'C', 'START']);
-    expect(badgeFor('A', { ...KEYS, device: 'pad', brand: 'playstation' }).sign).toBe('cross');
+    expect(badgeFor('A', sony).sign).toBe('cross');
+    expect(badgeFor('START', { ...TOUCH, brand: 'playstation' }).label).toBe('START');
     expect(buttonName('C', KEYS)).toBe('L key');
     expect(buttonName('A', TOUCH)).toBe('Tap A');
     expect(directionKey('right', { ...KEYS, player: 1 }).label).toBe('→');
@@ -106,6 +109,47 @@ describe('the device in use', () => {
     watch.detach();
     key('KeyJ');
     expect(watch.hands.device, 'nobody is watching any more').toBe('pad');
+  });
+
+  it('is told only when it changes', () => {
+    const watch = watching();
+    const changed = vi.fn();
+    watch.onChange = changed;
+    for (const press of [() => key('KeyJ'), () => key('KeyK'), touch, touch]) press();
+    watch.follow(0);
+    expect(changed).toHaveBeenCalledTimes(1);
+    watch.detach();
+  });
+
+  it('is touch from the start on a phone, for both players', () => {
+    const { matchMedia } = window;
+    Object.assign(window, { matchMedia: (q: string) => ({ matches: q === '(pointer: coarse)' }) });
+    const watch = watching();
+    expect(watch.hands.device).toBe('touch');
+    watch.follow(1);
+    expect(watch.hands.device).toBe('touch');
+    Object.assign(window, { matchMedia });
+    watch.detach();
+  });
+
+  it('can be named before anything was pressed', () => {
+    const watch = watching();
+    watch.hands = { device: 'pad', brand: 'nintendo', player: 1 };
+    expect(watch.hands).toMatchObject({ device: 'pad', brand: 'nintendo', player: 1 });
+    watch.follow(0);
+    expect(watch.hands).toMatchObject({ device: 'keys', player: 0 });
+    watch.detach();
+  });
+
+  it('is looked for in every frame', () => {
+    const [pad] = (pads = [newPad('DualSense Wireless Controller')]);
+    const parent = document.createElement('div');
+    const host = new UiHost({ parent, input: new InputManager(), art: testArt() });
+    host.show({ draw: () => [] });
+    pad!.buttons[0]!.pressed = true;
+    host.tick(16);
+    expect(host.devices.hands).toMatchObject({ device: 'pad', brand: 'playstation' });
+    host.destroy();
   });
 
   it.each([
@@ -218,22 +262,28 @@ describe('two players', () => {
     watch.detach();
   });
 
-  it('take turns on one screen: buttons and badges are those of the one who is on', () => {
+  it.each([true, false])('take turns on one screen (it polls itself: %s)', (own) => {
     const input = new InputManager();
     const parent = document.createElement('div');
     document.body.append(parent);
-    const host = new UiHost({ parent, input, art: testArt() });
+    const host = new UiHost({ parent, input, art: testArt(), poll: own });
     const seen: InputSnapshot[] = [];
     host.show({ draw: () => [], input: (s) => void seen.push(s) });
     const now = performance.now();
+    const frame = (n: number): void => {
+      if (!own) host.feed(input.poll(1));
+      host.tick(now + n * 16);
+    };
     input.setKey('ArrowDown', true);
     input.setKey('KeyX', true);
+    // a game reads both players all the time
+    if (!own) input.poll(1);
     host.handTo(1);
     expect(host.devices.hands.player).toBe(1);
     input.setKey('KeyJ', true);
-    host.tick(now + 16);
+    frame(1);
     input.setKey('KeyZ', true);
-    host.tick(now + 32);
+    frame(2);
     expect(seen.map((s) => s.pressed.A)).toEqual([false, true]);
     expect(
       seen.map((s) => [s.pressed.B, s.y]),
@@ -242,6 +292,11 @@ describe('two players', () => {
       [false, 0],
       [false, 0],
     ]);
+    input.setKey('ArrowDown', false);
+    frame(3);
+    input.setKey('ArrowDown', true);
+    frame(4);
+    expect(seen.map((s) => s.y)).toEqual([0, 0, 0, 1]);
     host.destroy();
   });
 

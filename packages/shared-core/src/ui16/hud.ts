@@ -137,6 +137,8 @@ export class MatchHud implements Screen {
   pause(on: boolean): void {
     if (on === this.paused) return;
     this.menu = on ? { picked: 0 } : null;
+    // whoever pauses in the middle of a run still pushes the stick
+    this.steps.rest();
     this.o.onPause?.(on);
   }
 

@@ -59,7 +59,6 @@ export class UiHost {
   private screen: Screen | null = null;
   private opened = 0;
   private last = 0;
-  private frame = 0;
   private surface = new Surface(1, 1);
   private image: ImageData | null = null;
   /** Game button under each finger. */
@@ -67,6 +66,8 @@ export class UiHost {
   /** Where the stick is pushed, and the push the current screen opened under: it does not count. */
   private pushed: Direction | null = null;
   private stale: Direction | null = null;
+  /** The other player took over: what he pushes at the first look was not meant for this screen. */
+  private handed = false;
   /** Pressed since the last frame, and lifted again before the game could see it. */
   private readonly fresh = new Set<string>();
   private readonly lifted = new Set<string>();
@@ -126,21 +127,12 @@ export class UiHost {
     if (player === this.player) return;
     this.releaseAll();
     this.player = player;
-    // what he holds already was not meant for this screen
-    this.pushed = this.stale = this.polls ? heading(this.input.poll(player)) : null;
+    if (this.polls) this.input.poll(player);
+    this.handed = true;
     this.devices.follow(player);
   }
 
-  start(): void {
-    const step = (now: number): void => {
-      this.frame = this.win.requestAnimationFrame(step);
-      this.tick(now);
-    };
-    this.frame = this.win.requestAnimationFrame(step);
-  }
-
   destroy(): void {
-    this.win.cancelAnimationFrame(this.frame);
     this.releaseAll();
     this.devices.detach();
     this.win.removeEventListener('blur', this.releaseAll);
@@ -190,6 +182,8 @@ export class UiHost {
   /** A stick that is still pushed from the last screen counts again once it was let go or turned. */
   private give(snap: InputSnapshot, t: number): void {
     this.pushed = heading(snap);
+    if (this.handed) this.stale = this.pushed;
+    this.handed = false;
     if (this.pushed !== this.stale) this.stale = null;
     this.screen?.input?.(this.stale ? { ...snap, x: 0, y: 0 } : snap, t);
     this.settle();

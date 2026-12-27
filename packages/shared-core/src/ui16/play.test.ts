@@ -38,9 +38,9 @@ describe('Steps', () => {
     const s = new Steps();
     const got: (string | null)[] = [];
     for (let f = 0; f < 60; f++) got.push(s.next({ x: 1, y: 0 }, f / 60));
-    expect(got[0]).toBe('right');
-    expect(got.slice(1, 21).every((d) => d === null)).toBe(true);
-    expect(got.filter(Boolean).length).toBeGreaterThanOrEqual(5);
+    // at once, after a third of a second, then about eight times a second
+    expect(got.flatMap((d, f) => (d ? [f] : []))).toEqual([0, 22, 30, 38, 46, 54]);
+    expect(new Set(got.filter(Boolean))).toEqual(new Set(['right']));
     expect(s.next({ x: 0, y: 0 }, 1.1)).toBeNull();
     expect(s.next({ x: 0.2, y: -0.9 }, 1.2)).toBe('up');
   });

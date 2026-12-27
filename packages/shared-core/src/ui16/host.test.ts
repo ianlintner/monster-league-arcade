@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { InputManager, type InputSnapshot } from '../input/InputManager';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { InputManager, emptySnapshot, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import { UiHost, type Screen } from './host';
 import { testArt } from './testKit';
@@ -8,6 +8,10 @@ import type { Hot } from './ui';
 let art: Art;
 beforeAll(() => {
   art = testArt();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('on the page', () => {
@@ -34,8 +38,11 @@ describe('on the page', () => {
 
   it('fills the window without taking space on the page', () => {
     const { host, parent } = setup({ draw: () => [] });
+    expect(parent.childElementCount).toBe(3);
     expect(host.canvas.style.position).toBe('fixed');
     expect(parseFloat(host.canvas.style.width)).toBeGreaterThanOrEqual(window.innerWidth);
+    expect(parseFloat(host.canvas.style.height)).toBeGreaterThanOrEqual(window.innerHeight);
+    expect([host.canvas.width, host.canvas.height]).toEqual([host.grid.w, host.grid.h]);
     expect(host.canvas.getAttribute('aria-hidden')).toBe('true');
     expect(host.live.root.style.position).toBe('absolute');
     host.destroy();
@@ -89,12 +96,15 @@ describe('on the page', () => {
       draw: () => [spot('team:ghouls')],
       tap,
       words: () => 'Pick your team',
+      news: () => 'Ghouls it is.',
       facts: () => 'Reapers 7, Ghouls 3.',
     });
     host.tick(now + 16);
     host.canvas.dispatchEvent(point('pointerdown', 5, 5));
     expect(tap).toHaveBeenCalledExactlyOnceWith('team:ghouls');
     expect(host.live.root.querySelector('[role="status"]')!.textContent).toBe('Pick your team');
+    const news = host.live.root.querySelector('[data-testid="ui16-news"]')!;
+    expect(news.textContent).toBe('Ghouls it is.');
     const score = host.live.root.querySelector('[data-testid="ui16-score"]')!;
     expect(score.textContent).toBe('Reapers 7, Ghouls 3.');
     expect(score.closest('[aria-live]'), 'the clock must not be read out every second').toBeNull();
@@ -111,6 +121,140 @@ describe('on the page', () => {
     expect(snap.pressed.A).toBe(true);
     host.feed(snap);
     expect(got).toHaveBeenCalledExactlyOnceWith(snap, expect.any(Number));
+    host.destroy();
+  });
+
+  it('tells a screen how long it has been open, and how long ago the last picture was', () => {
+    const clock = vi.spyOn(window.performance, 'now').mockReturnValue(1000);
+    const times: number[][] = [];
+    const fed = vi.fn();
+    const screen: Screen = { draw: (_, t, dt) => (times.push([t, dt]), []), input: fed };
+    const { host } = setup(screen, false);
+    host.tick(990);
+    host.tick(1016);
+    host.feed(emptySnapshot());
+    expect(fed).toHaveBeenLastCalledWith(expect.anything(), 0.016);
+    // after a long pause of the browser nothing jumps
+    host.tick(3016);
+    clock.mockReturnValue(5000);
+    host.show(screen);
+    host.tick(5032);
+    expect(times).toEqual([
+      [0, 0],
+      [0.016, 0.026],
+      [2.016, 0.1],
+      [0.032, 0.032],
+    ]);
+    host.destroy();
+  });
+
+  it('starts every picture empty, and has none before there is a screen', () => {
+    const parent = document.createElement('div');
+    const host = new UiHost({ parent, input: new InputManager(), art });
+    expect(() => host.tick(16)).not.toThrow();
+    const seen: number[] = [];
+    host.show({
+      draw: ({ s }) => {
+        seen.push(s.get(3, 3));
+        s.rect(0, 0, 9, 9, 0xffffffff);
+        return [];
+      },
+    });
+    host.tick(32);
+    host.tick(48);
+    expect(seen).toEqual([0, 0]);
+    host.destroy();
+  });
+
+  it.each([true, false])('passes on whether the player wants less motion: %s', (less) => {
+    const { matchMedia } = window;
+    const answer = (query: string) => ({ matches: less && query.includes('reduced-motion') });
+    Object.assign(window, { matchMedia: answer });
+    const calm: boolean[] = [];
+    const { host, now } = setup({ draw: (ui) => (calm.push(ui.calm), []) });
+    host.tick(now + 16);
+    expect(calm).toEqual([less]);
+    Object.assign(window, { matchMedia });
+    host.destroy();
+  });
+
+  it('is for the player it was made for', () => {
+    const seen: InputSnapshot[] = [];
+    const input = new InputManager();
+    const parent = document.createElement('div');
+    const host = new UiHost({ parent, input, art, player: 1 });
+    expect(host.devices.hands.player).toBe(1);
+    host.show({ draw: () => [spot('B')], input: (s) => void seen.push(s) });
+    input.setKey('KeyJ', true);
+    host.tick(16);
+    input.setKey('KeyZ', true);
+    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    host.tick(32);
+    expect(seen.map((s) => [s.pressed.A, s.pressed.B])).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+    expect(input.poll(0).buttons.B, 'a touch on this screen is his').toBe(false);
+    host.destroy();
+  });
+
+  it('takes the main button of a mouse only, and leaves the focus of the page alone', () => {
+    const { host, input, now } = setup({ draw: () => [spot('A')] }, false);
+    host.tick(now + 16);
+    const right = Object.assign(point('pointerdown', 20, 20), { button: 2 });
+    const beside = point('pointerdown', 500, 400);
+    for (const e of [right, beside]) {
+      host.canvas.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+      expect(input.poll(0).buttons.A).toBe(false);
+    }
+    const left = point('pointerdown', 20, 20);
+    host.canvas.dispatchEvent(left);
+    expect(left.defaultPrevented).toBe(true);
+    expect(input.poll(0).buttons.A).toBe(true);
+    host.destroy();
+  });
+
+  it.each([
+    ['the window is left', () => window.dispatchEvent(new Event('blur'))],
+    ['the system takes the touch', (h) => h.canvas.dispatchEvent(point('pointercancel', 20, 20))],
+    ['another screen opens', (h) => h.show({ draw: () => [] })],
+    ['the other player takes over', (h) => h.handTo(1)],
+    ['the interface is removed', (h) => h.destroy()],
+  ] as readonly [string, (h: UiHost) => void][])('lets go of a button when %s', (_, happens) => {
+    const { host, input, now } = setup({ draw: () => [spot('A')] }, false);
+    host.tick(now + 16);
+    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    const held = input.poll(0);
+    expect(held.buttons.A).toBe(true);
+    host.feed(held);
+    happens(host);
+    expect(input.poll(0).buttons.A).toBe(false);
+    host.canvas.dispatchEvent(point('pointerup', 20, 20));
+    expect(input.poll(0).buttons.A).toBe(false);
+    host.destroy();
+  });
+
+  it('is deaf once it was removed', () => {
+    const { host } = setup({ draw: () => [] });
+    const { grid } = host;
+    host.destroy();
+    const { innerWidth } = window;
+    Object.assign(window, { innerWidth: 500 });
+    window.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+    expect(host.grid).toBe(grid);
+    expect(host.devices.hands.device).toBe('keys');
+    Object.assign(window, { innerWidth });
+  });
+
+  it('does not draw a screen whose input has just opened another one', () => {
+    const [old, next] = [vi.fn(() => []), vi.fn(() => [])];
+    const { host, now } = setup({ draw: old, input: () => host.show({ draw: next }) });
+    host.tick(now + 16);
+    expect(old).not.toHaveBeenCalled();
+    host.tick(now + 32);
+    expect(next).toHaveBeenCalledTimes(1);
     host.destroy();
   });
 
