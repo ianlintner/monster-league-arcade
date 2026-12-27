@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from './config';
 import { cpuInput, defendSign } from './cpu';
 import { SPEED, TURBO_MULT, emit, findSkater, roll } from './internal';
 import { BOX_X, BOX_Y, confineSkater, length, separate, unit } from './rink';
-import type { InputFrame, MatchConfig, MatchState, Skater, TeamId, Vec } from './types';
+import type { CpuLevel, InputFrame, MatchConfig, MatchState, Skater, TeamId, Vec } from './types';
 import { otherTeam } from './types';
 import {
   CPU_LEVELS as LEVELS,
@@ -314,50 +314,54 @@ function breakSeconds(state: MatchState): number {
   return Math.max(PERIOD_BREAK_SECONDS, MATCH_MIN_SECONDS - state.time);
 }
 
+/** Sudden-death rounds before the last one is forced to produce a winner. */
+const SUDDEN_DEATH_LIMIT = 12;
+
 /**
- * Short tie-breaker: three alternating penalty shots, sudden death if still
- * level. No extra period and no extra wall-clock time — it resolves inside the
- * final horn's stoppage so a full match stays in the 4-6 minute envelope.
+ * Short tie-breaker: three penalty shots each, alternating, over as soon as one
+ * team cannot catch up; then sudden death, where both teams always shoot before
+ * a round counts. No extra period and no extra wall-clock time — it resolves
+ * inside the final horn's stoppage so a full match stays in the 4-6 minute
+ * envelope. A shootout always has a winner.
  */
-function resolveShootout(state: MatchState): boolean {
+function resolveShootout(state: MatchState): void {
   const rounds: Array<{ team: TeamId; scored: boolean }> = [];
   const scores = { home: 0, away: 0 };
-  const shooter: TeamId = state.faceoffTeam === 'away' ? 'home' : 'away';
-  const chances = (team: TeamId): number =>
-    team === 'home'
-      ? state.cfg.homeCpu === 'easy'
-        ? 0.72
-        : 0.58
-      : state.cfg.awayCpu === 'easy'
-        ? 0.72
-        : 0.58;
-  for (let round = 0; round < SHOOTOUT_ROUNDS; round++) {
-    for (const team of [shooter, otherTeam(shooter)] as const) {
-      const scored = roll(state) < chances(team);
-      rounds.push({ team, scored });
-      emit(state, { kind: 'shootout', team, detail: scored ? 'scored' : 'stopped' });
-      if (scored) scores[team] += 1;
-    }
-    if (round >= 1 && scores.home !== scores.away) break;
+  const taken = { home: 0, away: 0 };
+  const first: TeamId = state.faceoffTeam === 'away' ? 'home' : 'away';
+  const order = [first, otherTeam(first)] as const;
+  const attempt = (team: TeamId, scored: boolean): void => {
+    rounds.push({ team, scored });
+    emit(state, { kind: 'shootout', team, detail: scored ? 'scored' : 'stopped' });
+    taken[team] += 1;
+    if (scored) scores[team] += 1;
+  };
+  const beats = (level: CpuLevel): boolean => roll(state) < (level === 'easy' ? 0.72 : 0.58);
+  const shot = (team: TeamId): boolean =>
+    beats(team === 'home' ? state.cfg.homeCpu : state.cfg.awayCpu);
+  /** One team leads by more than the other can still score. */
+  const decided = (): boolean =>
+    TEAMS.some((team) => {
+      const other = otherTeam(team);
+      return scores[team] > scores[other] + (SHOOTOUT_ROUNDS - taken[other]);
+    });
+  for (let i = 0; i < SHOOTOUT_ROUNDS * 2 && !decided(); i++) {
+    const team = order[i % 2]!;
+    attempt(team, shot(team));
   }
-  // Sudden death, capped so a pathological RNG stream can never hang a match.
-  for (let sudden = 0; sudden < 12 && scores.home === scores.away; sudden++) {
-    for (const team of [shooter, otherTeam(shooter)] as const) {
-      const scored = roll(state) < chances(team);
-      rounds.push({ team, scored });
-      emit(state, { kind: 'shootout', team, detail: scored ? 'scored' : 'stopped' });
-      if (scored) {
-        scores[team] += 1;
-        break;
-      }
-    }
+  for (let round = 1; scores.home === scores.away; round++) {
+    // Capped so a pathological RNG stream can never hang a match: the last round
+    // has exactly one goal in it.
+    const lead = shot(order[0]);
+    const reply = round < SUDDEN_DEATH_LIMIT ? shot(order[1]) : !lead;
+    attempt(order[0], lead);
+    attempt(order[1], reply);
   }
   state.shootout = { ...scores, rounds };
   // The shootout goals are real goals on the scoreboard, including in the DOM
   // scorebug and the post-match report.
   state.stats.goals.home += scores.home;
   state.stats.goals.away += scores.away;
-  return scores.home !== scores.away;
 }
 
 function endPeriod(state: MatchState): void {
@@ -367,8 +371,9 @@ function endPeriod(state: MatchState): void {
     // A team that ran out of penalty rope forfeits at the horn: the opponent takes
     // the point (CARNAGE), otherwise a tie goes straight to the short shootout.
     const tied = state.stats.goals.home === state.stats.goals.away;
-    const decided = tied && !state.fatigueTeam ? resolveShootout(state) : false;
-    endMatch(state, state.fatigueTeam ? 'CARNAGE' : decided ? 'SHOOTOUT' : 'SCORE');
+    const shootout = tied && !state.fatigueTeam;
+    if (shootout) resolveShootout(state);
+    endMatch(state, state.fatigueTeam ? 'CARNAGE' : shootout ? 'SHOOTOUT' : 'SCORE');
     return;
   }
   state.period += 1;

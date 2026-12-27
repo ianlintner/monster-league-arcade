@@ -51,4 +51,45 @@ describe('short shootout tie-breaker', () => {
     expect(m.endReason).toBe('SCORE');
     expect(m.winner).toBe('home');
   });
+
+  it('gives both teams the same chances and never stops while it is still open', () => {
+    let sudden = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const m = createMatch({ seed, periodSeconds: 1, periods: 1 });
+      let guard = 0;
+      while (m.phase !== 'MATCH_END' && guard++ < 20000) {
+        m.stats.goals.home = 0;
+        m.stats.goals.away = 0;
+        step(m, noInput);
+      }
+      const { rounds, home, away } = m.shootout!;
+      const taken = { home: 0, away: 0 };
+      const scored = { home: 0, away: 0 };
+      const over = (): boolean => {
+        const left = {
+          home: Math.max(0, SHOOTOUT_ROUNDS - taken.home),
+          away: Math.max(0, SHOOTOUT_ROUNDS - taken.away),
+        };
+        return scored.home > scored.away + left.away || scored.away > scored.home + left.home;
+      };
+      rounds.forEach((r, i) => {
+        // Every shot was needed: the shootout had not been decided before it. In sudden
+        // death a lead only counts once the other team has answered.
+        const answered = taken.home === taken.away;
+        if (i > 0 && (taken.home < SHOOTOUT_ROUNDS || answered))
+          expect(over(), `seed ${seed} shot ${i + 1} was dead`).toBe(false);
+        taken[r.team] += 1;
+        if (r.scored) scored[r.team] += 1;
+      });
+      expect(scored).toEqual({ home, away });
+      expect(home, `seed ${seed} ended level`).not.toBe(away);
+      if (rounds.length > SHOOTOUT_ROUNDS * 2) {
+        sudden += 1;
+        expect(taken.home, `seed ${seed} sudden death was one-sided`).toBe(taken.away);
+      } else {
+        expect(over(), `seed ${seed} stopped early at ${home}-${away}`).toBe(true);
+      }
+    }
+    expect(sudden).toBeGreaterThan(0);
+  });
 });
