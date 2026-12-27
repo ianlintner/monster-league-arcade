@@ -161,13 +161,17 @@ function traces({ scene }: Play): string {
 let match: Play;
 afterEach(() => match.end());
 
-/** Play to a state, press a button there or none, and look a tenth of a second later. */
-function outcome(options: () => Options, way: (match: Play) => void, button?: ArcadeButton) {
+/** Play to a state, press something there or nothing, and look a tenth of a second later. */
+function outcome(
+  options: () => Options,
+  way: (match: Play) => void,
+  press?: (match: Play) => void,
+) {
   localStorage.setItem('mla.football.skipSetup', '1');
   onComplete.mockClear();
   match = startRules(options());
   way(match);
-  if (button) match.tap(button);
+  if (press) press(match);
   else for (let i = 0; i < 4; i++) match.frame();
   for (let i = 0; i < 6; i++) match.frame();
   const seen = traces(match);
@@ -175,21 +179,37 @@ function outcome(options: () => Options, way: (match: Play) => void, button?: Ar
   return seen;
 }
 
+/** Press everything the prompts of a state name, on the pad and on the keyboard: all of it works. */
+function pressAll(options: () => Options, way: (match: Play) => void): string[] {
+  match = startRules(options());
+  way(match);
+  const [pad, keys] = [true, false].map((touch) =>
+    prompts(match.scene, touch).flatMap(({ button }) => button || []),
+  ) as [string[], string[]];
+  match.end();
+  expect(new Set(keys).size).toBe(keys.length);
+  const without = outcome(options, way);
+  // The same way leads to the same place, so a difference comes from the button.
+  expect(outcome(options, way)).toBe(without);
+  for (const button of pad) {
+    // The pad belongs to the first player; the second one has keys only.
+    if (!'ABC'.includes(button) || keys.includes(button)) continue;
+    const tapped = outcome(options, way, ({ tap }) => tap(button as ArcadeButton));
+    expect(tapped, `button ${button}`).not.toBe(without);
+  }
+  for (const key of keys) {
+    expect(
+      outcome(options, way, ({ type }) => type(key)),
+      `key ${key}`,
+    ).not.toBe(without);
+  }
+  return keys;
+}
+
 describe('the prompts of a football match', () => {
   for (const [mode, options] of Object.entries(MODES)) {
     it.each(Object.entries(STATES))(`name only buttons that work: ${mode}, %s`, (_, way) => {
-      match = startRules(options());
-      way(match);
-      const buttons = prompts(match.scene, true).flatMap(({ button }) => button || []);
-      match.end();
-      expect(buttons.length).toBeGreaterThan(0);
-      expect(new Set(buttons).size).toBe(buttons.length);
-      const without = outcome(options, way);
-      // The same way leads to the same place, so a difference comes from the button.
-      expect(outcome(options, way)).toBe(without);
-      for (const button of buttons) {
-        expect(outcome(options, way, button as ArcadeButton), button).not.toBe(without);
-      }
+      expect(pressAll(options, way).length).toBeGreaterThan(0);
     });
   }
 
@@ -200,7 +220,10 @@ describe('the prompts of a football match', () => {
     match.end();
     const without = outcome(MODES.exhibition!, way);
     for (const button of ['A', 'B', 'C'] as const) {
-      expect(outcome(MODES.exhibition!, way, button), button).toBe(without);
+      expect(
+        outcome(MODES.exhibition!, way, ({ tap }) => tap(button)),
+        button,
+      ).toBe(without);
     }
   });
 
@@ -217,12 +240,18 @@ describe('the prompts of a football match', () => {
   });
 
   it('name the keys of the player whose turn it is', () => {
-    match = startRules({ setup: { ...DEFAULT_SETUP, players: 2 } });
-    const keys = (): string[] => prompts(match.scene, false).map(({ button }) => button);
-    expect(keys()).toEqual(['J', 'K', 'L']);
-    match.scene.session.possession = 'away';
-    match.frame();
-    expect(keys()).toEqual(['Z', 'X', 'C']);
+    const two = (): Options => ({ setup: { ...DEFAULT_SETUP, players: 2 } });
+    expect(pressAll(two, () => {})).toEqual(['J', 'K', 'L']);
+    const theirs = ({ scene, frame }: Play): void => {
+      scene.session.possession = 'away';
+      frame();
+    };
+    expect(pressAll(two, theirs)).toEqual(['Z', 'X', 'C']);
+    const lineUp = (match: Play): void => {
+      theirs(match);
+      match.type('Z');
+    };
+    expect(pressAll(two, lineUp)).toEqual(['C', 'Z', 'X']);
   });
 });
 

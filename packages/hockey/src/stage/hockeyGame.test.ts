@@ -98,13 +98,16 @@ function traces({ game }: PlayedGame, left: number): string {
   ]);
 }
 
-/** Get to a moment, press a button there or none, and look a tenth of a second later. */
-function outcome(way: Way, button?: 'A' | 'B' | 'C' | 'START'): string {
+type Humans = readonly TeamId[];
+
+/** Get to a moment, press something there or nothing, and look a tenth of a second later. */
+function outcome(way: Way, press?: Way, humans: Humans = ['home']): string {
   const onChangeTeams = vi.fn();
-  match = startGame({}, { onChangeTeams });
+  match = startGame({ humans: [...humans] }, { onChangeTeams });
   way(match);
   match.hold('up');
-  if (button) match.tap(button);
+  match.hold('up', true, 1);
+  if (press) press(match);
   else for (let i = 0; i < 4; i++) match.frame();
   for (let i = 0; i < 6; i++) match.frame();
   const seen = traces(match, onChangeTeams.mock.calls.length);
@@ -112,19 +115,27 @@ function outcome(way: Way, button?: 'A' | 'B' | 'C' | 'START'): string {
   return seen;
 }
 
+/** Press everything the prompts of a moment name, on the pad or on the keyboard: all of it works. */
+function pressAll(way: Way, touch: boolean, humans: Humans = ['home']): string[] {
+  match = startGame({ humans: [...humans] }, { onChangeTeams: () => {}, touch: () => touch });
+  way(match);
+  const buttons = match.game.words.prompts.map(({ button }) => button);
+  match.end();
+  const without = outcome(way, undefined, humans);
+  // The same way leads to the same place, so a difference comes from the button.
+  expect(outcome(way, undefined, humans)).toBe(without);
+  for (const button of buttons) {
+    const press: Way = touch ? ({ tap }) => tap(button as 'A') : ({ type }) => type(button);
+    expect(outcome(way, press, humans), button).not.toBe(without);
+  }
+  return buttons;
+}
+
 describe('the prompts of a hockey match', () => {
   it.each(Object.entries(MOMENTS))('name only buttons that work: %s', (_, way) => {
-    match = startGame({}, { onChangeTeams: () => {}, touch: () => true });
-    way(match);
-    const buttons = match.game.words.prompts.map(({ button }) => button);
-    match.end();
-    expect(buttons.length).toBeGreaterThan(0);
-    const without = outcome(way);
-    // The same way leads to the same place, so a difference comes from the button.
-    expect(outcome(way)).toBe(without);
-    for (const button of buttons) {
-      expect(outcome(way, button as 'A'), button).not.toBe(without);
-    }
+    const pad = pressAll(way, true);
+    expect(pad.length).toBeGreaterThan(0);
+    expect(pressAll(way, false)).toHaveLength(pad.length);
   });
 
   it.each(Object.entries(QUIET))('name nothing when no button counts: %s', (_, way) => {
@@ -133,8 +144,12 @@ describe('the prompts of a hockey match', () => {
     expect(match.game.words.prompts).toEqual([]);
     match.end();
     const without = outcome(way);
-    for (const button of ['A', 'B', 'C'] as const)
-      expect(outcome(way, button), button).toBe(without);
+    for (const button of ['A', 'B', 'C'] as const) {
+      expect(
+        outcome(way, ({ tap }) => tap(button)),
+        button,
+      ).toBe(without);
+    }
   });
 
   it('offer to change teams only where there is a setup screen to go back to', () => {
@@ -146,15 +161,20 @@ describe('the prompts of a hockey match', () => {
   });
 
   it('name the keys of both players when two play, and pads only for the first', () => {
-    const buttons = (touch: boolean): string[] => {
-      match = startGame({ humans: ['home', 'away'] }, { touch: () => touch });
-      playing({ carrier: 'home-1' })(match);
-      const { prompts } = match.game.words;
-      match.end();
-      return prompts.map(({ button, text }) => `${button} ${text}`);
-    };
-    expect(buttons(false)).toEqual(['J SHOOT', 'K PASS', 'L TURBO', 'X SWITCH', 'C CHECK']);
-    expect(buttons(true)).toEqual(['A SHOOT', 'B PASS', 'C TURBO', 'X SWITCH', 'C CHECK']);
+    const both = ['home', 'away'] as const;
+    const youHaveIt = playing({ carrier: 'home-1' });
+    expect(pressAll(youHaveIt, false, both)).toEqual(['J', 'K', 'L', 'X', 'C']);
+    expect(pressAll(playing({ carrier: 'away-1' }), false, both)).toEqual([
+      'K',
+      'L',
+      'Z',
+      'X',
+      'C',
+    ]);
+    match = startGame({ humans: [...both] }, { touch: () => true });
+    youHaveIt(match);
+    const lines = match.game.words.prompts.map(({ button, text }) => `${button} ${text}`);
+    expect(lines).toEqual(['A SHOOT', 'B PASS', 'C TURBO', 'X SWITCH', 'C CHECK']);
   });
 });
 

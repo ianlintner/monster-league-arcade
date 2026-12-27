@@ -34,6 +34,8 @@ export interface Play<S extends MatchScene = MatchScene> {
   hold(button: ArcadeButton, down?: boolean): void;
   /** Press a button for a moment. */
   tap(button: ArcadeButton): void;
+  /** Press the key with this letter on the keyboard for a moment, instead of the pad. */
+  type(letter: string): void;
   /** Push the stick on the screen, until it is told otherwise. */
   push(...ways: ('up' | 'down' | 'left' | 'right')[]): void;
   end(): void;
@@ -111,6 +113,19 @@ function play<S extends MatchScene>(options: Options, reducedMotion: boolean, ma
     tap(button) {
       hold(button);
       hold(button, false);
+    },
+    type(letter) {
+      const press = (kind: 'keydown' | 'keyup'): void => {
+        window.dispatchEvent(new KeyboardEvent(kind, { code: `Key${letter}` }));
+      };
+      press('keydown');
+      // Whoever types has no thumb left on the pad.
+      for (const button of ['A', 'B', 'C'] as const) input.setTouch(0, button, false);
+      frame();
+      frame();
+      press('keyup');
+      frame();
+      frame();
     },
     push(...ways) {
       for (const way of ['up', 'down', 'left', 'right'] as const) {

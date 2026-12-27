@@ -103,6 +103,8 @@ export interface PlayedGame {
   hold(control: Control, down?: boolean, player?: 0 | 1): void;
   /** Press a button for a moment. */
   tap(control: Control, player?: 0 | 1): void;
+  /** Press the key with this letter on the keyboard for a moment. */
+  type(letter: string): void;
   end(): void;
 }
 
@@ -177,6 +179,13 @@ export function startGame(
     tap(control, player = 0) {
       hold(control, true, player);
       hold(control, false, player);
+    },
+    type(letter) {
+      for (const kind of ['keydown', 'keyup']) {
+        window.dispatchEvent(new KeyboardEvent(kind, { code: `Key${letter}` }));
+        frame();
+        frame();
+      }
     },
     end() {
       game.stop();
