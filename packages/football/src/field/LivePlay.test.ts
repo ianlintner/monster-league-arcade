@@ -318,7 +318,7 @@ describe('LivePlay downfield steering', () => {
     offensePlayId = 'INSIDE_GORE_RUN',
     defensePlayId = 'BONE_CRUSH_BASE',
   ) => {
-    const session = new GameSession();
+    const session = new GameSession({ seed });
     const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
     const lp = new LivePlay(input);
     if (cmd) lp.command(cmd);
@@ -384,7 +384,7 @@ describe('LivePlay downfield steering', () => {
     }
   });
 
-  it('a downfield stick on a pass play scrambles forward instead of following the dropback', () => {
+  it('a downfield stick on a pass play scrambles out of pressure without a free touchdown', () => {
     const session = new GameSession();
     const input = buildLivePlayInput(session, 'QUICK_SLANTS', 'BONE_CRUSH_BASE', 12345);
     expect(input.isPassPlay).toBe(true);
@@ -393,5 +393,61 @@ describe('LivePlay downfield steering', () => {
     const startX = lp.carrier.x;
     lp.advance();
     expect(lp.carrier.x).toBeGreaterThan(startX);
+
+    for (const offensePlayId of ['QUICK_SLANTS', 'POST_CORNER', 'HAIL_MARY_HOWL', 'SCREEN_TRAP']) {
+      for (const defensePlayId of DEFENSES) {
+        for (const seed of [1, 7, 12345]) {
+          const steered = playWith(
+            seed,
+            { steerX: 1, steerY: 0, turbo: true },
+            offensePlayId,
+            defensePlayId,
+          );
+          const idle = playWith(seed, undefined, offensePlayId, defensePlayId);
+          expect(
+            steered.touchdown,
+            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: scramble must not score`,
+          ).toBe(false);
+          expect(steered.finalX, `${offensePlayId} vs ${defensePlayId}, seed ${seed}`).toBeLessThan(
+            25,
+          );
+          expect(steered.finalX).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+        }
+      }
+    }
+  });
+
+  it('a dive with the downfield stick never loses yardage to idle', () => {
+    for (const offensePlayId of RUN_PLAYS) {
+      for (const defensePlayId of DEFENSES) {
+        for (const seed of SEEDS) {
+          const session = new GameSession({ seed });
+          const input = buildLivePlayInput(session, offensePlayId, defensePlayId, seed);
+          const lp = new LivePlay(input);
+          let ticks = 0;
+          while (lp.snapshot().outcome.kind === 'RUNNING' && ticks++ < 60 * 30) {
+            lp.command({ steerX: 1, steerY: 0, turbo: true, dive: true });
+            lp.advance();
+          }
+          const diving = lp.result();
+          const idle = playWith(seed, undefined, offensePlayId, defensePlayId);
+          expect(
+            diving.finalX,
+            `${offensePlayId} vs ${defensePlayId}, seed ${seed}: dive ${diving.finalX} vs idle ${idle.finalX}`,
+          ).toBeGreaterThanOrEqual(idle.finalX - 1e-9);
+        }
+      }
+    }
+  });
+
+  it('withholds the sprint while a defender shares the lane', () => {
+    const session = new GameSession({ seed: 12345 });
+    const input = buildLivePlayInput(session, 'INSIDE_GORE_RUN', 'BONE_CRUSH_BASE', 12345);
+    const lp = new LivePlay(input);
+    lp.command({ steerX: 1, steerY: 0, turbo: true });
+    // At the snap the defensive line is in the tackle corridor: turbo must not
+    // drain stamina while the sprint is withheld.
+    lp.advance();
+    expect(lp.carrier.stamina).toBe(1);
   });
 });

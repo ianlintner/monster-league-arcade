@@ -358,8 +358,15 @@ export class LivePlay {
     const c = this.carrier;
     if (c.downed) return;
 
-    // Dive: commit to a lunge for 0.4 s and gain a burst toward steer/route.
-    if (dive && c.diveTimer <= 0) {
+    // A dive locks the carrier into a burst for 0.4 s. With a downfield stick
+    // held on a designed run that burst can gain less than simply letting go, so
+    // it is only offered in open field past the last waypoint (where any dive
+    // direction is already forward). Manual-cut dives are unchanged.
+    const downfieldSteer = steeringDownfield(this.steering);
+    const sprintSafe = !downfieldSteer || !defenderNear(this.steering);
+    const diveSafe =
+      !downfieldSteer || (sprintSafe && this.waypointIndex >= this.input.carrierRoute.length);
+    if (dive && diveSafe && c.diveTimer <= 0) {
       c.diveTimer = LIVE_TUNING.diveCommitSeconds;
       c.diving = true;
       const dir = this.carrierHeading();
@@ -385,7 +392,6 @@ export class LivePlay {
     // A sprint is withheld while a defender is in the immediate tackle corridor:
     // the player's downfield stick then runs the exact idle path at the exact
     // idle speed, so holding the controls can never lose yardage to letting go.
-    const sprintSafe = !steeringDownfield(this.steering) || !defenderNear(this.steering);
     const canTurbo = turbo && c.stamina > 0 && sprintSafe;
     const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult;
     if (canTurbo) c.stamina = clamp(c.stamina - LIVE_TUNING.dt / LIVE_TUNING.turboMaxSeconds, 0, 1);
@@ -439,6 +445,7 @@ export class LivePlay {
       steerX: this.steerX,
       steerY: this.steerY,
       isPassPlay: this.input.isPassPlay ?? false,
+      t: this.t,
     };
   }
 
