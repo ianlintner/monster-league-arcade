@@ -11,6 +11,7 @@ import {
   toPicture,
   unprojectOldScreen,
   type FollowTarget,
+  type Layer,
   type Picture,
   type PictureInsets,
   type Upright,
@@ -33,6 +34,16 @@ const CATCH_RING = { least: 0.8, more: 1.9 };
 /** Nobody jogs further than this to the next huddle: the picture cuts to it. */
 const FAR = 30;
 
+/** Something to read over the field, like the damage of a hit. */
+interface Word {
+  readonly text: string;
+  readonly u: number;
+  readonly w: number;
+  /** Pixels above the spot. */
+  readonly above: number;
+  readonly colour: number;
+}
+
 /** Where the match is: who has the ball, and on which line. */
 interface Scene {
   readonly offense: TeamId;
@@ -52,6 +63,8 @@ export class FootballStage {
   private readonly track = new BallTrack();
   /** Casualties whose bones have flown already. */
   private readonly scattered = new WeakSet<object>();
+  /** For the next frame that is drawn. */
+  private words: Word[] = [];
 
   constructor(art: PropBox, teams: Readonly<Record<TeamId, StageTeam>>) {
     this.teams = teams;
@@ -130,7 +143,8 @@ export class FootballStage {
     for (const word of words) {
       const at = unprojectOldScreen(word.x, word.y + 20);
       const above = 46 + Math.round(12 * (1 - word.ttl));
-      this.say(word.text, { u: at.y - 26.5, w: at.x }, above, toPicture(word.color));
+      const colour = toPicture(word.color);
+      this.words.push({ text: word.text, u: at.y - 26.5, w: at.x, above, colour });
       word.ttl -= dt;
     }
     return words.filter((word) => word.ttl > 0);
@@ -146,33 +160,39 @@ export class FootballStage {
       const spot = { u: at.y - 26.5, w: at.x };
       if (!this.scattered.has(victim)) this.weather.scatter(spot);
       this.scattered.add(victim);
-      if (victim.label) this.say(victim.label, spot, 62, CASUALTY_RED);
+      if (victim.label) {
+        this.words.push({ text: victim.label, ...spot, above: 62, colour: CASUALTY_RED });
+      }
       victim.ttl -= dt;
     }
     return fallen.filter((victim) => victim.ttl > 0);
   }
 
-  /** Write a word so many pixels above a spot, all of it inside the picture. */
-  private say(word: string, at: { u: number; w: number }, above: number, colour: number): void {
+  /** Write all words, each as a whole inside the picture. */
+  private write(): void {
     const { picture, floor, camera } = this.stage;
-    const foot = floor.stand(at.u, at.w, camera);
-    const wide = textWidth(word);
-    const x = Math.max(3, Math.min(picture.width - wide - 4, foot.x - (wide >> 1)));
-    const y = Math.max(16, Math.min(picture.height - 24, foot.y - above));
-    drawText(picture, word, x, y, colour, WORD_SHADOW);
+    for (const { text, u, w, above, colour } of this.words) {
+      const foot = floor.stand(u, w, camera);
+      const wide = textWidth(text);
+      const x = Math.max(3, Math.min(picture.width - wide - 4, foot.x - (wide >> 1)));
+      const y = Math.max(16, Math.min(picture.height - 24, foot.y - above));
+      drawText(picture, text, x, y, colour, WORD_SHADOW);
+    }
+    this.words = [];
   }
 
   draw(match: MatchView): void {
     const { arena, stage } = this;
     const traps = arena.hazards.bodies(stage.time);
     const bodies = [...traps, ...this.bodies(match), ballAt(this.ball, stage.time)];
-    stage.draw(bodies, (picture, camera) => {
+    const landing: Layer = (picture, camera) => {
       const spot = catchSpot(match);
       if (!spot) return;
       const { x, y, scale } = stage.floor.stand(spot.u, spot.w, camera);
       const reach = Math.round((CATCH_RING.least + CATCH_RING.more * spot.left) * scale);
       picture.ring(x, y, reach, RINGS.carrier, RING_EDGE);
-    });
+    };
+    stage.draw(bodies, landing, () => this.write());
   }
 
   private watchHazards(dt: number, match: MatchView): void {

@@ -1,15 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectToScreen } from '@monster-league/shared-core';
-import { Picture, RINGS, toPicture } from '@monster-league/shared-core/stage';
+import {
+  Picture,
+  RINGS,
+  drawStandInHud,
+  toPicture,
+  type HudLines,
+  type PictureInsets,
+} from '@monster-league/shared-core/stage';
 import { FootballStage } from './footballStage';
 import type { MatchView } from './matchView';
-import { anyProp, blockTeam, quietMatch, runningMatch } from './testMatch';
+import { anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
 
 const RED = toPicture(0xff2449);
 
 /** Where in the picture a colour shows, as pixel numbers. */
 const spotsOf = ({ stage: { picture } }: FootballStage, colour: number): number[] =>
   [...picture.pixels.keys()].filter((at) => picture.pixels[at] === colour);
+
+afterEach(() => vi.restoreAllMocks());
 
 function open(match: MatchView): FootballStage {
   const teams = {
@@ -90,6 +99,99 @@ describe('the ball', () => {
   });
 });
 
+describe('the ball in the finished picture', () => {
+  const bars = { top: 13, right: 0, bottom: 16, left: 0 };
+  /** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
+  const windows: Record<string, { width: number; height: number; insets: PictureInsets }> = {
+    'on a laptop': { width: 480, height: 270, insets: bars },
+    'on an upright phone': { width: 293, height: 633, insets: { ...bars, bottom: 206 } },
+    'on a sideways phone': {
+      width: 633,
+      height: 293,
+      insets: {
+        ...bars,
+        lowerLeft: { width: 108, height: 107 },
+        lowerRight: { width: 121, height: 81 },
+      },
+    },
+  };
+  /** As much as the interface ever writes. */
+  const words: HudLines = {
+    score: ['STALKERS 21', 'REAPERS 14', 'Q4 2:31', '3RD & GOAL'],
+    headline: 'TOUCHDOWN!!!!!',
+    detail: 'STALKERS WIN - REAPERS LOST TOO MANY MONSTERS',
+    prompts: ['A', 'B', 'C'].map((button) => ({ button, text: 'GRAVEDIGGER SWEEP LEFT' })),
+    meter: null,
+  };
+
+  it.each(Object.entries(windows))('is never covered by anything %s', (_, window) => {
+    const { width, height, insets } = window;
+    const shown = tagged('ball');
+    const picture = new Picture(width, height);
+    const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
+    show.resize(picture, insets);
+    const check = (match: MatchView, what: string): void => {
+      show.draw(match);
+      drawStandInHud(picture, words, insets);
+      expect(shown(picture), what).toBe(1);
+    };
+
+    // Wherever a play ends, between all the players who came to stop it.
+    for (const los of [2, 50, 98]) {
+      for (const [w, u] of [
+        [1, -26],
+        [10 + los, 0],
+        [119, 26],
+      ] as const) {
+        const match = runningMatch(los);
+        match.live!.actors.forEach((actor, i) => {
+          Object.assign(actor, { x: w - 10 - los + (i % 3) - 1, y: u + (i % 5) - 2 });
+        });
+        Object.assign(match.live!.carrier, { x: w - 10 - los, y: u });
+        for (let frame = 0; frame < 120; frame++) show.update(1 / 60, match);
+        check(match, `carried at ${w}, ${u}`);
+        const over = { ...match, mode: 'BANNER' as const, ballHolderId: null };
+        for (let frame = 0; frame < 3; frame++) show.update(1 / 60, over);
+        check(over, `lying at ${w}, ${u}`);
+      }
+    }
+
+    // Throws near and far, as quick as the rules make them, past the letter of the one who waits.
+    for (const [los, x, y, style, speed] of [
+      [10, 45, 18, 'LOB', 13],
+      [60, 45, -18, 'BULLET', 22],
+      [95, 13, 18, 'LOB', 13],
+      [40, 0, 0, 'LOB', 13],
+      [97, 3, 4, 'LOB', 13],
+    ] as const) {
+      const match = { ...runningMatch(los), windowsOpen: true };
+      const catcher = match.live!.actors.find(({ slot }) => slot === 'WR/TE')!;
+      Object.assign(catcher, { x, y });
+      for (let frame = 0; frame < 60; frame++) show.update(1 / 60, match);
+      const dur = Math.max(0.45, Math.hypot(x + 6, y) / speed);
+      const every = Math.ceil(dur * 4);
+      for (let frame = 0; frame / 60 <= dur; frame++) {
+        const flight = { fromX: -6, fromY: 0, toX: x, toY: y, t: frame / 60, dur, style };
+        const flying = { ...match, ballFlight: flight };
+        show.update(1 / 60, flying);
+        if (frame % every > 0) continue;
+        // Somebody falls so far below the ball that his name comes to lie right on it.
+        const { floor, view, camera } = show.stage;
+        const foot = floor.stand(show.ball.u, show.ball.w, camera);
+        const high = foot.y - Math.round(show.ball.lift * foot.scale);
+        const below = (pixels: number): { x: number; y: number } => {
+          const { u, w } = view.unproject(foot.x, high + pixels, camera);
+          return projectToScreen(w, 26.5 + u);
+        };
+        show.casualties([{ ...below(56), ttl: 1, label: 'LURCH LIQUIDATED!' }], 1 / 60);
+        const hit = below(42);
+        show.popups([{ x: hit.x, y: hit.y - 20, text: '-12', color: 0xff9224, ttl: 1 }], 1 / 60);
+        check(flying, `${frame} frames after a ${style} from ${los} to ${x}, ${y}`);
+      }
+    }
+  });
+});
+
 describe('the camera', () => {
   it.each([
     ['wide', 480, 270, { top: 13, right: 0, bottom: 16, left: 0 }],
@@ -133,6 +235,7 @@ describe('a casualty', () => {
     show.draw(match);
     expect(reds(show)).toHaveLength(0);
     show.casualties(fallenAt(34, 5), 1 / 60);
+    show.draw(match);
     const foot = show.stage.floor.stand(5, 44, show.stage.camera);
     const letters = reds(show);
     expect(letters.length).toBeGreaterThan(30);
@@ -145,11 +248,12 @@ describe('a casualty', () => {
     for (const side of [-24, 24]) {
       const match = quietMatch({ los: 30 });
       const show = open(match);
-      show.draw(match);
       show.casualties(fallenAt(34, 0), 1 / 60);
-      const whole = reds(show).length;
       show.draw(match);
+      const whole = reds(show).length;
+      expect(whole).toBeGreaterThan(30);
       show.casualties(fallenAt(34, side), 1 / 60);
+      show.draw(match);
       expect(reds(show)).toHaveLength(whole);
     }
   });

@@ -55,7 +55,7 @@ export interface Upright {
   readonly badge?: BadgeLetter;
   /** Lit by itself: the arena's light does not touch it. */
   readonly bright?: boolean;
-  /** Drawn over all bodies: the ball and the puck are never hidden. */
+  /** Drawn over everything else in the place: the ball and the puck are never hidden. */
   readonly onTop?: boolean;
   /** Colour of the light around something small on top while bodies stand before it. */
   readonly halo?: number;
@@ -100,6 +100,9 @@ export interface Lens {
   readonly farRatio: number;
   readonly follow: FollowSettings;
 }
+
+/** Something else that is drawn into the frame. */
+export type Layer = (picture: Picture, camera: GroundCamera) => void;
 
 interface Placed {
   item: Upright;
@@ -219,8 +222,11 @@ export class Stage {
     this.bursts.update(dt);
   }
 
-  /** Draw the frame. `under` runs between the painted ground and the shadows. */
-  draw(bodies: readonly Upright[], under?: (picture: Picture, camera: GroundCamera) => void): void {
+  /**
+   * Draw the frame. `under` runs between the painted ground and the shadows, `over` after all that
+   * stands or flies in the place, but below the ball.
+   */
+  draw(bodies: readonly Upright[], under?: Layer, over?: Layer): void {
     const { picture, view, floor, arena } = this;
     const camera = this.camera;
     floor.draw(picture.pixels, camera, arena.groundColours);
@@ -267,14 +273,6 @@ export class Stage {
     placed.forEach(({ item, drawing, x, y }, i) => {
       if (buried[i]) picture.outline(drawing.frame, x, y, markOf(item)!, drawing.flip);
     });
-    for (const one of placed) {
-      const { item, x, y } = one;
-      if (!item.onTop) continue;
-      if (item.halo !== undefined && inPile(placed, one)) {
-        picture.ring(x, y - 2, HALO, item.halo, RING_EDGE);
-      }
-      body(one);
-    }
     this.particles.draw(picture, view, camera);
     this.bursts.draw(picture, view, camera);
     arena.foreground?.(scene);
@@ -288,6 +286,16 @@ export class Stage {
         picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring!));
       }
     });
+    over?.(picture, camera);
+    // The ball and the puck come last: no letter, no flash and no wall may hide them.
+    for (const one of placed) {
+      const { item, x, y } = one;
+      if (!item.onTop) continue;
+      if (item.halo !== undefined && inPile(placed, one)) {
+        picture.ring(x, y - 2, HALO, item.halo, RING_EDGE);
+      }
+      body(one);
+    }
   }
 
   /** Pixels per ground unit where the action rests: bodies there have their largest drawing. */

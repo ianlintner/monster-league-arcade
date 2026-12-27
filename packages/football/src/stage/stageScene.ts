@@ -95,9 +95,9 @@ export class StageScene extends MatchScene {
   protected override drawMatch(dt: number): void {
     const { show, screen } = this;
     show.update(dt, this);
-    show.draw(this);
     this.damagePopups = show.popups(this.damagePopups, dt);
     this.casualties = show.casualties(this.casualties, dt);
+    show.draw(this);
     if (this.looseBall && (this.looseBall.ttl -= dt) <= 0) this.looseBall = null;
     drawStandInHud(screen.picture, this.words, this.insets);
     screen.present();

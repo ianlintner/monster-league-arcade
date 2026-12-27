@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { Picture, RINGS, type PictureInsets } from '@monster-league/shared-core/stage';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  Picture,
+  RINGS,
+  drawStandInHud,
+  type PictureInsets,
+} from '@monster-league/shared-core/stage';
 import { createMatch, step } from '../sim/sim';
 import type { MatchState, TeamId } from '../sim/types';
 import { HockeyStage } from './hockeyStage';
-import { blockTeam as team, props } from './testGame';
+import { hudLines } from './hudLines';
+import { Human } from './humans';
+import { blockTeam as team, props, tagged } from './testGame';
+
+afterEach(() => vi.restoreAllMocks());
 
 function play(change: (match: MatchState) => void, up: TeamId = 'home') {
   const match = createMatch({ seed: 1, humans: ['home'] });
@@ -126,6 +135,54 @@ describe('the puck', () => {
     watch(5, 120);
     const phases = ['FACEOFF', 'GOAL', 'MATCH_END', 'PENALTY', 'PERIOD_END', 'PLAY'];
     expect([...seen].sort()).toEqual(phases);
+  });
+
+  /** The corners, the boards, behind both nets and the middle, as the engine counts them. */
+  const PLACES = [-100, -95, 0, 95, 100].flatMap((x) => [-45, 0, 45].map((y) => ({ x, y })));
+
+  it.each(Object.entries(windows))('is never covered by anything %s', (_, window) => {
+    const { width, height, insets } = window;
+    const shown = tagged('puck');
+    const picture = new Picture(width, height);
+    const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
+    show.resize(picture, insets);
+    const match = createMatch({ seed: 1, humans: ['home', 'away'] });
+    const moment = {
+      match,
+      humans: [new Human('home', 0), new Human('away', 1)],
+      paused: false,
+      settled: true,
+      canChangeTeams: true,
+      touch: false,
+    };
+    const pass = (frames: number): void => {
+      for (let i = 0; i < frames; i++) show.update(1 / 60, match, (skater) => skater, match.puck);
+    };
+    const check = (what: string): void => {
+      show.draw('home-1', 'away-1');
+      drawStandInHud(picture, hudLines(moment), insets);
+      expect(shown(picture), `${match.phase}, ${what}`).toBe(1);
+    };
+    match.winner = 'home';
+    pass(1);
+    for (const phase of ['PENALTY', 'PERIOD_END', 'MATCH_END'] as const) {
+      match.phase = phase;
+      match.phaseDelay = 0;
+      for (const place of PLACES) {
+        Object.assign(match.puck, place, { carrier: null, state: 'LOOSE' });
+        pass(150);
+        check(`${place.x}, ${place.y}`);
+      }
+    }
+    // The hardest shots there are, up and down the ice: the camera comes behind.
+    match.phase = 'PLAY';
+    for (const way of [-1, 1]) {
+      for (let x = -95; x <= 95; x += 1.5) {
+        Object.assign(match.puck, { x: x * way, y: 20, shotActive: true });
+        pass(1);
+        if (Math.abs(x % 12) < 1.5) check(`shot at ${x * way}`);
+      }
+    }
   });
 
   it('never jumps, not even when the rules move it across the rink at once', () => {
