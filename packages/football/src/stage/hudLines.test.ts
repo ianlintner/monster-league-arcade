@@ -56,6 +56,24 @@ describe('the headline', () => {
     expect(lines()).toMatchObject({ headline: 'FINAL', detail: 'A TIE  14 - 14' });
   });
 
+  it.each([
+    ['TOUCHDOWN!', 'TOUCHDOWN!', undefined],
+    ['+12 YARDS', '+12 YARDS', undefined],
+    ['EXTRA POINT GOOD! +1', 'EXTRA POINT GOOD!', '+1'],
+    ['SACKED! · 5 Yards — Excessive Whining!', 'SACKED!', '5 Yards — Excessive Whining!'],
+    ['REF LIQUIDATED! 5 Yards — Ref Bashing', 'REF LIQUIDATED!', '5 Yards — Ref Bashing'],
+    [
+      '+4 YARDS · 5 Yards — Ref Bashing · 10 Yards — Unsportsmanlike Pulse!',
+      '+4 YARDS',
+      '5 Yards — Ref Bashing · 10 Yards — Unsportsmanlike Pulse!',
+    ],
+  ])('puts what a play adds, like a penalty, on the line below: %s', (text, big, small) => {
+    match = startRules();
+    Object.assign(match.scene, { mode: 'BANNER', bannerKind: 'NEUTRAL', bannerText: text });
+    expect(lines().headline).toBe(big);
+    expect(lines().detail).toBe(small);
+  });
+
   it('explains a match that ended with too many casualties, whatever the score says', () => {
     match = startRules();
     const { scene } = match;

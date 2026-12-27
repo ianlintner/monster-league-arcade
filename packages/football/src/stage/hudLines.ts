@@ -50,9 +50,9 @@ function headline(
     return { headline: 'HALF TIME', detail: `${name(session.secondHalfReceiver)} GET THE BALL` };
   }
   if (bannerKind === 'QUARTER_END') return { headline: `END OF Q${session.quarter}` };
-  // Without the long tail some results have, and never in the middle of a word.
-  const [short] = match.bannerText.split(/[.!]\s/);
-  return { headline: short!.replace(/^(.{0,44})(\s.*)?$/, '$1') };
+  // What a play adds to its result, like a penalty, goes to the line below.
+  const [big, ...more] = match.bannerText.replace(/([.!])(?: ·)? /, '$1 · ').split(' · ');
+  return { headline: big!, ...(more.length > 0 ? { detail: more.join(' · ') } : {}) };
 }
 
 function verdict({ session }: MatchRuntime, name: (team: TeamId) => string): string {

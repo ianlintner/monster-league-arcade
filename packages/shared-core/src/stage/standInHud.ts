@@ -4,7 +4,7 @@
  */
 import { BLOCK_HEIGHT, BLOCK_LETTERS, BLOCK_WIDTH } from './blockLetters';
 import { colourTable, toPicture } from './colour9';
-import type { PictureInsets } from './followCamera';
+import type { Patch, PictureInsets } from './followCamera';
 import type { Picture } from './picture';
 import { TEXT_HEIGHT, drawText, textWidth } from './smallText';
 import type { Cover } from './stageScreen';
@@ -34,15 +34,23 @@ const GREEN = toPicture(0x49b624);
 const SHADE = colourTable((r, g, b) => [r * 0.3, g * 0.22, b * 0.35 + 0.4]);
 
 const ROW = TEXT_HEIGHT + 5;
-/** Rows the score line takes at the top of the picture, and one line of prompts at the bottom. */
+/** Rows the score line takes at the top of the picture. */
 export const SCORE_HEIGHT = 13;
-export const PROMPT_HEIGHT = ROW + 4;
+/** The widest prompts of a running play: two players on one keyboard, one with the puck. */
+const WIDEST_PROMPTS = 260;
 
-/** What the stand-in covers, on top of what touch controls cover already. */
-export const standInInsets = ({ bottom, left, right }: Cover): PictureInsets => ({
+/** Pixels between the thumbs, or from side to side where they only cover the lower edge. */
+const roomBetween = (width: number, left?: Patch, right?: Patch): number =>
+  Math.max(80, width - (left?.width ?? 0) - (right?.width ?? 0) - 12);
+
+/** Height that is kept for prompts: a second row where the room is too narrow for one. */
+const promptsHeight = (room: number): number => Math.ceil(WIDEST_PROMPTS / room) * ROW + 4;
+
+/** What the stand-in covers of a picture so wide, on top of what touch controls cover already. */
+export const standInInsets = ({ bottom, left, right }: Cover, width: number): PictureInsets => ({
   top: SCORE_HEIGHT,
   right: 0,
-  bottom: bottom + PROMPT_HEIGHT,
+  bottom: bottom + promptsHeight(roomBetween(width, left, right)),
   left: 0,
   ...(left ? { lowerLeft: left } : {}),
   ...(right ? { lowerRight: right } : {}),
@@ -59,10 +67,12 @@ export function drawStandInHud(picture: Picture, lines: HudLines, insets: Pictur
   if (lines.headline) drawHeadline(picture, plain(lines.headline), plain(lines.detail ?? ''));
 
   // Between the thumbs, when they only cover the corners.
-  const from = insets.lowerLeft?.width ?? 0;
-  const to = width - (insets.lowerRight?.width ?? 0);
-  const rows = wrap(lines.prompts, to - from - 12);
-  let y = height - insets.bottom + PROMPT_HEIGHT - rows.length * ROW - 4;
+  const { lowerLeft, lowerRight } = insets;
+  const from = lowerLeft?.width ?? 0;
+  const to = width - (lowerRight?.width ?? 0);
+  const room = roomBetween(width, lowerLeft, lowerRight);
+  const rows = wrap(lines.prompts, room);
+  let y = height - insets.bottom + promptsHeight(room) - rows.length * ROW - 4;
   if (lines.meter) drawMeter(picture, lines.meter, y - 14);
   for (const row of rows) {
     let x = (from + to - rowWidth(row)) >> 1;
@@ -100,14 +110,35 @@ function drawScore(picture: Picture, parts: readonly string[]): void {
 function drawHeadline(picture: Picture, text: string, detail: string): void {
   const { width } = picture;
   const bold = text.length <= 14 && [...text].every((c) => c === ' ' || BLOCK_LETTERS.has(c));
-  const long = bold ? text.length * (BLOCK_WIDTH + 2) - 2 : textWidth(text);
-  const tall = bold ? BLOCK_HEIGHT * 2 : TEXT_HEIGHT;
-  const wide = Math.min(width, Math.max(long, textWidth(detail)) + 20);
-  const y = SCORE_HEIGHT + 8;
-  picture.tint((width - wide) >> 1, y, wide, tall + 7 + (detail ? ROW : 0), SHADE);
-  if (bold) drawBlockText(picture, text, (width - long) >> 1, y + 3, GOLD, DARK);
-  else centred(picture, text, y + 3, GOLD);
-  if (detail) centred(picture, detail, y + tall + 7, BONE);
+  const room = width - 8;
+  const lines = [
+    ...(bold ? [] : broken(text, room).map((line) => [line, GOLD] as const)),
+    ...(detail ? broken(detail, room).map((line) => [line, BONE] as const) : []),
+  ];
+  const long = bold ? text.length * (BLOCK_WIDTH + 2) - 2 : 0;
+  const wide = Math.min(width, Math.max(long, ...lines.map(([line]) => textWidth(line))) + 20);
+  const above = bold ? BLOCK_HEIGHT * 2 + LEADING : 0;
+  const top = SCORE_HEIGHT + 8;
+  const tall = 3 + above + lines.length * (TEXT_HEIGHT + LEADING);
+  picture.tint((width - wide) >> 1, top, wide, tall, SHADE);
+  if (bold) drawBlockText(picture, text, (width - long) >> 1, top + 3, GOLD, DARK);
+  lines.forEach(([line, colour], i) =>
+    centred(picture, line, top + 3 + above + i * (TEXT_HEIGHT + LEADING), colour),
+  );
+}
+
+/** Pixels between two lines of a message. */
+const LEADING = 4;
+
+/** Break a text between words into lines that fit. */
+function broken(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const longer = lines.length > 0 ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length > 0 && textWidth(longer) <= width) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
 }
 
 /** Block letters, every cell one pixel wide and two tall, with a dark edge to the lower right. */
