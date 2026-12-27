@@ -95,6 +95,12 @@
   "h": 288,
   "colours": 28
  },
+ "title-ice": {
+  "file": "title-ice.png",
+  "w": 260,
+  "h": 61,
+  "colours": 15
+ },
  "title-logo": {
   "file": "title-logo.png",
   "w": 240,

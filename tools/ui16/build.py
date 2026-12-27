@@ -229,7 +229,7 @@ def main():
     jobs["tricks"] = lambda: tricks(src)
     jobs["signs"] = lambda: signs(src)
     jobs["fog"] = lambda: fog(src)
-    for name, size in (("logo", (240, 200)), ("reaper", (300, 250)), ("vampire", (300, 150))):
+    for name, size in (("logo", (240, 200)), ("reaper", (300, 250)), ("vampire", (300, 150)), ("ice", (260, 90))):
         jobs[f"title-{name}"] = lambda n=name, s=size: title_part(src, n, s)
     jobs["title-back"] = lambda: save(picture(night_grass(load(src, "title_back-0"), 0.62), (512, 288), 31, force=MOON), "title-back")
     index = OUT / "ui16.json"

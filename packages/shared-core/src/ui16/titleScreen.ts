@@ -4,6 +4,7 @@
  */
 import type { InputSnapshot } from '../input/InputManager';
 import { badgeWidth, drawBadge } from './badge';
+import { grain } from './carve';
 import { badgeFor, buttonName } from './device';
 import { drawText, textWidth } from './font';
 import { cached } from './frame';
@@ -13,7 +14,13 @@ import { Surface } from './surface';
 import { hot, type Hot, type Ui } from './ui';
 
 /** Pictures of the title screen, loaded before the first one is shown. */
-export const TITLE_ART: readonly string[] = ['title-back', 'title-logo', 'title-reaper', 'title-vampire'];
+export const TITLE_ART: readonly string[] = [
+  'title-back',
+  'title-logo',
+  'title-reaper',
+  'title-vampire',
+  'title-ice',
+];
 
 /** Row of the painted background where the grass begins. */
 const HORIZON = 167;
@@ -87,6 +94,9 @@ export function drawTitleScreen(ui: Ui, t: number): Hot[] {
     const pic = ui.art.get(name);
     if (pic) ui.s.blit(pic, x, y);
   };
+  // his rink breaks through the turf in the corner; upright phones have no corner to spare
+  const ice = ui.art.get('title-ice');
+  if (ice && !ui.portrait) ui.s.blit(ice, ui.w - ice.w + from(0.12, ui.w), ui.h - ice.h + 3);
   put('title-reaper', at.reaper.x, at.reaper.y + from(0, ui.h));
   put('title-vampire', at.vampire.x + from(0.12, ui.w), at.vampire.y);
   put('title-logo', at.logo.x, at.logo.y - from(0.3, 140));
@@ -98,12 +108,20 @@ function startLine(ui: Ui, y: number, t: number): Hot {
   const words = ui.hands.device === 'touch' ? 'TOUCH TO START' : 'PRESS START';
   const key = ui.hands.device === 'keys' ? badgeFor('START', ui.hands) : null;
   const letters = textWidth('head', words);
-  const w = letters + (key ? badgeWidth(key) + 7 : 0);
+  const w = Math.ceil((letters + (key ? badgeWidth(key) + 9 : 0)) / 2) * 2;
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  ui.s.shade(x - 10, y - 5, w + 20, 27, 3);
+  // a brush stroke of night behind the words, two rows at a time with ragged ends
+  for (let r = 0; r < 14; r++) {
+    const far = Math.abs(r - 6.5) / 7;
+    const reach = Math.round((w / 2 + 34) * Math.sqrt(1 - far * far * 0.75));
+    const [a, b] = [Math.round(grain(r, 1, 83) * 14), Math.round(grain(r, 2, 83) * 14)];
+    const row = y - 6 + r * 2;
+    ui.s.shade(x + w / 2 - reach + a, row, reach * 2 - a - b, 2, 1);
+    if (far < 0.95) ui.s.shade(x + w / 2 - reach + 12 + b, row, reach * 2 - 24 - a - b, 2, far > 0.7 ? 1 : 3);
+  }
   if (ui.calm || t % 1.1 < 0.75) {
     drawText(ui.s, words, x, y, { font: 'head', style: 'stone' });
-    if (key) drawBadge(ui.s, key, x + letters + 7, y - 1);
+    if (key) drawBadge(ui.s, key, x + letters + 9, y - 1);
   }
   return hot(ui, 'START', { x: 0, y: 0, w: ui.w, h: ui.h });
 }
