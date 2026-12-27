@@ -5,9 +5,11 @@ body.stage-live {
   background: #000;
 }
 
-/* On a phone with a notch the picture keeps clear of it, and of the bar at the lower edge. */
+/* On a phone with a notch the picture keeps clear of it, and of the bar at the lower edge. It lies
+   over the page, which darkens itself behind its result card, and under the touch controls. */
 .stage-host {
   position: fixed;
+  z-index: 60;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
   overflow: hidden;

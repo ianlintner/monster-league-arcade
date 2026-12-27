@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
+import { wordsOnScreen } from './stage-grid';
 
 const PHONES = [
   { name: 'an upright phone', viewport: { width: 390, height: 844 } },
@@ -77,6 +78,7 @@ for (const { name, viewport } of PHONES) {
       await runOut(page, 4);
       await expect.poll(() => headline(page)).toBe('FINAL');
       await expect.poll(() => offered(page)).toEqual(['C PLAY AGAIN', 'B CHANGE TEAMS']);
+      expect(await wordsOnScreen(page)).toBeGreaterThan(0.95);
       await press(page, 'C');
       await expect
         .poll(() => football(page))
@@ -101,6 +103,7 @@ for (const { name, viewport } of PHONES) {
       await runOut(page, 4);
       await expect.poll(() => headline(page)).toBe('FINAL');
       await expect.poll(() => offered(page)).toEqual(['A BACK TO THE BRACKET']);
+      expect(await wordsOnScreen(page)).toBeGreaterThan(0.95);
       await press(page, 'A');
       await expect(page.getByTestId('bracket-screen')).toBeVisible();
       await expect(page.getByTestId('stage')).toHaveCount(0);
@@ -117,6 +120,7 @@ for (const { name, viewport } of PHONES) {
       await press(page, 'START');
       await expect.poll(() => headline(page)).toBe('PAUSE');
       expect(await offered(page)).toEqual(['START GO ON', 'B CHANGE TEAMS']);
+      expect(await wordsOnScreen(page)).toBeGreaterThan(0.95);
       await press(page, 'START');
       await expect.poll(() => headline(page)).not.toBe('PAUSE');
 
@@ -130,6 +134,7 @@ for (const { name, viewport } of PHONES) {
       await playUntil(page, 'MATCH_END');
       await expect.poll(() => headline(page)).toMatch(/WIN!$/);
       await expect.poll(() => offered(page)).toEqual(['A PLAY AGAIN', 'B CHANGE TEAMS']);
+      expect(await wordsOnScreen(page)).toBeGreaterThan(0.95);
       await press(page, 'A');
       await expect.poll(match).toMatchObject({ phase: 'FACEOFF', period: 1 });
 

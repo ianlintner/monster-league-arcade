@@ -52,6 +52,30 @@ export async function measureGrid(
 }
 
 /**
+ * How much of the words the player gets to see: the share of their golden pixels that have the same
+ * colour on the screen as in the picture that the stage painted. Whatever lies over it, or darkens
+ * it, changes them. Only for moments that last, because the match goes on in between.
+ */
+export async function wordsOnScreen(page: Page): Promise<number> {
+  const painted = await page.evaluate(() => {
+    const { picture, grid } = (
+      window as unknown as { __stage: { picture: { pixels: Uint32Array }; grid: Grid } }
+    ).__stage;
+    // A pixel of the picture keeps its red in the lowest byte.
+    const golden = picture.pixels.filter((pixel) => (pixel & 0xffffff) === 0x49dbff).length;
+    return golden * grid.scale ** 2;
+  });
+  expect(painted).toBeGreaterThan(1000);
+  const shot = await page.screenshot({ scale: 'device' });
+  const { data, info } = await sharp(shot).raw().toBuffer({ resolveWithObject: true });
+  let seen = 0;
+  for (let at = 0; at < data.length; at += info.channels) {
+    if (data[at] === 0xff && data[at + 1] === 0xdb && data[at + 2] === 0x49) seen++;
+  }
+  return seen / painted;
+}
+
+/**
  * Open a page and tell which of its scripts hold code of the stage. They are known by a file name
  * that only the stage asks for: whatever the build calls a script and how small it makes it, the
  * name stays in it.
