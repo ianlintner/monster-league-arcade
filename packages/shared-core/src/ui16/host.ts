@@ -56,7 +56,11 @@ export class UiHost {
   private frame = 0;
   private surface = new Surface(1, 1);
   private image: ImageData | null = null;
+  /** Game button under each finger. */
   private readonly held = new Map<number, string>();
+  /** Pressed since the last frame, and lifted again before the game could see it. */
+  private readonly fresh = new Set<string>();
+  private readonly lifted = new Set<string>();
   private readonly probe: HTMLElement;
   private readonly win: Window;
   private readonly input: InputManager;
@@ -76,7 +80,7 @@ export class UiHost {
     this.canvas.dataset.testid = 'ui16';
     this.canvas.setAttribute('aria-hidden', 'true');
     this.canvas.style.cssText =
-      'position:fixed;left:0;top:0;image-rendering:pixelated;touch-action:none;user-select:none;-webkit-user-select:none';
+      'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;touch-action:none;user-select:none;-webkit-user-select:none';
     this.probe = doc.createElement('div');
     this.probe.style.cssText =
       'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
@@ -129,7 +133,10 @@ export class UiHost {
     const t = Math.max(0, (now - this.opened) / 1000);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    if (this.polls) screen.input?.(this.input.poll(this.player), t);
+    if (this.polls) {
+      screen.input?.(this.input.poll(this.player), t);
+      this.settle();
+    }
     // the input may have opened another screen; that one draws from its own start
     if (this.screen !== screen) return;
     const begun = this.win.performance.now();
@@ -149,6 +156,7 @@ export class UiHost {
   /** Input from a game that polls for itself. */
   feed(snap: InputSnapshot): void {
     this.screen?.input?.(snap, Math.max(0, (this.last - this.opened) / 1000));
+    this.settle();
   }
 
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -193,6 +201,7 @@ export class UiHost {
     }
     this.canvas.setPointerCapture?.(e.pointerId);
     this.held.set(e.pointerId, id);
+    this.fresh.add(id);
     this.input.setTouch(this.player, id, true);
   };
 
@@ -200,11 +209,29 @@ export class UiHost {
     const id = this.held.get(e.pointerId);
     if (id === undefined) return;
     this.held.delete(e.pointerId);
-    if (![...this.held.values()].includes(id)) this.input.setTouch(this.player, id, false);
+    if (this.fresh.has(id)) this.lifted.add(id);
+    else this.release(id);
   };
 
+  private release(id: string): void {
+    if (![...this.held.values()].includes(id)) this.input.setTouch(this.player, id, false);
+  }
+
+  /**
+   * After the input was read. A touch shorter than a frame is released only now: directions are
+   * read as "held at this moment" and would be lost.
+   */
+  private settle(): void {
+    for (const id of this.lifted) this.release(id);
+    this.lifted.clear();
+    this.fresh.clear();
+  }
+
   private readonly releaseAll = (): void => {
-    for (const id of this.held.values()) this.input.setTouch(this.player, id, false);
+    for (const id of [...this.held.values(), ...this.lifted])
+      this.input.setTouch(this.player, id, false);
     this.held.clear();
+    this.lifted.clear();
+    this.fresh.clear();
   };
 }

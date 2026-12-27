@@ -50,7 +50,10 @@ export function layoutTitle(ui: Ui): TitleLayout {
     const top = ui.safe.top + 3;
     return {
       logo: { x: mid - Math.floor(logo.w / 2) + 6, y: top },
-      reaper: { x: side + 8 - Math.max(0, Math.floor((480 - ui.w) / 3)), y: Math.max(4, ui.h - reaper.h + 8) },
+      reaper: {
+        x: side + 8 - Math.max(0, Math.floor((480 - ui.w) / 3)),
+        y: Math.max(4, ui.h - reaper.h + 8),
+      },
       // his face stays below the logo, even where that pushes his skates to the edge
       vampire: {
         x: ui.w - vampire.w - side - 6,
@@ -69,7 +72,10 @@ export function layoutTitle(ui: Ui): TitleLayout {
   return {
     logo: { x: mid - Math.floor(logo.w / 2), y: top },
     reaper: { x: Math.min(4, ui.w - reaper.w - 60), y: reaperY },
-    vampire: { x: ui.w - vampire.w + (ui.w < 280 ? 10 : -2), y: Math.min(start - 8 - vampire.h, low) },
+    vampire: {
+      x: ui.w - vampire.w + (ui.w < 280 ? 10 : -2),
+      y: Math.min(start - 8 - vampire.h, low),
+    },
     start,
     horizon: Math.round(ui.h * 0.5),
   };
@@ -89,7 +95,8 @@ function back(ui: Ui, horizon: number): void {
 export function drawTitleScreen(ui: Ui, t: number): Hot[] {
   const at = layoutTitle(ui);
   back(ui, at.horizon);
-  const from = (delay: number, way: number): number => (ui.calm ? 0 : Math.round((1 - ease((t - delay) / 0.4)) * way));
+  const from = (delay: number, way: number): number =>
+    ui.calm ? 0 : Math.round((1 - ease((t - delay) / 0.4)) * way);
   const put = (name: string, x: number, y: number): void => {
     const pic = ui.art.get(name);
     if (pic) ui.s.blit(pic, x, y);
@@ -117,7 +124,8 @@ function startLine(ui: Ui, y: number, t: number): Hot {
     const [a, b] = [Math.round(grain(r, 1, 83) * 14), Math.round(grain(r, 2, 83) * 14)];
     const row = y - 6 + r * 2;
     ui.s.shade(x + w / 2 - reach + a, row, reach * 2 - a - b, 2, 1);
-    if (far < 0.95) ui.s.shade(x + w / 2 - reach + 12 + b, row, reach * 2 - 24 - a - b, 2, far > 0.7 ? 1 : 3);
+    if (far < 0.95)
+      ui.s.shade(x + w / 2 - reach + 12 + b, row, reach * 2 - 24 - a - b, 2, far > 0.7 ? 1 : 3);
   }
   if (ui.calm || t % 1.1 < 0.75) {
     drawText(ui.s, words, x, y, { font: 'head', style: 'stone' });
@@ -144,7 +152,10 @@ export class TitleScreen implements Screen {
   }
 
   words(): string {
-    const how = this.ui && this.ui.hands.device !== 'touch' ? `Press ${buttonName('START', this.ui.hands)}` : 'Touch';
+    const how =
+      this.ui && this.ui.hands.device !== 'touch'
+        ? `Press ${buttonName('START', this.ui.hands)}`
+        : 'Touch';
     return `Monster League. ${how} to start.`;
   }
 }

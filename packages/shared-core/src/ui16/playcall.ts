@@ -100,8 +100,13 @@ export function layoutPlayCall(
   const header = Math.max(BADGE + 1, tall + 5);
   const usual = Math.max(TILE * 8, Math.min(stacked || ui.fine === 'text' ? 120 : 112, snap(room)));
   // cards with a dirty trick grow until the whole sentence fits
-  const sentence = blurbs.map((b) => layoutTrick(ui, { x: 0, y: 0, w: w - RAIL * 2, h: 0 }, b).height);
-  const h = Math.max(usual, Math.min(snap(room), snapUp(Math.max(0, ...sentence) + RAIL * 3 + header)));
+  const sentence = blurbs.map(
+    (b) => layoutTrick(ui, { x: 0, y: 0, w: w - RAIL * 2, h: 0 }, b).height,
+  );
+  const h = Math.max(
+    usual,
+    Math.min(snap(room), snapUp(Math.max(0, ...sentence) + RAIL * 3 + header)),
+  );
   const total = stacked ? h * 3 + GAP * 2 : w * 3 + GAP * 2;
   const x0 = stacked ? Math.floor((left + right - w) / 2) : Math.floor((left + right - total) / 2);
   const cards = SLOTS.map((_, i) =>
