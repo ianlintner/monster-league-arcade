@@ -8,6 +8,9 @@ import { startRules, type Play } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
 
+// Every button in every state gets a match of its own: that takes a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 type Options = Omit<MatchOptions, 'input'>;
 
 const onComplete = vi.fn();

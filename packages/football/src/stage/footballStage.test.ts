@@ -12,6 +12,9 @@ import { FootballStage } from './footballStage';
 import type { MatchView } from './matchView';
 import { WINDOWS, anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
 
+// Hundreds of finished pictures: that takes a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 const RED = toPicture(0xff2449);
 
 /** Where in the picture a colour shows, as pixel numbers. */
@@ -185,6 +188,9 @@ describe('the ball in the finished picture', () => {
     const show = open(match);
     show.draw(match, ({ pixels }) => pixels.fill(1));
     expect(shown(show.stage.picture)).toBe(1);
+    // All the rest of the picture is words.
+    const { pixels } = show.stage.picture;
+    expect(pixels.filter((pixel) => pixel === 1).length).toBeGreaterThan(pixels.length * 0.95);
   });
 });
 

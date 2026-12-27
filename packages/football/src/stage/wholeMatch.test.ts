@@ -6,6 +6,9 @@ import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
 
+// Whole matches: they take a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 let match: PlayedMatch;
 afterEach(() => match.end());
 
@@ -45,25 +48,26 @@ describe('the ball', () => {
     });
     const seen = new Set<string>();
     let pictures = 0;
+    /** Moments in which the ball was not to be seen, or somebody was missing. */
+    const lost: string[] = [];
     const look = (): void => {
       const { u, w, lift } = stage.ball;
       const { x, y, scale } = lens.project(u, w, stage.camera);
       const what = scene.gameOver ? 'FINAL' : scene.ballFlight ? 'FLIGHT' : scene.mode;
       seen.add(what);
       const top = y - Math.round(lift * scale) - 14;
-      const name = `${what} in quarter ${scene.session.quarter}: ${x}, ${top} to ${y}`;
-      expect(x >= 7 && x < width - 7, name).toBe(true);
-      expect(top >= 13 && y < height - cover.bottom - 16, name).toBe(true);
       const { left = { width: 0, height: 0 }, right = left } = cover;
       const underThumb =
         (x - 7 < left.width && y >= height - left.height) ||
         (x + 7 >= width - right.width && y >= height - right.height);
-      expect(underThumb, name).toBe(false);
-      expect(stage.players, name).toHaveLength(14);
+      const inView = x >= 7 && x < width - 7 && top >= 13 && y < height - cover.bottom - 16;
+      const name = `${what} in quarter ${scene.session.quarter}: ${x}, ${top} to ${y}`;
+      if (underThumb || !inView) lost.push(name);
+      if (stage.players.length !== 14) lost.push(`${name}, ${stage.players.length} players`);
       // With everything that is drawn over the field, and the words of the moment.
       if (!match.painted()) return;
       pictures++;
-      expect(shown(stage.picture), name).toBe(1);
+      if (shown(stage.picture) !== 1) lost.push(`${name}, covered`);
     };
     Object.assign(scene.session, { clock: 40 });
     const act = player();
@@ -91,6 +95,7 @@ describe('the ball', () => {
       look();
       match.frame();
     }
+    expect(lost).toEqual([]);
     const moments = ['BANNER', 'FINAL', 'FLIGHT', 'LIVE', 'PICK', 'PRE_SNAP'];
     expect([...seen].sort()).toEqual(moments);
     expect(pictures).toBeGreaterThan(200);

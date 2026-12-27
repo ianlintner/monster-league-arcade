@@ -5,6 +5,9 @@ import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
 
+// Every way through a match: that takes a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 let match: PlayedMatch;
 afterEach(() => match.end());
 

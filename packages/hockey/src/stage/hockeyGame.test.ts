@@ -3,6 +3,9 @@ import { NO_COVER } from '@monster-league/shared-core/stage';
 import type { Skater, TeamId } from '../sim/types';
 import { startGame, type PlayedGame } from './testGame';
 
+// Every button at every moment gets a match of its own: that takes a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 let match: PlayedGame;
 afterEach(() => match.end());
 

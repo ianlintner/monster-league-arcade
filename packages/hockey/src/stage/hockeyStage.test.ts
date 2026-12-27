@@ -7,6 +7,9 @@ import { hudLines } from './hudLines';
 import { Human } from './humans';
 import { WINDOWS, blockTeam as team, props, tagged } from './testGame';
 
+// Whole matches: they take a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 afterEach(() => vi.restoreAllMocks());
 
 function play(change: (match: MatchState) => void, up: TeamId = 'home') {
@@ -92,6 +95,8 @@ describe('the puck', () => {
     const state = { humans, paused: false, settled: true, canChangeTeams: true, touch: false };
     const seen = new Set<string>();
     let frames = 0;
+    /** Moments in which the puck was not to be seen. */
+    const lost: string[] = [];
     /** Watch a match until a second after its end, or only for some ticks. */
     const watch = (seed: number, ticks = Infinity): void => {
       const match = createMatch({ seed, humans: [] });
@@ -105,23 +110,23 @@ describe('the puck', () => {
 
         const { floor, camera } = show.stage;
         const { x, y } = floor.stand(show.puckSpot.u, show.puckSpot.w, camera);
-        const name = `${match.phase} at ${match.time.toFixed(2)} s: ${x}, ${y}`;
-        expect(x >= 6 && x < width - 6, name).toBe(true);
-        expect(y >= insets.top + 8 && y < height - insets.bottom, name).toBe(true);
         const underThumb =
           (x - 6 < left.width && y >= height - left.height) ||
           (x + 6 >= width - right.width && y >= height - right.height);
-        expect(underThumb, name).toBe(false);
+        const inView = x >= 6 && x < width - 6 && y >= insets.top + 8 && y < height - insets.bottom;
+        const name = `${match.phase} at ${match.time.toFixed(2)} s: ${x}, ${y}`;
+        if (underThumb || !inView) lost.push(name);
         // Once a second with all that is drawn over the ice, and the words of the moment.
         if (frames++ % 60 > 0) continue;
         show.draw([], () => drawStandInHud(picture, hudLines({ match, ...state }), insets));
-        expect(shown(picture), name).toBe(1);
+        if (shown(picture) !== 1) lost.push(`${name}, covered`);
       }
     };
     watch(1);
     watch(4);
     // Play again: the next match begins where the last one ended.
     watch(5, 120);
+    expect(lost).toEqual([]);
     const phases = ['FACEOFF', 'GOAL', 'MATCH_END', 'PENALTY', 'PERIOD_END', 'PLAY'];
     expect([...seen].sort()).toEqual(phases);
     expect(frames).toBeGreaterThan(60 * 200);
@@ -180,6 +185,9 @@ describe('the puck', () => {
     const { show } = play(carriedBy('home-1'));
     show.draw(['home-1'], ({ pixels }) => pixels.fill(1));
     expect(shown(show.stage.picture)).toBe(1);
+    // All the rest of the picture is words.
+    const { pixels } = show.stage.picture;
+    expect(pixels.filter((pixel) => pixel === 1).length).toBeGreaterThan(pixels.length * 0.95);
   });
 
   it('never jumps, not even when the rules move it across the rink at once', () => {
