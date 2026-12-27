@@ -1,0 +1,44 @@
+/** What the stage reads from a football match. The match scene has all of it. */
+import type { Kit, SpriteBook } from '@monster-league/shared-core/stage';
+import type { LivePlay } from '../field/LivePlay';
+import type { ActorPresentationState } from '../scenes/spriteRenderer';
+import type { TeamId } from '../sim/index';
+import type { BannerKind } from '../ui/hud';
+import type { EndZone } from './fieldMarks';
+import type { HazardSpot } from './hazards';
+
+export interface MatchView {
+  readonly mode: 'PICK' | 'PRE_SNAP' | 'LIVE' | 'BANNER';
+  readonly session: { readonly possession: TeamId; readonly los: number };
+  readonly live: LivePlay | null;
+  readonly liveLos: number;
+  readonly liveElapsed: number;
+  readonly firstDownFieldX: number;
+  readonly isPassPlay: boolean;
+  readonly isKickPlay: boolean;
+  readonly windowsOpen: boolean;
+  readonly passingUntil: number;
+  readonly ballHolderId: string | null;
+  readonly highlightDefender: number;
+  readonly bannerKind: BannerKind;
+  readonly presentation: ReadonlyMap<string, ActorPresentationState>;
+  readonly ballFlight: {
+    readonly fromX: number;
+    readonly fromY: number;
+    readonly toX: number;
+    readonly toY: number;
+    readonly t: number;
+    readonly dur: number;
+    readonly style: 'LOB' | 'BULLET';
+  } | null;
+  readonly looseBall: { readonly x: number; readonly y: number } | null;
+  readonly hazardManager: { readonly hazards: readonly HazardSpot[] } | null;
+  readonly gasCloud: { readonly x: number; readonly y: number; readonly until: number } | null;
+  readonly nastySnap: { readonly shroudRemaining: number } | null;
+}
+
+export interface StageTeam {
+  readonly book: SpriteBook;
+  readonly kit: Kit;
+  readonly zone: EndZone;
+}

@@ -124,7 +124,9 @@ function hidden(placed: readonly Placed[], i: number): boolean {
   return covered.size > reach * 0.9;
 }
 
-const RING_EDGE = toPicture(0x002449);
+/** Rings on the ground: under you, and under whoever has the ball or the puck when it is not you. */
+export const RINGS = { you: toPicture(0x24ffff), carrier: toPicture(0xffdb00) } as const;
+export const RING_EDGE = toPicture(0x002449);
 /** Bodies this far below the picture can still show their heads. */
 const BELOW = 90;
 const BESIDE = 60;
@@ -239,6 +241,11 @@ export class Stage {
       item.infront?.(picture, x, y, size);
     };
     for (const one of placed) if (!one.item.onTop) body(one);
+    // Whoever has a ring and is buried in a pile shows through the others as an outline.
+    const buried = placed.map(({ item }, i) => item.ring !== undefined && hidden(placed, i));
+    placed.forEach(({ item, drawing, x, y }, i) => {
+      if (buried[i]) picture.outline(drawing.frame, x, y, item.ring!, drawing.flip);
+    });
     for (const one of placed) if (one.item.onTop) body(one);
     this.particles.draw(picture, view, camera);
     this.bursts.draw(picture, view, camera);
@@ -249,8 +256,8 @@ export class Stage {
       if (item.badge) {
         const { frame, kit } = BADGES[item.badge];
         picture.sprite(frame, x, above, kit.bands[2]!);
-      } else if (item.ring !== undefined && hidden(placed, i)) {
-        picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring));
+      } else if (buried[i]) {
+        picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring!));
       }
     });
   }

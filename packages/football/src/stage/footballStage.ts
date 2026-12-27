@@ -3,6 +3,8 @@
  * match; the same match drives the old look.
  */
 import {
+  RINGS,
+  RING_EDGE,
   Stage,
   drawText,
   textWidth,
@@ -11,68 +13,23 @@ import {
   type FollowTarget,
   type Picture,
   type PictureInsets,
-  type SpriteBook,
-  type Kit,
   type Upright,
   type PropBox,
 } from '@monster-league/shared-core/stage';
-import type { LivePlay } from '../field/LivePlay';
-import type { ActorPresentationState } from '../scenes/spriteRenderer';
-import type { BannerKind } from '../ui/hud';
 import type { TeamId } from '../sim/index';
-import { ballAt, type BallPlace } from './ball';
-import type { EndZone } from './fieldMarks';
+import { ballAt, gripOf, type BallPlace } from './ball';
+import { BallTrack, catchSpot, type Holder } from './ballTrack';
 import { FOOTBALL_LENS, Graveyard } from './graveyard';
-import { hazardPlace, type HazardSpot } from './hazards';
+import { hazardPlace } from './hazards';
+import type { MatchView, StageTeam } from './matchView';
+import { receiverBadges } from './receivers';
 import { Player, huddleSpots, lineW, spotOf, type Spot } from './players';
 import { FieldWeather } from './weather';
 
-/** What the stage reads from the match on every frame. The match scene has all of it. */
-export interface MatchView {
-  readonly mode: 'PICK' | 'PRE_SNAP' | 'LIVE' | 'BANNER';
-  readonly session: { readonly possession: TeamId; readonly los: number };
-  readonly live: LivePlay | null;
-  readonly liveLos: number;
-  readonly liveElapsed: number;
-  readonly firstDownFieldX: number;
-  readonly isPassPlay: boolean;
-  readonly isKickPlay: boolean;
-  readonly windowsOpen: boolean;
-  readonly passingUntil: number;
-  readonly ballHolderId: string | null;
-  readonly highlightDefender: number;
-  readonly bannerKind: BannerKind;
-  readonly presentation: ReadonlyMap<string, ActorPresentationState>;
-  readonly ballFlight: {
-    readonly fromX: number;
-    readonly fromY: number;
-    readonly toX: number;
-    readonly toY: number;
-    readonly t: number;
-    readonly dur: number;
-    readonly style: 'LOB' | 'BULLET';
-  } | null;
-  readonly looseBall: { readonly x: number; readonly y: number } | null;
-  readonly hazardManager: { readonly hazards: readonly HazardSpot[] } | null;
-  readonly gasCloud: { readonly x: number; readonly y: number; readonly until: number } | null;
-  readonly nastySnap: { readonly shroudRemaining: number } | null;
-}
-
-export interface StageTeam {
-  readonly book: SpriteBook;
-  readonly kit: Kit;
-  readonly zone: EndZone;
-}
-
-const RING = toPicture(0x24ffff);
 const WORD_SHADOW = toPicture(0x240024);
 const CASUALTY_RED = toPicture(0xff2449);
-const RECEIVERS = { 'WR/TE': 'A', 'RB2/WR': 'B', RB1: 'C' } as const;
-/** Yards above the grass at the top of a throw. */
-const ARC = { LOB: 7, BULLET: 2.4 } as const;
-/** Height of the ball in a runner's arm and beside a passer's head, in yards. */
-const HAND = 1.5;
-const SHOULDER = 2.9;
+/** Yards from the middle to the edge of the ring where a throw lands, and how much it closes in. */
+const CATCH_RING = { least: 0.8, more: 1.9 };
 
 export class FootballStage {
   readonly arena: Graveyard;
@@ -83,7 +40,7 @@ export class FootballStage {
   /** Team with the ball as shown; the camera cuts when it changes. */
   private offense: TeamId | null = null;
   private mode: MatchView['mode'] | null = null;
-  private ball: BallPlace = { u: 0, w: 35, lift: 0, flying: false };
+  private readonly track = new BallTrack();
   /** Casualties whose bones have flown already. */
   private readonly scattered = new WeakSet<object>();
 
@@ -117,7 +74,9 @@ export class FootballStage {
     };
 
     this.movePlayers(dt, match, los);
-    this.ball = this.findBall(dt, match, line, cut);
+    const before = this.ball;
+    this.track.update(dt, match, line, this.holder(match), cut);
+    if (match.ballFlight && before.how === 'flying') this.weather.trail(before, this.ball);
     const target = this.lookAt(match, line);
     if (cut) stage.follow.jumpTo(target);
     this.watchHazards(dt, match);
@@ -126,6 +85,11 @@ export class FootballStage {
     this.weather.blow(dt, [...this.players.values()], stage.view, stage.camera);
     arena.crowd.calmDown(dt);
     stage.move(dt, target);
+  }
+
+  /** The ball as shown. */
+  get ball(): BallPlace {
+    return this.track.place;
   }
 
   /** Everybody on the field, as shown. */
@@ -183,7 +147,14 @@ export class FootballStage {
   draw(match: MatchView): void {
     const { arena, stage } = this;
     const traps = arena.hazards.bodies(stage.time);
-    stage.draw([...traps, ...this.bodies(match), ballAt(this.ball, stage.time)]);
+    const bodies = [...traps, ...this.bodies(match), ballAt(this.ball, stage.time)];
+    stage.draw(bodies, (picture, camera) => {
+      const spot = catchSpot(match);
+      if (!spot) return;
+      const { x, y, scale } = stage.floor.stand(spot.u, spot.w, camera);
+      const reach = Math.round((CATCH_RING.least + CATCH_RING.more * spot.left) * scale);
+      picture.ring(x, y, reach, RINGS.carrier, RING_EDGE);
+    });
   }
 
   private watchHazards(dt: number, match: MatchView): void {
@@ -240,49 +211,16 @@ export class FootballStage {
     return match.windowsOpen ? 'aim' : null;
   }
 
-  private findBall(dt: number, match: MatchView, line: number, cut: boolean): BallPlace {
-    const flight = match.ballFlight;
-    if (flight) {
-      const share = Math.max(0, Math.min(1, flight.t / flight.dur));
-      return {
-        u: flight.fromY + (flight.toY - flight.fromY) * share,
-        w: line + flight.fromX + (flight.toX - flight.fromX) * share,
-        lift: HAND + 0.4 + ARC[flight.style] * 4 * share * (1 - share),
-        flying: true,
-      };
-    }
-    let goal: BallPlace = { u: 0, w: line - 0.2, lift: 0, flying: false };
-    const live = match.mode === 'LIVE' || match.mode === 'BANNER';
-    const holder = live && match.ballHolderId ? this.players.get(match.ballHolderId) : undefined;
-    if (holder) goal = { ...goal, ...this.inHands(holder) };
-    else if (match.looseBall) {
-      const spot = unprojectOldScreen(match.looseBall.x, match.looseBall.y);
-      goal = { ...goal, u: spot.y - 26.5, w: spot.x };
-    } else if (live) goal = { ...goal, u: this.ball.u, w: this.ball.w };
-    if (cut) return goal;
-    // Handed over, picked up, dropped: the ball gets there in a tenth of a second.
-    const keep = Math.exp(-dt * 22);
-    const glide = (from: number, to: number): number => to + (from - to) * keep;
-    return {
-      u: glide(this.ball.u, goal.u),
-      w: glide(this.ball.w, goal.w),
-      lift: glide(this.ball.lift, goal.lift),
-      flying: false,
-    };
-  }
-
-  /** Where a held ball is: in the drawn hand when the sheet knows it, else about there. */
-  private inHands(holder: Player): Omit<BallPlace, 'flying'> {
-    const { hold } = this.teams[holder.team].book.drawing(holder.pose, 0);
-    const w = holder.w - 0.02;
-    if (hold) {
-      const pixels = this.stage.actionScale;
-      return { u: holder.u + hold.x / pixels, w, lift: Math.max(0.2, -hold.y / pixels) };
-    }
-    const down = holder.move === 'fall' || holder.move === 'die';
-    const side = holder.facing > 4 ? -1 : 1;
-    const lift = down ? 0.3 : holder.move === 'aim' ? SHOULDER : HAND;
-    return { u: holder.u + side * 0.95, w, lift };
+  /** The player with the ball, and his hand if his drawing knows it. */
+  private holder(match: MatchView): Holder | null {
+    const player = match.ballHolderId ? this.players.get(match.ballHolderId) : undefined;
+    if (!player) return null;
+    const { hold } = this.teams[player.team].book.drawing(player.pose, 0);
+    if (!hold) return { player, hand: null };
+    const pixels = this.stage.actionScale;
+    const upright = player.move === 'aim' || player.move === 'throw';
+    const grip = gripOf(upright ? 'upright' : 'lying');
+    return { player, hand: { u: hold.x / pixels, lift: (-hold.y - grip) / pixels } };
   }
 
   /** Where the camera looks: the ball, and downfield of a passer who is still waiting. */
@@ -309,15 +247,16 @@ export class FootballStage {
     const { live } = match;
     const inPlay = match.mode === 'LIVE' || match.mode === 'PRE_SNAP';
     const defenders = live?.actors.filter((actor) => actor.side === 'DEFENSE') ?? [];
-    const steered = defenders[match.highlightDefender]?.id ?? live?.carrier.id;
+    const carrier = live?.carrier.id;
+    const steered = defenders[match.highlightDefender]?.id ?? carrier;
+    const hunted = match.mode === 'LIVE' && !match.ballFlight && carrier !== steered && carrier;
     const stamina = live?.actors.find(({ id }) => id === steered)?.stamina ?? 1;
     const shrouded = (match.nastySnap?.shroudRemaining ?? 0) > 0;
+    const badges = receiverBadges(match);
     for (const player of this.players.values()) {
       const { book, kit } = this.teams[player.team];
       const pose = player.pose;
-      const slot = player.id.slice(player.id.indexOf('-') + 1) as keyof typeof RECEIVERS;
-      const badge =
-        match.windowsOpen && !match.ballFlight && player.side === 'OFFENSE' && RECEIVERS[slot];
+      const badge = badges.get(player.id);
       yield {
         id: player.id,
         u: player.u,
@@ -326,7 +265,8 @@ export class FootballStage {
         shadow: 'body',
         drawing: (size) => book.drawing(pose, size),
         ghost: shrouded && player.side === 'DEFENSE',
-        ...(inPlay && player.id === steered ? { ring: RING, ringShare: stamina } : {}),
+        ...(inPlay && player.id === steered ? { ring: RINGS.you, ringShare: stamina } : {}),
+        ...(player.id === hunted ? { ring: RINGS.carrier } : {}),
         ...(badge ? { badge } : {}),
       };
     }

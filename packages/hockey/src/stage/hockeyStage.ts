@@ -3,6 +3,7 @@
  * attacks at the top. It never changes the match.
  */
 import {
+  RINGS,
   Stage,
   colourTable,
   drawnFrame,
@@ -29,9 +30,8 @@ export interface HockeyTeam {
   readonly gloves: number;
 }
 
-const RING = toPicture(0x24ffff);
-/** w pale rim: melts into the ice but stands out on bodies; o edge, t top, h glint, s side. */
-const PUCK_KIT = makeKit([0xdbffff, 0x000000, 0x242449, 0xffdb6d, 0x240049]);
+/** w glowing rim, so it stands out on ice, skates and shadows; o edge, t top, h glint, s side. */
+const PUCK_KIT = makeKit([0xffdb49, 0x000000, 0x242449, 0xffffb6, 0x490024]);
 const PUCK = [
   [
     '....wwwww....',
@@ -59,7 +59,7 @@ const PUCK = [
   flip: false,
 }));
 /** A shot leaves a streak on the ice, newest piece first. */
-const STREAK = [0x242449, 0x2449b6, 0x496ddb, 0x6d92ff, 0x92b6ff].map(toPicture);
+const STREAK = [0xffffdb, 0xffdb49, 0xff9224, 0xdb496d, 0xb692db].map(toPicture);
 const STREAK_STEPS = 12;
 
 /** The goal light: red on the ice around the net, on and off. */
@@ -89,6 +89,8 @@ export class HockeyStage {
   /** Where the last goal fell, and how long its light still flashes. */
   private light = { w: 0, left: 0 };
   private phase: MatchState['phase'] | null = null;
+  /** The skater with the puck. */
+  private carrier: string | null = null;
 
   constructor(art: PropBox, teams: Readonly<Record<TeamId, HockeyTeam>>, up: TeamId) {
     this.up = up;
@@ -138,6 +140,7 @@ export class HockeyStage {
     this.movePuck(dt, match, seen);
     const start = this.phase === null;
     this.phase = match.phase;
+    this.carrier = match.phase === 'PLAY' ? match.puck.carrier : null;
     const target = this.lookAt(match);
     if (start) this.stage.follow.jumpTo(target);
     this.weather.blow(dt, this.cast, this.stage.view, this.stage.camera);
@@ -267,7 +270,8 @@ export class HockeyStage {
         shadow: 'body',
         drawing: (size) => book.drawing(pose, size),
         ...skater.gear,
-        ...(skater.id === controlled ? { ring: RING } : {}),
+        ...(skater.id === this.carrier ? { ring: RINGS.carrier } : {}),
+        ...(skater.id === controlled ? { ring: RINGS.you } : {}),
       };
     }
     yield {

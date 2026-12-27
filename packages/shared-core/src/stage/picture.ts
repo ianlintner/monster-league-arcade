@@ -151,6 +151,29 @@ export class Picture {
     }
   }
 
+  /** The line around a sprite, one pixel wide, without the sprite itself. */
+  outline(frame: SpriteFrame, x: number, y: number, colour: number, flip = false): void {
+    const { width, height, pixels } = frame;
+    const solid = (column: number, row: number): boolean =>
+      column >= 0 &&
+      row >= 0 &&
+      column < width &&
+      row < height &&
+      pixels[row * width + (flip ? width - 1 - column : column)] !== 0;
+    const left = x - (flip ? width - 1 - frame.footX : frame.footX);
+    for (let row = -1; row <= height; row++) {
+      for (let column = -1; column <= width; column++) {
+        if (solid(column, row)) continue;
+        const beside =
+          solid(column - 1, row) ||
+          solid(column + 1, row) ||
+          solid(column, row - 1) ||
+          solid(column, row + 1);
+        if (beside) this.dot(left + column, y - frame.footY + row, colour);
+      }
+    }
+  }
+
   dot(x: number, y: number, colour: number): void {
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
     this.pixels[y * this.width + x] = colour;

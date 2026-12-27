@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Picture } from '@monster-league/shared-core/stage';
 import type { HazardKind } from '../field/HazardManager';
-import { FootballStage, type MatchView } from './footballStage';
+import { FootballStage } from './footballStage';
 import type { HazardSpot } from './hazards';
+import type { MatchView } from './matchView';
 import { anyProp, blockTeam, quietMatch } from './testMatch';
 
 const trap = (kind: HazardKind, extra: Partial<HazardSpot> = {}): HazardSpot => ({

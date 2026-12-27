@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { projectToScreen } from '@monster-league/shared-core';
-import { Picture, toPicture } from '@monster-league/shared-core/stage';
-import { FootballStage, type MatchView } from './footballStage';
-import { anyProp, blockTeam, quietMatch } from './testMatch';
+import { Picture, RINGS, toPicture } from '@monster-league/shared-core/stage';
+import { FootballStage } from './footballStage';
+import type { MatchView } from './matchView';
+import { anyProp, blockTeam, quietMatch, runningMatch } from './testMatch';
 
 const RED = toPicture(0xff2449);
+
+/** Where in the picture a colour shows, as pixel numbers. */
+const spotsOf = ({ stage: { picture } }: FootballStage, colour: number): number[] =>
+  [...picture.pixels.keys()].filter((at) => picture.pixels[at] === colour);
 
 function open(match: MatchView): FootballStage {
   const teams = {
@@ -44,14 +49,54 @@ describe('FootballStage', () => {
   });
 });
 
+describe('the ball', () => {
+  it.each([
+    ['you run with it, one ring', -1, false],
+    ['you hunt him, two rings', 2, true],
+  ])('shows who has it: %s', (_, highlightDefender, hunting) => {
+    const match = { ...runningMatch(), highlightDefender };
+    const show = open(match);
+    show.draw(match);
+    expect(spotsOf(show, RINGS.you).length).toBeGreaterThan(30);
+    expect(spotsOf(show, RINGS.carrier).length > 30).toBe(hunting);
+  });
+
+  it('shows on the grass where a throw comes down, closing in on the spot', () => {
+    const throwAt = (t: number) => {
+      const flight = { fromX: -5, fromY: 0, toX: 12, toY: 6, t, dur: 1, style: 'LOB' as const };
+      const match = { ...runningMatch(40), ballFlight: flight };
+      const show = open(match);
+      show.draw(match);
+      const foot = show.stage.floor.stand(6, 50 + 12, show.stage.camera);
+      const ring = spotsOf(show, RINGS.carrier);
+      expect(ring.length).toBeGreaterThan(10);
+      const across = ring.map((at) => (at % 480) - foot.x);
+      expect(Math.abs(Math.max(...across) + Math.min(...across))).toBeLessThanOrEqual(2);
+      return Math.max(...across);
+    };
+    expect(throwAt(0.1)).toBeGreaterThan(throwAt(0.8));
+  });
+
+  it('is up in the air on the way and in the hands before and after', () => {
+    const height = (extra: Partial<MatchView>): number => {
+      const match = { ...runningMatch(40), ...extra };
+      const show = open(match);
+      return show.ball.lift;
+    };
+    const flight = { fromX: -5, fromY: 0, toX: 12, toY: 6, dur: 1, style: 'LOB' as const };
+    expect(height({})).toBeLessThan(4);
+    expect(height({ ballFlight: { ...flight, t: 0.5 } })).toBeGreaterThan(6);
+    expect(height({ ballFlight: { ...flight, t: 1 } })).toBeLessThan(4);
+  });
+});
+
 describe('a casualty', () => {
   /** The match hands over the spot in the pixels of the old look. */
   const fallenAt = (x: number, y: number, ttl = 2) => {
     const spot = projectToScreen(10 + x, 26.5 + y);
     return [{ x: spot.x, y: spot.y, ttl, label: 'LURCH LIQUIDATED!' }];
   };
-  const reds = ({ stage: { picture } }: FootballStage): number[] =>
-    [...picture.pixels.keys()].filter((at) => picture.pixels[at] === RED);
+  const reds = (show: FootballStage): number[] => spotsOf(show, RED);
 
   it('is named where it fell', () => {
     const match = quietMatch({ los: 30 });

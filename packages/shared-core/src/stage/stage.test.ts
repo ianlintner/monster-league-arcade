@@ -99,6 +99,18 @@ describe('Stage', () => {
     expect(count(show([me, ...crowd]), 0, 50).above).toBeGreaterThan(8);
   });
 
+  it('shows his outline through the bodies that hide him, and only then', () => {
+    const me = body('me', 0, 50, { ring: RING });
+    const crowd = [body('a', -1.2, 48.4), body('b', 1.3, 48.6)];
+    const beside = (bodies: readonly Upright[]): number | undefined => {
+      const { stage, picture } = show(bodies);
+      const foot = stage.floor.stand(0, 50, stage.camera);
+      return picture.pixels[(foot.y - 20) * picture.width + foot.x - block.footX - 1];
+    };
+    expect(beside([me, ...crowd])).toBe(RING);
+    expect(beside([me])).toBe(GROUND);
+  });
+
   it('does not point when others are only behind or beside him', () => {
     const me = body('me', 0, 50, { ring: RING });
     const others = [body('a', -1, 53), body('b', 6, 49), body('c', -7, 50)];

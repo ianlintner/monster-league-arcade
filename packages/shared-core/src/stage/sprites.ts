@@ -105,6 +105,23 @@ export function shrinkFrame(frame: SpriteFrame, factor: number, outline = 1): Sp
   };
 }
 
+/** The same drawing with a line of `colour` all around it, so it stands out on anything. */
+export function rimmed(frame: SpriteFrame, colour: number): SpriteFrame {
+  const [width, height] = [frame.width + 2, frame.height + 2];
+  const pixels = new Uint8Array(width * height);
+  const own = (x: number, y: number): number =>
+    x < 1 || y < 1 || x > frame.width || y > frame.height
+      ? 0
+      : frame.pixels[(y - 1) * frame.width + x - 1]!;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const beside = own(x - 1, y) || own(x + 1, y) || own(x, y - 1) || own(x, y + 1);
+      pixels[y * width + x] = own(x, y) || (beside && colour);
+    }
+  }
+  return { width, height, footX: frame.footX + 1, footY: frame.footY + 1, pixels };
+}
+
 /** Build a frame from a drawing in letters; the foot point is the middle of the lowest row. */
 export function drawnFrame(
   rows: readonly string[],

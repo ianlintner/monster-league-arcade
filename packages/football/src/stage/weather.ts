@@ -59,6 +59,24 @@ const BONES: ParticleKind = {
   lies: true,
 };
 
+/** The bright line a thrown ball draws. */
+const TRAIL: ParticleKind = {
+  colours: colours(0xffffdb, 0xffdb6d, 0xdb9249, 0x924924),
+  life: [0.14, 0.26],
+  fall: 0,
+  drag: 1,
+  sway: 0,
+  size: 2,
+  lies: false,
+};
+
+/** A spot above the field. */
+interface InAir {
+  readonly u: number;
+  readonly w: number;
+  readonly lift: number;
+}
+
 export class FieldWeather {
   private readonly particles: Particles;
   private readonly random = randomSource(7);
@@ -101,6 +119,15 @@ export class FieldWeather {
     for (let i = 0; i < amount; i++) {
       const [u, w] = [camera.u + (this.random() - 0.5) * 44, camera.w + this.random() * 30];
       this.particles.add(EMBER, 1, { u, w, z: this.random() * 6, vz: 1, spread: 1 });
+    }
+  }
+
+  /** A thrown ball leaves a short bright trail on the way it just came. */
+  trail(from: InAir, to: InAir): void {
+    for (const share of [0, 0.5]) {
+      const between = (a: number, b: number): number => a + (b - a) * share;
+      const [u, w] = [between(from.u, to.u), between(from.w, to.w)];
+      this.particles.add(TRAIL, 1, { u, w, z: between(from.lift, to.lift) + 0.5 });
     }
   }
 

@@ -6,7 +6,10 @@ import {
   type PropBox,
   type SpriteFrame,
 } from '@monster-league/shared-core/stage';
-import type { MatchView, StageTeam } from './footballStage';
+import { LivePlay } from '../field/LivePlay';
+import { buildLivePlayInput } from '../field/fieldMapper';
+import { GameSession } from '../sim/index';
+import type { MatchView, StageTeam } from './matchView';
 
 function block(width: number, height: number): SpriteFrame {
   const pixels = new Uint8Array(width * height).fill(1);
@@ -55,3 +58,20 @@ export const quietMatch = ({
   gasCloud: null,
   nastySnap: null,
 });
+
+/** A pass play at the snap: the quarterback of the home team has the ball at `los`. */
+export function runningMatch(los = 40): MatchView {
+  const session = new GameSession({ seed: 5, homeFaction: 'REAPERS', awayFaction: 'DEADSKINS' });
+  session.coinToss('home');
+  session.kickoff({ touchback: true });
+  session.los = los;
+  const live = new LivePlay(buildLivePlayInput(session, 'QUICK_SLANTS', 'BONE_CRUSH_BASE', 7));
+  const { possession } = session;
+  return {
+    ...quietMatch({ los, possession }),
+    mode: 'LIVE',
+    live,
+    isPassPlay: true,
+    ballHolderId: live.carrier.id,
+  };
+}
