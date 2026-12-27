@@ -4,9 +4,11 @@
  * sprite sheets for every skater and goalie.
  *
  * Input is keyboard + pointer + touch: see `inputModel.ts` for the pure state
- * and this class for the page wiring. Held keys scope to the rink (cleared on
- * blur or leave); a pointer steers only while it is held; the page's touch
- * pads send the same orders through the debug handle.
+ * and `rinkInputWiring.ts` for the page wiring. Gameplay keys apply only while
+ * the rink slot owns focus and never when the event came from an interactive
+ * control, so Tab, Space on a button and the mute/CRT/hub controls keep their
+ * native behaviour. Held keys clear on blur; a pointer steers only while it is
+ * held; the page's touch pads send the same orders through the debug handle.
  */
 import * as Phaser from 'phaser';
 import { assetUrl } from '@monster-league/shared-core';
@@ -22,8 +24,11 @@ import { HockeyEffects } from './hockeyEffects';
 import { HockeyAudio } from './hockeyAudio';
 import type { HockeyAudioSink } from './hockeyAudio';
 import { runBench } from './bench';
-import { applyHumanKey, clearHeld, emptyHumanInput, moveVector } from './inputModel';
+import { clearHeld, emptyHumanInput, moveVector, applyHumanKey } from './inputModel';
 import type { HumanInputState } from './inputModel';
+import { wireRinkInput } from './rinkInputWiring';
+import type { RinkKeyWiring } from './rinkInputWiring';
+import { FrameRecorder } from './frameRecorder';
 import { bannerText, formatClock, scoreKey, scoreSnapshot } from './scoreboard';
 import type { ScoreSnapshot } from './scoreboard';
 import type { HockeyDebugHandle } from './debugHandle';
@@ -74,6 +79,8 @@ export class RinkScene extends Phaser.Scene {
   private inputState: HumanInputState = emptyHumanInput();
   private lastScoreKey = '';
   private selectedRole = 0;
+  private keys?: RinkKeyWiring;
+  private readonly frames = new FrameRecorder();
 
   constructor(options: HockeySceneOptions = {}) {
     super('frozen-crypt-rink');
@@ -81,20 +88,6 @@ export class RinkScene extends Phaser.Scene {
     this.cameraFrame = cameraForPuck({ x: 0, y: 0 });
   }
 
-  private readonly onBlur = (): void => {
-    clearHeld(this.inputState);
-  };
-  private readonly onKeyDown = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!applyHumanKey(this.inputState, e.code, true)) return;
-    e.preventDefault();
-  };
-  private readonly onKeyUp = (e: KeyboardEvent): void => {
-    if (applyHumanKey(this.inputState, e.code, false)) e.preventDefault();
-  };
-  private readonly onVisibility = (): void => {
-    if (document.hidden) this.onBlur();
-  };
   private readonly onMotion = (): void => {
     this.setReducedMotion(this.prefersReduced());
   };
@@ -114,14 +107,14 @@ export class RinkScene extends Phaser.Scene {
     }
     this.load.start();
 
-    // Keyboard: the page owns the window listeners so the rink never steals a
-    // Tab from the chrome, and held keys are dropped on blur / visibility loss.
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', this.onBlur);
-    document.addEventListener('visibilitychange', this.onVisibility);
+    // Keyboard: window listeners, but scoped to the focusable rink slot and
+    // never applied to interactive controls (Tab/Space on buttons stay native).
+    this.keys = wireRinkInput(this.game.canvas?.parentElement ?? null, this.inputState, () => {
+      /* held state is read on the next tick; nothing else to do here */
+    });
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     motion?.addEventListener?.('change', this.onMotion);
+    this.frames.start();
 
     // Pointer/touch: a press steers only while it is held; release and cancel
     // both clear it. Phaser gives the pointer in logical canvas coordinates.
@@ -139,13 +132,11 @@ export class RinkScene extends Phaser.Scene {
 
   /** Remove every listener this scene added to the page. */
   private detach(): void {
-    window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
-    window.removeEventListener('blur', this.onBlur);
-    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.keys?.detach();
     window
       .matchMedia?.('(prefers-reduced-motion: reduce)')
       .removeEventListener?.('change', this.onMotion);
+    this.frames.stop();
     this.game.canvas?.removeEventListener('pointercancel', this.onPointerUp);
     clearHeld(this.inputState);
   }
@@ -159,6 +150,7 @@ export class RinkScene extends Phaser.Scene {
     this.effects = new HockeyEffects(this, VIEW.width, VIEW.height, {
       reducedMotion: this.reduced,
     });
+    this.setReducedMotion(this.reduced);
     this.audio = new HockeyAudio(this.options.audioSink ?? null);
 
     for (const p of this.match.players) {
@@ -218,9 +210,25 @@ export class RinkScene extends Phaser.Scene {
           carrier: this.match.puck.carrier,
         },
         puckScreen: { ...this.puckScreen() },
+        /** The skater the human controls and its screen position (for input tests). */
+        controlled: (() => {
+          const c = this.controlledSkater();
+          return {
+            id: c.id,
+            x: c.x,
+            y: c.y,
+            screen: worldToScreen(c, this.cameraFrame),
+            steer: this.inputState.steer ? { ...this.inputState.steer } : null,
+          };
+        })(),
         puckRadiusPx: this.puckDot.radius * this.scaleFactor(),
+        puckDiameterPx: this.puckDot.radius * 2 * this.scaleFactor(),
         frame: { ...this.cameraFrame },
         frameMs: [...this.frameTimes],
+        pageFrames: this.frames.snapshot().frames,
+        pageFrameMs: this.frames.snapshot().intervals,
+        rinkFocused: this.keys?.isFocused() ?? false,
+        reducedMotion: this.reduced,
       }),
       advance: (ticks: number) => {
         for (let i = 0; i < ticks; i++) this.tickSim();
@@ -255,7 +263,7 @@ export class RinkScene extends Phaser.Scene {
       setReducedMotion: (on: boolean) => this.setReducedMotion(on),
       bench: (ticks: number) => {
         const id = this.controlledSkater().id;
-        const result = runBench<InputFrame>(
+        return runBench<InputFrame>(
           ticks,
           () => ({ move: {}, pass: [], shoot: [], check: [], turbo: [] }),
           (frame, i) => {
@@ -271,7 +279,6 @@ export class RinkScene extends Phaser.Scene {
           },
           () => this.render(1 / 60),
         );
-        return result;
       },
       press: (order, down) => {
         // Turbo is a hold; the others are one-shot orders that fire on the next tick.
@@ -286,12 +293,20 @@ export class RinkScene extends Phaser.Scene {
         applyHumanKey(this.inputState, code, down);
       },
       score: () => scoreSnapshot(this.match),
+      resetFrameStats: () => this.frames.reset(),
+      flashAlpha: () => this.effects.flashAlpha(),
+      advanceEffects: (seconds: number) => {
+        const step = 1 / 60;
+        for (let t = 0; t < seconds; t += step) this.effects.update(step);
+      },
     };
   }
 
   private setReducedMotion(on: boolean): void {
     this.reduced = on;
-    this.effects.setReducedMotion(on);
+    // The effects object only exists after the sprite sheets load; a media
+    // query change can land before then, so guard and re-sync in build().
+    this.effects?.setReducedMotion(on);
   }
 
   /** Canvas CSS pixels per logical canvas pixel. */

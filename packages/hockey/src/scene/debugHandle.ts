@@ -15,6 +15,8 @@ export interface HockeyDebugHandle {
     endReason: string | null;
     puck: { x: number; y: number; state: string; carrier: string | null };
     puckScreen: Vec;
+    /** The controlled skater and its screen position, plus any held steer target. */
+    controlled: { id: string; x: number; y: number; screen: Vec; steer: Vec | null };
     puckRadiusPx: number;
     frame: CameraFrame;
     frameMs: number[];
@@ -37,4 +39,10 @@ export interface HockeyDebugHandle {
   key(code: string, down: boolean): void;
   /** Current displayed score/clock. */
   score(): ScoreSnapshot;
+  /** Drop collected rAF samples so a scripted minute measures only its own frames. */
+  resetFrameStats(): void;
+  /** Current goal-flash rectangle alpha (fill alpha and object alpha). */
+  flashAlpha(): { fill: number; alpha: number };
+  /** Advance visual effects only (no sim) for tests/screenshots. */
+  advanceEffects(seconds: number): void;
 }

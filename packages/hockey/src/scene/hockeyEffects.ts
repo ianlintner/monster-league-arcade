@@ -97,6 +97,11 @@ export class HockeyEffects {
     this.flash.setFillStyle(0xffe08a, this.opts.reducedMotion ? 0.18 : 0.7);
   }
 
+  /** Snapshot of the goal-flash rectangle (fill alpha of the rect, object alpha). */
+  flashAlpha(): { fill: number; alpha: number } {
+    return { fill: this.flash?.fillAlpha ?? 0, alpha: this.flash?.alpha ?? 0 };
+  }
+
   /** React to a sim event with the matching juice. Screen positions are already resolved. */
   onEvent(event: SimEvent, puckScreen: Vec, goalScreen: Vec): void {
     switch (event.kind) {

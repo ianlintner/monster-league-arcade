@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { applyHumanKey, clearHeld, emptyHumanInput, moveVector, RINK_KEYS } from './inputModel';
+import {
+  applyHumanKey,
+  clearHeld,
+  emptyHumanInput,
+  isInteractiveTarget,
+  moveVector,
+  ownsRinkKey,
+  RINK_KEYS,
+} from './inputModel';
 
 describe('hockey input model', () => {
   it('a released pointer never steers, and keyboard takes over', () => {
@@ -22,19 +30,52 @@ describe('hockey input model', () => {
     expect(moveVector(st, { x: 400, y: 200 })).toEqual({ x: 0, y: -1 });
   });
 
-  it('held keys clear on blur and the rink never owns Tab-adjacent page keys', () => {
+  it('never owns Tab or the mute key; Q and E cycle skaters only when the rink is focused', () => {
     const st = emptyHumanInput();
     expect(applyHumanKey(st, 'KeyM', true)).toBe(false);
-    expect(applyHumanKey(st, 'Tab', true)).toBe(true);
-    expect(st.cycle).toBe(1);
-    expect(applyHumanKey(st, 'KeyQ', true)).toBe(true);
-    expect(st.cycle).toBe(0);
-    expect(RINK_KEYS.has('KeyM')).toBe(false);
+    expect(applyHumanKey(st, 'Tab', true)).toBe(false);
+    expect(RINK_KEYS.has('Tab')).toBe(false);
+    // Tab is a page key: focus moves, the rink never latches a cycle from it.
+    expect(ownsRinkKey('Tab', true, null)).toBe(false);
+    // With the rink focused, Q/E cycle skaters.
+    expect(ownsRinkKey('KeyQ', true, null)).toBe(true);
+    expect(ownsRinkKey('KeyE', true, null)).toBe(true);
+    applyHumanKey(st, 'KeyQ', true);
+    expect(st.cycle).toBe(-1);
+    applyHumanKey(st, 'KeyE', true);
+    expect(st.cycle).toBe(-1);
+    expect(st.pass).toBe(true);
+  });
+
+  it('keeps keys scoped: unfocused rink or a focused control never yields gameplay keys', () => {
+    // Not focused: every gameplay key passes through to the page.
+    for (const code of ['ArrowUp', 'Space', 'KeyE', 'ShiftLeft', 'KeyQ']) {
+      expect(ownsRinkKey(code, false, null)).toBe(false);
+    }
+    // A key event from an interactive control is never the rink's, even if focused.
+    const button = document.createElement('button');
+    const link = document.createElement('a');
+    link.href = '/';
+    const plain = document.createElement('div');
+    expect(isInteractiveTarget(button)).toBe(true);
+    expect(isInteractiveTarget(link)).toBe(true);
+    expect(isInteractiveTarget(plain)).toBe(false);
+    expect(ownsRinkKey('Space', true, button)).toBe(false);
+    expect(ownsRinkKey('Tab', true, button)).toBe(false);
+    // Focused rink with no interactive target: gameplay keys are owned.
+    expect(ownsRinkKey('Space', true, plain)).toBe(true);
+  });
+
+  it('held keys clear on blur', () => {
+    const st = emptyHumanInput();
     applyHumanKey(st, 'ShiftLeft', true);
     applyHumanKey(st, 'Space', true);
+    applyHumanKey(st, 'ArrowLeft', true);
     clearHeld(st);
     expect(st.turbo).toBe(false);
     expect(st.shoot).toBe(false);
+    expect(st.left).toBe(false);
+    expect(st.keys.size).toBe(0);
     expect(moveVector(st, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
   });
 

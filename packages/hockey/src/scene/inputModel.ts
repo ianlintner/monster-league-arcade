@@ -2,10 +2,16 @@
  * Pure input model for the hockey scene: the keyboard codes the rink owns,
  * the held state applied on keydown/keyup, the move vector, and clearing on
  * blur. Kept away from Phaser so tests can drive it directly.
+ *
+ * Key ownership is scoped, not global: gameplay keys apply only while the rink
+ * itself owns focus (the canvas slot has tabindex="0"), and events whose target
+ * is an interactive control are never captured. Tab is NOT a rink key — the page
+ * chrome (hub link, CRT, mute, touch pads) stays reachable by keyboard, and
+ * Q / E cycle skaters instead.
  */
 import type { Vec } from '../sim/types';
 
-/** Logical key codes the rink owns. Every other key passes through to the page. */
+/** Logical key codes the rink owns while it has focus. Every other key passes through. */
 export const RINK_KEYS: ReadonlySet<string> = new Set([
   'KeyA',
   'KeyD',
@@ -16,12 +22,36 @@ export const RINK_KEYS: ReadonlySet<string> = new Set([
   'Space',
   'ShiftLeft',
   'ShiftRight',
-  'Tab',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
   'ArrowRight',
 ]);
+
+/** Controls with their own native keyboard behaviour (Enter/Space click, typing). */
+const INTERACTIVE_SELECTOR =
+  'input, textarea, select, button, a[href], summary, [role="button"], [role="link"], [contenteditable=""], [contenteditable="true"]';
+
+/** True when a key event originated in a control that handles its own keys. */
+export function isInteractiveTarget(target: EventTarget | null): boolean {
+  const el = target as (HTMLElement & { closest?: (s: string) => Element | null }) | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  return el.isContentEditable === true || el.closest(INTERACTIVE_SELECTOR) !== null;
+}
+
+/**
+ * The single decision used by the scene for both keydown and keyup: should the
+ * rink treat this event as a gameplay key? The rink must own focus
+ * (`rinkFocused`) and the event must not come from an interactive control (so
+ * Space/Enter on a focused button still click it and never queue a shot).
+ */
+export function ownsRinkKey(
+  code: string,
+  rinkFocused: boolean,
+  target: EventTarget | null,
+): boolean {
+  return rinkFocused && !isInteractiveTarget(target) && RINK_KEYS.has(code);
+}
 
 /** One tick's worth of the human's commands, drained by the scene each tick. */
 export interface HumanInputState {
@@ -58,9 +88,10 @@ export function emptyHumanInput(): HumanInputState {
 }
 
 /**
- * Apply one keydown/keyup to the input state. Returns true when the rink owns
- * the key (so the caller can preventDefault). Edges (shoot/pass/check/cycle)
+ * Apply one keydown/keyup to the input state. Returns true when the key is a
+ * rink key (so the caller can preventDefault). Edges (shoot/pass/check/cycle)
  * latch on keydown only; movement and turbo follow what is physically held.
+ * This does not decide focus: callers gate on `ownsRinkKey` first.
  */
 export function applyHumanKey(st: HumanInputState, code: string, down: boolean): boolean {
   if (!RINK_KEYS.has(code)) return false;
@@ -77,7 +108,6 @@ export function applyHumanKey(st: HumanInputState, code: string, down: boolean):
     if (code === 'Space') st.shoot = true;
     else if (code === 'KeyE') st.pass = true;
     else if (code === 'ShiftLeft' || code === 'ShiftRight') st.check = true;
-    else if (code === 'Tab') st.cycle += 1;
     else if (code === 'KeyQ') st.cycle -= 1;
   }
   return true;

@@ -651,6 +651,15 @@ body.gsn-hockey-live .gsn-canvas-bezel {
   padding: 6px;
   border-width: 3px;
 }
+/* The rink slot is focusable (tabindex="0") so gameplay keys are scoped to it
+   and never stolen from the chrome. Focus is drawn as a ring on the bezel. */
+body.gsn-hockey-live .gsn-canvas-bezel:focus {
+  outline: none;
+}
+body.gsn-hockey-live .gsn-canvas-bezel:focus-visible {
+  outline: 2px solid var(--gsn-spectral-cyan);
+  outline-offset: 2px;
+}
 body.gsn-hockey-live .gsn-banner:empty,
 body.gsn-hockey-live .gsn-banner {
   margin: 0;
@@ -709,6 +718,8 @@ body.gsn-hockey-live .gsn-control-bar {
   body.gsn-hockey-live .gsn-toolbar .gsn-btn {
     padding: 3px 6px;
     font-size: 9px;
+    line-height: 1.2;
+    min-height: 0;
   }
   body.gsn-hockey-live .gsn-scorebug {
     margin-bottom: 2px;
@@ -717,8 +728,13 @@ body.gsn-hockey-live .gsn-control-bar {
   }
   body.gsn-hockey-live .gsn-preview-notice {
     margin: 0 0 2px;
-    padding: 2px 6px;
+    padding: 1px 6px;
     font-size: 9px;
+    line-height: 1.25;
+    /* One line on a phone-landscape fold: the notice must not eat rink height. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   body.gsn-hockey-live .gsn-stage {
     margin: 0 auto 2px;
@@ -729,6 +745,16 @@ body.gsn-hockey-live .gsn-control-bar {
   }
   body.gsn-hockey-live .gsn-control-bar {
     display: none;
+  }
+  body.gsn-hockey-live .gsn-touch-pads {
+    grid-auto-rows: 38px;
+    gap: 4px;
+    margin-top: 2px;
+    padding-bottom: max(2px, env(safe-area-inset-bottom));
+  }
+  body.gsn-hockey-live .gsn-touchpad {
+    font-size: 10px;
+    line-height: 1;
   }
 }
 

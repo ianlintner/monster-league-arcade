@@ -79,15 +79,20 @@ let game: ReturnType<typeof bootHockey> | null = null;
 /** Height the controls below the rink need to stay on screen at this viewport. */
 function reserveBelow(): number {
   // Measured, not guessed: whatever the control bar / touch pads actually take
-  // below the bezel plus the page's bottom padding.
+  // below the bezel plus the page's bottom padding. A hidden element reports a
+  // zero rect, so display:none costs nothing here.
   const padsEl = document.querySelector<HTMLElement>('[data-testid="touch-pads"]');
   const barEl = document.querySelector<HTMLElement>('[data-testid="control-bar"]');
-  const padsH = padsWanted() && padsEl ? padsEl.getBoundingClientRect().height + 6 : 0;
+  const padsH =
+    padsEl && getComputedStyle(padsEl).display !== 'none'
+      ? padsEl.getBoundingClientRect().height
+      : 0;
   const barH =
     barEl && getComputedStyle(barEl).display !== 'none' ? barEl.getBoundingClientRect().height : 0;
   const chromeEl = document.querySelector('.gsn-chrome');
   const bottomPad = chromeEl ? parseFloat(getComputedStyle(chromeEl).paddingBottom) || 0 : 0;
-  return padsH + barH + bottomPad + 10;
+  // Small margins between stage, banner and pads.
+  return padsH + barH + bottomPad + 12;
 }
 
 /** Size the canvas to one 16:9 box from the space left in the viewport. */
@@ -129,6 +134,13 @@ let refreshing = false;
 if (host) {
   const render = mountScorebug(scorebug);
   render({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
+  // The rink slot (the bezel around the canvas) is the page's gameplay focus
+  // target. Wire it before boot so Phaser's parent element is already the
+  // focusable slot; clicking or tapping the rink focuses it, and gameplay keys
+  // apply only while it has focus (buttons keep their own Space/Enter/Tab).
+  host.setAttribute('tabindex', '0');
+  host.dataset.hockeyFocus = 'rink';
+  host.addEventListener('pointerdown', () => host.focus({ preventScroll: true }));
   game = bootHockey(host, {
     config: cfg,
     audioSink: audio,
