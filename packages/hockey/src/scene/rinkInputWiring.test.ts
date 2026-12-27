@@ -1,98 +1,126 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyHumanInput } from './inputModel';
-import { wireRinkInput } from './rinkInputWiring';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InputManager } from '@monster-league/shared-core';
+import { createHockeyInput } from './inputModel';
+import { wireRinkInput, type RinkInputWiring } from './rinkInputWiring';
 
-/** Dispatch a bubbling key event from the given target (window listeners see it). */
-function key(target: EventTarget, type: 'keydown' | 'keyup', code: string): KeyboardEvent {
-  const e = new KeyboardEvent(type, { code, bubbles: true, cancelable: true });
-  target.dispatchEvent(e);
-  return e;
-}
-
-describe('wireRinkInput', () => {
+describe('the rink on the page', () => {
   let host: HTMLElement;
   let button: HTMLButtonElement;
+  let input: InputManager;
+  let wiring: RinkInputWiring;
+  const onRelease = vi.fn();
+  const onPressOutside = vi.fn();
 
   beforeEach(() => {
     document.body.replaceChildren();
     host = document.createElement('div');
-    host.id = 'game';
     button = document.createElement('button');
-    button.dataset.testid = 'mute-toggle';
     document.body.append(host, button);
+    onRelease.mockReset();
+    onPressOutside.mockReset();
+    input = createHockeyInput(1);
+    wiring = wireRinkInput({ host, input, onRelease, onPressOutside });
   });
+  afterEach(() => wiring.detach());
 
-  it('does not own a keydown while the rink slot is unfocused', () => {
-    const input = emptyHumanInput();
-    const wiring = wireRinkInput(host, input, () => {});
-    const e = key(document.body, 'keydown', 'Space');
-    expect(e.defaultPrevented).toBe(false);
-    expect(input.shoot).toBe(false);
-    wiring.detach();
-  });
+  function key(type: 'keydown' | 'keyup', code: string, more: KeyboardEventInit = {}) {
+    const e = new KeyboardEvent(type, { code, bubbles: true, cancelable: true, ...more });
+    (document.activeElement ?? document.body).dispatchEvent(e);
+    return e;
+  }
 
-  it('latches a keydown while focused and releases it even after focus moves to a control', () => {
-    const input = emptyHumanInput();
-    const held = vi.fn();
-    const wiring = wireRinkInput(host, input, held);
+  it('play keys count only while the rink has the focus', () => {
+    expect(key('keydown', 'Space').defaultPrevented).toBe(false);
+    expect(input.poll(0).pressed.A).toBe(false);
     host.focus();
-    const down = key(host, 'keydown', 'Space');
-    expect(down.defaultPrevented).toBe(true);
-    expect(input.shoot).toBe(true);
-    expect(input.keys.has('Space')).toBe(true);
-    expect(held).toHaveBeenCalledTimes(1);
-
-    // Tab to the mute button (focusout clears held on a real focus move; in
-    // jsdom the element stays in input.keys unless focusout fires, so fire it
-    // to model the browser then simulate a still-held key released over it).
+    expect(wiring.isFocused()).toBe(true);
+    expect(key('keydown', 'Space').defaultPrevented).toBe(true);
+    expect(input.poll(0).pressed.A).toBe(true);
+    key('keyup', 'Space');
+    // A button keeps its own Space, before and after.
     button.focus();
-    input.keys.add('Space');
-    input.shoot = true;
-    const up = key(button, 'keyup', 'Space');
-    // The release is owned: the latched key is cleared and the event stopped
-    // from doing anything else, regardless of where focus went. (`shoot` is a
-    // one-shot edge drained by the next sim tick, so it stays latched.)
-    expect(up.defaultPrevented).toBe(true);
-    expect(input.keys.has('Space')).toBe(false);
-    wiring.detach();
+    expect(key('keydown', 'Space').defaultPrevented).toBe(false);
+    expect(input.poll(0)).toMatchObject({ pressed: { A: false }, buttons: { A: false } });
   });
 
-  it('never touches a keyup the rink did not latch (Space on a focused button)', () => {
-    const input = emptyHumanInput();
-    const wiring = wireRinkInput(host, input, () => {});
-    button.focus();
-    const down = key(button, 'keydown', 'Space');
-    const up = key(button, 'keyup', 'Space');
-    expect(down.defaultPrevented).toBe(false);
-    expect(up.defaultPrevented).toBe(false);
-    expect(input.keys.size).toBe(0);
-    wiring.detach();
-  });
-
-  it('clears held input on focusout and blur, and drops the slot pointerdown on detach', () => {
-    const input = emptyHumanInput();
-    const wiring = wireRinkInput(host, input, () => {});
+  it('one press is one order, however long the key repeats', () => {
     host.focus();
-    key(host, 'keydown', 'ArrowUp');
-    expect(input.up).toBe(true);
-    host.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    expect(input.up).toBe(false);
+    for (const [code, order] of [
+      ['Space', 'A'],
+      ['KeyE', 'B'],
+      ['ShiftLeft', 'C'],
+      ['KeyQ', 'SWITCH'],
+    ] as const) {
+      key('keydown', code);
+      expect(input.poll(0).pressed[order], code).toBe(true);
+      for (let i = 0; i < 5; i++) {
+        key('keydown', code, { repeat: true });
+        expect(input.poll(0).pressed[order], `${code} repeated`).toBe(false);
+        expect(input.poll(0).buttons[order], `${code} is still held`).toBe(true);
+      }
+      key('keyup', code);
+    }
+  });
 
-    key(host, 'keydown', 'ArrowUp');
+  it('pause works wherever the focus is, but Ctrl+P still prints', () => {
+    button.focus();
+    expect(key('keydown', 'KeyP').defaultPrevented).toBe(true);
+    expect(input.poll(0).pressed.START).toBe(true);
+    key('keyup', 'KeyP');
+    host.focus();
+    expect(key('keydown', 'KeyP', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(input.poll(0).pressed.START).toBe(false);
+  });
+
+  it('losing the focus lets go of keys, and only of keys', () => {
+    host.focus();
+    key('keydown', 'ShiftLeft');
+    key('keydown', 'ArrowUp');
+    input.setTouch(0, 'TURBO', true);
+    button.focus();
+    expect(input.poll(0)).toMatchObject({ y: 0, buttons: { C: false, TURBO: true } });
+    expect(onRelease).not.toHaveBeenCalled();
+    // A key let go over there is let go here too.
+    host.focus();
+    key('keydown', 'ArrowUp');
+    button.focus();
+    key('keyup', 'ArrowUp');
+    host.focus();
+    expect(input.poll(0).y).toBe(0);
+  });
+
+  it('lets go of everything when nobody is looking', () => {
     window.dispatchEvent(new Event('blur'));
-    expect(input.up).toBe(false);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(onRelease).toHaveBeenCalledTimes(2);
+    hidden.mockRestore();
+  });
 
-    // pointerdown on the slot focuses it
-    host.focus();
-    host.blur();
-    host.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  it('a press on the rink focuses it; one outside ends a lost drag, a second finger does not', () => {
+    const press = (target: Element, isPrimary: boolean) =>
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary }));
+    press(host, true);
     expect(document.activeElement).toBe(host);
+    expect(onPressOutside).not.toHaveBeenCalled();
+    press(button, false);
+    expect(onPressOutside).not.toHaveBeenCalled();
+    press(button, true);
+    expect(onPressOutside).toHaveBeenCalledTimes(1);
+  });
 
-    // after detach the wiring's own pointerdown listener is gone: blurring and
-    // pressing again does not focus the slot through it
+  it('leaves nothing behind', () => {
+    host.focus();
     wiring.detach();
+    key('keydown', 'Space');
+    expect(input.poll(0).pressed.A).toBe(false);
     host.blur();
     host.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(document.activeElement).not.toBe(host);
+    window.dispatchEvent(new Event('blur'));
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));
+    expect(onRelease).not.toHaveBeenCalled();
+    expect(onPressOutside).not.toHaveBeenCalled();
   });
 });

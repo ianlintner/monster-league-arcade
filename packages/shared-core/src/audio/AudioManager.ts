@@ -1,5 +1,6 @@
 import { GenesisSynth, type BgmTrackId, type SfxId } from './GenesisSynth';
 import { resolveVoiceClip, type VoiceClipId } from './voiceManifest';
+import { safeStorage } from '../storage';
 
 export const AUDIO_STORAGE_KEY = 'monster-league:audio:v1';
 
@@ -50,14 +51,6 @@ export interface AudioManagerOptions {
   raf?: (cb: FrameRequestCallback) => number;
   cancelRaf?: (id: number) => void;
   getGamepads?: () => ReadonlyArray<Gamepad | null>;
-}
-
-function safeStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 function defaultCreateContext(): AudioContext | null {
@@ -151,7 +144,7 @@ export class AudioManager {
   };
 
   constructor(opts: AudioManagerOptions = {}) {
-    this.storage = opts.storage === undefined ? safeStorage() : opts.storage;
+    this.storage = opts.storage === undefined ? safeStorage : opts.storage;
     this.createContext = opts.createContext ?? defaultCreateContext;
     this.playClipImpl = opts.playClip ?? defaultPlayClip;
     this.seed = opts.seed;

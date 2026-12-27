@@ -91,6 +91,20 @@ describe('check contact, net crossing and post cooldown', () => {
     for (let i = 0; i < 120 && state.phase === 'PLAY'; i++)
       step(state, { move: { 'home-0': { x: 1, y: 0 } } });
     expect(state.stats.goals.home).toBe(1);
+    // Carried in or shot, a goal is one shot on goal.
+    expect(state.stats.shots.home).toBe(1);
+  });
+  it('a goal from a shot counts that shot once', () => {
+    const state = createMatch({ seed: 52, humans: ['home'] });
+    firstPlay(state);
+    const shooter = state.players.find((p) => p.id === 'home-0')!;
+    state.players = [shooter];
+    Object.assign(shooter, { x: 80, y: 0, vx: 0, vy: 0 });
+    Object.assign(state.puck, { state: 'CARRIED', carrier: shooter.id, x: 82.6, y: 0 });
+    step(state, { move: {}, shoot: [shooter.id] });
+    for (let i = 0; i < 60 && state.phase === 'PLAY'; i++) step(state);
+    expect(state.stats.goals.home).toBe(1);
+    expect(state.stats.shots.home).toBe(1);
   });
   it('a loose puck already past the line does not score, but one crossing from the front does', () => {
     const state = createMatch({ seed: 53, humans: ['home'] });

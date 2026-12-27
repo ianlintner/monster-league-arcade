@@ -28,6 +28,7 @@ export const EVENT_CUES: Readonly<Record<EventKind, readonly SfxId[]>> = {
   period_end: ['arena-horn'],
   match_end: ['arena-horn', 'crowd-roar'],
   board_rebound: ['ice-skate'],
+  shootout: ['puck-shot', 'crowd-roar'],
   turbo: ['ice-skate'],
 };
 

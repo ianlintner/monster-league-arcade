@@ -54,6 +54,21 @@ export default tseslint.config(
     },
   },
   {
+    // With site data blocked, naming localStorage already throws: one place does it safely.
+    files: ['apps/arcade-hub/**/*.ts', 'packages/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/shared-core/src/storage.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'localStorage', message: 'Use safeStorage from @monster-league/shared-core.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { property: 'localStorage', message: 'Use safeStorage from @monster-league/shared-core.' },
+      ],
+    },
+  },
+  {
     files: ['**/*.test.ts', 'e2e/**/*.ts', 'vitest.config.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },

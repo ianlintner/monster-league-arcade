@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, step } from '../sim/sim';
 import { endMatch } from '../sim/actions';
-import { bannerText, finalBanner, formatClock, scoreKey, scoreSnapshot } from './scoreboard';
+import {
+  bannerText,
+  finalBanner,
+  formatClock,
+  matchResult,
+  playLabel,
+  scoreKey,
+  scoreSnapshot,
+} from './scoreboard';
+import { skipBreak } from '../sim/pace';
 import { DEFAULT_CONFIG } from '../sim/config';
 
 describe('hockey score display', () => {
@@ -37,5 +46,43 @@ describe('hockey score display', () => {
     endMatch(tie, 'SCORE');
     expect(finalBanner(tie)).toContain('TIE GAME');
     expect(bannerText(tie)).toContain('FINAL  0 - 0');
+  });
+
+  it('says so while a period opens with a rush and the clock waits', () => {
+    const m = createMatch({ ...DEFAULT_CONFIG, homeCpu: 'easy', awayCpu: 'easy' });
+    const play = (until: () => boolean): void => {
+      while (!until()) {
+        skipBreak(m);
+        step(m);
+      }
+    };
+    expect(bannerText(m)).toBe('FACE-OFF');
+    play(() => m.phase === 'PLAY');
+    expect(playLabel(m)).toBe('PLAY');
+    play(() => m.period === 2);
+    expect(bannerText(m)).toContain('THE CLOCK WAITS');
+    play(() => m.phase === 'PLAY');
+    expect(playLabel(m)).toBe('OPENING RUSH');
+    play(() => m.clock < 60);
+    expect(playLabel(m)).toBe('PLAY');
+  });
+
+  it('reports a shootout beside the score, never inside it', () => {
+    const m = createMatch({ seed: 3, homeCpu: 'easy', awayCpu: 'easy' });
+    while (m.phase !== 'MATCH_END') step(m);
+    const result = matchResult(m);
+    expect(result.shootout).not.toBeNull();
+    expect(result.home).toBe(result.away);
+    expect(scoreSnapshot(m)).toMatchObject({ home: result.home, away: result.away });
+    expect(finalBanner(m)).toContain(`FINAL  ${result.home} - ${result.away}`);
+    expect(finalBanner(m)).toContain('IN A SHOOTOUT');
+  });
+
+  it('calls the last break the final horn, not another period', () => {
+    const m = createMatch({ ...DEFAULT_CONFIG, periods: 3 });
+    m.phase = 'PERIOD_END';
+    expect(bannerText(m)).toBe('END OF PERIOD 1');
+    m.period = 3;
+    expect(bannerText(m)).toBe('FINAL HORN');
   });
 });

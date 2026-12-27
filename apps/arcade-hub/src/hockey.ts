@@ -1,61 +1,45 @@
 import { initChrome } from './chrome';
-import { buildScorebug } from '@monster-league/shared-core/ui';
-import { AudioManager } from '@monster-league/shared-core';
+import { AudioManager, getFaction, type InputManager } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
+import {
+  createHockeyInput,
+  DEFAULT_HOCKEY_SETUP,
+  hockeyConfigFor,
+  loadHockeySetup,
+  mountHockeyOverlay,
+  normalizeHockeySetup,
+  saveHockeySetup,
+  SETUP_PARAMS,
+  shouldShowHockeySetup,
+  type HockeySetup,
+} from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
-import { asCpu, asFaction, parseClockText, parseSeed } from './hockeyUrl';
+import { asCpu, asFaction, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
+import { wireOrderPads } from './hockeyPads';
+import { mountScorebug } from './hockeyScorebug';
 
 initChrome();
 document.body.classList.add('gsn-hockey-live');
 
 const params = new URLSearchParams(location.search);
-const home = asFaction(params.get('home'), 'nightstalkers');
-const away = asFaction(params.get('away'), 'ghouls');
-const humans = params.get('humans') === 'away' ? (['away'] as const) : (['home'] as const);
-const cfg = {
-  seed: parseSeed(params.get('seed')),
-  homeFaction: home,
-  awayFaction: away,
-  humans: [...humans],
-  homeCpu: asCpu(params.get('cpu'), 'easy'),
-  awayCpu: asCpu(params.get('cpu'), 'normal'),
-};
+const directConfig = SETUP_PARAMS.some((key) => params.has(key));
+const urlSetup: HockeySetup = normalizeHockeySetup({
+  home: asFaction(params.get('home'), DEFAULT_HOCKEY_SETUP.home),
+  away: asFaction(params.get('away'), DEFAULT_HOCKEY_SETUP.away),
+  cpu: asCpu(params.get('cpu'), DEFAULT_HOCKEY_SETUP.cpu),
+  players: params.get('players') === '2' ? 2 : 1,
+});
+const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup();
 
-const scorebug = document.getElementById('scorebug');
+/** The setup of the match on the ice; a rematch reuses it even without storage. */
+let current = initialSetup;
+/** The controls of the match on the ice. */
+let controls: InputManager | null = null;
 
-/** Build the shared scorebug for a snapshot, labelled as hockey periods (P1..P3). */
-function scorebugRow(snap: ScoreSnapshot): HTMLElement {
-  const row = buildScorebug(home, away, {
-    homeScore: snap.home,
-    awayScore: snap.away,
-    quarter: snap.period,
-    clockSeconds: parseClockText(snap.clock),
-  });
-  const meta = row.querySelector('.gsn-scorebug__meta');
-  if (meta) meta.textContent = `P${snap.period}`;
-  return row;
-}
-
-/**
- * The DOM scorebug mirrors the canvas HUD from one snapshot: both read the
- * scene's `scoreSnapshot`, and this replaces the row only when a displayed
- * value actually changed, never once per tick.
- */
-function mountScorebug(host: HTMLElement | null): (snap: ScoreSnapshot) => void {
-  let shown = '';
-  let current: HTMLElement | null = null;
-  return (snap) => {
-    const key = `${snap.home}/${snap.away}/${snap.period}/${snap.clock}`;
-    if (!host || key === shown) return;
-    shown = key;
-    const next = scorebugRow(snap);
-    if (current) current.replaceWith(next);
-    else host.replaceChildren(next);
-    current = next;
-  };
-}
+const OPENING: ScoreSnapshot = { home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' };
+const renderScorebug = mountScorebug(document.getElementById('scorebug'));
 
 const coarse = (): boolean => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 const reduced = (): boolean =>
@@ -75,27 +59,30 @@ wireMuteControls(audio);
 const host = document.getElementById('game');
 const stage = (host?.closest('.gsn-stage') as HTMLElement | null) ?? host;
 let game: ReturnType<typeof bootHockey> | null = null;
+const scene = (): HockeyDebugHandle | undefined =>
+  (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
+
+const padsEl = document.querySelector<HTMLElement>('[data-testid="touch-pads"]');
+/** Sideways phones dock the pads beside the rink (see styles.css), not under it. */
+function padsBeside(): boolean {
+  return padsEl !== null && getComputedStyle(padsEl).position === 'fixed';
+}
 
 /** Height the controls below the rink need to stay on screen at this viewport. */
 function reserveBelow(): number {
-  // Measured, not guessed: whatever the control bar / touch pads actually take
-  // below the bezel plus the page's bottom padding. display:none costs nothing
-  // here — pads visibility is gated in CSS by [data-hockey-pads='on'] (set by
-  // padsWanted()), so a desktop viewport reserves no touch-pad height.
-  const padsEl = document.querySelector<HTMLElement>('[data-testid="touch-pads"]');
   const barEl = document.querySelector<HTMLElement>('[data-testid="control-bar"]');
   const padsH =
-    padsEl && getComputedStyle(padsEl).display !== 'none'
+    padsEl && !padsBeside() && getComputedStyle(padsEl).display !== 'none'
       ? padsEl.getBoundingClientRect().height
       : 0;
   const barH =
     barEl && getComputedStyle(barEl).display !== 'none' ? barEl.getBoundingClientRect().height : 0;
   const chromeEl = document.querySelector('.gsn-chrome');
   const bottomPad = chromeEl ? parseFloat(getComputedStyle(chromeEl).paddingBottom) || 0 : 0;
-  // Small margins between stage, banner and pads.
   return padsH + barH + bottomPad + 12;
 }
 
+let refreshing = false;
 /** Size the canvas to one 16:9 box from the space left in the viewport. */
 function relayout(): void {
   if (!host) return;
@@ -105,8 +92,11 @@ function relayout(): void {
   if (!canvas) return;
   const style = getComputedStyle(document.querySelector('.gsn-chrome') ?? document.body);
   const gutterX = parseFloat(style.paddingLeft) || 8;
+  // With the pads beside it the stage is only as wide as the room they leave.
+  const pageWidth =
+    padsBeside() && stage ? stage.getBoundingClientRect().width + gutterX * 2 : window.innerWidth;
   const box = fitCanvasInPage({
-    innerWidth: window.innerWidth,
+    innerWidth: pageWidth,
     innerHeight: window.innerHeight,
     stageTop: stage ? Math.max(0, stage.getBoundingClientRect().top) : 0,
     reserveBelow: reserveBelow(),
@@ -115,11 +105,6 @@ function relayout(): void {
     devicePixelRatio: window.devicePixelRatio || 1,
   });
   applyCanvasBox(canvas, box);
-  // Phaser FIT (re)reads the parent box and the canvas bounds on refresh(), and
-  // also rewrites the canvas style to the parent's size; put our 16:9 box back
-  // and refresh once more so pointer coordinates use the box actually drawn.
-  // Guarded: Phaser can emit `resize` from inside refresh, so we do not
-  // re-enter relayout from our own call.
   if (refreshing) return;
   refreshing = true;
   try {
@@ -130,61 +115,144 @@ function relayout(): void {
     refreshing = false;
   }
 }
-let refreshing = false;
 
-if (host) {
-  const render = mountScorebug(scorebug);
-  render({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
-  // The rink slot (the bezel around the canvas) is the page's gameplay focus
-  // target. Wire it before boot so Phaser's parent element is already the
-  // focusable slot; clicking or tapping the rink focuses it, and gameplay keys
-  // apply only while it has focus (buttons keep their own Space/Enter/Tab).
-  host.setAttribute('tabindex', '0');
-  host.dataset.hockeyFocus = 'rink';
-  host.addEventListener('pointerdown', () => host.focus({ preventScroll: true }));
-  game = bootHockey(host, {
-    config: cfg,
-    audioSink: audio,
-    reducedMotion: reduced,
-    onScore: render,
-  });
-  // Phaser creates the canvas right after boot; size it once it exists. Any
-  // later Phaser resize (rotations, zoom, dpr) re-applies the same box so the
-  // canvas style and pointer coordinates never drift apart.
-  game.events.once('ready', relayout);
-  game.scale?.on?.('resize', relayout);
-  setTimeout(relayout, 0);
+const PROMPTS: Record<HockeySetup['players'], ReadonlyArray<readonly [string, string]>> = {
+  1: [
+    ['WASD / arrows / drag', 'Skate'],
+    ['Space', 'Shoot'],
+    ['E', 'Pass'],
+    ['Shift', 'Check & turbo'],
+    ['Q', 'Switch'],
+  ],
+  2: [
+    ['P1 WASD', 'Skate'],
+    ['J K L Q', 'Shoot, pass, check, switch'],
+    ['P2 Arrows', 'Skate'],
+    ['Z X C V', 'Shoot, pass, check, switch'],
+  ],
+};
+
+/** The control bar lists only the keys this match listens to. */
+function renderPrompt(players: HockeySetup['players']): void {
+  const prompt = document.querySelector('.gsn-control-bar__prompt');
+  prompt?.replaceChildren(
+    ...PROMPTS[players].map(([keys, action]) => {
+      const item = document.createElement('span');
+      const key = document.createElement('b');
+      key.textContent = `[${keys}]`;
+      item.append(key, ` ${action} `);
+      return item;
+    }),
+  );
+}
+
+/** Give the keyboard to the rink: its keys only count while it has the focus. */
+function focusRink(): void {
+  host?.focus({ preventScroll: true });
 }
 
 /**
- * Wire the touch pads to the scene's input model: every order the keyboard can
- * give (switch skater, pass, check, turbo hold, shoot) is a button here.
+ * Every match a player starts gets its own dice, so a rematch is a new game with new
+ * face-offs. A ?seed= URL (and the direct boot the tests use) stays repeatable.
  */
-function wireTouchPads(): void {
-  const scene = (): HockeyDebugHandle | undefined =>
-    (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
-  document.querySelectorAll<HTMLElement>('[data-hockey-order]').forEach((pad) => {
-    const order = pad.dataset.hockeyOrder as 'pass' | 'shoot' | 'check' | 'turbo' | 'switch';
-    const down = (e: Event): void => {
-      e.preventDefault();
-      const s = scene();
-      if (!s) return;
-      if (order === 'switch') s.cycleSkater();
-      else s.press(order, true);
-      pad.dataset.pressed = 'true';
-    };
-    const up = (): void => {
-      pad.dataset.pressed = 'false';
-      if (order === 'turbo') scene()?.press('turbo', false);
-    };
-    pad.addEventListener('pointerdown', down);
-    pad.addEventListener('pointerup', up);
-    pad.addEventListener('pointercancel', up);
-    pad.addEventListener('pointerleave', up);
-    pad.addEventListener('contextmenu', (e) => e.preventDefault());
-  });
+function matchSeed(playerStarted: boolean): number {
+  if (params.has('seed') || !playerStarted) return parseSeed(params.get('seed'));
+  return Math.floor(Math.random() * 0x100000000);
 }
-wireTouchPads();
+
+/**
+ * Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. A match the
+ * player asked for (a menu button) also takes the keyboard; a page load does not.
+ */
+function startMatch(setup: HockeySetup, playerStarted = true): void {
+  current = setup;
+  document.body.dataset.hockeyMatch = 'on';
+  renderPrompt(setup.players);
+  renderScorebug(setup, OPENING);
+  // Phaser tears the old game down on its next frame. Forget its handle now, so
+  // Pause can never reach the finished match while the new one is loading.
+  delete (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
+  game?.destroy?.(true);
+  game = null;
+  if (!host) return;
+  controls = createHockeyInput(setup.players);
+  game = bootHockey(host, {
+    config: hockeyConfigFor(setup, matchSeed(playerStarted)),
+    input: controls,
+    audioSink: audio,
+    reducedMotion: reduced,
+    onScore: (snap) => renderScorebug(setup, snap),
+    onPauseToggle: togglePause,
+    onMatchEnd: (result) => {
+      document.body.dataset.hockeyMatch = 'over';
+      overlay.showResults({
+        ...result,
+        homeName: getFaction(setup.home).name,
+        awayName: getFaction(setup.away).name,
+        players: setup.players,
+      });
+    },
+  });
+  game.events.once('ready', relayout);
+  game.scale?.on?.('resize', relayout);
+  setTimeout(relayout, 0);
+  if (playerStarted) focusRink();
+}
+
+function resumeMatch(): void {
+  scene()?.pause(false);
+  focusRink();
+}
+
+if (host) {
+  host.setAttribute('tabindex', '0');
+  host.dataset.hockeyFocus = 'rink';
+}
+
+const overlay = mountHockeyOverlay({
+  host: document.getElementById('hockey-overlay') ?? document.body,
+  initial: initialSetup,
+  onFaceoff: (setup) => {
+    // Only what the player chose here is theirs to keep. A match link is not.
+    saveHockeySetup(setup);
+    startMatch(setup);
+  },
+  onResume: resumeMatch,
+  onRestart: () => startMatch(current),
+  onBack: () => {
+    // Relative, like every other link: the hub serves this site from a sub-path.
+    window.location.href = '../';
+  },
+});
+
+wireOrderPads(document, () => controls);
+
+/** Pause control: the toolbar button, the P key and gamepad Start share one path. */
+function togglePause(): void {
+  const s = scene();
+  if (!s || document.body.dataset.hockeyMatch !== 'on') return;
+  // Only live play (overlay closed) or an already-paused match can toggle:
+  // a results / setup / How-to screen is never replaced by the pause dialog.
+  if (overlay.kind !== null && overlay.kind !== 'pause') return;
+  if (s.isPaused()) {
+    overlay.close();
+    resumeMatch();
+  } else {
+    s.pause(true);
+    overlay.showPause();
+  }
+}
+document
+  .querySelectorAll<HTMLElement>('[data-testid="hockey-pause"]')
+  .forEach((button) => button.addEventListener('click', togglePause));
+
+renderPrompt(initialSetup.players);
+if (!shouldShowHockeySetup(location.search)) {
+  startMatch(initialSetup, false);
+} else {
+  overlay.showSetup();
+  renderScorebug(initialSetup, OPENING);
+}
 
 relayout();
 window.addEventListener('resize', relayout);
