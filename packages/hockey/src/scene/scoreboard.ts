@@ -2,6 +2,7 @@
  * Score, clock and banner text shared by the canvas HUD and the DOM scorebug.
  * Both displays read `scoreSnapshot(match)` so they can never disagree.
  */
+import { isOpeningRush } from '../sim/pace';
 import type { MatchState } from '../sim/types';
 
 /** The single displayed state the DOM scorebug and the canvas HUD both read. */
@@ -16,6 +17,7 @@ export interface ScoreSnapshot {
 
 /** Final scoreboard data for the results screen. */
 export interface MatchResult {
+  /** Goals in the three periods; a shootout's are only in `shootout`. */
   home: number;
   away: number;
   winner: 'home' | 'away' | null;
@@ -53,6 +55,11 @@ export function scoreKey(s: ScoreSnapshot): string {
   return `${s.home}/${s.away}/${s.period}/${s.clock}`;
 }
 
+/** The state of play in the canvas HUD. */
+export function playLabel(m: MatchState): string {
+  return m.phase === 'PLAY' && isOpeningRush(m) ? 'OPENING RUSH' : m.phase;
+}
+
 /** Final banner text from the sim's own winner (a carnage forfeit can disagree with the tally). */
 export function finalBanner(m: MatchState): string {
   const score = `${m.stats.goals.home} - ${m.stats.goals.away}`;
@@ -67,7 +74,7 @@ export function finalBanner(m: MatchState): string {
 export function bannerText(m: MatchState): string {
   switch (m.phase) {
     case 'FACEOFF':
-      return 'FACE-OFF';
+      return isOpeningRush(m) ? 'FACE-OFF\nOPENING RUSH: THE CLOCK WAITS' : 'FACE-OFF';
     case 'GOAL':
       return 'GOAL!';
     case 'PENALTY':

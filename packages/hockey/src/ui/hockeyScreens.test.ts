@@ -84,6 +84,7 @@ describe('hockey overlay pause screen does not clobber other screens', () => {
     shootout: null,
     homeName: 'REAPERS',
     awayName: 'GHOULS',
+    players: 1 as const,
   };
 
   beforeEach(() => {
@@ -162,6 +163,7 @@ describe('hockey overlay keyboard navigation', () => {
     },
     homeName: 'Boneyard Reapers',
     awayName: 'Salem Bayou Ghouls',
+    players: 1 as const,
   };
 
   beforeEach(() => {
@@ -261,11 +263,35 @@ describe('hockey overlay keyboard navigation', () => {
     expect(calls).toEqual(['restart']);
   });
 
-  it('names the winner and shows every shootout attempt', () => {
+  const heading = (): string => host.querySelector('.gsn-hockey-overlay__title')!.textContent!;
+  const row = (id: string, value: string): HTMLButtonElement =>
+    host.querySelector(`[data-testid="hockey-row-${id}"] [data-value="${value}"]`)!;
+
+  it('describes the match that was played, whatever the setup form says by then', () => {
     overlay.showResults(result);
+    expect(heading()).toBe('YOU WIN!');
+    const card = host.querySelector('[data-testid="hockey-result"]')!.textContent;
+    host.querySelector<HTMLButtonElement>('[data-testid="hockey-change-setup"]')!.click();
+    row('players', '2').click();
+    row('home', 'deadskins').click();
+    press('Escape');
+    expect(overlay.kind).toBe('results');
+    expect(heading()).toBe('YOU WIN!');
+    expect(host.querySelector('[data-testid="hockey-result"]')!.textContent).toBe(card);
+    // And the other way round: a match of two has no "you", even if the form says one.
+    overlay.showResults({ ...result, players: 2 });
+    host.querySelector<HTMLButtonElement>('[data-testid="hockey-change-setup"]')!.click();
+    row('players', '1').click();
+    press('Escape');
+    expect(heading()).toBe('FINAL HORN');
+  });
+
+  it('names the winner and keeps the shootout apart from the score', () => {
+    overlay.showResults({ ...result, home: 2, away: 2 });
     const text = host.querySelector('[data-testid="hockey-result"]')!.textContent!;
     expect(text).toContain('BONEYARD REAPERS WIN!');
-    expect(text).toContain('SHOOTOUT 2 - 1');
+    expect(host.querySelector('.gsn-hockey-result__score')!.textContent).toBe('2 - 2');
+    expect(host.querySelector('.gsn-hockey-result__detail')!.textContent).toBe('SHOOTOUT 2 - 1');
     const marks = [...host.querySelectorAll<HTMLElement>('[data-shot]')];
     expect(marks.map((m) => `${m.dataset.team}:${m.dataset.shot}`)).toEqual([
       'home:goal',

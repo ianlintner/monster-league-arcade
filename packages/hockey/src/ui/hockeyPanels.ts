@@ -5,9 +5,11 @@
 import { el } from '@monster-league/shared-core/ui';
 import type { MatchResult } from '../scene/scoreboard';
 
+/** The match that was played. The setup form may already say something else. */
 export interface HockeyResult extends MatchResult {
   homeName: string;
   awayName: string;
+  players: 1 | 2;
 }
 
 const HOW_TO: ReadonlyArray<readonly [string, string]> = [
@@ -17,14 +19,17 @@ const HOW_TO: ReadonlyArray<readonly [string, string]> = [
   ['SHIFT · CHECK', 'Body check a rival. Keep holding it for turbo.'],
   ['Q · SWITCH', 'Take over another skater.'],
   ['P · PAUSE', 'Freeze the match, restart it or go back to the arcade.'],
-  ['GAMEPAD', 'Stick or D-pad skates. A shoots, B passes, C checks and turbos, Start pauses.'],
+  [
+    'GAMEPAD',
+    'Stick or D-pad skates. A shoots, B passes, C checks and turbos, the fourth button switches, Start pauses.',
+  ],
   [
     '2 PLAYERS',
     'Player 1: WASD, J shoot, K pass, L check, Q switch. Player 2: arrows, Z shoot, X pass, C check, V switch. Or use a gamepad each.',
   ],
   [
     'THE RULES',
-    'Three 60-second periods. Six penalties and your team forfeits at the final horn. A tie goes to a three-round shootout, then sudden death.',
+    'Three 60-second periods. Skip a break and the next period opens with a rush: goals count while the clock waits. Six penalties and your team forfeits at the final horn. A tie goes to a three-round shootout, then sudden death.',
   ],
 ];
 

@@ -2,6 +2,7 @@
 export * from './scene/camera';
 export * from './scene/hockeyAudio';
 export * from './scene/hockeyEffects';
+export { createHockeyInput } from './scene/inputModel';
 export * from './scene/rinkArt';
 export * from './scene/RinkScene';
 export * from './ui/hockeySetup';

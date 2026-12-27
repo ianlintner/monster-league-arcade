@@ -1,9 +1,9 @@
 import { initChrome } from './chrome';
-import { buildScorebug } from '@monster-league/shared-core/ui';
-import { AudioManager, getFaction } from '@monster-league/shared-core';
+import { AudioManager, getFaction, type InputManager } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
 import {
+  createHockeyInput,
   DEFAULT_HOCKEY_SETUP,
   hockeyConfigFor,
   loadHockeySetup,
@@ -15,8 +15,10 @@ import {
   type HockeySetup,
 } from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
-import { asCpu, asFaction, parseClockText, parseSeed } from './hockeyUrl';
+import { asCpu, asFaction, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
+import { wireOrderPads } from './hockeyPads';
+import { mountScorebug } from './hockeyScorebug';
 
 initChrome();
 document.body.classList.add('gsn-hockey-live');
@@ -29,42 +31,15 @@ const urlSetup: HockeySetup = normalizeHockeySetup({
   cpu: asCpu(params.get('cpu'), DEFAULT_HOCKEY_SETUP.cpu),
   players: params.get('players') === '2' ? 2 : 1,
 });
-const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup(window.localStorage);
+const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup();
 
 /** The setup of the match on the ice; a rematch reuses it even without storage. */
 let current = initialSetup;
-let home = initialSetup.home;
-let away = initialSetup.away;
+/** The controls of the match on the ice. */
+let controls: InputManager | null = null;
 
-const scorebug = document.getElementById('scorebug');
-
-/** Build the shared scorebug for a snapshot, labelled as hockey periods (P1..P3). */
-function scorebugRow(snap: ScoreSnapshot): HTMLElement {
-  const row = buildScorebug(home, away, {
-    homeScore: snap.home,
-    awayScore: snap.away,
-    quarter: snap.period,
-    clockSeconds: parseClockText(snap.clock),
-  });
-  const meta = row.querySelector('.gsn-scorebug__meta');
-  if (meta) meta.textContent = `P${snap.period}`;
-  return row;
-}
-
-/** The DOM scorebug only re-renders when a displayed value changed. */
-function mountScorebug(host: HTMLElement | null): (snap: ScoreSnapshot) => void {
-  let shown = '';
-  let current: HTMLElement | null = null;
-  return (snap) => {
-    const key = `${snap.home}/${snap.away}/${snap.period}/${snap.clock}`;
-    if (!host || key === shown) return;
-    shown = key;
-    const next = scorebugRow(snap);
-    if (current) current.replaceWith(next);
-    else host.replaceChildren(next);
-    current = next;
-  };
-}
+const OPENING: ScoreSnapshot = { home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' };
+const renderScorebug = mountScorebug(document.getElementById('scorebug'));
 
 const coarse = (): boolean => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 const reduced = (): boolean =>
@@ -141,8 +116,6 @@ function relayout(): void {
   }
 }
 
-const renderScorebug = mountScorebug(scorebug);
-
 const PROMPTS: Record<HockeySetup['players'], ReadonlyArray<readonly [string, string]>> = {
   1: [
     ['WASD / arrows / drag', 'Skate'],
@@ -192,31 +165,31 @@ function matchSeed(playerStarted: boolean): number {
  * player asked for (a menu button) also takes the keyboard; a page load does not.
  */
 function startMatch(setup: HockeySetup, playerStarted = true): void {
-  saveHockeySetup(setup, window.localStorage);
   current = setup;
-  home = setup.home;
-  away = setup.away;
   document.body.dataset.hockeyMatch = 'on';
   renderPrompt(setup.players);
-  renderScorebug({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
+  renderScorebug(setup, OPENING);
   // Phaser tears the old game down on its next frame. Forget its handle now, so
   // Pause can never reach the finished match while the new one is loading.
   delete (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
   game?.destroy?.(true);
   game = null;
   if (!host) return;
+  controls = createHockeyInput(setup.players);
   game = bootHockey(host, {
     config: hockeyConfigFor(setup, matchSeed(playerStarted)),
+    input: controls,
     audioSink: audio,
     reducedMotion: reduced,
-    onScore: renderScorebug,
+    onScore: (snap) => renderScorebug(setup, snap),
     onPauseToggle: togglePause,
     onMatchEnd: (result) => {
       document.body.dataset.hockeyMatch = 'over';
       overlay.showResults({
         ...result,
-        homeName: getFaction(home).name,
-        awayName: getFaction(away).name,
+        homeName: getFaction(setup.home).name,
+        awayName: getFaction(setup.away).name,
+        players: setup.players,
       });
     },
   });
@@ -239,7 +212,11 @@ if (host) {
 const overlay = mountHockeyOverlay({
   host: document.getElementById('hockey-overlay') ?? document.body,
   initial: initialSetup,
-  onFaceoff: (setup) => startMatch(setup),
+  onFaceoff: (setup) => {
+    // Only what the player chose here is theirs to keep. A match link is not.
+    saveHockeySetup(setup);
+    startMatch(setup);
+  },
   onResume: resumeMatch,
   onRestart: () => startMatch(current),
   onBack: () => {
@@ -248,32 +225,7 @@ const overlay = mountHockeyOverlay({
   },
 });
 
-/** Wire the touch pads to the scene's input model. */
-function wireTouchPads(): void {
-  document.querySelectorAll<HTMLElement>('[data-hockey-order]').forEach((pad) => {
-    const order = pad.dataset.hockeyOrder as 'pass' | 'shoot' | 'check' | 'turbo' | 'switch';
-    const down = (e: Event): void => {
-      e.preventDefault();
-      const s = scene();
-      if (!s) return;
-      if (order === 'switch') s.cycleSkater();
-      else s.press(order, true);
-      pad.dataset.pressed = 'true';
-    };
-    const up = (): void => {
-      pad.dataset.pressed = 'false';
-      if (order === 'turbo') scene()?.press('turbo', false);
-    };
-    pad.addEventListener('pointerdown', down);
-    pad.addEventListener('pointerup', up);
-    pad.addEventListener('pointercancel', up);
-    pad.addEventListener('pointerleave', up);
-    pad.addEventListener('contextmenu', (e) => e.preventDefault());
-    // Keep the focus on the rink: losing it would drop every held key.
-    pad.addEventListener('mousedown', (e) => e.preventDefault());
-  });
-}
-wireTouchPads();
+wireOrderPads(document, () => controls);
 
 /** Pause control: the toolbar button, the P key and gamepad Start share one path. */
 function togglePause(): void {
@@ -293,19 +245,13 @@ function togglePause(): void {
 document
   .querySelectorAll<HTMLElement>('[data-testid="hockey-pause"]')
   .forEach((button) => button.addEventListener('click', togglePause));
-window.addEventListener('keydown', (event) => {
-  if (event.code !== 'KeyP' || event.repeat || !document.body.dataset.hockeyMatch) return;
-  if (event.ctrlKey || event.metaKey || event.altKey) return; // Ctrl+P is still Print
-  event.preventDefault();
-  togglePause();
-});
 
 renderPrompt(initialSetup.players);
-if (!shouldShowHockeySetup(location.search, window.localStorage)) {
+if (!shouldShowHockeySetup(location.search)) {
   startMatch(initialSetup, false);
 } else {
   overlay.showSetup();
-  renderScorebug({ home: 0, away: 0, period: 1, clock: '1:00', phase: 'FACEOFF' });
+  renderScorebug(initialSetup, OPENING);
 }
 
 relayout();

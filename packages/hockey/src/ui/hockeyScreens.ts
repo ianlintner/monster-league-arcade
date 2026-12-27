@@ -257,7 +257,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     doc.body.classList.add('gsn-hockey-menu-open');
     setPageInert(true);
     title.textContent = TITLES[next];
-    if (next === 'results' && setup.players === 1 && result?.winner)
+    if (next === 'results' && result?.players === 1 && result.winner)
       title.textContent = result.winner === 'home' ? 'YOU WIN!' : 'YOU LOSE';
     panel.setAttribute('aria-label', TITLES[next]);
     subtitle.textContent = SUBTITLES[next];

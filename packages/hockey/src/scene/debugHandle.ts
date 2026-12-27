@@ -1,6 +1,6 @@
 /** The debug handle the scene exposes on window.__mlh for scripted tests/screenshots. */
 import type { CameraFrame } from './camera';
-import type { Vec } from '../sim/types';
+import type { SimEvent, Skater, Vec } from '../sim/types';
 import type { MatchResult, ScoreSnapshot } from './scoreboard';
 import type { BenchResult } from './bench';
 
@@ -17,8 +17,8 @@ export interface HockeyDebugHandle {
     endReason: string | null;
     puck: { x: number; y: number; state: string; carrier: string | null };
     puckScreen: Vec;
-    /** The controlled skater and its screen position, plus any held steer target. */
-    controlled: { id: string; x: number; y: number; screen: Vec; steer: Vec | null };
+    /** The controlled skater and its screen position. */
+    controlled: { id: string; x: number; y: number; screen: Vec };
     /** Each local player's team and the skater they drive (two in a two-player match). */
     humans: Array<{ team: 'home' | 'away'; id: string; x: number; y: number }>;
     puckRadiusPx: number;
@@ -33,6 +33,10 @@ export interface HockeyDebugHandle {
   isPaused(): boolean;
   /** Final scoreboard data for the results screen. */
   matchResult(): MatchResult;
+  /** Everything that happened in the match so far, or since entry `from`. */
+  events(from?: number): SimEvent[];
+  /** Where everybody is. */
+  skaters(): Array<Pick<Skater, 'id' | 'team' | 'role' | 'x' | 'y' | 'penaltyBox'>>;
   /** Force a shot from the controlled skater and render it. */
   demoShot(): void;
   /** Force a goal into the right net and render it. */
@@ -40,13 +44,6 @@ export interface HockeyDebugHandle {
   setReducedMotion(on: boolean): void;
   /** Run a scripted minute of sim ticks and report per-frame timings. */
   bench(ticks: number): BenchResult;
-  /** Touch/mouse order, identical to what the page pads send. */
-  press(order: 'pass' | 'shoot' | 'check' | 'turbo', down: boolean): void;
-  /** Touch/mouse steering: screen pixels relative to the canvas, or null to release. */
-  steer(target: Vec | null): void;
-  cycleSkater(): void;
-  /** Feed a keyboard code (for scripted tests without a real keyboard). */
-  key(code: string, down: boolean): void;
   /** Current displayed score/clock. */
   score(): ScoreSnapshot;
   /** Drop collected rAF samples so a scripted minute measures only its own frames. */

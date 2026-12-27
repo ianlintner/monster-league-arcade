@@ -4,30 +4,26 @@
  * in a solo match, two (home and away) when two people share the machine.
  * Pure: no Phaser, no DOM.
  */
-import type { InputFrame, MatchState, Skater, TeamId, Vec } from '../sim/types';
+import type { InputSnapshot, PlayerIndex } from '@monster-league/shared-core';
+import type { InputFrame, MatchState, Skater, TeamId } from '../sim/types';
 import { TEAMS } from '../sim/types';
-import { DUO_LAYOUTS, emptyHumanInput, moveVector, SOLO_LAYOUT } from './inputModel';
-import type { HumanInputState, KeyLayout } from './inputModel';
 
 export interface HumanSlot {
   readonly team: TeamId;
-  readonly input: HumanInputState;
-  readonly layout: KeyLayout;
+  /** Whose keys, gamepad and touches these are on the shared InputManager. */
+  readonly player: PlayerIndex;
   /** Index into the team's on-ice skaters; the puck carrier overrides it. */
   selected: number;
 }
 
-/** One slot per human team; a single player always gets the full solo key set. */
+/** One slot per human team; a single player always has the first player's controls. */
 export function humanSlots(humans: readonly TeamId[]): HumanSlot[] {
   const teams = TEAMS.filter((team) => humans.includes(team));
-  const slot = (team: TeamId, layout: KeyLayout): HumanSlot => ({
+  return (teams.length ? teams : (['home'] as const)).map((team, i) => ({
     team,
-    input: emptyHumanInput(),
-    layout,
+    player: i === 0 ? 0 : 1,
     selected: 0,
-  });
-  if (teams.length < 2) return [slot(teams[0] ?? 'home', SOLO_LAYOUT)];
-  return teams.map((team, i) => slot(team, DUO_LAYOUTS[i]!));
+  }));
 }
 
 function onIce(match: MatchState, team: TeamId): Skater[] {
@@ -44,29 +40,29 @@ export function controlledSkater(match: MatchState, slot: HumanSlot): Skater {
   );
 }
 
-export function cycleSkater(match: MatchState, slot: HumanSlot, step = 1): void {
-  const count = onIce(match, slot.team).length;
-  if (count) slot.selected = (((slot.selected + step) % count) + count) % count;
+export function cycleSkater(match: MatchState, slot: HumanSlot): void {
+  slot.selected = (slot.selected + 1) % Math.max(1, onIce(match, slot.team).length);
 }
 
-/** Turn every player's held controls and one-shot orders into one tick of sim input. */
+/**
+ * One tick of sim orders from one poll of every player's controls. The manager hands out each
+ * press in exactly one poll, so one press is one order; held buttons are orders every tick.
+ */
 export function humanFrame(
   match: MatchState,
   slots: readonly HumanSlot[],
-  screenOf: (skater: Skater) => Vec,
+  controls: readonly InputSnapshot[],
 ): InputFrame {
   const frame: Required<InputFrame> = { move: {}, pass: [], shoot: [], check: [], turbo: [] };
-  for (const slot of slots) {
-    const st = slot.input;
-    if (st.cycle !== 0) cycleSkater(match, slot, st.cycle);
-    st.cycle = 0;
-    const skater = controlledSkater(match, slot);
-    frame.move[skater.id] = moveVector(st, screenOf(skater));
-    for (const order of ['pass', 'shoot', 'check'] as const) {
-      if (st[order]) frame[order].push(skater.id);
-      st[order] = false;
-    }
-    if (st.turbo || st.padTurbo) frame.turbo.push(skater.id);
+  for (const [i, slot] of slots.entries()) {
+    const { x, y, pressed, buttons } = controls[i]!;
+    if (pressed.SWITCH) cycleSkater(match, slot);
+    const { id } = controlledSkater(match, slot);
+    frame.move[id] = { x, y };
+    if (pressed.A) frame.shoot.push(id);
+    if (pressed.B) frame.pass.push(id);
+    if (pressed.C) frame.check.push(id);
+    if (buttons.C || buttons.TURBO) frame.turbo.push(id);
   }
   return frame;
 }
