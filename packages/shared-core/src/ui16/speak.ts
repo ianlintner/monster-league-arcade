@@ -57,7 +57,7 @@ export function secondsLeft(seconds: number): string {
   return `${n} ${n === 1 ? 'second' : 'seconds'}`;
 }
 
-function push(dir: 'down' | 'right' | 'up', hands: Hands): string {
+function push(dir: Direction, hands: Hands): string {
   if (hands.device === 'touch') return 'Tap';
   if (hands.device === 'pad') return `Pad ${dir}`;
   const arrows: Record<string, string> = {

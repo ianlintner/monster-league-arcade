@@ -142,7 +142,7 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
           parts.push(...flat({ x: mid - w / 2, y: plateY, w, h }));
         } else if (at.hero && at.pair) {
           // two captains in frames, their plate hangs over the lower edge
-          const { y, h, w, tag } = at.pair;
+          const { y, w, tag } = at.pair;
           parts.push(...flat({ x: at.hero.mid - 4 - w, y, w: w * 2 + 8, h: tag + 32 - y }));
         }
         return parts;

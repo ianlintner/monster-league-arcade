@@ -8,7 +8,7 @@ import { clockText, downText, periodName, type BarState } from './scorebar';
 import { barWords, bannerWords, resultWords } from './speak';
 import { Steps } from './steps';
 import { TitleScreen } from './titleScreen';
-import { KEYS, TOUCH, testArt, uiFor } from './testKit';
+import { TOUCH, testArt, uiFor } from './testKit';
 import type { Ui } from './ui';
 
 let art: Art;

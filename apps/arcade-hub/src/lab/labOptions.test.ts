@@ -11,6 +11,7 @@ describe('the options of the workshop', () => {
       arena: 'cursed-graveyard',
       kind: 'touchdown',
       seed: 1993,
+      quarter: 90,
       at: null,
       hands: null,
     });
@@ -19,7 +20,7 @@ describe('the options of the workshop', () => {
   it('takes what is asked for', () => {
     expect(
       labOptions(
-        '?screen=banner&home=ghouls&away=reapers&arena=ectoplasm-swamp&kind=trick&seed=7&at=2.5&hands=pad:xbox',
+        '?screen=banner&home=ghouls&away=reapers&arena=ectoplasm-swamp&kind=trick&seed=7&quarter=5&at=2.5&hands=pad:xbox',
       ),
     ).toEqual({
       screen: 'banner',
@@ -28,6 +29,7 @@ describe('the options of the workshop', () => {
       arena: 'ectoplasm-swamp',
       kind: 'trick',
       seed: 7,
+      quarter: 5,
       at: 2.5,
       hands: { device: 'pad', brand: 'xbox' },
     });
@@ -51,6 +53,11 @@ describe('the options of the workshop', () => {
   it.each(['0', '7', '2147483647', '4294967295'])('takes the seed %s', (seed) =>
     expect(labOptions(`?seed=${seed}`).seed).toBe(Number(seed)),
   );
+
+  it.each(['', 'long', '-5', '2.5', '901', '1e3'])('plays usual quarters for "%s"', (quarter) =>
+    expect(labOptions(`?quarter=${quarter}`).quarter).toBe(90),
+  );
+  it('never plays a quarter without time', () => expect(labOptions('?quarter=0').quarter).toBe(1));
 
   it.each(['', 'soon', 'NaN', '-3', 'Infinity', '1e9', '0x1F'])(
     'keeps running when the time to stand still is "%s"',

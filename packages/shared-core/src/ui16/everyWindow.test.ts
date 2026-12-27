@@ -41,7 +41,8 @@ function hits(notes: readonly Note[], at: number): string[] {
   const text = notes[at]!;
   const box = inked(text);
   // the last frame it was written into; whatever that covers does not matter any more
-  const on = notes.findLastIndex((n, i) => i < at && n.kind === 'room' && within(n, box));
+  let on = at - 1;
+  while (on >= 0 && !(notes[on]!.kind === 'room' && within(notes[on]!, box))) on--;
   return notes.flatMap((n, i) => {
     if (i <= on || i === at || (n.kind === 'text' && i < at)) return [];
     if (apart(n.kind === 'text' ? n : box, n.kind === 'text' ? text : n)) return [];

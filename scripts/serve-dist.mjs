@@ -4,7 +4,9 @@ import { extname, join, resolve } from 'node:path';
 import { resolveInside } from './resolve-inside.mjs';
 import { fileURLToPath } from 'node:url';
 
-const dist = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
+// The build with the workshop pages has a folder of its own (`dist-lab`).
+const folder = process.env.E2E_DIST ?? 'dist';
+const dist = resolve(fileURLToPath(new URL('..', import.meta.url)), folder);
 const port = Number(process.env.E2E_PORT ?? 4173);
 const types = {
   '.html': 'text/html; charset=utf-8',

@@ -31,6 +31,12 @@ for (const [path, title] of [
   });
 }
 
+test('the build that is shipped does not contain the workshop pages', async ({ request }) => {
+  expect((await request.get('/football/')).status()).toBe(200);
+  for (const path of ['/lab/ui.html', '/lab/', '/lab'])
+    expect((await request.get(path)).status(), path).toBe(404);
+});
+
 test('hub navigates to both games and back', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('card-football').click();

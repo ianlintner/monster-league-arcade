@@ -77,7 +77,7 @@ it.each([0, 1, 2, 3, 4])('defence shows %i plays, each once', (n) => {
 });
 
 it('there may be no dirty tricks at all', () => {
-  expect(trickChoices([], () => false)).toEqual([]);
+  expect(trickChoices([], () => 'free')).toEqual([]);
 });
 
 it.each([0, 1, 2])('stands %i cards in the middle of the window', (n) => {

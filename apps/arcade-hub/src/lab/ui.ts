@@ -4,6 +4,7 @@
  *
  *   ?screen=title|teams|rival|arena|matchup|play|tricks|live|pause|banner|half|final|tie
  *   &kind=touchdown (which banner)  &home=reapers&away=ghouls&arena=ectoplasm-swamp  &seed=7
+ *   &quarter=90 (seconds)
  *   &hands=pad:xbox (or keys, touch)  &at=2.5 (stand still at that second, 20 at the most)
  * Anything unknown means the usual. Keys 1 to 9 jump from screen to screen.
  */
@@ -31,7 +32,7 @@ import { LabMatch } from './labMatch';
 import { SCREEN_NAMES, labOptions, type ScreenName } from './labOptions';
 
 const options = labOptions(window.location.search);
-const { seed } = options;
+const { seed, quarter: quarterSeconds } = options;
 let home: FactionId = options.home;
 let away: FactionId = options.away;
 let arena: ArenaId = options.arena;
@@ -99,6 +100,7 @@ function play(opening = true): LabMatch {
     away,
     arena,
     seed,
+    quarterSeconds,
     pauseItems: [
       { label: 'RESTART', run: () => play() },
       { label: 'NEW TEAMS', run: pickTeams },
@@ -141,6 +143,7 @@ function rushed(until: 'half' | 'final'): ResultState {
     away,
     arena,
     seed,
+    quarterSeconds,
     coached: true,
     pauseItems: [],
     onHalfTime: (state, go) => (until === 'half' ? (out = state) : go()),
@@ -257,7 +260,8 @@ async function begin(): Promise<void> {
   if (options.at !== null) {
     // run up to that moment in even steps, then stand still
     const start = last;
-    for (let f = 0; f <= options.at * 60; f++) frame(start + (f * 1000) / 60);
+    for (let f = 0; f < options.at * 30; f++) frame(start + (f * 1000) / 30);
+    frame(start + options.at * 1000);
     ready = true;
     return;
   }
