@@ -53,6 +53,15 @@ export const hockeyState = (page: Page): Promise<ReturnType<HockeyHandle['state'
 export const advance = (page: Page, ticks: number): Promise<void> =>
   page.evaluate((n) => (window as HockeyWindow).__mlh!.advance(n), ticks);
 
+/**
+ * Stop the page's own frames, so that from here on only `advance` moves the match. For tests that
+ * measure how far somebody skates: on a slow machine the match would run on between two steps.
+ */
+export const holdTheClock = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+  });
+
 /** Run the opening face-off out so orders reach live play. */
 export async function skipFaceoff(page: Page): Promise<void> {
   await waitForMatch(page);

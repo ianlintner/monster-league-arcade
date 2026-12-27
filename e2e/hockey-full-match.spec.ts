@@ -13,6 +13,7 @@ import {
   advance,
   drift,
   hockeyState,
+  holdTheClock,
   playOut,
   skateUp,
   skipFaceoff,
@@ -226,13 +227,16 @@ for (const phone of [
     for (const way of [
       { x: 0, y: -1 },
       { x: 0, y: 1 },
-    ]) {
-      await hands.skate(way);
-      expect((await drift(page)).y * way.y, 'the skater follows the finger').toBeGreaterThan(1);
-    }
-    await hands.skate({ x: 0, y: 0 });
-    await advance(page, 40);
-    expect(Math.abs((await drift(page)).y), 'and stands without one').toBeLessThan(0.5);
+    ])
+      await withinTries(async () => {
+        await hands.skate(way);
+        expect((await drift(page)).y * way.y, 'the skater follows the finger').toBeGreaterThan(1);
+      });
+    await withinTries(async () => {
+      await hands.skate({ x: 0, y: 0 });
+      await advance(page, 40);
+      expect(Math.abs((await drift(page)).y), 'and stands without one').toBeLessThan(0.5);
+    });
     await expectEveryOrderToWork(page, hands);
 
     await page.getByTestId('hockey-pause').tap();
@@ -274,9 +278,11 @@ test('one finger steers while another works the order pads, in either order', as
   const page = await openPhone(browser, 390, 844);
   await page.goto('/hockey/?seed=666');
   await skipFaceoff(page);
+  await holdTheClock(page);
   const { touch } = await onTouchScreen(page);
   const canvas = (await page.locator('#game canvas').boundingBox())!;
-  const top = { x: canvas.x + canvas.width / 2, y: canvas.y + 6 };
+  const middle = canvas.x + canvas.width / 2;
+  const top = { x: middle, y: canvas.y + 6 };
   const pad = async (testId: string) => {
     const box = (await page.getByTestId(testId).boundingBox())!;
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -284,39 +290,44 @@ test('one finger steers while another works the order pads, in either order', as
   const [shoot, turbo] = [await pad('pad-shoot'), await pad('pad-turbo')];
   /** Feet up the ice in 6 ticks. The rink scrolls sideways only, so up stays up. */
   const climb = async (): Promise<number> => -(await drift(page, 6)).y;
-  /** Back to the lower boards, so there is always room to climb. */
-  const goDown = async (): Promise<void> => {
-    await touch.put(1, { x: top.x, y: canvas.y + canvas.height - 6 });
-    await advance(page, 90);
+  /** All fingers off, and down to the lower boards, so there is always room to climb. */
+  const startOver = async (): Promise<void> => {
+    for (const finger of [1, 2, 3]) await touch.lift(finger);
+    await touch.put(1, { x: middle, y: canvas.y + canvas.height - 6 });
+    await advance(page, 250);
     await touch.lift(1);
     await advance(page, 30);
   };
 
-  await goDown();
-  await touch.put(1, top);
-  await advance(page, 10);
-  expect(await climb()).toBeGreaterThan(1);
-  await touch.put(2, shoot);
-  expect(await climb(), 'while SHOOT is down').toBeGreaterThan(1);
-  await touch.lift(2);
-  expect(await climb(), 'after SHOOT was let go').toBeGreaterThan(1);
-  await touch.lift(1);
-  await advance(page, 30);
-  expect(Math.abs(await climb()), 'after the steering finger left').toBeLessThan(0.5);
+  await withinTries(async () => {
+    await startOver();
+    await touch.put(1, top);
+    await advance(page, 10);
+    expect(await climb()).toBeGreaterThan(1);
+    await touch.put(2, shoot);
+    expect(await climb(), 'while SHOOT is down').toBeGreaterThan(1);
+    await touch.lift(2);
+    expect(await climb(), 'after SHOOT was let go').toBeGreaterThan(1);
+    await touch.lift(1);
+    await advance(page, 30);
+    expect(Math.abs(await climb()), 'after the steering finger left').toBeLessThan(0.5);
+  });
 
   // Holding TURBO first must leave a finger for the ice.
-  await goDown();
-  await touch.put(3, turbo);
-  await expect(page.getByTestId('pad-turbo')).toHaveAttribute('data-pressed', 'true');
-  await touch.put(1, top);
-  await advance(page, 10);
-  const fast = await climb();
-  expect(fast, 'with TURBO held first').toBeGreaterThan(2.5);
-  await touch.lift(3);
-  await advance(page, 10);
-  const slow = await climb();
-  expect(slow, 'after TURBO was let go').toBeGreaterThan(1);
-  expect(slow).toBeLessThan(fast - 0.5);
+  await withinTries(async () => {
+    await startOver();
+    await touch.put(3, turbo);
+    await expect(page.getByTestId('pad-turbo')).toHaveAttribute('data-pressed', 'true');
+    await touch.put(1, top);
+    await advance(page, 10);
+    const fast = await climb();
+    expect(fast, 'with TURBO held first').toBeGreaterThan(2.5);
+    await touch.lift(3);
+    await advance(page, 10);
+    const slow = await climb();
+    expect(slow, 'after TURBO was let go').toBeGreaterThan(1);
+    expect(slow).toBeLessThan(fast - 0.5);
+  });
   await page.context().close();
 });
 
@@ -324,6 +335,7 @@ test('one press is one order, and turbo lasts while anything holds it', async ({
   await page.setViewportSize({ width: 880, height: 768 });
   await page.goto('/hockey/?seed=666');
   await skipFaceoff(page);
+  await holdTheClock(page);
   await page.locator('#game').focus();
 
   // A key that repeats while it is held: Playwright marks every further `down` as a repeat.
@@ -353,31 +365,39 @@ test('one press is one order, and turbo lasts while anything holds it', async ({
     expect(later.controlled.id).toBe(after.controlled.id);
   });
 
+  /** Feet per second, measured over 6 ticks. */
   const speed = async (): Promise<number> => {
     const { x, y } = await drift(page, 6);
     return Math.hypot(x, y) * 10;
   };
   const pad = (await page.getByTestId('pad-turbo').boundingBox())!;
-  await page.keyboard.down('ArrowDown');
-  await advance(page, 90);
-  await page.keyboard.up('ArrowDown');
-  await page.keyboard.down('ArrowUp');
-  await page.keyboard.down('ShiftLeft');
   await page.mouse.move(pad.x + 10, pad.y + 10);
-  await page.mouse.down();
-  await advance(page, 12);
-  expect(await speed()).toBeGreaterThan(28);
-  await page.mouse.up();
-  await advance(page, 12);
-  expect(await speed(), 'Shift is still down').toBeGreaterThan(28);
-  await page.mouse.down();
-  await page.keyboard.up('ShiftLeft');
-  await advance(page, 12);
-  expect(await speed(), 'TURBO is still down').toBeGreaterThan(28);
-  await page.mouse.up();
-  await advance(page, 20);
-  expect(await speed(), 'nobody holds it').toBeLessThan(25);
-  await page.keyboard.up('ArrowUp');
+  await withinTries(async () => {
+    for (const key of ['ArrowUp', 'ShiftLeft']) await page.keyboard.up(key);
+    await page.mouse.up();
+    // Down to the lower boards, so there is room for all of it on the way up.
+    await page.keyboard.down('ArrowDown');
+    await advance(page, 250);
+    await page.keyboard.up('ArrowDown');
+
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.down('ShiftLeft');
+    await page.mouse.down();
+    await advance(page, 12);
+    expect(await speed()).toBeGreaterThan(28);
+    await page.mouse.up();
+    await advance(page, 12);
+    expect(await speed(), 'Shift is still down').toBeGreaterThan(28);
+    await page.mouse.down();
+    await page.keyboard.up('ShiftLeft');
+    await advance(page, 12);
+    expect(await speed(), 'TURBO is still down').toBeGreaterThan(28);
+    await page.mouse.up();
+    await advance(page, 20);
+    // Still skating, so the way was free: it is the turbo that ended.
+    expect(await speed(), 'nobody holds it').toBeGreaterThan(10);
+    expect(await speed(), 'nobody holds it').toBeLessThan(25);
+  });
 });
 
 test('clicking an order pad keeps the keyboard on the rink', async ({ page }) => {

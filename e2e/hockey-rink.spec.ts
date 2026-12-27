@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { advance, drift } from './hockey-page';
+import { advance, drift, holdTheClock, skipFaceoff } from './hockey-page';
 import { screenshotDir } from './screenshot-path';
 
 /**
@@ -299,8 +299,10 @@ test.describe('hockey rink', () => {
   test('a held pointer leads the skater, a released one never does; the keyboard rules', async ({
     page,
   }) => {
-    await boot(page);
-    await page.evaluate(() => (window as unknown as { __mlh: MlhHandle }).__mlh.advance(320));
+    // A fixed match and no frames of its own: the same skater, the same ice, on any machine.
+    await boot(page, '/hockey/?seed=666');
+    await skipFaceoff(page);
+    await holdTheClock(page);
     await page.locator('#game').focus();
     const box = (await page.locator('#game canvas').boundingBox())!;
     // Press in the lower-right and hold: the skater comes.
