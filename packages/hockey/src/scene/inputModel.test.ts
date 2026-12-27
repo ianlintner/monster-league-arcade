@@ -34,7 +34,10 @@ describe('hockey input model', () => {
     const st = emptyHumanInput();
     expect(applyHumanKey(st, 'KeyM', true)).toBe(false);
     expect(applyHumanKey(st, 'Tab', true)).toBe(false);
+    expect(RINK_KEYS.has('KeyM')).toBe(false);
     expect(RINK_KEYS.has('Tab')).toBe(false);
+    // Neither is ever owned, even in a fully focused rink.
+    expect(ownsRinkKey('KeyM', true, null)).toBe(false);
     // Tab is a page key: focus moves, the rink never latches a cycle from it.
     expect(ownsRinkKey('Tab', true, null)).toBe(false);
     // With the rink focused, Q/E cycle skaters.
