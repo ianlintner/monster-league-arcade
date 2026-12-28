@@ -4,7 +4,7 @@
  * It knows nothing about a sport. An arena brings the ground, its paint, its light and the things
  * that stand around; the match brings its players on every frame.
  */
-import { ARROW, BADGES, BADGE_COLOURS, type BadgeLetter } from './badges';
+import { ARROW, BADGES, BADGE_COLOURS, FAINT, type BadgeLetter } from './badges';
 import { Bursts, type BurstPlace } from './burst';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
@@ -53,6 +53,8 @@ export interface Upright {
   /** How much of the ring is lit, 0 to 1, for a player's stamina. */
   readonly ringShare?: number;
   readonly badge?: BadgeLetter;
+  /** Its badge has no colour: a press for this one would do no good now. */
+  readonly faint?: boolean;
   /** Lit by itself: the arena's light does not touch it. */
   readonly bright?: boolean;
   /** Drawn over everything else in the place: the ball and the puck are never hidden. */
@@ -157,8 +159,8 @@ const inPile = (placed: readonly Placed[], { x, y, groundY }: Placed): boolean =
 const HALO = 10;
 
 /** The colour that marks a body: its ring, or that of its letter. */
-const markOf = ({ ring, badge }: Upright): number | undefined =>
-  ring ?? (badge && BADGE_COLOURS[badge]);
+const markOf = ({ ring, badge, faint }: Upright): number | undefined =>
+  ring ?? (badge && !faint ? BADGE_COLOURS[badge] : undefined);
 
 /** Rings on the ground: under you, and under whoever has the ball or the puck when it is not you. */
 export const RINGS = {
@@ -295,7 +297,7 @@ export class Stage {
       const above = y - drawing.frame.footY - 3 - bob;
       if (item.badge) {
         const { frame, kit } = BADGES[item.badge];
-        picture.sprite(frame, x, above, kit.bands[2]!);
+        picture.sprite(frame, x, above, (item.faint ? FAINT : kit).bands[2]!);
       } else if (buried[i]) {
         picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring!));
       }

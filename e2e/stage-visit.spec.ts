@@ -5,31 +5,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
 import { WINDOWS, measureGrid, readGrid } from './stage-grid';
-import { drawnAt, glance, heard, onGlass, onKeys, playUntil, type Hands } from './stage-hands';
+import {
+  choosing,
+  drawnAt,
+  glance,
+  heard,
+  onGlass,
+  onKeys,
+  playUntil,
+  toTheCards,
+  type Hands,
+} from './stage-hands';
 
 const phone = { deviceScaleFactor: 3, hasTouch: true, isMobile: true };
-const choosing = (page: Page) => async (): Promise<boolean | undefined> =>
-  (await glance(page))?.choosing;
-
-/** From the title to the first cards. `look` is called on every screen on the way. */
-async function toTheCards(
-  page: Page,
-  hands: Hands,
-  look: (screen: string) => Promise<void> = async () => {},
-): Promise<void> {
-  await expect.poll(() => heard(page), { timeout: 20_000 }).toMatch(/^Monster League/);
-  await look('title');
-  await hands.press('START');
-  await expect.poll(() => heard(page)).toMatch(/^Pick your team/);
-  await look('teams');
-  await hands.press('A');
-  await expect.poll(() => heard(page)).toMatch(/ against /);
-  await look('match-up');
-  await hands.press('A');
-  await expect.poll(choosing(page), { timeout: 15_000 }).toBe(true);
-  await look('cards');
-}
-
 /** Notes the size and the place of everything on every frame from now on. */
 const watchThePage = (page: Page): Promise<void> =>
   page.evaluate(() => {

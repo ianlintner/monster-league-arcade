@@ -51,6 +51,9 @@ export const BADGES: Readonly<Record<BadgeLetter, { frame: SpriteFrame; kit: Kit
   C: { frame: drawBadge('C'), kit: makeKit([OUTLINE, 0x9249db, 0xdb92ff, FACE_COLOUR, 0xffdb49]) },
 };
 
+/** The same letters without any colour, for a player who is of no use right now. */
+export const FAINT: Kit = makeKit([OUTLINE, 0x49496d, 0x6d6d92, FACE_COLOUR, 0xb6b6db]);
+
 /** The bright colour of each letter, as a picture colour, for whatever else marks its player. */
 export const BADGE_COLOURS: Readonly<Record<BadgeLetter, number>> = {
   A: toPicture(0x92ff49),

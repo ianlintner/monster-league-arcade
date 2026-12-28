@@ -186,6 +186,29 @@ export const glance = (page: Page): Promise<Glance | null> =>
 export const heard = (page: Page): Promise<string> =>
   page.getByTestId('ui16-live').evaluate((live) => live.textContent ?? '');
 
+/** Asks whether cards are up and can be chosen. */
+export const choosing = (page: Page) => async (): Promise<boolean | undefined> =>
+  (await glance(page))?.choosing;
+
+/** From the title of football to the first cards. `look` is called on every screen on the way. */
+export async function toTheCards(
+  page: Page,
+  hands: Hands,
+  look: (screen: string) => Promise<void> = async () => {},
+): Promise<void> {
+  await expect.poll(() => heard(page), { timeout: 20_000 }).toMatch(/^Monster League/);
+  await look('title');
+  await hands.press('START');
+  await expect.poll(() => heard(page)).toMatch(/^Pick your team/);
+  await look('teams');
+  await hands.press('A');
+  await expect.poll(() => heard(page)).toMatch(/ against /);
+  await look('match-up');
+  await hands.press('A');
+  await expect.poll(choosing(page), { timeout: 15_000 }).toBe(true);
+  await look('cards');
+}
+
 /**
  * Play on until something is so: call a play, snap, run or throw, and on to the next one. A person
  * would do no better than look and press, and that is all this does.

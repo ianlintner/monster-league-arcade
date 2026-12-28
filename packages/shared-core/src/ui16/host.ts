@@ -14,6 +14,7 @@ import { DeviceWatch } from './device';
 import { pickGrid, type Grid } from './grid';
 import type { Direction } from './icons';
 import { Echo, type Answer } from './echo';
+import { swallowPress } from './lastPress';
 import { LiveText } from './live';
 import { heading } from './steps';
 import { Surface, type Rect } from './surface';
@@ -111,6 +112,8 @@ export class UiHost {
   private image: ImageData | null = null;
   /** Game button under each finger. */
   private readonly held = new Map<number, string>();
+  /** Every finger that is down, also when it holds nothing any more. */
+  private readonly fingers = new Set<number>();
   /**
    * The moment of the first picture of this screen for this player, on the clock of the input. What
    * was pressed before it was meant for something else. Infinity as long as there is none.
@@ -193,6 +196,7 @@ export class UiHost {
 
   destroy(): void {
     this.releaseAll();
+    if (this.fingers.size > 0) swallowPress(this.win);
     this.devices.detach();
     this.win.removeEventListener('blur', this.releaseAll);
     this.win.removeEventListener('resize', this.resize);
@@ -337,6 +341,7 @@ export class UiHost {
     if (!id) return;
     // keep keyboard focus where it is, so keys still reach the game
     e.preventDefault();
+    this.fingers.add(e.pointerId);
     if (!BUTTONS.has(id)) {
       this.screen?.tap?.(id);
       return;
@@ -348,6 +353,7 @@ export class UiHost {
   };
 
   private readonly onUp = (e: PointerEvent): void => {
+    this.fingers.delete(e.pointerId);
     const id = this.held.get(e.pointerId);
     if (id === undefined) return;
     this.held.delete(e.pointerId);

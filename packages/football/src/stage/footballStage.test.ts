@@ -100,6 +100,9 @@ describe('the ball', () => {
   it('is up in the air on the way and in the hands before and after', () => {
     const height = (extra: Partial<MatchView>): number => {
       const match = { ...runningMatch(40), ...extra };
+      // nobody stands in the way of a throw
+      const others = match.live!.actors.filter(({ side }) => side === 'DEFENSE');
+      if (extra.ballFlight) others.forEach((actor) => Object.assign(actor, { x: -4, y: -20 }));
       const show = open(match);
       return show.ball.lift;
     };

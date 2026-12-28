@@ -1,5 +1,6 @@
 /** Where the ball of the match is seen: in a hand, in the air, or loose on the grass. */
 import { unprojectOldScreen } from '@monster-league/shared-core/stage';
+import { THROWN, type Airborne } from './airborne';
 import type { BallPlace } from './ball';
 import type { MatchView } from './matchView';
 import { lineW, type Player } from './players';
@@ -41,7 +42,7 @@ export class BallTrack {
 
   /**
    * `cut`: the picture jumps to another spot, so the ball does too. `middle` is where it lies before
-   * the snap, in yards from the middle of the field.
+   * the snap, in yards from the middle of the field. `air` knows what becomes of a throw.
    */
   update(
     dt: number,
@@ -50,14 +51,16 @@ export class BallTrack {
     holder: Holder | null,
     cut: boolean,
     middle = 0,
+    air: Pick<Airborne, 'arc' | 'touched'> | null = null,
   ): void {
-    const flight = match.ballFlight;
+    const flight = air?.touched ? null : match.ballFlight;
     if (flight) {
       const share = flightShare(flight);
+      const arc = air?.arc(ARC[flight.style]) ?? ARC[flight.style];
       this.place = {
         u: flight.fromY + (flight.toY - flight.fromY) * share,
         w: line + flight.fromX + (flight.toX - flight.fromX) * share,
-        lift: HAND + 0.4 + ARC[flight.style] * 4 * share * (1 - share),
+        lift: THROWN + arc * 4 * share * (1 - share),
         how: 'flying',
       };
       return;
