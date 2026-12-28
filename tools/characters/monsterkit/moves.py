@@ -11,17 +11,17 @@ import numpy as np
 from .body import merge
 from .rig import Rig
 
-RUN_FOOT = [  # right foot over one stride: forward, height, toe lift, heel lift
-    (0.62, 0.05, 18, 0),
-    (0.30, 0.0, 0, 0),
-    (-0.14, 0.0, 0, 8),
-    (-0.52, 0.0, 0, 48),
-    (-0.80, 0.30, -58, 0),
-    (-0.60, 0.62, -78, 0),
-    (0.06, 0.60, -38, 0),
-    (0.60, 0.34, 6, 0),
+RUN_FOOT = [  # right foot over one stride: forward, height, toe lift, heel lift, how far the knee points down
+    (0.70, 0.04, 16, 0, 0),
+    (0.32, 0.0, 0, 0, 0),
+    (-0.14, 0.0, 0, 8, 0),
+    (-0.60, 0.0, 0, 52, 0),
+    (-0.98, 0.30, -56, 0, -1.0),
+    (-0.74, 0.54, -84, 0, -3.0),
+    (0.04, 0.60, -40, 0, -0.4),
+    (0.68, 0.38, 6, 0, 0),
 ]
-RUN_HIPS = [-0.21, -0.29, -0.15, -0.07]  # drop of the hips: contact, sink, rise, push
+RUN_HIPS = [-0.19, -0.25, -0.12, -0.04]  # drop of the hips: contact, sink, rise, push
 
 
 def _wave(i, n, lag=0.0):
@@ -55,7 +55,7 @@ def run(style):
     for i in range(8):
         pose = {"apart": s["apart"], "front": {}}
         for name, k in (("R", i), ("L", (i + 4) % 8)):
-            y, z, toe, heel = RUN_FOOT[k]
+            y, z, toe, heel, down = RUN_FOOT[k]
             pose["foot" + name] = {
                 "x": s["width"],
                 "y": y * s["stride"],
@@ -63,7 +63,8 @@ def run(style):
                 "toe": toe,
                 "heel": heel,
                 "turn": s["turnout"],
-                "knee": 16,
+                "knee": 8,
+                "poleZ": down,
             }
             pose["front"]["foot" + name] = {
                 "z": -0.5 * z * s["lift"],
@@ -72,9 +73,9 @@ def run(style):
             }
             swing = -np.cos(2 * np.pi * (k - 0.3) / 8)  # arm back when its own leg is forward
             pose["arm" + name] = {
-                "swing": 6 + s["arm"] * swing,
+                "swing": 8 + s["arm"] * swing,
                 "out": s["armOut"] - 5 * swing,
-                "elbow": s["elbow"] + 20 * swing,
+                "elbow": s["elbow"] - 8 * swing,
                 "twist": 14 + 16 * max(swing, 0),
                 "wrist": 8,
             }
@@ -122,47 +123,56 @@ def ground_per_cycle(settings):
     return back * stride * Rig(settings["body"]).leg * len(RUN_FOOT)
 
 
-PASSER = {  # left shoulder downfield, ball hand by the ear, eyes scanning
-    "pelvis": {"z": -0.27, "lean": 11, "yaw": -14, "y": -0.04},
-    "chest": {"lean": 13, "yaw": -8, "roll": -4},
-    "head": {"lean": -6, "yaw": 0, "jaw": 4},
-    "armR": {"reach": [1.00, 0.26, -0.06], "poleX": 0.6, "poleY": -0.2, "poleZ": -1.0, "wrist": 0},
-    "armL": {"reach": [1.06, 0.40, -0.44], "poleX": 1.0, "poleY": -0.6, "poleZ": 0.0},
-    "footR": {"x": 0.84, "y": -0.32, "turn": 34, "knee": 38},
-    "footL": {"x": 0.84, "y": 0.30, "turn": 20, "knee": 32},
+PASSER = {  # low and wide, the ball cocked beside the shoulder, the other hand ready to fend off
+    "pelvis": {"z": -0.23, "x": 0.06, "lean": 12, "yaw": -14, "roll": 5, "y": -0.02},
+    "chest": {"lean": 14, "yaw": -10, "roll": -8},
+    "head": {"lean": 0, "yaw": -12, "jaw": 16},
+    "armR": {"reach": [0.90, 0.10, -0.08], "poleX": 0.3, "poleY": -0.4, "poleZ": -1.0, "palm": 60},
+    "armL": {"reach": [0.98, 0.42, -0.36], "poleX": 1.2, "poleY": -0.7, "poleZ": -0.5, "palm": 40},
+    "footR": {"x": 0.68, "y": -0.26, "turn": 34, "knee": 26},
+    "footL": {"x": 0.80, "y": 0.22, "turn": 24, "knee": 14},
     "pads": {},
     "side": {
-        "footR": {"x": -0.46, "y": -0.20, "turn": -14, "knee": -20},
-        "footL": {"x": -0.46, "y": 0.22, "turn": -8, "knee": -18},
-        "armR": {"reach": [0, -0.22, 0.04]},
-        "armL": {"reach": [-0.26, 0.30, 0.0]},
+        "footR": {"x": -0.42, "y": -0.30, "turn": -14, "knee": -14},
+        "footL": {"x": -0.46, "y": 0.34, "turn": -8, "knee": -6},
+        "armR": {"reach": [-0.34, 0.10, 0.16]},
+        "armL": {"reach": [-0.30, 0.24, 0.16]},
     },
+    "front": {"pelvis": {"lean": -7}, "chest": {"lean": -8}, "head": {"lean": -8, "yaw": 46}},
     "other": {  # the same stance with the other foot in front
-        "pelvis": {"yaw": 28},
-        "chest": {"yaw": 16, "roll": 8},
-        "footR": {"y": 0.58},
-        "footL": {"y": -0.58},
+        "pelvis": {"yaw": 20},
+        "chest": {"yaw": 14, "roll": -4},
+        "footR": {"y": 0.44},
+        "footL": {"y": -0.44},
     },
 }
-LINEMAN = {  # weight low and forward, fists ready to strike
-    "pelvis": {"z": -0.36, "lean": 20, "y": -0.16},
-    "chest": {"lean": 22},
-    "head": {"lean": -6, "jaw": 8},
-    "armR": {"reach": [0.96, 0.62, -0.46], "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
-    "armL": {"reach": [0.96, 0.62, -0.46], "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
-    "footR": {"x": 1.04, "y": -0.26, "turn": 30, "knee": 40},
-    "footL": {"x": 1.04, "y": 0.24, "turn": 28, "knee": 38},
+LINEMAN = {  # weight low and forward, head sunk between the pads, claws open and wide
+    "pelvis": {"z": -0.14, "lean": 18, "yaw": -10, "y": -0.12},
+    "chest": {"lean": 20, "yaw": -6, "roll": 4},
+    "head": {"lean": 2, "yaw": 0, "jaw": 20, "up": -0.6},
+    "armR": {"reach": [1.12, 0.52, -0.56], "poleX": 1.4, "poleY": -0.8, "poleZ": 0.1, "palm": 30},
+    "armL": {"reach": [1.08, 0.72, -0.36], "poleX": 1.4, "poleY": -0.6, "poleZ": 0.0, "palm": 30},
+    "footR": {"x": 0.64, "y": -0.22, "turn": 32, "knee": 16},
+    "footL": {"x": 0.64, "y": 0.20, "turn": 28, "knee": 14},
     "pads": {},
     "side": {
-        "footR": {"x": -0.58, "y": -0.34, "turn": -16, "knee": -24},
-        "footL": {"x": -0.58, "y": 0.36, "turn": -14, "knee": -22},
-        "armR": {"reach": [-0.10, -0.06, -0.12]},
-        "armL": {"reach": [-0.10, 0.10, -0.24]},
+        "footR": {"x": -0.38, "y": -0.28, "turn": -14},
+        "footL": {"x": -0.38, "y": 0.30, "turn": -12},
+        "armR": {"reach": [-0.20, 0.34, 0.16]},
+        "armL": {"reach": [-0.20, 0.18, 0.24]},
     },
-    "other": {"footR": {"y": 0.48}, "footL": {"y": -0.48}},
+    "front": {"pelvis": {"lean": -10}, "chest": {"lean": -14}, "head": {"lean": -8, "up": 1.2, "fwd": -1.0}},
+    "other": {
+        "pelvis": {"yaw": 20},
+        "chest": {"yaw": 12, "roll": -8},
+        "footR": {"y": 0.46},
+        "footL": {"y": -0.46},
+        "armR": {"reach": [-0.04, 0.20, 0.20]},
+        "armL": {"reach": [0.04, -0.20, -0.20]},
+    },
 }
 STANCES = {"passer": PASSER, "lineman": LINEMAN}
-SCAN = [-0.8, -1.0, -1.0, -0.4, 0.5, 0.8, 0.8, 0.1]  # where the eyes go while standing
+SCAN = [-1.0, -1.0, -0.7, 0.1, 0.8, 1.0, 0.7, -0.4]  # where the eyes go while standing, from right to left
 
 
 def stance_pose(style):
@@ -192,7 +202,7 @@ def stance(style):
 
 MOVES = ["stance", "run", "throw", "dive", "fall", "getup", "celebrate"]
 LOOPS = {"stance", "run", "celebrate"}
-BOOK = {"stance": stance, "run": run}  # moves_action adds the rest
+BOOK = {"stance": stance, "run": run}  # moves_action and moves_block add the rest
 
 
 def names(settings):
@@ -200,6 +210,8 @@ def names(settings):
 
 
 def loops(move):
+    from . import moves_block  # noqa: F401
+
     return move in LOOPS
 
 
@@ -215,7 +227,7 @@ def clip(move, settings):
     """Frames of a move for this monster: a list of ``{"pose", "ms", "event", "hands"}``."""
     style = acting(move, settings)
     if move not in BOOK:
-        from . import moves_action  # noqa: F401  (registers the action moves)
+        from . import moves_action, moves_block  # noqa: F401  (they register their moves)
     out = BOOK[move](style)
     for shot in out:  # heavy bodies take longer over everything
         shot["ms"] = round(shot["ms"] * style.get("tempo", 1.0))

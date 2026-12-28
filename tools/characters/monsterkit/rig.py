@@ -100,7 +100,7 @@ class Rig:
         head = pose.get("head", {})
         base = chest if head.get("free") else np.eye(3)
         hrot = base @ turn(head)
-        lift = np.array([0, head.get("fwd", 0), head.get("up", 0)])
+        lift = np.array([head.get("right", 0), head.get("fwd", 0), head.get("up", 0)])
         out["head"] = frame(hrot, neck + hrot @ lift)
         jaw = np.array([0, b.get("jawY", 1.0), b.get("jawZ", 1.6)])
         out["jaw"] = frame(hrot @ rx(-head.get("jaw", 0)), neck + hrot @ (lift + jaw))
@@ -119,6 +119,11 @@ class Rig:
             level = rz(pose["pelvis"].get("yaw", 0)) @ np.array([s * x, y, 0]) * self.arm
             goal = np.array([hips[0], hips[1], 0]) + level + [0, 0, a.get("high", 0.12) * self.arm]
             pole = np.array([s * a.get("poleX", 0.7), a.get("poleY", -0.4), a.get("poleZ", 0.8)])
+            up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
+        elif "touch" in a:  # a palm on whoever stands in front: across, beyond the line where both meet, and up
+            x, y, z = a["touch"]  # in pixels, because the spot belongs to the other man, whoever he is
+            goal = np.array([s * x, b["reach"] + y, z])
+            pole = np.array([s * a.get("poleX", 0.8), a.get("poleY", -0.5), a.get("poleZ", -0.6)])
             up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
         elif "reach" in a:
             goal = waist + chest @ (np.array(a["reach"]) * [s, 1, 1] * self.arm + [0, 0, b["shoulderZ"]])

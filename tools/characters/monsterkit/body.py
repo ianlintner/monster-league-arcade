@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import copy
+import zlib
+
+import numpy as np
 
 from .parts_head import build_head
 from .parts_limbs import build_limbs
 from .parts_torso import build_torso
+from .shapes import noise
 
 
 def merge(base, extra):
@@ -25,4 +29,33 @@ def scaled_look(settings, size):
 def build(look):
     """All parts as ``(joint, name, mesh)``. The order does not matter."""
     parts = build_head(look) + build_torso(look) + build_limbs(look)
-    return [(j, n, m) for j, n, m in parts if len(m.f)]
+    parts = [(j, n, m) for j, n, m in parts if len(m.f)]
+    for rule in look.get("grime", []):
+        soil(parts, rule)
+    return parts
+
+
+def seed_of(name):
+    """A number of its own for every part, so that left and right are never dirty in the same places."""
+    return zlib.crc32(name.encode()) % 97
+
+
+def soil(parts, rule):
+    """Mud, sores and bare spots: ragged blotches on the parts whose names start with ``on``.
+
+    ``share`` of the surface is covered where the zone is strongest. The zone is a ball (``at``, ``reach``) or a band
+    along the limb (``z``: where it is strongest, where it ends). ``over`` names the materials that take the dirt.
+    """
+    for _, name, mesh in parts:
+        if not name.startswith(tuple(rule["on"])):
+            continue
+        c = mesh.centres()
+        zone = np.ones(len(c))
+        if "at" in rule:
+            zone = 1 - np.linalg.norm((c - rule["at"]) / rule["reach"], axis=1)
+        elif "z" in rule:
+            full, end = rule["z"]
+            zone = (c[:, 2] - end) / (full - end)
+        blot = 0.5 + 0.5 * noise(c, rule.get("cell", 2.4), seed_of(name) + rule.get("seed", 0))
+        here = blot < rule["share"] * np.clip(zone, 0, 1)
+        mesh.label[here & np.isin(mesh.label.astype(str), rule["over"])] = rule["label"]

@@ -6,28 +6,84 @@
     "side": -0.04,
     "up": 0.16,
     "face": 0.18,
-    "from": [-0.56, 0.68, 0.48],
+    "from": [
+      -0.56,
+      0.68,
+      0.48
+    ],
     "shine": 0.42,
     "tight": 46,
     "rim": 0.22
   },
   "steps": {
-    "2": [0.5],
-    "3": [0.34, 0.66],
-    "4": [0.26, 0.5, 0.78],
-    "5": [0.2, 0.38, 0.6, 0.9],
-    "6": [0.16, 0.3, 0.46, 0.66, 0.9]
+    "2": [
+      0.5
+    ],
+    "3": [
+      0.34,
+      0.66
+    ],
+    "4": [
+      0.26,
+      0.5,
+      0.78
+    ],
+    "5": [
+      0.2,
+      0.38,
+      0.6,
+      0.9
+    ],
+    "6": [
+      0.16,
+      0.3,
+      0.46,
+      0.66,
+      0.9
+    ]
   },
   "cover": 0.44,
   "lineDeep": 4.5,
   "lineSoft": 0.9,
-  "neverLine": ["eye", "tooth", "spike", "metal"],
-  "neverTidy": ["eye", "tooth", "metal", "dark", "trim", "cream", "creamShade"],
-  "far": { "free": 5.0, "slope": 0.016, "most": 0.12 },
+  "neverLine": [
+    "eye",
+    "tooth",
+    "metal"
+  ],
+  "neverTidy": [
+    "eye",
+    "tooth",
+    "metal",
+    "dark",
+    "trim",
+    "cream",
+    "creamShade"
+  ],
+  "far": {
+    "free": 5.0,
+    "slope": 0.016,
+    "most": 0.12
+  },
   "materials": {
-    "dark": { "ramp": [1] },
-    "sole": { "ramp": [1] },
-    "hollow": { "ramp": [1] },
-    "eye": { "ramp": [15] }
+    "dark": {
+      "ramp": [
+        2
+      ]
+    },
+    "sole": {
+      "ramp": [
+        2
+      ]
+    },
+    "hollow": {
+      "ramp": [
+        2
+      ]
+    },
+    "eye": {
+      "ramp": [
+        15
+      ]
+    }
   }
 }

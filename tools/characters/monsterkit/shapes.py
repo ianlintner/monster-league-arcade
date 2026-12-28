@@ -58,6 +58,41 @@ class Mesh:
         self.f = self.f[:, ::-1]
         return self
 
+    def bump(self, at, reach, height):
+        """Raise a muscle (or press a hollow, with a negative height) round a point, away from the limb's axis."""
+        d = self.v - np.asarray(at, float)
+        k = height * np.exp(-((d / np.asarray(reach, float)) ** 2).sum(axis=1))
+        out = self.v * [1.0, 1.0, 0.0]
+        self.v = self.v + out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-6) * k[:, None]
+        return self
+
+
+def sculpt(mesh, bumps, side=1):
+    """Muscles from a list of ``(x, y, z, reach, height)``; ``side`` -1 puts them on the other half of the body."""
+    for x, y, z, reach, height in bumps:
+        mesh.bump((side * x, y, z), reach, height)
+    return mesh
+
+
+def noise(points, cell, seed=0):
+    """A soft random number from -1 to 1 for each point, always the same one: blotches about ``cell`` wide."""
+    q = np.asarray(points, float) / cell + 11.7 * seed
+    low = np.floor(q).astype(np.int64)
+    u = q - low
+    u = u * u * (3 - 2 * u)
+    out = np.zeros(len(q))
+    for corner in range(8):
+        step = np.array([corner & 1, corner >> 1 & 1, corner >> 2])
+        k = ((low + step) * [73856093, 19349663, 83492791]).sum(axis=1) + 40503 * seed
+        k = ((k ^ (k >> 13)) * 1274126177) & 0x7FFFFFFF
+        out += np.prod(np.where(step, u, 1 - u), axis=1) * (((k ^ (k >> 16)) & 0xFFFF) / 32767.5 - 1)
+    return np.clip(1.5 * out, -1, 1)
+
+
+def grain(points, seed, size=1.0):
+    """How rough a surface is at each point: blotches two to three sprite pixels wide with smaller ones on top."""
+    return 0.7 * noise(points, 2.6 / size, seed) + 0.3 * noise(points, 1.4 / size, seed + 5)
+
 
 def join(meshes):
     v, f, lab, n = [], [], [], 0
