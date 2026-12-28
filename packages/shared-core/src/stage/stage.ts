@@ -159,6 +159,24 @@ function hidden(placed: readonly Placed[], i: number): boolean {
   return covered.size > reach * 0.9;
 }
 
+/**
+ * Who is piled on somebody with a ring: they are drawn one step darker, so that he and the ball win.
+ * A pile is a matter of what overlaps in the picture, not of places on the field.
+ */
+function piledOn(placed: readonly Placed[]): boolean[] {
+  const marked = placed.filter(({ item }) => item.ring !== undefined && item.shadow === 'body');
+  return placed.map(({ item, x, groundY, drawing: { frame } }) => {
+    if (item.ring !== undefined || item.onTop || item.shadow !== 'body') return false;
+    return marked.some(
+      (him) =>
+        Math.abs(x - him.x) < (frame.width + him.drawing.frame.width) * PILE.wide &&
+        Math.abs(groundY - him.groundY) < him.drawing.frame.height * PILE.deep,
+    );
+  });
+}
+/** So near, as shares of their widths and of his height, bodies are on each other. */
+const PILE = { wide: 0.36, deep: 0.55 };
+
 /** Whether a body stands before something small, so it is one of many colours in a pile. */
 const inPile = (placed: readonly Placed[], { x, y, groundY }: Placed): boolean =>
   placed.some(({ item, drawing: { frame }, x: at, y: foot, groundY: ground }) => {
@@ -293,7 +311,10 @@ export class Stage {
       picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip, item.ghost);
       item.infront?.(picture, x, y, size);
     };
-    for (const one of placed) if (!one.item.onTop) body(one);
+    const dimmed = piledOn(placed);
+    placed.forEach((one, i) => {
+      if (!one.item.onTop) body(dimmed[i] ? { ...one, band: Math.max(0, one.band - 1) } : one);
+    });
     // Whoever has a ring or a letter and is buried in a pile shows through it as an outline.
     const buried = placed.map(({ item }, i) => markOf(item) !== undefined && hidden(placed, i));
     placed.forEach(({ item, drawing, x, y }, i) => {

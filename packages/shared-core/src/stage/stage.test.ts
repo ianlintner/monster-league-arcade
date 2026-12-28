@@ -124,6 +124,24 @@ describe('Stage', () => {
     expect(new Set(Object.values(BADGE_COLOURS)).size).toBe(3);
   });
 
+  it('darkens whoever is piled on him a little, so that he stands out', () => {
+    const kit = makeKit([BODY]);
+    const [plain, darker] = [kit.bands[2]![1], kit.bands[1]![1]];
+    const me = body('me', 0, 50, { ring: RING });
+    const on = body('on', 2, 49.4);
+    const away = body('away', 9, 50);
+    const { stage, picture } = show([me, on, away]);
+    /** A pixel of a body that no other body covers: its outer edge at chest height. */
+    const edge = (u: number, w: number, side: 1 | -1): number | undefined => {
+      const foot = stage.floor.stand(u, w, stage.camera);
+      return picture.pixels[(foot.y - 20) * picture.width + foot.x + side * 11];
+    };
+    expect(darker).not.toBe(plain);
+    expect(edge(0, 50, -1), 'he himself stays').toBe(plain);
+    expect(edge(2, 49.4, 1), 'who is on him steps back').toBe(darker);
+    expect(edge(9, 50, 1), 'who is beside stays').toBe(plain);
+  });
+
   it('does not point when others are only behind or beside him', () => {
     const me = body('me', 0, 50, { ring: RING });
     const others = [body('a', -1, 53), body('b', 6, 49), body('c', -7, 50)];
