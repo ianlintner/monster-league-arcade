@@ -40,7 +40,6 @@ export const STYLES = {
   dim: { face: [ink('665'), ink('655'), ink('554')], outline: BLACK, drop: BLACK },
   gold: { face: [GOLD[1]!, GOLD[2]!, GOLD[3]!, GOLD[4]!], outline: BLACK, drop: BLACK },
   blood: { face: [ink('766'), ink('733'), ink('711'), ink('600')], outline: PLUM, drop: BLACK },
-  chalk: { face: [ink('676'), ink('565')] },
   stone: {
     face: [BONE[1]!, BONE[1]!, BONE[2]!, BONE[2]!, BONE[3]!],
     chisel: [BONE[0]!, BONE[0]!, BONE[4]!, BONE[5]!],
@@ -220,7 +219,7 @@ export function textWidth(name: FontName, text: string): number {
 
 const PAD = 1;
 const inked = new Map<string, Bitmap>();
-let styleIds = new WeakMap<object, number>();
+const styleIds = new WeakMap<object, number>();
 let nextStyle = 1;
 const shapeIds = new WeakMap<object, number>();
 let nextShape = 1;
@@ -366,10 +365,4 @@ export function fitText(
     }
   }
   return last!;
-}
-
-/** Test helper: forget inked letters. */
-export function forgetInk(): void {
-  inked.clear();
-  styleIds = new WeakMap();
 }

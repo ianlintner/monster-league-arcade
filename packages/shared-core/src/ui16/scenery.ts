@@ -4,7 +4,7 @@
  */
 import type { FactionId } from '../factions/index';
 import { grain } from './carve';
-import { BLACK, IRON, PIT, PLUM, ink, shift, type Ink } from './colors';
+import { BLACK, PIT, PLUM, ink, shift, type Ink } from './colors';
 import { capHeight, drawText, textWidth, type FontName } from './font';
 import { KNOB, RIVET, cached, drawFrame, drawPlaque, snap, snapUp, type Metal } from './frame';
 import { Surface, type Bitmap, type Rect } from './surface';
@@ -311,10 +311,4 @@ export function drawTitle(
     align: 'center',
   });
   return { x, y, w, h: 32 };
-}
-
-/** Thin iron line used to split lists. */
-export function drawRule(ui: Ui, x: number, y: number, w: number): void {
-  ui.s.rect(x, y, w, 1, IRON[5]!);
-  ui.s.rect(x, y + 1, w, 1, BLACK);
 }

@@ -47,12 +47,6 @@
     "h": 150,
     "colours": 15
   },
-  "crests-16": {
-    "file": "crests-16.png",
-    "w": 64,
-    "h": 16,
-    "colours": 19
-  },
   "crests-32": {
     "file": "crests-32.png",
     "w": 128,
@@ -64,12 +58,6 @@
     "w": 256,
     "h": 64,
     "colours": 37
-  },
-  "crowd": {
-    "file": "crowd.png",
-    "w": 260,
-    "h": 64,
-    "colours": 15
   },
   "floodlight": {
     "file": "floodlight.png",

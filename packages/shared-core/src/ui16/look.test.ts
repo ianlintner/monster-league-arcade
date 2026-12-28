@@ -111,9 +111,11 @@ describe('colours', () => {
     }
   });
 
-  it('has a picture for everything a screen asks for', () => {
-    for (const name of [...TITLE_ART, ...MENU_ART, ...HUD_ART])
-      expect(PICTURES.has(name), name).toBe(true);
+  it('has a picture for everything a screen asks for, and ships none that nobody needs', () => {
+    const asked = new Set([...TITLE_ART, ...MENU_ART, ...HUD_ART]);
+    for (const name of asked) expect(PICTURES.has(name), name).toBe(true);
+    // the large crests are for a field or a scoreboard; no screen of the kit has room for them
+    expect([...PICTURES.keys()].filter((name) => !asked.has(name))).toEqual(['crests-64']);
   });
 });
 

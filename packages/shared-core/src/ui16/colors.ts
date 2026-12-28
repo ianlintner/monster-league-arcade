@@ -62,13 +62,6 @@ export const GOLD = ramp('777', '775', '762', '750', '640', '520', '310', '200')
 /** Chalk board: turf, lighter fleck, darker fleck, faded paint. */
 export const BOARD = ramp('020', '121', '010', '343', '232');
 
-export interface TeamInk {
-  /** Deep to bright, for bars, stripes and card backs. */
-  ramp: readonly Ink[];
-  /** The team's spark colour: bar tips, eyes. */
-  spark: Ink;
-}
-
 /** Badge colours by slot, as on the target pictures: ring, dark side. */
 export const SLOT_INK = {
   A: { ring: ink('260'), dark: ink('130') },

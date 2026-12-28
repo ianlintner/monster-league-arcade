@@ -71,19 +71,6 @@ export const SKULL_EMPTY = fromRows(
   { k: PLUM, d: ink('333'), s: ink('222') },
 );
 
-export const FOOTBALL = fromRows(
-  [
-    '....kkkkk....',
-    '..kkLLllmkk..',
-    '.kLLWlWlWmmk.',
-    'kLllWWWWWmmdk',
-    '.kllWmWmWmdk.',
-    '..kkmmmddkk..',
-    '....kkkkk....',
-  ],
-  { k: PLUM, L: ink('643'), l: ink('531'), m: ink('420'), d: ink('310'), W: ink('777') },
-);
-
 /** The ball that marks who has it, small enough to hang on a medallion. */
 export const BALL_MARK = fromRows(
   ['..kkkkk..', '.kLlllmk.', 'kLWlWlWmk', 'kllllmmdk', '.kmmmmdk.', '..kkkkk..'],

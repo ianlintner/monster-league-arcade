@@ -138,7 +138,7 @@ function tee(metal: Metal, right: boolean): Bitmap {
   });
 }
 
-export type Fill = 'pit' | 'board' | 'none';
+export type Fill = 'pit' | 'board';
 
 /** One spot of dark painted metal: nearly black, worn to violet in a few soft patches. */
 function worn(x: number, y: number): Ink {
@@ -210,8 +210,7 @@ export function dropShadow(s: Surface, x: number, y: number, w: number, h: numbe
 function frame(w: number, h: number, metal: Metal, o: FrameOptions): Bitmap {
   const s = new Surface(w + KNOB * 2, h + KNOB * 2);
   const [x, y] = [KNOB, KNOB];
-  if (o.fill !== 'none')
-    (o.fill === 'board' ? board : pit)(s, x + RAIL, y + RAIL, w - RAIL * 2, h - RAIL * 2);
+  (o.fill === 'board' ? board : pit)(s, x + RAIL, y + RAIL, w - RAIL * 2, h - RAIL * 2);
   rail(s, x + RAIL, y, w - RAIL * 2, true, metal);
   rail(s, x + RAIL, y + h - RAIL, w - RAIL * 2, true, metal);
   rail(s, x, y + RAIL, h - RAIL * 2, false, metal);
@@ -231,7 +230,7 @@ function frame(w: number, h: number, metal: Metal, o: FrameOptions): Bitmap {
   return s;
 }
 
-/** Small raised name plate with clipped corners. Any size; `rim` is the thickness of the metal. */
+/** Small raised name plate with clipped corners. Any size. */
 export function drawPlaque(
   s: Surface,
   x: number,
@@ -239,18 +238,16 @@ export function drawPlaque(
   w: number,
   h: number,
   metal: Metal = 'iron',
-  rim: 1 | 2 = 2,
 ): void {
   s.blit(
-    cached(`plaque/${w}/${h}/${metal}/${rim}`, () => plaque(w, h, metal, rim)),
+    cached(`plaque/${w}/${h}/${metal}`, () => plaque(w, h, metal)),
     x,
     y,
   );
-  const edge = rim + 1;
-  s.note('room', x + edge, y + edge, w - edge * 2, h - edge * 2);
+  s.note('room', x + 3, y + 3, w - 6, h - 6);
 }
 
-function plaque(w: number, h: number, metal: Metal, rim: 1 | 2): Bitmap {
+function plaque(w: number, h: number, metal: Metal): Bitmap {
   const out = bitmap(w, h);
   const r = RAMPS[metal].rail;
   const cut = Math.min(4, Math.floor(h / 3));
@@ -263,10 +260,9 @@ function plaque(w: number, h: number, metal: Metal, rim: 1 | 2): Bitmap {
       const edge = Math.min(fromTop, fromEnd);
       const g = grain(col >> 1, row, 31);
       let c: Ink;
-      if (edge === 0 || edge === rim + 1) c = BLACK;
-      else if (edge > rim) c = worn(col, row);
+      if (edge === 0 || edge === 3) c = BLACK;
+      else if (edge > 3) c = worn(col, row);
       // a round bar all the way: its upper left row is lit, the other one lies in its own shadow
-      else if (rim === 1) c = r[fromTop < fromEnd ? (g > 0.75 ? 0 : 1) : g > 0.7 ? 4 : 5]!;
       else if ((edge === 1) === fromTop < fromEnd) c = r[g > 0.75 ? 0 : 1]!;
       else c = r[g > 0.6 ? 4 : 5]!;
       out.data[row * w + col] = c;

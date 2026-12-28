@@ -127,7 +127,7 @@ def crests(src, size):
         q = (i % 2) / 2, (i // 2) / 2
         im = trim(load(src, "crests-0", (q[0], q[1], q[0] + 0.5, q[1] + 0.5)))
         w, h = fit(im, size - 2, size - 2)
-        cell = cutout(im, (w, h), 15 if size > 20 else 10, dark=0.42 if size > 40 else 0.5)
+        cell = cutout(im, (w, h), 15, dark=0.42 if size > 40 else 0.5)
         sheet.alpha_composite(cell, (i * size + (size - w) // 2, size - 1 - h))
     return save(sheet, f"crests-{size}")
 
@@ -256,11 +256,11 @@ def main():
     src = Path(sys.argv[1])
     want = set(sys.argv[2:])
     jobs = {f"captain-{t}": lambda t=t: captain(src, t) for t in TEAMS}
-    jobs |= {f"crests-{s}": lambda s=s: crests(src, s) for s in (64, 32, 16)}
+    # the crests of 16 pixels are drawn by hand, in crest16.ts
+    jobs |= {f"crests-{s}": lambda s=s: crests(src, s) for s in (64, 32)}
     jobs["vs"] = lambda: save(cutout(trim(load(src, "vs-0")), fit(trim(load(src, "vs-0")), 200, 66), 12), "vs")
     jobs["backdrop"] = lambda: save(picture(night_grass(load(src, "backdrop_b-0", (0, 0, 1, 344 / 360)), 0.364), (640, 344), 31, force=MOON), "backdrop")
     jobs["floodlight"] = lambda: save(cutout(trim(load(src, "floodlight-0")), fit(trim(load(src, "floodlight-0")), 200, 92), 12), "floodlight")
-    jobs["crowd"] = lambda: save(cutout(trim(load(src, "crowd-0")), fit(trim(load(src, "crowd-0")), 999, 64), 15), "crowd")
     jobs["arenas"] = lambda: arenas(src)
     jobs["fields"] = lambda: fields(src)
     jobs["tricks"] = lambda: tricks(src)

@@ -32,8 +32,6 @@ export interface Note extends Rect {
 export interface BlitOptions {
   flipX?: boolean;
   flipY?: boolean;
-  /** Colour swap applied while copying. */
-  recolor?: ReadonlyMap<Ink, Ink>;
   /** Paint every solid pixel in this one colour (silhouettes, shadows, flashes). */
   flat?: Ink;
   /** Only this part of the source. */
@@ -134,15 +132,6 @@ export class Surface implements Bitmap {
     });
   }
 
-  /** Two colours in a fine pattern: `every` 2 is a checkerboard, 4 a sparse one. */
-  dither(x: number, y: number, w: number, h: number, c: Ink, every = 2): void {
-    this.each(x, y, w, h, (i, px, py) => {
-      const hit =
-        every === 2 ? ((px + py) & 1) === 0 : (px & 1) === 0 && ((px >> 1) + py) % 2 === 0;
-      if (hit) this.data[i] = c;
-    });
-  }
-
   /**
    * Darken what is already there by whole colour levels (the console's shadow mode). Where nothing
    * is drawn yet, a see-through black does the same to the match that lies under this picture.
@@ -200,15 +189,7 @@ export class Surface implements Bitmap {
       const sy = p.y + (o.flipY ? p.h - 1 - (py - y) : py - y);
       const c = src.data[sy * src.w + sx]!;
       if (c === 0) return;
-      this.data[i] = o.flat ?? o.recolor?.get(c) ?? c;
-    });
-  }
-
-  /** Repeat a tile over a box; tiles start at the box corner and are cut only at its edge. */
-  tile(src: Bitmap, x: number, y: number, w: number, h: number, o: BlitOptions = {}): void {
-    this.clip({ x, y, w, h }, () => {
-      for (let ty = y; ty < y + h; ty += src.h)
-        for (let tx = x; tx < x + w; tx += src.w) this.blit(src, tx, ty, o);
+      this.data[i] = o.flat ?? c;
     });
   }
 

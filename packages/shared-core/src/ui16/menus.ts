@@ -27,7 +27,6 @@ export const MENU_ART: readonly string[] = [
   'fog',
   'vs',
   'crests-32',
-  'crests-64',
   ...TEAM_IDS.map((id) => teamLook(id).captain),
   ...ARENAS.map((a) => `arena-${a.id}`),
 ];
