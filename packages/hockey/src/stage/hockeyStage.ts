@@ -3,6 +3,7 @@
  * attacks at the top. It never changes the match.
  */
 import {
+  NO_INSETS,
   RINGS,
   RING_EDGE,
   Stage,
@@ -78,6 +79,9 @@ const TO_BLADE = 18;
  */
 const QUICKEST = 120;
 
+/** Lines at the lower edge that stay free for the prompts, so the action is not behind them. */
+const PROMPTS = 16;
+
 /** Where a skater is between two ticks of the engine. */
 export type Between = (skater: Skater) => { x: number; y: number };
 
@@ -109,8 +113,8 @@ export class HockeyStage {
     this.weather = new RinkWeather(this.stage.particles);
   }
 
-  resize(picture: Picture, insets?: PictureInsets): void {
-    this.stage.resize(picture, insets);
+  resize(picture: Picture, insets: PictureInsets = NO_INSETS): void {
+    this.stage.resize(picture, { ...insets, bottom: insets.bottom + PROMPTS });
   }
 
   /** Everybody on the ice, as shown. */

@@ -14,7 +14,10 @@ const NO_KEYS: KeyMap = { up: [], down: [], left: [], right: [], A: [], B: [], C
 
 type KeyMaps = Record<PlayerIndex, KeyMap>;
 
-/** One player: WASD or arrows, with the arcade J / K / L buttons next to Space / E / Shift. */
+/**
+ * One player: WASD or arrows, with the arcade J / K / L buttons next to Space / E / Shift. The first
+ * key of a button is the one that the picture names.
+ */
 export const SOLO_KEYS: KeyMaps = {
   0: {
     up: [...P1.up, ...P2.up],
@@ -22,8 +25,8 @@ export const SOLO_KEYS: KeyMaps = {
     left: [...P1.left, ...P2.left],
     right: [...P1.right, ...P2.right],
     A: P1.A,
-    B: ['KeyE', ...P1.B],
-    C: ['ShiftLeft', 'ShiftRight', ...P1.C],
+    B: [...P1.B, 'KeyE'],
+    C: [...P1.C, 'ShiftLeft', 'ShiftRight'],
     START: P1.START,
     SWITCH: ['KeyQ'],
   },
@@ -32,9 +35,9 @@ export const SOLO_KEYS: KeyMaps = {
 
 /** Two players share the keyboard: the shared arcade maps for P1 and P2, no key in both. */
 export const DUO_KEYS: KeyMaps = {
-  0: { ...P1, B: ['KeyE', ...P1.B], C: ['ShiftLeft', ...P1.C], SWITCH: ['KeyQ'] },
+  0: { ...P1, B: [...P1.B, 'KeyE'], C: [...P1.C, 'ShiftLeft'], SWITCH: ['KeyQ'] },
   // Player two pauses with P or their own Start: Enter is what chooses on the pause menu.
-  1: { ...P2, C: ['ShiftRight', ...P2.C], START: [], SWITCH: ['KeyV'] },
+  1: { ...P2, C: [...P2.C, 'ShiftRight'], START: [], SWITCH: ['KeyV'] },
 };
 
 /** The controls for one match. Touch and the pointer press player one's buttons. */
