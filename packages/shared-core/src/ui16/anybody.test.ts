@@ -232,9 +232,12 @@ function anybody(seed: number, tally: Tally): void {
     way = to;
   };
   const press = (b: ArcadeButton, player: PlayerIndex): void => {
+    const button = pads[player]![GAMEPAD_BUTTONS[b]]!;
     if (roll(3)) for (const on of [true, false]) input.setKey(KEY_MAPS[player][b][0]!, on);
-    // a pad is only heard when it is asked, and this one is let go after the next picture
-    else pads[player]![GAMEPAD_BUTTONS[b]]!.pressed = true;
+    // nobody can press what is still down
+    else if (button.pressed) return;
+    // a pad is only heard when it is asked; this one is let go after the next picture
+    else button.pressed = true;
     if (player === who) down.set(b, { shown, names, offered: host.hots.some((t) => t.id === b) });
   };
   const touch = (): string | null => {
@@ -340,6 +343,8 @@ function anybody(seed: number, tally: Tally): void {
       fault(`a touch on ${touched} did nothing`);
     rest = !way && !touched;
     for (const pad of pads) for (const b of pad) b.pressed = false;
+    // and it is seen to be up before it can go down again
+    input.sampleGamepads();
     const view = { x: 0, y: 0, w: host.grid.w, h: host.grid.h };
     if (!host.hots.every((spot) => within(view, spot.seen) && within(view, spot.box)))
       fault('a target outside the window');

@@ -110,8 +110,9 @@ export class TeamSelectScreen implements Screen {
 
   /** The team that is lit in this step, and the way back from it. */
   private get means(): Meanings {
-    const { team } = this.state;
-    return { A: team, START: team, B: this.step };
+    // with the step in it: a team that was meant as the rival is not meant as the own one
+    const lit = `${this.step} ${this.state.team}`;
+    return { A: lit, START: lit, B: this.step };
   }
 
   private show(team: FactionId): void {

@@ -165,6 +165,27 @@ describe('what no picture has shown yet', () => {
     expect(onDone.mock.calls).toEqual([['deadskins', 'ghouls']]);
   });
 
+  it('is not my own team when I meant it as my rival: a press belongs to its step, too', () => {
+    for (const by of ['A', 'START', 'finger'] as const) {
+      const onDone = vi.fn<(h: FactionId, a: FactionId) => void>();
+      const screen = new TeamSelectScreen({ home: 'reapers', away: 'ghouls', onDone });
+      const draw = (): unknown => lit((u, t) => screen.draw(u, t));
+      draw();
+      screen.input(snap(0, 0, 'A'), 1);
+      draw();
+      expect(screen.state).toMatchObject({ step: 'away', team: 'ghouls' });
+      // three looks at the input before the next picture: back, one to the side, and that team again
+      screen.input(snap(0, 0, 'B'), 2);
+      screen.input(snap(-1, 0), 2);
+      if (by === 'finger') screen.tap('team:ghouls');
+      else screen.input(snap(0, 0, by), 2);
+      expect(screen.state, by).toMatchObject({ step: 'home', team: 'ghouls' });
+      draw();
+      screen.input(snap(0, 0, 'A'), 3);
+      expect(screen.state.step, 'by now a picture has shown it').toBe('away');
+    }
+  });
+
   it('is no arena to choose or to touch', () => {
     const onDone = vi.fn<(id: ArenaId) => void>();
     const screen = new ArenaSelectScreen({ onDone });
