@@ -59,6 +59,40 @@ test('football boots and loads atlas, sprites and arenas from the base path', as
   expect(errors).toEqual([]);
 });
 
+for (const [sport, players] of [
+  ['football', 14],
+  ['hockey', 8],
+] as const) {
+  test(`the new look of ${sport} finds its code and pictures under the base path`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem('mla.hockey.skipSetup', '1'));
+    const errors = trackErrors(page);
+    const { outside, own } = trackRequests(page);
+    await page.goto(`${sport}/?look=new`);
+    await expect(page.getByTestId('stage')).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const { players, picture } = (
+        window as unknown as {
+          __stage: { players: unknown[]; picture: { pixels: Uint32Array } };
+        }
+      ).__stage;
+      return { players: players.length, colours: new Set(picture.pixels).size };
+    });
+    expect(seen.players).toBe(players);
+    // The picture is a match and not a blank screen.
+    expect(seen.colours).toBeGreaterThan(40);
+    expect(outside).toEqual([]);
+    expect(own).toContain(`${BASE}assets/stage/props.png`);
+    expect(own).toContain(`${BASE}assets/stage/props.json`);
+    expect(own.some((path) => path.startsWith(`${BASE}assets/sprites/`))).toBe(true);
+    // It did not fall back to the ordinary look.
+    await expect(page.getByTestId('look-notice')).toHaveCount(0);
+    await expect(page.locator('#game canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('fonts render offline under the hub CSP at the subpath', async ({ page, baseURL }) => {
   if (!baseURL) throw new Error('Subpath smoke requires a baseURL');
   const origin = new URL(baseURL).origin;

@@ -1,5 +1,11 @@
 import { initChrome } from './chrome';
-import { AudioManager, getFaction, type InputManager } from '@monster-league/shared-core';
+import {
+  AudioManager,
+  getFaction,
+  mountTouchControls,
+  unmountTouchControls,
+  type InputManager,
+} from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
 import {
@@ -15,10 +21,12 @@ import {
   type HockeySetup,
 } from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
+import type { MatchConfig, TeamId } from '@monster-league/hockey/sim';
 import { asCpu, asFaction, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
 import { wireOrderPads } from './hockeyPads';
 import { mountScorebug } from './hockeyScorebug';
+import { showOnStage, wantsNewLook } from './newLook';
 
 initChrome();
 document.body.classList.add('gsn-hockey-live');
@@ -32,6 +40,9 @@ const urlSetup: HockeySetup = normalizeHockeySetup({
   players: params.get('players') === '2' ? 2 : 1,
 });
 const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup();
+/** The team of a single player. Only the new look can be asked for the away team. */
+const solo: TeamId =
+  wantsNewLook(location.search) && params.get('humans') === 'away' ? 'away' : 'home';
 
 /** The setup of the match on the ice; a rematch reuses it even without storage. */
 let current = initialSetup;
@@ -59,6 +70,8 @@ wireMuteControls(audio);
 const host = document.getElementById('game');
 const stage = (host?.closest('.gsn-stage') as HTMLElement | null) ?? host;
 let game: ReturnType<typeof bootHockey> | null = null;
+/** Leaves a match on the new stage and gives the window back; null in the ordinary look. */
+let leaveStage: (() => void) | null = null;
 const scene = (): HockeyDebugHandle | undefined =>
   (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
 
@@ -132,6 +145,14 @@ const PROMPTS: Record<HockeySetup['players'], ReadonlyArray<readonly [string, st
   ],
 };
 
+/** What the arcade pad does on the ice, for players who hear the buttons instead of seeing them. */
+const STAGE_PAD = {
+  A: 'A — shoot, or go on',
+  B: 'B — pass, or switch skater',
+  C: 'C — turbo, or body check',
+  START: 'START — pause',
+};
+
 /** The control bar lists only the keys this match listens to. */
 function renderPrompt(players: HockeySetup['players']): void {
   const prompt = document.querySelector('.gsn-control-bar__prompt');
@@ -161,6 +182,18 @@ function matchSeed(playerStarted: boolean): number {
 }
 
 /**
+ * A match about to start. Whichever look shows it gets this very object, so neither can decide
+ * for itself who plays for whom, or with which dice.
+ */
+interface Match {
+  readonly setup: HockeySetup;
+  readonly config: MatchConfig;
+  readonly input: InputManager;
+  /** A menu button started it, and not the address. */
+  readonly playerStarted: boolean;
+}
+
+/**
  * Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. A match the
  * player asked for (a menu button) also takes the keyboard; a page load does not.
  */
@@ -174,11 +207,22 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   delete (window as unknown as { __mlh?: HockeyDebugHandle }).__mlh;
   game?.destroy?.(true);
   game = null;
+  leaveStage?.();
+  leaveStage = null;
   if (!host) return;
-  controls = createHockeyInput(setup.players);
-  game = bootHockey(host, {
-    config: hockeyConfigFor(setup, matchSeed(playerStarted)),
-    input: controls,
+  const input = createHockeyInput(setup.players);
+  controls = input;
+  const config = hockeyConfigFor(setup, matchSeed(playerStarted), solo);
+  const show = wantsNewLook(location.search) ? startOnStage : startInPage;
+  show(host, { setup, config, input, playerStarted });
+}
+
+function startInPage(rink: HTMLElement, { setup, config, input, playerStarted }: Match): void {
+  // This rink has order pads of its own: no room has to stay free for the pad of the new look.
+  document.body.classList.remove('gsn-touch-ready');
+  game = bootHockey(rink, {
+    config,
+    input,
     audioSink: audio,
     reducedMotion: reduced,
     onScore: (snap) => renderScorebug(setup, snap),
@@ -199,6 +243,40 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   if (playerStarted) focusRink();
 }
 
+/** The same match behind `?look=new`, or in the page after all when that cannot be loaded. */
+function startOnStage(rink: HTMLElement, match: Match): void {
+  const { setup, config, input } = match;
+  const pad = mountTouchControls({ input, labels: STAGE_PAD });
+  const leave = showOnStage({
+    pad,
+    load: async () => {
+      const { loadHockeyStage } = await import('@monster-league/hockey/stage');
+      return loadHockeyStage({
+        config,
+        input,
+        audio,
+        touch: () => pad.offsetHeight > 0,
+        newSeed: () => matchSeed(true),
+        onScore: (snap) => renderScorebug(setup, snap),
+        onChangeTeams: () => {
+          leaveStage?.();
+          leaveStage = null;
+          document.body.dataset.hockeyMatch = 'over';
+          overlay.showSetup();
+        },
+      });
+    },
+    instead: () => {
+      unmountTouchControls(pad);
+      startInPage(rink, match);
+    },
+  });
+  leaveStage = () => {
+    leave();
+    unmountTouchControls(pad);
+  };
+}
+
 function resumeMatch(): void {
   scene()?.pause(false);
   focusRink();
@@ -212,6 +290,7 @@ if (host) {
 const overlay = mountHockeyOverlay({
   host: document.getElementById('hockey-overlay') ?? document.body,
   initial: initialSetup,
+  solo,
   onFaceoff: (setup) => {
     // Only what the player chose here is theirs to keep. A match link is not.
     saveHockeySetup(setup);

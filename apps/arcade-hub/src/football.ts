@@ -6,6 +6,7 @@ import {
 } from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
+import { showOnStage, wantsNewLook } from './newLook';
 import {
   bootFootball,
   buildScorebug,
@@ -69,6 +70,8 @@ let activeScreen: { close(): void } | null = null;
 let stopWatchingHud: (() => void) | null = null;
 const urlSetup = setupFromSearch(window.location.search);
 const bowlEntry = new URLSearchParams(window.location.search).get('mode') === 'bowl';
+/** Leaves a match on the new stage and gives the window back; null in the ordinary look. */
+let leaveStage: (() => void) | null = null;
 
 /** Tear down the previous match before showing a setup or bracket screen. */
 function stopMatch(): void {
@@ -78,6 +81,8 @@ function stopMatch(): void {
   stopWatchingHud = null;
   game?.destroy(true);
   game = null;
+  leaveStage?.();
+  leaveStage = null;
   document.querySelectorAll('[data-testid="touch-controls"]').forEach((node) => node.remove());
   document.getElementById('banner')?.replaceChildren();
   if (host) {
@@ -100,20 +105,26 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   // One manager per page: the scene polls it, the on-screen pad presses it, and
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
-  mountTouchControls({ input });
-  game = bootFootball(host, {
-    production: import.meta.env.PROD,
-    audio,
-    input,
-    setup,
-    bowl: bowl ?? null,
-  });
-  // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
-  requestAnimationFrame(() => {
-    refitForWindow();
-    window.addEventListener('resize', refitForWindow);
-    stopWatchingHud?.();
-    stopWatchingHud = watchLiveHud();
+  const pad = mountTouchControls({ input });
+  const options = { production: import.meta.env.PROD, audio, input, setup, bowl: bowl ?? null };
+  const startInPage = (): void => {
+    game = bootFootball(host, options);
+    // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
+    requestAnimationFrame(() => {
+      refitForWindow();
+      window.addEventListener('resize', refitForWindow);
+      stopWatchingHud?.();
+      stopWatchingHud = watchLiveHud();
+    });
+  };
+  if (!wantsNewLook(window.location.search)) return startInPage();
+  leaveStage = showOnStage({
+    pad,
+    load: async () => {
+      const { loadFootballStage } = await import('@monster-league/football/stage');
+      return loadFootballStage(options);
+    },
+    instead: startInPage,
   });
 }
 
