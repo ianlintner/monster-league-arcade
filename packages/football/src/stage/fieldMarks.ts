@@ -52,8 +52,14 @@ export function paintField(
   const from = Math.max(0, Math.floor(camera.w) - 1);
   const to = Math.min(length, Math.ceil(camera.w + view.ahead[view.top]!) + 1);
 
-  if (depth(endZone / 2) > ROOM.name) writeName(painter, marks.near, endZone / 2);
-  if (depth(length - endZone / 2) > ROOM.name) writeName(painter, marks.far, length - endZone / 2);
+  for (const [zone, w] of [
+    [marks.near, endZone / 2],
+    [marks.far, length - endZone / 2],
+  ] as const) {
+    // from far away a name is only a tint: it comes up in two steps, not all at once
+    const room = depth(w);
+    if (room > ROOM.name * 0.6) writeName(painter, zone, w, room > ROOM.name);
+  }
 
   for (let w = Math.max(from, endZone + 1); w <= Math.min(to, length - endZone - 1); w++) {
     if (w % 5 === 0) continue;
@@ -97,11 +103,15 @@ export function paintField(
   }
 }
 
-function writeName(painter: GroundPainter, zone: EndZone, w: number): void {
-  let pot = letterPots.get(zone.letters);
+/** Half-way from one colour to another. */
+const halfway = (a: number, b: number): number => ((a & 0xfefefe) >> 1) + ((b & 0xfefefe) >> 1);
+
+function writeName(painter: GroundPainter, zone: EndZone, w: number, full: boolean): void {
+  const letters = full ? zone.letters : halfway(zone.field, zone.letters);
+  let pot = letterPots.get(letters);
   if (!pot) {
-    pot = letterTable(zone);
-    letterPots.set(zone.letters, pot);
+    pot = letterTable({ ...zone, letters });
+    letterPots.set(letters, pot);
   }
   const width = Math.min(5, 44 / (zone.name.length * 1.2));
   painter.text(zone.name, 0, w - 2.6, { width, height: 5.2 }, pot);
