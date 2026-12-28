@@ -41,7 +41,7 @@ Each team has a distinct silhouette, home/away uniform palette, and custom death
    - *Colors*: Bone White (`#F4EFE6`), Obsidian Purple (`#2B0938`), Spectral Cyan visors (`#00F0FF`).
    - *Silhouette*: Jagged shoulder spikes, exposed ribcages, horned skull helmets.
    - *Death VFX*: Explodes into 8 bouncing pixel bones + chattering skull on the turf.
-2. **Rotting Deadskins (Zombies)**:
+2. **Fester Valley Stiffs (Zombies)**:
    - *Colors*: Putrid Olive (`#6B8E23`), Rust Blood (`#8B1E1E`), Toxic Slime (`#39FF14`).
    - *Silhouette*: Hulking asymmetric shoulder pads, torn jerseys, glowing yellow eyes.
    - *Death VFX*: Splats into a bubbling green slime puddle + severed zombie arm twitching.

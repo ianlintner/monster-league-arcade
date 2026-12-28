@@ -6,7 +6,7 @@ describe('faction registry', () => {
   it('defines the 4 canonical teams', () => {
     expect(FACTIONS.map((f) => f.name)).toEqual([
       'Boneyard Reapers',
-      'Rotting Deadskins',
+      'Fester Valley Stiffs',
       'Transylvania Nightstalkers',
       'Salem Bayou Ghouls',
     ]);

@@ -67,7 +67,9 @@ test('real-keyboard drive: four downs each tap, snap, steer, whistle', async ({ 
     // The down must conclude on its own: the whistle returns the mode to PICK/PRE_SNAP
     // (never a stuck LIVE), and the banner auto-dismisses back into the huddle.
     await expect
-      .poll(async () => (await mlf(page)).mode, { timeout: 12_000 })
+      // Runs now develop along the play lane for several seconds before the
+      // whistle, so allow for the play plus the 2.2 s result banner.
+      .poll(async () => (await mlf(page)).mode, { timeout: 20_000 })
       .toMatch(/^(PICK|PRE_SNAP)$/);
 
     // The down/distance read-out must be well-formed: ordinal + whole yards or

@@ -160,7 +160,7 @@ describe('tallySnap', () => {
       td: 1,
       cas: 0,
     });
-    expect(passing['reapers:Femur Fitzgerald']?.cas).toBe(1);
+    expect(passing['reapers:Femur Fracturo']?.cas).toBe(1);
     const rushing = tallySnap(
       {},
       { touchdown: true, scoringTeam: 'away', kind: 'RUN', casualties: [] },

@@ -30,7 +30,7 @@ test('hub renders art and links stay under the base path', async ({ page }) => {
   const { outside, own } = trackRequests(page);
   await page.goto('');
   await expect(page.getByTestId('gsn-chrome')).toBeVisible();
-  await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
+  await page.getByRole('button', { name: /Fester Valley Stiffs/ }).click();
   await expect(page.getByTestId('faction-coach-portrait')).toBeVisible();
   await page.waitForTimeout(500);
   expect(outside).toEqual([]);
@@ -162,6 +162,14 @@ test('hockey loads and gallery resolves art relative to the base', async ({ page
   await expect(page.locator('#game canvas')).toBeVisible();
   await page.goto('gallery.html');
   await page.waitForTimeout(800);
+  // The gallery labels the renamed zombie team with its short name, never the
+  // retired one, in captions or accessible names.
+  const captions = await page.locator('.lbl').allInnerTexts();
+  expect(captions).toContain('Stiffs (home)');
+  expect(captions).toContain('Stiffs (away)');
+  expect(captions).toContain('Stiffs crest');
+  expect(captions).toContain('Stiffs coach');
+  expect(await page.locator('body').innerText()).not.toMatch(/deadskin/i);
   expect(outside).toEqual([]);
   expect(errors).toEqual([]);
 });
