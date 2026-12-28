@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
-import { cpuCallOffense, cpuOnOffense, cpuSituation } from './cpuOpponent';
+import {
+  cpuCallOffense,
+  cpuOnOffense,
+  cpuSituation,
+  cpuDrivePass,
+  CPU_PASS_THROW_S,
+  CPU_PASS_WINDOW_OPEN_S,
+} from './cpuOpponent';
+import type { LivePlay } from '../field/LivePlay';
 
 /** A live session where the CPU (away) has the ball at a chosen field position. */
 function awaySession(los: number, down = 1, yardsToGo = 10): GameSession {
@@ -64,5 +72,69 @@ describe('CPU play-call adapter (cpuOpponent)', () => {
     const g = awaySession(45, 1, 10);
     expect(cpuCallOffense(g, 'easy').nasty).toBeNull();
     expect(cpuCallOffense(g, 'nasty').nasty).not.toBeNull();
+  });
+});
+
+/** Minimal live-play slice for cpuDrivePass: a QB, three receivers, no rush. */
+function driverLive(): LivePlay {
+  return {
+    carrier: { id: 'away-QB', x: -5, y: 0 },
+    actors: [
+      { id: 'away-QB', side: 'OFFENSE', x: -5, y: 0 },
+      { id: 'away-WR/TE', side: 'OFFENSE', x: 14, y: 12 },
+      { id: 'away-RB2/WR', side: 'OFFENSE', x: -10, y: 4 },
+      { id: 'away-RB1', side: 'OFFENSE', x: 3, y: -3 },
+    ],
+  } as unknown as LivePlay;
+}
+
+describe('CPU pass driver beat', () => {
+  it('opens windows then throws on the tuned beat', () => {
+    const s = { windowsOpen: false, passHoldMs: 0, cpuPassClock: 0 };
+    const live = driverLive();
+    const target = (a: 'A' | 'B' | 'C') => {
+      const id = { A: 'away-WR/TE', B: 'away-RB2/WR', C: 'away-RB1' }[a];
+      const actor = live.actors.find((x) => x.id === id);
+      return actor ? { id: actor.id, x: actor.x, y: actor.y } : undefined;
+    };
+    let throws = 0;
+    const commit = () => {
+      throws++;
+      s.windowsOpen = false;
+    };
+    const step = (seconds: number, qbX = -5) => {
+      for (let t = 0; t < seconds && throws === 0; t += 1 / 60) {
+        cpuDrivePass(s, 1 / 60, qbX, target, commit, live, 'normal');
+      }
+    };
+    step(CPU_PASS_WINDOW_OPEN_S - 0.05);
+    expect(s.windowsOpen).toBe(false);
+    step(0.1);
+    expect(s.windowsOpen).toBe(true);
+    step(CPU_PASS_THROW_S - CPU_PASS_WINDOW_OPEN_S + 0.05);
+    expect(throws).toBe(1);
+    // Hold time must accumulate while the windows are open, matching
+    // humanPassInput, or commitPass would launch a zero-hold LOB every time.
+    expect(s.passHoldMs).toBeGreaterThan(0);
+  });
+
+  it('latches off a scramble instead of reopening windows forever', () => {
+    const s = { windowsOpen: false, passHoldMs: 0, cpuPassClock: 0, cpuPassAbandoned: false };
+    const live = driverLive();
+    const target = (a: 'A' | 'B' | 'C') => {
+      const id = { A: 'away-WR/TE', B: 'away-RB2/WR', C: 'away-RB1' }[a];
+      const actor = live.actors.find((x) => x.id === id);
+      return actor ? { id: actor.id, x: actor.x, y: actor.y } : undefined;
+    };
+    let throws = 0;
+    cpuDrivePass(s, 1 / 60, 2, target, () => throws++, live, 'normal');
+    expect(s.windowsOpen).toBe(false);
+    expect(s.cpuPassAbandoned).toBe(true);
+    // Drifting back behind the LOS must not reopen the pass windows.
+    for (let t = 0; t < 2; t += 1 / 60) {
+      cpuDrivePass(s, 1 / 60, -5, target, () => throws++, live, 'normal');
+    }
+    expect(s.windowsOpen).toBe(false);
+    expect(throws).toBe(0);
   });
 });

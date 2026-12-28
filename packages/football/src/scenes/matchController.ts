@@ -110,8 +110,10 @@ export interface MatchRuntime extends PreSnapRuntime {
   cpuHuddleClock: number;
   /** When the CPU snaps (scene-elapsed wall-clock reference), set at CPU pick time. */
   cpuSnapClock: number;
-  /** CPU pass beat counter: open windows at ~0.5 s, throw ~0.4 s later. */
+  /** CPU pass beat counter: open windows ~0.5 s, throw on CPU_THROW_BEAT (~1 s). */
   cpuPassClock: number;
+  /** Latched when the CPU QB scrambles past the LOS on a pass play. */
+  cpuPassAbandoned?: boolean;
   bannerText: string;
   bannerKind: BannerKind;
   bannerTimer: number;
@@ -386,6 +388,7 @@ export class MatchController {
     this.s.windowsOpen = false;
     this.s.windowOpenPressConsumed = false;
     this.s.cpuPassClock = 0;
+    this.s.cpuPassAbandoned = false;
     this.s.ballFlight = null;
     this.s.damagePopups = [];
     this.s.casualties = [];

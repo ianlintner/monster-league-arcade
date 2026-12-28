@@ -16,6 +16,7 @@ import type { Penalty } from './Referee';
 import { Rng } from './Rng';
 import { CARNAGE_LIMIT, DEFENSE_SLOTS, TeamRoster } from './Roster';
 import type { DamageSource, DefenseSlot, Faction, OffenseSlot, Side, Slot, TeamId } from './Roster';
+import { baseTackleDamage, type DifficultyLike } from './tacklePolicy';
 
 export type Phase =
   | 'COIN_TOSS'
@@ -33,6 +34,8 @@ export type EndReason = 'SCORE' | 'TIE' | 'FORFEIT_BY_CARNAGE';
 
 export interface GameConfig {
   seed: number;
+  /** Difficulty drives the shared tackle-damage policy (carnage balance). */
+  difficulty: DifficultyLike;
   /** Seconds per quarter (arcade: 120-180). */
   quarterSeconds: number;
   /** Pre-match casualties for the home team, used by the `?casualties=` e2e seam. */
@@ -45,6 +48,7 @@ export interface GameConfig {
 
 export const DEFAULT_CONFIG: GameConfig = {
   seed: 1993,
+  difficulty: 'normal',
   quarterSeconds: 150,
   initialCasualties: 0,
   playClockSeconds: 25,
@@ -530,17 +534,16 @@ export class GameSession {
       if (this.winner !== null) return this.finishForfeit(res);
     }
 
-    // QB takes the Crypt Blitz hit (+50%) on every pass play; sacks hurt on any blitz.
-    if (off.kind === 'PASS') {
-      const hit =
-        this.rng.int(6, 12) *
-        (raw.kind === 'SACK' ? 1.5 : 1) *
-        (has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1);
-      if (raw.kind === 'SACK' || has('QB_CRYPT_BLITZ')) {
-        this.inflictDamage(offense, 'OFFENSE', 'QB', hit, 'TACKLE');
-        if (this.winner !== null) return this.finishForfeit(res);
-        if (this.carrierFumbled && raw.carrier === 'QB') raw.fumble = true;
-      }
+    // The Crypt Blitz (+50% QB hit) is folded into the sack's single tackle
+    // damage below instead of being a second hit on top of it. Dropping it on
+    // sacks would remove the blitz's only payoff; stacking it would burn a
+    // four-man bench before the final whistle. Non-sack pass plays keep their
+    // dedicated rush hit.
+    if (off.kind === 'PASS' && raw.kind !== 'SACK' && has('QB_CRYPT_BLITZ')) {
+      const hit = this.rng.int(6, 12) * CRYPT_BLITZ_MULT;
+      this.inflictDamage(offense, 'OFFENSE', 'QB', hit, 'TACKLE');
+      if (this.winner !== null) return this.finishForfeit(res);
+      if (this.carrierFumbled && raw.carrier === 'QB') raw.fumble = true;
     }
 
     // A lethal hazard / weapon hit drops the ball at the spot of death: no further
@@ -595,6 +598,19 @@ export class GameSession {
       res.points = POINTS.TOUCHDOWN;
       this.los = FIELD_LENGTH;
     } else if (newLos <= 0) {
+      // A contact sack that drives the QB into his own end zone is still a
+      // tackle: apply the same measured hit (and blitz multiplier) as any
+      // other sack before the score flips possession.
+      if (raw.kind === 'SACK' && force.tackleDamage !== undefined) {
+        const mult = has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1;
+        this.inflictDamage(offense, 'OFFENSE', 'QB', force.tackleDamage * mult, 'TACKLE');
+        if (this.winner !== null) return this.finishForfeit(res);
+        // A contact-sack safety ends the down on the scoreboard (res.safety
+        // flips possession via finishPlay). Do NOT mark `raw.fumble` here:
+        // the fumble/turnover resolver lives in the sibling `else` branch,
+        // so setting the flag would leave res.fumble/turnover false and
+        // report a fumbled play that was never resolved.
+      }
       res.safety = true;
       res.yards = -startLos;
       this.score[defense] += POINTS.SAFETY;
@@ -612,8 +628,11 @@ export class GameSession {
         (raw.kind === 'RUN' || raw.kind === 'PASS_COMPLETE' || raw.kind === 'SACK')
       ) {
         const base =
-          force.tackleDamage ?? this.rng.int(6, 14) * (1 + this.avgTackle(defense) / 200);
-        const mult = has('BAT_WING_JET_BOOST') && raw.kind !== 'SACK' ? fx.carrierDamageMult : 1;
+          force.tackleDamage ??
+          baseTackleDamage(this.cfg.difficulty) * (1 + this.avgTackle(defense) / 200);
+        const mult =
+          (has('BAT_WING_JET_BOOST') && raw.kind !== 'SACK' ? fx.carrierDamageMult : 1) *
+          (raw.kind === 'SACK' && has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1);
         this.inflictDamage(offense, 'OFFENSE', raw.carrier, base * mult, 'TACKLE');
         if (this.winner !== null) return this.finishForfeit(res);
         if (this.carrierFumbled) raw.fumble = true;
