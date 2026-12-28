@@ -119,6 +119,18 @@ describe.each(CASES)('%s by %s', (_, by, tricks, make) => {
     },
   );
 
+  it('still counts when its page was turned and the shorter list has brought it back', () => {
+    list.pop();
+    open([ORDERS[1], 1], tricks);
+    // heard after the picture: the last page comes up, with FOURTH alone
+    game.push('KeyA', true);
+    game.frame();
+    game.press(by, 'B');
+    drop('FIRST');
+    game.frame(3);
+    expect(done).toEqual(['SECOND']);
+  });
+
   it('gives a thumb time to see what has moved up by itself', () => {
     open(LOOPS[0]!, tricks);
     drop('FIRST');

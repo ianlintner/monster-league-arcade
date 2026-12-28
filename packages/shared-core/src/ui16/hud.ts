@@ -81,8 +81,8 @@ interface Open {
   /** When the strip came up, and when the cards on show did. */
   at: number;
   since: number;
-  /** What the pictures have shown of this page. */
-  offer: Offer;
+  /** What the pictures have shown. */
+  readonly offer: Offer;
   /** From here on a press counts for a card. */
   ready: number;
   /** When the cards made room for a banner; they come up again after it. */
@@ -342,7 +342,7 @@ export class MatchHud implements Screen {
   /** Other cards come up. */
   private renew(open: Open): void {
     open.since = this.clock - SOON;
-    open.offer = new Offer();
+    open.offer.turn();
     open.refused = null;
   }
 

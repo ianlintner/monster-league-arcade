@@ -22,6 +22,11 @@ export class Offer {
     return this.seen !== null;
   }
 
+  /** Another page comes up. A press for the last picture is still on its way, so that is not forgotten. */
+  turn(): void {
+    this.seen = null;
+  }
+
   /** A picture shows these cards at `clock`. They take a press only when the page is `live`. */
   show(cards: readonly Choice[], clock: number, live: boolean, moment: number): void {
     const last = this.seen;
