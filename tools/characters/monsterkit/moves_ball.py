@@ -12,13 +12,29 @@ from .moves import BOOK, FROM_RUN, LOOPS, STRIDES, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, pose, turn
 
 HOLD = {"R": "open"}  # the fingers go round the nose of the ball
-TUCK = {"swing": -14, "out": 16, "elbow": 104, "twist": 24, "wrist": 8}
+TUCK = {"swing": -20, "out": 30, "elbow": 106, "twist": -4, "wrist": 70, "ball": [-0.6, 4.9, -0.64]}
+SHOWN = {  # how the arm gives way on each side, so that the ball can be seen
+    "front": {"swing": 8, "elbow": -18},  # it drops below the pad
+    "back": {"swing": -8, "out": 12, "twist": 15, "ball": [-2.6, -3.9, 0.04]},  # the ball lies between arm and ribs
+    "other": {
+        "swing": -4,
+        "out": 6,
+        "elbow": -12,
+        "twist": 7.5,
+        "ball": [-1.3, -1.95, 0.02],
+    },  # and as much at an angle
+}
+
+
+def shown(p):
+    """The same pose with the ball under the right arm."""
+    sides = {side: {**p.get(side, {}), "armR": more} for side, more in SHOWN.items()}
+    return {**p, **sides, "ball": "tuck"}
 
 
 def tucked(p, bounce=0.0):
-    """The same body with the ball under the right arm. From behind the elbow gives way, so that the ball shows."""
-    back = {**p.get("back", {}), "armR": {"out": 24, "twist": -26}}
-    return {**p, "armR": {**TUCK, "swing": TUCK["swing"] + bounce}, "back": back, "ball": "tuck"}
+    """The same body with the ball high against the ribs, the forearm under it and the hand round its nose."""
+    return shown({**p, "armR": {**TUCK, "swing": TUCK["swing"] + bounce}})
 
 
 def strides(style, more=None):
@@ -62,7 +78,7 @@ def stiffarm(style):
 def breaktackle(style):
     """Hit at the waist: he buckles, drops a shoulder, whirls once round to his right and is gone."""
     run = strides(style)
-    held = lambda p: {**p, "ball": "tuck", "tail": [78, 12, 0]}  # the same picture on every side
+    held = lambda p: {**shown(p), "tail": [78, 12, 0]}  # the scarf flies the same way in every frame
     tight = {**TUCK, "out": 6, "elbow": 118, "twist": 40}
     whirl = held(pose(
         body(-0.16, 14, 0, 6), turn(16, 0, -6), turn(4, 26, jaw=30),
@@ -169,14 +185,14 @@ def catch(style):
             body(-0.12, 12), turn(10), turn(-8, jaw=22),
             up(0.26, 0.72, 0.14), up(0.26, 0.72, 0.14), r, l, {"lift": 1.0}
         ), "ball": "both"}, 80, None, OPEN),
-        frame({**pose(
+        frame(shown(pose(
             body(-0.32, 24, -8), turn(24, -6), turn(8, jaw=14),
             TUCK, {"swing": 26, "out": 24, "elbow": 112, "twist": 64}, r, l, {"lift": -1.0}
-        ), "ball": "tuck"}, 90, "land", OPEN),
-        frame({**pose(
+        )), 90, "land", OPEN),
+        frame(shown(pose(
             body(-0.26, 24, 6), turn(16, 4), turn(-6, jaw=18),
             TUCK, arm(-20, 34, 80), foot(0.40, -0.40, heel=34, turn=12), foot(0.44, 0.30, turn=12)
-        ), "ball": "tuck"}, 80, None, HOLD),
+        )), 80, None, HOLD),
     ]
 
 

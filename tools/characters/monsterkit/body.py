@@ -23,25 +23,28 @@ def merge(base, extra):
 
 
 def scaled_look(settings, size):
-    """The look for one sprite size. Small sizes may thicken thin parts or drop detail."""
-    return merge(settings["look"], settings.get("sizes", {}).get(f"{size:g}"))
+    """The look for one sprite size. Small sizes may thicken thin parts or drop detail. A ball shrinks less than its man."""
+    return merge({**settings["look"], "ball": size**-0.6}, settings.get("sizes", {}).get(f"{size:g}"))
 
 
 def build(look):
     """All parts as ``(joint, name, mesh)``. The order does not matter."""
     parts = build_head(look) + build_torso(look) + build_limbs(look) + build_extras(look)
-    parts.append(("ball", "ball", football()))
+    parts.append(("ball", "ball", football(look.get("ball", 1.0))))
     parts = [(j, n, m) for j, n, m in parts if len(m.f)]
     for rule in look.get("grime", []):
         soil(parts, rule)
     return parts
 
 
-def football():
-    """Eleven pixels long, pointed at both ends, two pale rings and the laces. Only drawn with the man who has it."""
-    m = ellipsoid((3.5, 3.5, 5.7), "ball", (2.0, 1.75), (48, 32))
-    m.paint("lace", lambda x, y, z: np.abs(np.abs(z) - 3.5) < 0.5)
-    m.paint("lace", lambda x, y, z: (np.abs(x) < 0.5) & (y > 0) & (np.abs(z) < 1.9))
+def football(big=1.0):
+    """As long as the ball that the game throws, thirteen pixels, with two pale rings and the laces.
+
+    It is only drawn with the man who has it.
+    """
+    m = ellipsoid((4.2 * big, 4.2 * big, 6.5 * big), "ball", (2.0, 1.75), (48, 32))
+    m.paint("lace", lambda x, y, z: np.abs(np.abs(z) - 4.0 * big) < 0.5)
+    m.paint("lace", lambda x, y, z: (np.abs(x) < 0.5) & (y > 0) & (np.abs(z) < 2.2 * big))
     return m
 
 

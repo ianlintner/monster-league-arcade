@@ -117,7 +117,7 @@ class Rig:
             self._arm(out, pose, name, s, waist, chest, pos)
             self._leg(out, pose, name, s, pos, rot)
         if "ball" in pose:
-            out["ball"] = self._ball(out, pose["ball"])
+            out["ball"] = self._ball(out, pose["ball"], pose.get("armR", {}))
         if b.get("tail"):
             self._tail(out, pose)
         return out
@@ -140,15 +140,16 @@ class Rig:
             out[f"tail{k}"] = frame(m, at)
             at = at + m @ np.array([0, 0, -n])
 
-    def _ball(self, out, how):
+    def _ball(self, out, how, arm):
         """A ball in the drawing. Its long axis is its Z.
 
-        ``tuck``: in the crook of the right arm, against the ribs. ``belly``: across the belly, under both arms.
-        ``palm``: in the right hand. ``both``: between two open hands.
+        ``tuck``: in the crook of the right arm, where the arm says (``ball``: inwards, in front of it, and down in
+        forearm lengths). ``belly``: across the belly, under both arms. ``palm``: in the right hand. ``both``: between
+        two open hands.
         """
         if how == "tuck":
-            arm = out["foreR"]
-            return arm @ frame(rx(8), [-3.0, 2.8, -0.60 * self.b["forearm"]])
+            x, y, z = arm.get("ball", (-3.0, 2.8, -0.60))
+            return out["foreR"] @ frame(rx(8), [x, y, z * self.b["forearm"]])
         if how == "belly":
             deep = self.b.get("belly", 7.0)
             return out["chest"] @ frame(ry(78), [1.0, deep, 3.2])

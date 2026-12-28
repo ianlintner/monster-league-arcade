@@ -47,7 +47,7 @@ LABELS = [
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
 VOICE = {
-    "lace": 1.6,
+    "lace": 1.0,
     "eye": 4.0,
     "tooth": 1.8,
     "spike": 1.5,
