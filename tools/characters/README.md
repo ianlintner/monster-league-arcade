@@ -12,10 +12,10 @@ colours each. One settings file per monster, no drawing by hand.
 | File                | Name             | Team                 | Number | Build  | What gives him away in plain black        |
 | ------------------- | ---------------- | -------------------- | ------ | ------ | ----------------------------------------- |
 | `skeleton-qb`       | Rib Rodriguez    | Boneyard Reapers     | 13     | normal | bare skull, thin waist, an arm held high  |
-| `skeleton-runner`   | Skip Femur       | Boneyard Reapers     | 31     | light  | a long torn scarf that flies behind him   |
+| `skeleton-runner`   | Skip Femur       | Boneyard Reapers     | 31     | light  | a long torn scarf, a sprinter's crouch    |
 | `skeleton-defender` | Coffin Kowalski  | Boneyard Reapers     | 90     | heavy  | spikes on the helmet, horns on the pads   |
 | `zombie-lineman`    | Lurch McSlab     | Fester Valley Stiffs | 66     | heavy  | the widest of all, no neck, one torn pad  |
-| `zombie-runner`     | Rotgut Riley     | Fester Valley Stiffs | 28     | light  | a tall mohawk, knuckles close to the turf |
+| `zombie-runner`     | Rotgut Riley     | Fester Valley Stiffs | 28     | light  | a tall mohawk, low and wide, on his knees |
 | `zombie-defender`   | Hatchet Hoskins  | Fester Valley Stiffs | 54     | normal | a hatchet stuck in his helmet, long arms  |
 
 The scarf and the mohawk belong to the two runners alone. They are the stars.
@@ -27,7 +27,7 @@ The scarf and the mohawk belong to the two runners alone. They are the stars.
 | `stance`, `run`, `celebrate`         | all              | loops                                                                           |
 | `throw`                              | passer, runners  | `release`                                                                       |
 | `give`, `take`                       | passer, runners  | the two sides of a hand-off: `give`, `take`                                     |
-| `carry`                              | all but lineman  | the run with the ball tucked away, frame for frame the same legs                |
+| `carry`                              | passer, runners  | the run with the ball tucked away, frame for frame the same legs                |
 | `catch`, `catchover`                 | who catches      | standing with a jump, and over the shoulder at full speed: `catch`              |
 | `stiffarm`, `breaktackle`            | ball carriers    | a hand in the other man's face (`contact`); hit, whirl, gone (`hit`, `free`)    |
 | `line`, `explode`                    | the heavy ones   | three-point stance, a hand on the grass, and out of it into the block (`go`)    |
@@ -99,7 +99,8 @@ how much light reaches it. The drawing happens afterwards, by the rules a pixel 
    python make.py film ghoul-runner,skeleton-qb   # turntables, moves as GIFs, black shapes
    ```
 
-3. When it looks right, make every move, direction and size, and pack them (3 to 4 minutes):
+3. When it looks right, make every move, direction and size, and pack them (about 10 minutes for a
+   character with sixteen moves):
 
    ```sh
    python make.py sample ghoul-runner --sizes all
@@ -132,6 +133,7 @@ What a settings file holds:
 | `palette`   | 15 colours: name, home, and away where it differs                                 |
 | `materials` | Which colours a material uses, dark to light, and where one tone turns to another |
 | `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                      |
+| `fit`       | Draws the whole man smaller or larger; block and stride in the file follow        |
 
 ## What the game gets
 
@@ -170,7 +172,8 @@ python -m unittest discover -s tests
 ```
 
 They check that limbs keep their length, that hands and boots stay above the ground, that thin lines
-never break, that numbers are never mirrored, that no two of the six can be confused in black, that a
+never break, that numbers are never mirrored, that no two of the six can be confused in black, that the lineman
+shows a third more of himself than the quarterback, that a
 block closes at the distance the files give, whoever fights whom, that the ball lies in the hand, and
 that every packed frame comes back pixel for pixel.
 

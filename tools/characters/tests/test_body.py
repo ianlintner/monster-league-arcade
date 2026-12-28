@@ -81,12 +81,13 @@ class Clips(unittest.TestCase):
             "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
             "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
             "lineman": {"line", "explode", "engage", "push", "pushed", "pancake"},
-            "defender": {"line", "explode", "engage", "push", "pushed", "pancake", "catch"},
+            "defender": {"line", "explode", "engage", "push", "pushed", "pancake"},
         }
         for cid in CAST:
             st = preview.settings(cid)
             has = set(moves.names(st))
-            self.assertLessEqual(everyone - ({"carry"} if st["role"] == "lineman" else set()), has, cid)
+            heavy = st["role"] in ("lineman", "defender")  # they leave the ball to others
+            self.assertLessEqual(everyone - ({"carry"} if heavy else set()), has, cid)
             self.assertLessEqual(jobs[st["role"]], has, cid)
 
     def test_a_run_with_the_ball_keeps_the_legs_of_the_run(self):
@@ -134,7 +135,7 @@ class Clips(unittest.TestCase):
         for cid in CAST:
             st = preview.settings(cid)
             rig, clip = Rig(st["body"]), moves.clip("run", st)
-            back = [rig.solve(shot["pose"])["footR"][1, 3] for shot in clip[:3]]
+            back = [st.get("fit", 1.0) * rig.solve(shot["pose"])["footR"][1, 3] for shot in clip[:3]]
             per_frame = moves.ground_per_cycle(st) / len(clip)
             self.assertLess(abs((back[0] - back[2]) / 2 - per_frame), 0.05 * rig.leg, f"{cid} would slide")
 
