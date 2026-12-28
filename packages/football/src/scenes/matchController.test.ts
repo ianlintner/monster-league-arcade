@@ -747,6 +747,10 @@ describe('extra-point result on the last snap of a period', () => {
     session.snap({ force: { yards: 5, fumble: false, tackleDamage: 1 } });
     expect(session.phase).toBe('PLAY_OVER_BANNER');
     const s = makeRuntime(session);
+    // Stand in for the touchdown banner sitting on screen with its countdown
+    // spent: `updateBanner` reads these three fields, and the wind-down below
+    // re-renders through `showBanner`. (`showBanner` owns bannerKind from the
+    // text, so this setup does not set it.)
     s.mode = 'BANNER';
     s.bannerText = session.lastResult!.banner;
     s.bannerTimer = 0;

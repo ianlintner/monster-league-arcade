@@ -36,9 +36,9 @@ async function noOverflow(page: Page, width = 390): Promise<void> {
  * live row the same way the other phone tests measure on-screen copy: a nonzero
  * box is not enough when it can be clipped or buried under the thumb pad.
  */
-async function warningGeometry(page: Page) {
-  return page.evaluate(() => {
-    const row = document.querySelector('[data-testid="skulls-home"]');
+async function warningGeometry(page: Page, team: 'home' | 'away' = 'home') {
+  return page.evaluate((which) => {
+    const row = document.querySelector(`[data-testid="skulls-${which}"]`);
     const label = row?.querySelector('.gsn-skulls__warning') as HTMLElement | null;
     if (!row || !label) return null;
     const b = row.getBoundingClientRect();
@@ -46,14 +46,20 @@ async function warningGeometry(page: Page) {
       const t = button.getBoundingClientRect();
       return b.left < t.right && t.left < b.right && b.top < t.bottom && t.top < b.bottom;
     });
+    const skulls = [...row.querySelectorAll('.gsn-skull')].map((el) => {
+      const k = el.getBoundingClientRect();
+      return k.width > 0 && k.height > 0;
+    });
     return {
       font: parseFloat(getComputedStyle(label).fontSize),
       visible: getComputedStyle(row).display !== 'none' && b.height > 0,
       inside: b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth,
       clipped: row.scrollWidth > row.clientWidth + 1,
       covered,
+      skulls,
+      width: b.width,
     };
-  });
+  }, team);
 }
 
 function expectReadableWarning(geometry: NonNullable<Awaited<ReturnType<typeof warningGeometry>>>) {
@@ -141,6 +147,39 @@ test('forfeit warning stays visible on compact landscapes', async ({ page }) => 
   await expect(warning).toBeVisible();
   expectReadableWarning((await warningGeometry(page))!);
   await noOverflow(page, 844);
+});
+
+test('the casualty counter is on screen at quiet downs on compact phones', async ({ page }) => {
+  // Hiding the skull row unless the warning fires means a player never learns
+  // the forfeit rule exists (CARNAGE_LIMIT casualties = automatic loss). The
+  // counter itself must always be on screen; only the pill is threshold-only.
+  for (const viewport of [
+    { width: 390, height: 540 },
+    { width: 320, height: 568 },
+    { width: 320, height: 480 },
+    { width: 844, height: 390 },
+    { width: 750, height: 342 },
+    { width: 667, height: 390 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/football/?quarter=120&casualties=0');
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+    for (const team of ['home', 'away'] as const) {
+      const geometry = await warningGeometry(page, team);
+      expect(geometry, `${team} skull row exists`).not.toBeNull();
+      expect(geometry!.visible, `${team} counter has a rendered box`).toBe(true);
+      expect(geometry!.width, `${team} counter has a real width`).toBeGreaterThan(10);
+      expect(geometry!.skulls, `${team} skull pips are drawn`).toEqual([true, true, true, true]);
+      expect(geometry!.inside, `${team} counter inside viewport`).toBe(true);
+      expect(geometry!.clipped, `${team} counter clipped`).toBe(false);
+      expect(geometry!.covered, `${team} counter covered by thumb pad`).toBe(false);
+      // At quiet downs the threshold pill itself stays hidden.
+      await expect(
+        page.locator(`[data-testid="skulls-${team}"] .gsn-skulls__warning`),
+      ).toBeHidden();
+    }
+    await noOverflow(page, viewport.width);
+  }
 });
 
 test('tap-only drive: pick a play, snap and reach the whistle', async ({ page }) => {
