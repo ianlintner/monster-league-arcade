@@ -313,7 +313,9 @@ export class Stage {
     };
     const dimmed = piledOn(placed);
     placed.forEach((one, i) => {
-      if (!one.item.onTop) body(dimmed[i] ? { ...one, band: Math.max(0, one.band - 1) } : one);
+      // one shade darker, but never the darkest one: that would turn him into a shadow
+      const band = dimmed[i] ? Math.max(Math.min(one.band, 1), one.band - 1) : one.band;
+      if (!one.item.onTop) body({ ...one, band });
     });
     // Whoever has a ring or a letter and is buried in a pile shows through it as an outline.
     const buried = placed.map(({ item }, i) => markOf(item) !== undefined && hidden(placed, i));
