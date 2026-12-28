@@ -13,6 +13,8 @@ import { drawScoreBar } from './scorebar';
 import { drawArenaSelect } from './arenaSelect';
 import { drawTeamSelect } from './teamSelect';
 import { drawMatchUp } from './matchup';
+import { drawCaptain } from './scenery';
+import { drawBust } from './tight';
 import { Surface, bitmap, type Bitmap } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
 import { SAMPLES, type Sample } from './testScreens';
@@ -112,6 +114,35 @@ describe('colours', () => {
   it('has a picture for everything a screen asks for', () => {
     for (const name of [...TITLE_ART, ...MENU_ART, ...HUD_ART])
       expect(PICTURES.has(name), name).toBe(true);
+  });
+});
+
+describe('captains', () => {
+  it.each(TEAM_IDS)('of the %s sink into the fog, with no straight edge below them', (team) => {
+    const pic = art.get(teamLook(team).captain)!;
+    /** Pixels in four rows of a picture. */
+    const solid = (p: Bitmap, y: number): number =>
+      p.data.slice(y * p.w, (y + 4) * p.w).filter((c) => c !== 0).length;
+    for (const right of [false, true])
+      for (const rows of [pic.h, 90]) {
+        const ui = uiFor([1366, 768, 1], art);
+        const ways: Record<string, () => void> = {
+          captain: () => drawCaptain(ui, team, 20, 5, 5 + rows, right),
+          bust: () => drawBust(ui, team, { x: 0, y: 5, w: ui.w, h: rows }, right),
+        };
+        for (const [name, draw] of Object.entries(ways)) {
+          ui.s.clear();
+          draw();
+          // what is left of him, from his lower end upwards
+          const left = [4, 8, 12, 16, 20].map(
+            (up) => solid(ui.s, 5 + rows - up) / solid(pic, rows - up),
+          );
+          const at = `${name}, ${rows} rows, ${right}`;
+          expect(left, at).toEqual([...new Set(left)].sort((a, b) => a - b));
+          expect([left[0]! < 0.25, left[4]], at).toEqual([true, 1]);
+          expect(solid(ui.s, 5 + rows), at).toBe(0);
+        }
+      }
   });
 });
 

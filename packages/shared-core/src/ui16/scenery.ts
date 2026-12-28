@@ -85,7 +85,25 @@ function floodlights(s: Surface, pic: Bitmap | null, y: number): void {
   s.blit(pic, s.w - pic.w + 3, y, { flipX: true });
 }
 
-/** A captain, cut off at `floor`. The pictures look to the right; `right` turns them round. */
+/** Over so many rows a captain sinks into the fog; else he would end in a straight line. */
+const SINK = 16;
+/** The order in which the pixels of a 4 by 4 pattern go. */
+const THIN = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
+
+/** The upper `h` rows of a captain; the last of them thin out. `right` turns him round. */
+export function sinking(ui: Ui, team: FactionId, h: number, right: boolean): Bitmap | null {
+  const pic = ui.art.get(teamLook(team).captain);
+  if (!pic || h <= 0) return null;
+  return cached(`captain/${team}/${h}/${right}`, () => {
+    const s = new Surface(pic.w, h);
+    s.blit(pic, 0, 0, { flipX: right, part: { x: 0, y: 0, w: pic.w, h } });
+    for (let y = Math.max(0, h - SINK); y < h; y++)
+      for (let x = 0; x < pic.w; x++) if (THIN[(y % 4) * 4 + (x % 4)]! >= h - y) s.set(x, y, 0);
+    return s;
+  });
+}
+
+/** A captain, down to `floor`. The pictures look to the right; `right` turns them round. */
 export function drawCaptain(
   ui: Ui,
   team: FactionId,
@@ -94,10 +112,9 @@ export function drawCaptain(
   floor: number,
   right = false,
 ): void {
-  const pic = ui.art.get(teamLook(team).captain);
-  if (!pic) return;
-  const h = Math.min(pic.h, floor - y);
-  if (h > 0) ui.s.blit(pic, x, y, { flipX: right, part: { x: 0, y: 0, w: pic.w, h } });
+  const rows = ui.art.get(teamLook(team).captain)?.h ?? 0;
+  const pic = sinking(ui, team, Math.min(rows, floor - y), right);
+  if (pic) ui.s.blit(pic, x, y);
 }
 
 export const captainWidth = (ui: Ui, team: FactionId): number =>

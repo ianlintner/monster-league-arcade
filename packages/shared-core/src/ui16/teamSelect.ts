@@ -7,7 +7,7 @@ import { ARENA_PROMPTS, postcard } from './arenaSelect';
 import { drawCrest } from './crest';
 import { capHeight, drawText, fitText, textWidth } from './font';
 import { KNOB, RAIL, drawFrame, drawPlaque, snap, snapUp } from './frame';
-import { drawNamePlate, plateMin, plateWidth, tagRows } from './nameplate';
+import { drawNamePlate, plateMin, plateWidth, tagRows, type Plate } from './nameplate';
 import { drawGlow } from './playcard';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
 import {
@@ -44,7 +44,7 @@ const RATINGS = 4;
 
 export interface TeamSelectLayout {
   hero: { x: number; y: number; right: boolean };
-  plate: { x: number; y: number; w: number; h: 40 | 48 };
+  plate: Plate;
   title: { mid: number; y: number; w: number };
   cards: Rect[];
   bars: { x: number; y: number; w: number };
@@ -211,8 +211,7 @@ function large(ui: Ui, st: TeamSelectState, t: number): Hot[] {
   drawCaptain(ui, st.team, at.hero.x + slide, at.hero.y, at.plate.y + 24, at.hero.right);
   drawFog(ui, at.plate.y - 6, 40, t);
   const { plate } = at;
-  const plateX = plate.x + Math.round(slide / 3);
-  drawNamePlate(ui, st.team, plateX, plate.y, plate.h, 'steel', plate.w);
+  drawNamePlate(ui, st.team, plate, 'steel', Math.round(slide / 3));
   if (!ui.portrait) {
     const kind = faction.species.toUpperCase();
     const font = ui.plain;

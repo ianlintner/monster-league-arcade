@@ -14,7 +14,7 @@ import { KNOB, RAIL, TILE } from './frame';
 import { HUD_ART } from './hud';
 import { layoutMatchUp, tightMatchUp } from './matchup';
 import { MENU_ART } from './menus';
-import { tagRows } from './nameplate';
+import { boneEnds, tagRows, type Plate } from './nameplate';
 import { layoutPause } from './pause';
 import { LIFT, boardOf, clockHeight, layoutPlayCall } from './playcallLayout';
 import { stripHeight } from './prompt';
@@ -68,6 +68,8 @@ const framed = (...boxes: (Rect | null)[]): Parts =>
   boxes.flatMap((box) => (box ? [{ box, edge: KNOB }] : []));
 const flat = (...boxes: (Rect | null)[]): Parts =>
   boxes.flatMap((box) => (box ? [{ box, edge: 0 }] : []));
+/** A name plate with the ends of its bones. */
+const boned = (ui: Ui, plate: Plate): Parts => flat(plate, ...boneEnds(ui, plate));
 
 /** Row where the strip along the bottom begins, its joints included. */
 const foot = (ui: Ui): number => ui.h - ui.safe.bottom - stripHeight(ui) - KNOB * 2 - 1;
@@ -120,7 +122,8 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
           ...framed(...at.cards, at.stars, at.home),
           // the chosen card stands out by 4 pixels
           ...flat(...at.cards.map((c) => ({ x: c.x, y: c.y - 4, w: c.w, h: 4 }))),
-          ...flat({ ...at.bars, h: 4 * meterStep(ui) }, at.plate, title),
+          ...flat({ ...at.bars, h: 4 * meterStep(ui) }, title),
+          ...boned(ui, at.plate),
         ];
       },
     ]),
@@ -137,9 +140,10 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
         const tight = tightMatchUp(ui);
         if (tight) return flat(...tight.tags, tight.numbers);
         const at = layoutMatchUp(ui, home, home === 'ghouls' ? 'nightstalkers' : 'ghouls');
-        return flat(
-          ...[at.home, at.away].flatMap((h) => [h.plate, { ...h.bars, h: 3 * meterStep(ui) }]),
-        );
+        return [at.home, at.away].flatMap((h) => [
+          ...boned(ui, h.plate),
+          ...flat({ ...h.bars, h: 3 * meterStep(ui) }),
+        ]);
       },
     ]),
   ),
@@ -161,8 +165,9 @@ const LAYOUTS: Record<string, (ui: Ui) => Parts> = {
         if (at.hero && st.winner) {
           const { mid, w, plateY, plateH } = at.hero;
           // the plate with his name, and the tag below it
-          const h = plateH + 4 + tagRows(ui);
-          parts.push(...flat({ x: mid - w / 2, y: plateY, w, h }));
+          const plate = { x: mid - w / 2, y: plateY, w, h: plateH };
+          parts.push(...boned(ui, plate));
+          parts.push(...flat({ ...plate, y: plateY + plateH + 4, h: tagRows(ui) }));
         } else if (at.hero && at.pair) {
           // two captains in frames, their plate hangs over the lower edge
           const { y, w, tag } = at.pair;

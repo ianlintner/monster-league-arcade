@@ -19,7 +19,7 @@ import {
   snapUp,
   type Metal,
 } from './frame';
-import { Surface, type Bitmap } from './surface';
+import { Surface, type Bitmap, type Rect } from './surface';
 import { TEAM_IDS, teamLook } from './teams';
 import type { Ui } from './ui';
 
@@ -27,13 +27,32 @@ import type { Ui } from './ui';
 export const PLATE_W = 200;
 /** How far the middle of a side wall stands out beyond the corners. */
 const BOW = 9;
-/** How far the bones stick out on each side. */
-export const BONE_OUT = 13;
+/** How far the bones stick out on each side. A plate leaves them 7 pixels at least: a whole knob. */
+const BONE_OUT = 13;
+const BONE_ROOM = 7;
 const BONE_IN = 8;
 const BONE_H = 20;
 
-/** Width for a plate in a column `room` wide, with its bones inside when there is space. */
-export const plateWidth = (room: number): number => Math.min(PLATE_W, snap(room - 8));
+/** Where a name plate stands: `x` is where its wall stands out most, the bones reach further. */
+export interface Plate {
+  x: number;
+  y: number;
+  w: number;
+  h: 40 | 48;
+}
+
+/** The parts of the bones beside a plate, shorter where the window or a notch ends before them. */
+export function boneEnds(ui: Ui, { x, y, w, h }: Plate): readonly [Rect, Rect] {
+  const out = Math.min(BONE_OUT, x - ui.safe.left, ui.w - ui.safe.right - x - w);
+  const end = { y: y + Math.floor((h - BONE_H) / 2), w: out, h: BONE_H };
+  return [
+    { x: x - out, ...end },
+    { x: x + w, ...end },
+  ];
+}
+
+/** Width for a plate in a column `room` wide, with its bones inside. */
+export const plateWidth = (room: number): number => Math.min(PLATE_W, snap(room - BONE_ROOM * 2));
 /** Narrowest plate that holds every team's name in small print. */
 export const plateMin = (ui: Ui): number =>
   snapUp(
@@ -91,17 +110,17 @@ function plate(w: number, h: number, metal: Metal): Surface {
   return s;
 }
 
-/** Draw the plate. `x` is where the wall stands out most; bones reach `BONE_OUT` further. */
+/** Draw the plate. `slide` moves all of it sideways on its way in. */
 export function drawNamePlate(
   ui: Ui,
   team: FactionId,
-  x: number,
-  y: number,
-  h: 40 | 48,
+  at: Plate,
   metal: Metal = 'steel',
-  w = PLATE_W,
+  slide = 0,
 ): void {
   const { s } = ui;
+  const { y, w, h } = at;
+  const x = at.x + slide;
   const look = teamLook(team);
   dropShadow(s, x + BOW, y, w - BOW * 2, h);
   s.blit(
@@ -118,12 +137,13 @@ export function drawNamePlate(
         low ? y + h - joint.h + KNOB : y - KNOB,
       );
     }
-    s.blit(
-      boneEnd(right),
-      right ? x + w - BONE_IN : x - BONE_OUT,
-      y + Math.floor((h - BONE_H) / 2),
-    );
   }
+  boneEnds(ui, at).forEach((end, i) => {
+    const bone = boneEnd(i === 1);
+    const bx = slide + (i ? end.x + end.w - bone.w : end.x);
+    s.blit(bone, bx, end.y);
+    s.note('picture', bx, end.y, bone.w, bone.h);
+  });
   s.note('room', x + RAIL + BOW - 1, y + RAIL - 1, w - (RAIL + BOW - 1) * 2, h - RAIL * 2 + 2);
   names(ui, look.place, look.nick, x, y, w, h);
 }

@@ -5,6 +5,7 @@
 import type { FactionId } from '../factions/index';
 import { capHeight, drawText, textWidth } from './font';
 import { drawPlaque, type Metal } from './frame';
+import { sinking } from './scenery';
 import type { Rect } from './surface';
 import { TEAM_IDS, teamLook, teamRatings } from './teams';
 import type { Ui } from './ui';
@@ -14,13 +15,11 @@ export const FACE_X = 128;
 
 /** A captain cut to `box`, with his face in the middle of it. `right` turns him round. */
 export function drawBust(ui: Ui, team: FactionId, box: Rect, right: boolean, dx = 0): void {
-  const pic = ui.art.get(teamLook(team).captain);
+  const rows = ui.art.get(teamLook(team).captain)?.h ?? 0;
+  const pic = sinking(ui, team, Math.min(rows, box.h), right);
   if (!pic) return;
-  const h = Math.min(pic.h, box.h);
   const x = box.x + Math.floor(box.w / 2) - (right ? pic.w - FACE_X : FACE_X) + dx;
-  ui.s.clip(box, () =>
-    ui.s.blit(pic, x, box.y + box.h - h, { flipX: right, part: { x: 0, y: 0, w: pic.w, h } }),
-  );
+  ui.s.clip(box, () => ui.s.blit(pic, x, box.y + box.h - pic.h));
 }
 
 const LINE = 3;

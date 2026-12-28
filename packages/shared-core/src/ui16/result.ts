@@ -100,7 +100,7 @@ function hero(
   const x = mid - Math.floor(captainWidth(ui, team) / 2) + slide;
   drawCaptain(ui, team, x, captainY, plateY + 24, right);
   drawFog(ui, plateY - 6, 40, t);
-  drawNamePlate(ui, team, mid - plateW / 2, plateY, plateH, 'gold', plateW);
+  drawNamePlate(ui, team, { x: mid - plateW / 2, y: plateY, w: plateW, h: plateH }, 'gold');
   tagPlate(ui, st.tag, mid, plateY + plateH + 4, room - 4);
 }
 

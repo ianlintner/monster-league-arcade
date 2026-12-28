@@ -2,7 +2,7 @@
 import type { FactionId } from '../factions/index';
 import { drawText } from './font';
 import { snap } from './frame';
-import { PLATE_W, drawNamePlate, plateMin, plateWidth } from './nameplate';
+import { PLATE_W, drawNamePlate, plateMin, plateWidth, type Plate } from './nameplate';
 import { drawFooter, stripHeight, type Prompt } from './prompt';
 import {
   captainWidth,
@@ -39,7 +39,7 @@ export interface Half {
   /** Captain's top left. */
   cx: number;
   cy: number;
-  plate: { x: number; y: number; w: number; h: 40 | 48 };
+  plate: Plate;
   bars: { x: number; y: number; w: number };
 }
 
@@ -63,9 +63,10 @@ function sideways(ui: Ui, home: FactionId, away: FactionId, footer: number): Mat
   const barsY = footer - SHOWN * meterStep(ui);
   const plateY = barsY - h - 4;
   const cy = Math.max(1, plateY + TUCK - CAPTAIN_H);
-  // plates sit in the middle of their half but never under the lightning
+  // plates sit in the middle of their half, or a little outside of it, away from the lightning
   const w = Math.min(PLATE_W, snap(half - 18));
-  const inset = Math.max(10, Math.floor((half - 10 - w) / 2));
+  const spare = half - w;
+  const inset = Math.max(Math.min(12, spare >> 1), (spare - 10) >> 1);
   const place = (team: FactionId, right: boolean): Half => {
     const px = left + (right ? free - inset - w : inset);
     const cw = captainWidth(ui, team);
@@ -187,8 +188,7 @@ export function drawMatchUp(ui: Ui, m: MatchUp, t: number): Hot[] {
   // one above the other: the lightning runs across, between the two
   if (strike && ui.portrait) drawBolt(ui, at.vs + Math.floor(VS_H / 2), 0, ui.w, shape, true);
   for (const { team, half, right } of sides) {
-    const { x: px, y: py, w, h } = half.plate;
-    drawNamePlate(ui, team, px + slide(right, 0.12, 0.3), py, h, 'steel', w);
+    drawNamePlate(ui, team, half.plate, 'steel', slide(right, 0.12, 0.3));
     teamRatings(team)
       .slice(0, SHOWN)
       .forEach((r, i) => {
