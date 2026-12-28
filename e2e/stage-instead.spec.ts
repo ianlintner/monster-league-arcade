@@ -49,8 +49,6 @@ for (const failure of ['fails', 'never comes'] as const) {
     test.setTimeout(90_000);
     const giveUp = await holdPicture(page, failure);
     await page.goto('/hockey/?look=new&humans=away');
-    await expect(page.getByTestId('hockey-row-away').locator('small')).toHaveText('You');
-    await expect(page.getByTestId('hockey-row-home').locator('small')).toHaveText('Computer');
     await page.getByTestId('hockey-faceoff').click();
     await loading(page);
     await giveUp();
@@ -65,6 +63,9 @@ for (const failure of ['fails', 'never comes'] as const) {
     await expect(page.locator('.gsn-hockey-overlay__title')).toHaveText(
       winner === 'away' ? 'YOU WIN!' : 'YOU LOSE',
     );
+    await page.getByTestId('hockey-change-setup').click();
+    await expect(page.getByTestId('hockey-row-away').locator('small')).toHaveText('You');
+    await expect(page.getByTestId('hockey-row-home').locator('small')).toHaveText('Computer');
   });
 }
 
@@ -146,9 +147,9 @@ for (const { name, use } of DEVICES) {
     ]) {
       test(`${sport}: match and page are those of the ordinary look`, async ({ page }) => {
         test.setTimeout(60_000);
-        /** Somebody touches the glass, away from everything. */
+        /** What a page hears when a finger touches the glass, wherever that is. */
         const touchIt = async (): Promise<void> => {
-          if (touches) await page.touchscreen.tap(3, 3);
+          if (touches) await page.evaluate(() => window.dispatchEvent(new Event('touchstart')));
         };
         await page.goto(address);
         await touchIt();

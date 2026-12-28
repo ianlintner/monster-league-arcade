@@ -265,14 +265,15 @@ function startOnStage(rink: HTMLElement, match: Match): void {
       });
     },
     instead: () => {
-      // The ordinary rink has order pads of its own, and no room to keep free for this one.
       unmountTouchControls(pad);
+      // The ordinary rink has order pads of its own. The page need not keep room for this one.
+      document.body.classList.remove('gsn-touch-ready');
       startInPage(rink, match);
     },
   });
   leaveStage = () => {
     leave();
-    pad.remove();
+    unmountTouchControls(pad);
   };
 }
 
