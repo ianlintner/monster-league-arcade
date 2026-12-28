@@ -214,8 +214,8 @@ function anybody(seed: number, tally: Tally): void {
       return on.hud;
     },
   ];
-  /** The game opens another screen. */
   let opened = 0;
+  /** The game opens another screen. */
   function next(): void {
     opened++;
     shown = '';

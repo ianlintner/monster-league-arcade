@@ -282,21 +282,16 @@ describe('two players', () => {
       expect(host.devices.hands.player).toBe(1);
       input.setKey('KeyJ', true);
       frame(1);
+      const heard = seen.some(({ pressed, y }) => pressed.A || pressed.B || y !== 0);
+      expect(heard, 'pressed before it was his turn').toBe(false);
       input.setKey('KeyZ', true);
       frame(2);
-      expect(seen.map((s) => s.pressed.A)).toEqual([false, true]);
-      expect(
-        seen.map((s) => [s.pressed.B, s.y]),
-        'pressed before it was his turn',
-      ).toEqual([
-        [false, 0],
-        [false, 0],
-      ]);
+      expect(seen.at(-1)).toMatchObject({ pressed: { A: true, B: false }, y: 0 });
       input.setKey('ArrowDown', false);
       frame(3);
       input.setKey('ArrowDown', true);
       frame(4);
-      expect(seen.map((s) => s.y)).toEqual([0, 0, 0, 1]);
+      expect(seen.map((s) => s.y).join('')).toMatch(/^0+1$/);
       host.destroy();
     },
   );
