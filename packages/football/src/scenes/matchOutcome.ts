@@ -439,10 +439,16 @@ function settleToNextHuddle(s: MatchRuntime): void {
 /** Seconds the result card ignores restart input after it appears. */
 const RESTART_LOCKOUT_SECONDS = 0.6;
 
-/** Reload to the setup screen (without URL params) from the result card. */
+/** Where CHANGE TEAMS leads: the setup screen without the URL's match, in the same look. */
+export function setupAddress(href: string): string {
+  const { pathname } = new URL('.', href);
+  return new URL(href).searchParams.get('look') === 'new' ? `${pathname}?look=new` : pathname;
+}
+
+/** Reload to the setup screen from the result card. */
 export function changeTeams(): void {
   safeStorage.removeItem('mla.football.skipSetup');
-  window.location.assign(new URL('.', window.location.href).pathname);
+  window.location.assign(setupAddress(window.location.href));
 }
 
 /** Report the bowl result once, then hand the screen back. */

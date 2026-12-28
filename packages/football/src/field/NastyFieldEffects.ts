@@ -115,6 +115,12 @@ export class NastyFieldEffects {
     };
   }
 
+  /** What Button B would use right now, `t` seconds into the down; null when there is nothing. */
+  weapon(effects: NastyEffects, t: number): 'GRENADE' | 'GAS' | null {
+    if (effects.grenades > 0 && this.grenadesLeft > 0) return 'GRENADE';
+    return effects.gasCloud && this.gasUntil <= t ? 'GAS' : null;
+  }
+
   /** Whether the Hex should invert the carrier control right now. */
   invertsInput(hexRemaining: number): boolean {
     return hexRemaining > 0;

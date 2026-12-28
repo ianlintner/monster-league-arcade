@@ -9,6 +9,7 @@
  */
 import { FACTIONS, InputManager, KEY_MAPS, type FactionId } from '@monster-league/shared-core';
 import { el } from '@monster-league/shared-core/ui';
+import type { TeamId } from '../sim/types';
 import { howToList, resultCard, type HockeyResult } from './hockeyPanels';
 import { CPU_IDS, FACTION_IDS, normalizeHockeySetup, type HockeySetup } from './hockeySetup';
 
@@ -21,6 +22,8 @@ export interface HockeyOverlayOptions {
   /** Milliseconds; injectable for tests. */
   now?: () => number;
   initial?: HockeySetup;
+  /** The team of a single player, who is "you" on these screens. Home unless told otherwise. */
+  solo?: TeamId;
   onFaceoff: (setup: HockeySetup) => void;
   onResume?: () => void;
   onRestart?: () => void;
@@ -87,6 +90,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
   const win = opts.win ?? window;
   const doc = win.document;
   const now = opts.now ?? ((): number => performance.now());
+  const solo = opts.solo ?? 'home';
   let setup = normalizeHockeySetup(opts.initial ?? {});
   let kind: HockeyOverlayKind | null = null;
   let howToReturn: HockeyOverlayKind | null = null;
@@ -190,8 +194,9 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
   function render(focus: boolean): void {
     const active = ROWS[row]!;
     Object.assign(screen.dataset, { ...setup, players: String(setup.players), activeRow: active });
-    hints.home!.textContent = setup.players === 2 ? 'Player 1' : 'You';
-    hints.away!.textContent = setup.players === 2 ? 'Player 2' : 'Computer';
+    const single = (team: TeamId): string => (team === solo ? 'You' : 'Computer');
+    hints.home!.textContent = setup.players === 2 ? 'Player 1' : single('home');
+    hints.away!.textContent = setup.players === 2 ? 'Player 2' : single('away');
     hints.cpu!.textContent = setup.players === 2 ? 'Team-mates' : 'Both teams';
     hints.players!.textContent = 'Player 2 needs keys or a gamepad';
     for (const id of OPTION_ROWS) {
@@ -258,7 +263,7 @@ export function mountHockeyOverlay(opts: HockeyOverlayOptions): HockeyOverlayHan
     setPageInert(true);
     title.textContent = TITLES[next];
     if (next === 'results' && result?.players === 1 && result.winner)
-      title.textContent = result.winner === 'home' ? 'YOU WIN!' : 'YOU LOSE';
+      title.textContent = result.winner === solo ? 'YOU WIN!' : 'YOU LOSE';
     panel.setAttribute('aria-label', TITLES[next]);
     subtitle.textContent = SUBTITLES[next];
     subtitle.hidden = SUBTITLES[next] === '';

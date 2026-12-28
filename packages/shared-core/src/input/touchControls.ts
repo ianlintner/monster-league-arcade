@@ -18,6 +18,8 @@ export interface TouchControlsOptions {
   win?: Window;
   player?: PlayerIndex;
   host?: HTMLElement;
+  /** What the buttons do, for screen readers. The default is football. */
+  labels?: Partial<Record<TouchControl, string>>;
 }
 
 /** Order matters: it is also the visual order in each cluster. */
@@ -59,13 +61,14 @@ function makeButton(
   player: PlayerIndex,
   control: TouchControl,
   slide: SlideState,
+  label: string,
 ): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
   button.className = `gsn-touch-btn gsn-touch-btn--${control}`;
   button.dataset.control = control;
   button.setAttribute('data-testid', `touch-${control}`);
-  button.setAttribute('aria-label', LABELS[control]);
+  button.setAttribute('aria-label', label);
   if (HINTS[control]) {
     button.setAttribute('data-hint', HINTS[control]);
     const caption = doc.createElement('span');
@@ -115,14 +118,18 @@ function makeButton(
   return button;
 }
 
+/** What it takes to undo each mounted overlay. */
+const undo = new WeakMap<HTMLElement, () => void>();
+
 /**
  * Build the pad + A/B/C/START overlay once and append it to `host` (body by
  * default). CSS shows it on coarse pointers and after the first real touch on a
- * hybrid device; desktop never sees it. Returns nothing by design — the manager
- * is the only state, so there is nothing to tear down explicitly.
+ * hybrid device; desktop never sees it. Removing it is enough once its manager is
+ * done with too; a page that goes on with that manager calls `unmountTouchControls`.
  */
 export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const { input, doc = document, win = window, player = 0 } = opts;
+  const labels = { ...LABELS, ...opts.labels };
   const host = opts.host ?? doc.body;
 
   const root = doc.createElement('div');
@@ -136,7 +143,7 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const buttons = new Map<TouchControl, HTMLButtonElement>();
   const slide: SlideState = { active: false, held: [] };
   for (const control of DPAD) {
-    const button = makeButton(doc, input, player, control, slide);
+    const button = makeButton(doc, input, player, control, slide, labels[control]);
     buttons.set(control, button);
     dpad.append(button);
   }
@@ -219,7 +226,7 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const face = doc.createElement('div');
   face.className = 'gsn-touch-controls__face';
   for (const control of FACE) {
-    const button = makeButton(doc, input, player, control, slide);
+    const button = makeButton(doc, input, player, control, slide, labels[control]);
     buttons.set(control, button);
     face.append(button);
   }
@@ -236,9 +243,27 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   }
 
   // A held button must never survive an app switch or a lost window focus.
-  win.addEventListener('blur', releaseAll);
-  doc.addEventListener('visibilitychange', () => {
+  const onVisibility = (): void => {
     if (doc.hidden) releaseAll();
+  };
+  win.addEventListener('blur', releaseAll);
+  doc.addEventListener('visibilitychange', onVisibility);
+  undo.set(root, () => {
+    // Once it is off the page, a button never hears that its finger was lifted.
+    releaseAll();
+    root.remove();
+    win.removeEventListener('touchstart', activate);
+    win.removeEventListener('blur', releaseAll);
+    doc.removeEventListener('visibilitychange', onVisibility);
   });
   return root;
+}
+
+/**
+ * Take the overlay off a page that goes on without it: nothing stays held, and it hears nothing of
+ * the page any more. That the device has a touch screen, which the page's body says, stays true.
+ */
+export function unmountTouchControls(root: HTMLElement): void {
+  undo.get(root)?.();
+  undo.delete(root);
 }

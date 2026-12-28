@@ -37,6 +37,14 @@ describe('full match setup', () => {
     expect(config.homeCpu).toBe('easy');
   });
 
+  it('has a single player play either side, and two play both', () => {
+    const config = hockeyConfigFor(DEFAULT_HOCKEY_SETUP, 42, 'away');
+    expect(config.humans).toEqual(['away']);
+    expect(config).toEqual({ ...hockeyConfigFor(DEFAULT_HOCKEY_SETUP, 42), humans: ['away'] });
+    const two = { ...DEFAULT_HOCKEY_SETUP, players: 2 as const };
+    expect(hockeyConfigFor(two, 42, 'away').humans).toEqual(['home', 'away']);
+  });
+
   it('never picks the same team twice and rejects junk values', () => {
     expect(normalizeHockeySetup({ home: 'ghouls', away: 'ghouls', cpu: 'nasty' }).away).not.toBe(
       'ghouls',
