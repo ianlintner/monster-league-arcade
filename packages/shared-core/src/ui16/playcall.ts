@@ -186,9 +186,12 @@ function playClock(ui: Ui, seconds: number, dy: number): void {
   const text = `:${String(Math.max(0, Math.ceil(seconds))).padStart(2, '0')}`;
   const w = ledWidth(text) + 16;
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  const y = ui.safe.top + BAR_H - 1 - dy;
-  drawPlaque(ui.s, x, y, w, clockHeight(ui));
-  drawLed(ui.s, text, x + 8, y + 4, seconds <= 5 ? LED_RED : undefined, ui.led);
+  const hung = ui.safe.top + BAR_H - 1;
+  // while the cards move, the plate comes and goes from under the bar, not over it
+  ui.s.clip({ x: 0, y: hung, w: ui.w, h: ui.h - hung }, () => {
+    drawPlaque(ui.s, x, hung - dy, w, clockHeight(ui));
+    drawLed(ui.s, text, x + 8, hung - dy + 4, seconds <= 5 ? LED_RED : undefined, ui.led);
+  });
 }
 
 /**
