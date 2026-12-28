@@ -44,7 +44,9 @@ seconds away, and any button skips the wait. Only a kick may take longer: the ba
 ## What the rules do not say
 
 The rules count players as points and know only how a play ends. The stage makes up the rest, and it
-never moves the one who has the ball: a yard gained is a yard on the picture.
+never moves the one who has the ball: a yard gained is a yard on the picture. Whoever is piled on him
+or on the one you steer is drawn a shade darker, and whoever the rules let run on stops in front of
+the fence.
 
 | File            | What it adds                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
