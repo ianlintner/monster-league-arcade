@@ -141,6 +141,28 @@ describe('a pass on the stage', () => {
   });
 });
 
+describe('the edges of the ground', () => {
+  it('keeps whoever runs on in front of the fences', () => {
+    match = startMatch({}, { paintEvery: 0 });
+    match.asked();
+    Object.assign(match.scene.session, { los: 90, yardsToGo: 10 });
+    match.scene.live = null;
+    match.choose(RUN);
+    match.snap();
+    const { actors, carrier } = match.scene.live!;
+    const far = actors.find((actor) => actor.id !== carrier.id)!;
+    // the rules let him run thirty yards past the end line, and far out to the side
+    for (let i = 0; i < 40; i++) {
+      Object.assign(far, { x: 40, y: 60 });
+      match.frame();
+    }
+    const seen = match.stage.players.find((player) => player.id === far.id)!;
+    expect(seen.w).toBeLessThanOrEqual(122.5);
+    expect(seen.u).toBeLessThanOrEqual(28.5);
+    expect(seen.u, 'but as far out as there is room').toBeGreaterThan(26);
+  });
+});
+
 describe('a window that is folded away for a moment', () => {
   it('shows the match again when it comes back', () => {
     const room = { width: 480, height: 270, dpr: 1, touch: false };

@@ -11,7 +11,7 @@ import { Elbowroom } from './elbowroom';
 import type { ExtraPoint } from './extraPoint';
 import { Formation } from './formation';
 import type { MatchView } from './matchView';
-import { Player, huddleSpots, spotOf, type Spot } from './players';
+import { Player, huddleSpots, inFront, spotOf, type Spot } from './players';
 import { Pursuit } from './pursuit';
 
 /** From the huddle to the line everybody runs: the play is called, and somebody waits for the ball. */
@@ -112,7 +112,8 @@ export class Cast {
     if (!live || match.mode === 'PRE_SNAP') {
       this.sinceSnap = 0;
       this.room.clear();
-      this.walk(dt, live ? this.lineUp(live, los, acts) : huddleSpots(offense, los), live !== null);
+      const places = live ? this.lineUp(live, los, acts).map(inFront) : huddleSpots(offense, los);
+      this.walk(dt, places, live !== null);
       return;
     }
     this.set = false;
@@ -123,7 +124,9 @@ export class Cast {
     if (!held) this.sinceSnap = match.liveElapsed;
     if (match.mode === 'LIVE' && !held && !match.ballFlight) this.chase.update(dt, live);
     const star = acts.air?.star ?? match.ballHolderId ?? live.carrier.id;
-    const spots = this.room.make(this.lineUp(live, los, acts), star, held ? 0 : dt);
+    const crowd = this.room.make(this.lineUp(live, los, acts), star, held ? 0 : dt);
+    // the one with the ball is always where the rules have him
+    const spots = crowd.map((spot) => (spot.id === star ? spot : inFront(spot)));
     this.only(spots);
     spots.forEach((spot, i) => {
       const state = live.actors[i]!;
@@ -131,7 +134,7 @@ export class Cast {
       const told = match.presentation.get(spot.id);
       const role = told?.dead ? null : this.after?.roleOf(spot.id);
       if (role?.goes) {
-        const there = { ...spot, ...role.goes, facing: role.facing ?? spot.facing };
+        const there = inFront({ ...spot, ...role.goes, facing: role.facing ?? spot.facing });
         player.jog(there, dt, role.haste, { role });
         return;
       }

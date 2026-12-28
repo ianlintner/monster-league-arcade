@@ -43,6 +43,16 @@ const IN_PLACE: Shift = { du: 0, dw: 0 };
 /** Yards from the near back line to the engine's line of scrimmage at `los`. */
 export const lineW = (los: number): number => 10 + los;
 
+/** The fences stand a little beyond the field. So far from the middle, and no further, anybody goes. */
+const ROOM = { u: 28.2, w: 122 };
+
+/** The rules let a man run on for ever. On the screen he stops in front of the fence. */
+export function inFront(spot: Spot): Spot {
+  const u = Math.max(-ROOM.u, Math.min(ROOM.u, spot.u));
+  const w = Math.min(ROOM.w, spot.w);
+  return u === spot.u && w === spot.w ? spot : { ...spot, u, w };
+}
+
 /**
  * Where the engine has a player, or a little beside it at the start of a play. Its `x` runs
  * downfield, its `y` to the offence's right.
