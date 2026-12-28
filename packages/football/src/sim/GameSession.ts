@@ -16,6 +16,7 @@ import type { Penalty } from './Referee';
 import { Rng } from './Rng';
 import { CARNAGE_LIMIT, DEFENSE_SLOTS, TeamRoster } from './Roster';
 import type { DamageSource, DefenseSlot, Faction, OffenseSlot, Side, Slot, TeamId } from './Roster';
+import { baseTackleDamage, type DifficultyLike } from './tacklePolicy';
 
 export type Phase =
   | 'COIN_TOSS'
@@ -33,6 +34,8 @@ export type EndReason = 'SCORE' | 'TIE' | 'FORFEIT_BY_CARNAGE';
 
 export interface GameConfig {
   seed: number;
+  /** Difficulty drives the shared tackle-damage policy (carnage balance). */
+  difficulty: DifficultyLike;
   /** Seconds per quarter (arcade: 120-180). */
   quarterSeconds: number;
   /** Pre-match casualties for the home team, used by the `?casualties=` e2e seam. */
@@ -45,6 +48,7 @@ export interface GameConfig {
 
 export const DEFAULT_CONFIG: GameConfig = {
   seed: 1993,
+  difficulty: 'normal',
   quarterSeconds: 150,
   initialCasualties: 0,
   playClockSeconds: 25,
@@ -594,6 +598,15 @@ export class GameSession {
       res.points = POINTS.TOUCHDOWN;
       this.los = FIELD_LENGTH;
     } else if (newLos <= 0) {
+      // A contact sack that drives the QB into his own end zone is still a
+      // tackle: apply the same measured hit (and blitz multiplier) as any
+      // other sack before the score flips possession.
+      if (raw.kind === 'SACK' && force.tackleDamage !== undefined) {
+        const mult = has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1;
+        this.inflictDamage(offense, 'OFFENSE', 'QB', force.tackleDamage * mult, 'TACKLE');
+        if (this.winner !== null) return this.finishForfeit(res);
+        if (this.carrierFumbled) raw.fumble = true;
+      }
       res.safety = true;
       res.yards = -startLos;
       this.score[defense] += POINTS.SAFETY;
@@ -611,7 +624,8 @@ export class GameSession {
         (raw.kind === 'RUN' || raw.kind === 'PASS_COMPLETE' || raw.kind === 'SACK')
       ) {
         const base =
-          force.tackleDamage ?? this.rng.int(6, 14) * (1 + this.avgTackle(defense) / 200);
+          force.tackleDamage ??
+          baseTackleDamage(this.cfg.difficulty) * (1 + this.avgTackle(defense) / 200);
         const mult =
           (has('BAT_WING_JET_BOOST') && raw.kind !== 'SACK' ? fx.carrierDamageMult : 1) *
           (raw.kind === 'SACK' && has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1);

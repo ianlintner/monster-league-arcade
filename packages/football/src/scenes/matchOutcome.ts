@@ -5,7 +5,7 @@
  * order and arithmetic) and are called by `matchSim` (whistle / pass landing /
  * kick) and `matchController.updateMode` (banner tick). Owns no state.
  */
-import type { GameSession, HazardHit } from '../sim/index';
+import type { GameSession, HazardHit, SnapOptions } from '../sim/index';
 import { projectActor } from '../field/fieldMapper';
 import { projectToScreen, safeStorage, toPhaserColor } from '@monster-league/shared-core';
 import { detailForKind, type MatchRuntime } from './matchController';
@@ -19,7 +19,7 @@ import {
 } from '../ui/hud';
 import { claimBowlCompletion } from '../modes/bowlHandoff';
 import { tallySnap } from '../modes/bowlRun';
-import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
+import { buildDownForce } from '../field/PlayOrchestrator';
 import { CONTROLLERS_1P, isCpuControlled, TEAMS } from './playerControl';
 
 /** Interactive extra-point decision after a human-scored touchdown. */
@@ -118,44 +118,22 @@ export function commitOutcome(s: MatchRuntime): void {
   // keep it fractional so GameSession classifies TDs/safeties exactly. Pass the
   // out-of-bounds whistle through so the session stops the clock and skips
   // tackle damage / contact fumbles on an untouched sideline exit.
-  const yards = r.finalX;
+  // All live tackle/contact/scramble policy lives in `buildDownForce`, shared
+  // with the seeded headless balance batch. A named tackler, a synthetic
+  // held-stick tackle and a contact sack all get the same difficulty-scaled
+  // hit; bounds/score finishes without contact take no tackle damage.
+  const force = buildDownForce({
+    finalX: r.finalX,
+    outOfBounds: r.outOfBounds,
+    tackler: r.tackler,
+    reason: r.outcome.kind === 'WHISTLE' ? r.outcome.reason : null,
+    isPassPlay: s.isPassPlay,
+    difficulty: s.difficulty ?? 'normal',
+  });
   const snap: {
-    force: {
-      yards: number;
-      outOfBounds?: boolean;
-      tackleDamage?: number;
-      fumble?: boolean;
-      sacked?: boolean;
-      qbRun?: boolean;
-    };
+    force: NonNullable<SnapOptions['force']>;
     hazards?: HazardHit[];
-  } = {
-    force: { yards, outOfBounds: r.outOfBounds },
-  };
-  // Tackle damage: the tackler's rating naively scales a base hit.
-  // Carnage balance: a full match has ~30 tackles per side. At the old flat 10
-  // HP each, a four-man bench was wiped out before the final whistle on Normal
-  // (the reported forfeit bug). Easy/Normal keep games playable; nasty stays
-  // genuinely brutal. This is the only tackle-damage source for live play.
-  const baseTackle = s.difficulty === 'easy' ? 5 : s.difficulty === 'normal' ? 6 : 10;
-  if (r.tackler) snap.force.tackleDamage = baseTackle;
-
-  // Pass plays that end at the whistle with no ball in flight are a QB scramble:
-  // the QB never threw, so the down must be committed as a sack (tackled behind
-  // the LOS), an incomplete (out of bounds behind the LOS, preserving the measured
-  // loss so the next snap backs up the actual distance), or a run with the QB as
-  // carrier (past the LOS, keeping the positive gain). Delegating to the pure
-  // `resolveScrambleOutcome` keeps this scene→session mapping unit-testable.
-  if (s.isPassPlay && r.outcome.kind === 'WHISTLE') {
-    const scramble = resolveScrambleOutcome({
-      finalX: r.finalX,
-      outOfBounds: r.outOfBounds,
-      outcome: r.outcome,
-    });
-    if (scramble.sacked) snap.force.sacked = true;
-    if (scramble.qbRun) snap.force.qbRun = true;
-    snap.force.yards = scramble.yards;
-  }
+  } = { force };
 
   if (s.pendingHazardHits.length > 0) snap.hazards = [...s.pendingHazardHits];
   const res = s.session.snap(snap as Parameters<GameSession['snap']>[0]);

@@ -439,6 +439,7 @@ export class MatchScene extends Phaser.Scene {
     this.routerTeam = 'home';
     const session = new GameSession({
       seed: 1993,
+      difficulty: MatchScene.setup.difficulty,
       homeFaction: toSimFaction(MatchScene.setup.home),
       awayFaction: toSimFaction(MatchScene.setup.away),
       quarterSeconds: quarterSecondsFromSearch(window.location.search),

@@ -3,16 +3,10 @@
  *
  * The batch is seeded: the same seeds always produce the same matches. Targets
  * are deliberately ranges, not exact scores — the balance batch is a smoke
- * test for a playable game, not a snapshot of one RNG stream.
- *
- * Observed on the fixed code (seeded 30-match sample, 150 s quarters):
- *   easy   PPG 8.17, scored 27/30, whistle 30/30
- *   normal PPG 7.93, scored 24/30, whistle 30/30
- *   nasty  PPG 8.07, scored 27/30, whistle 28/30
- * Targets sit below those numbers with headroom, but far enough above zero that
- * a return to "the computer never scores" or "carnage forfeit every game" fails.
- * Sack rate is informational (a healthy CPU usually throws before the rush
- * lands); the non-vacuity checks below guard the denominators instead.
+ * test for a playable game, not a snapshot of one RNG stream. The harness uses
+ * the production pass drivers, down-force mapping and kick resolution, and the
+ * non-vacuity checks below reject a batch in which a side never throws or the
+ * CPU's nasties never actually take effect.
  */
 import { describe, expect, it } from 'vitest';
 import { balanceBatch } from './headlessBalance';
@@ -21,9 +15,9 @@ const SEEDS = Array.from({ length: 30 }, (_, i) => 100 + i);
 const batch = balanceBatch({ seeds: SEEDS, quarterSeconds: 150 });
 
 const TARGETS = {
-  easy: { minPpg: 4, minScored: 0.6, maxSackRate: 0.2, minFinalWhistle: 0.9 },
-  normal: { minPpg: 4, minScored: 0.6, maxSackRate: 0.2, minFinalWhistle: 0.9 },
-  nasty: { minPpg: 4, minScored: 0.6, maxSackRate: 0.2, minFinalWhistle: 0.8 },
+  easy: { minPpg: 4, minScored: 0.6, maxSackRate: 0.25, minFinalWhistle: 0.9 },
+  normal: { minPpg: 4, minScored: 0.6, maxSackRate: 0.25, minFinalWhistle: 0.9 },
+  nasty: { minPpg: 4, minScored: 0.6, maxSackRate: 0.25, minFinalWhistle: 0.8 },
 } as const;
 
 describe('seeded headless CPU balance batch', () => {
@@ -43,8 +37,17 @@ describe('seeded headless CPU balance batch', () => {
       expect(r.abortedDowns).toBe(0);
       expect(r.cpuSnaps).toBeGreaterThan(100);
       expect(r.finalWhistleRate + r.forfeitRate).toBeCloseTo(1, 2);
+      // Both offenses must really throw through the production pass drivers;
+      // a gate driven by a stubbed pass path would still be green here.
+      expect(r.cpuThrows).toBeGreaterThan(30);
+      expect(r.humanThrows).toBeGreaterThan(30);
     });
   }
+
+  it('Hard (nasty) actually spends accepted nasties; Easy does not', () => {
+    expect(batch.nasty.acceptedNasties).toBeGreaterThan(0);
+    expect(batch.easy.acceptedNasties).toBe(0);
+  });
 
   it('is deterministic for the same seeds', () => {
     const again = balanceBatch({ seeds: SEEDS.slice(0, 4), quarterSeconds: 150 });

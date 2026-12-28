@@ -1,16 +1,16 @@
 /**
- * Headless seeded balance batch for football.
+ * Seeded headless balance batch for football.
  *
- * Runs full matches with the same pure pieces the live scene uses: GameSession
- * (rules + roster/casualties), LivePlay (field actors / tackles), the CPU coach
- * adapter, and the field PlayOrchestrator (pass + scramble commit). No Phaser,
- * no DOM. The human offense follows the regression script from the bug report:
- * rotate A / C / B and throw after a one-second hold; the CPU offense follows
- * its real adapter and pass beat.
+ * Runs full matches through the SAME production down-resolution code the live
+ * scene uses: `cpuCallOffense` / `cpuDrivePass` / `bestReceiver` for the CPU
+ * pass, the shared `buildDownForce` mapping for every whistle, `resolvePassAttempt`
+ * + the shared tackle policy for in-flight passes, and `resolveKick` for special
+ * teams. No Phaser, no DOM — only the presentation layer is omitted.
  *
  * Every match is deterministic for a given seed. `balanceBatch` reports CPU
- * points/game, CPU sack rate, and carnage-forfeit rate for each difficulty so
- * balance changes can be checked with a fixed, reproducible sample.
+ * points/game, CPU sack rate, and carnage-forfeit rate for each difficulty, plus
+ * non-vacuity counters (both teams throwing, accepted CPU nasties) so a green
+ * gate cannot hide a regression in live scoring or forfeits.
  */
 import type { SnapOptions } from './GameSession';
 import { GameSession } from './GameSession';
@@ -18,9 +18,11 @@ import type { TeamId } from './Roster';
 import { getOffensePlay } from './Playbook';
 import { buildLivePlayInput } from '../field/fieldMapper';
 import { LivePlay } from '../field/LivePlay';
-import { resolvePassAttempt, resolveScrambleOutcome } from '../field/PlayOrchestrator';
-import { cpuCallOffense, CPU_PASS_WINDOW_OPEN_S, CPU_THROW_BEAT } from '../scenes/cpuOpponent';
+import { buildDownForce, resolvePassAttempt } from '../field/PlayOrchestrator';
+import { meterValue, resolveKick } from '../field/KickMeter';
+import { cpuCallOffense, cpuDrivePass, CPU_PASS_WINDOW_OPEN_S } from '../scenes/cpuOpponent';
 import { DIFFICULTY_TUNING, type MatchDifficulty } from '../scenes/matchSetup';
+import { baseTackleDamage } from './tacklePolicy';
 
 export interface BatchArgs {
   /** Fixed RNG seeds; one full match per seed per difficulty. */
@@ -45,13 +47,17 @@ export interface DifficultyResult {
   abortedDowns: number;
   cpuSnaps: number;
   cpuSacks: number;
+  /** Throws launched by each side — both must be non-zero for a valid sample. */
+  cpuThrows: number;
+  humanThrows: number;
+  /** Coach-chosen CPU nasties that the session actually accepted. */
+  acceptedNasties: number;
 }
 
 export type BalanceBatch = Record<MatchDifficulty, DifficultyResult>;
 
 const DT = 1 / 60;
 const HUMAN_THROW_S = 1;
-const HOLD_MS_PER_SECOND = 1000;
 
 /** One deterministic match. Returns per-game stats used by `balanceBatch`. */
 export function playHeadlessMatch(
@@ -71,6 +77,9 @@ export function playHeadlessMatch(
   humanScore: number;
   cpuSnaps: number;
   cpuSacks: number;
+  cpuThrows: number;
+  humanThrows: number;
+  acceptedNasties: number;
   forfeit: boolean;
   cpuForfeit: boolean;
   finalWhistle: boolean;
@@ -78,6 +87,7 @@ export function playHeadlessMatch(
 } {
   const g = new GameSession({
     seed,
+    difficulty,
     quarterSeconds,
     homeFaction: 'REAPERS',
     awayFaction: 'DEADSKINS',
@@ -87,6 +97,9 @@ export function playHeadlessMatch(
   const cpu: TeamId = 'away';
   let cpuSnaps = 0;
   let cpuSacks = 0;
+  let cpuThrows = 0;
+  let humanThrows = 0;
+  let acceptedNasties = 0;
   let abortedDowns = 0;
   let plays = 0;
   let guard = 0;
@@ -113,11 +126,7 @@ export function playHeadlessMatch(
     const cpuOff = g.possession === cpu;
     let offensePlayId: string;
     if (cpuOff) {
-      const decision = cpuCallOffense(g, difficulty);
-      offensePlayId = decision.offensePlayId;
-      if (decision.nasty && g.charges.remaining(cpu, g.half).includes(decision.nasty)) {
-        g.callNasty(cpu, decision.nasty);
-      }
+      offensePlayId = cpuCallOffense(g, difficulty).offensePlayId;
       cpuSnaps++;
     } else {
       // The reported regression script: rotate A/C/B, throw after one second.
@@ -126,12 +135,26 @@ export function playHeadlessMatch(
     }
     const defensePlayId = 'BONE_CRUSH_BASE';
     g.selectPlays(offensePlayId, defensePlayId);
+
+    // Arm the coach's nasty through the real `callNasty` path (charges, play
+    // type and phase checks), exactly as the CPU pre-snap router does. We call
+    // it AFTER selectPlays, so nasties are never rejected with NO_PLAY_SELECTED.
+    if (cpuOff) {
+      const decision = cpuCallOffense(g, difficulty);
+      if (decision.nasty && g.callNasty(cpu, decision.nasty).ok) acceptedNasties++;
+    }
     plays++;
 
     const play = getOffensePlay(offensePlayId);
     if (play.kind === 'PUNT' || play.kind === 'FIELD_GOAL') {
+      // Use the same timer resolution as the live kick meter (0.45s hold) rather
+      // than forcing fixed 42-yard punts / guaranteed field goals.
+      const kick = resolveKick(meterValue(0.45), 100 - g.los, 60);
       g.snap({
-        force: play.kind === 'PUNT' ? { puntYards: 42 } : { fieldGoalGood: true },
+        force:
+          play.kind === 'PUNT'
+            ? { puntYards: kick.puntYards }
+            : { fieldGoalGood: kick.fieldGoalGood },
       });
       continue;
     }
@@ -145,42 +168,67 @@ export function playHeadlessMatch(
     );
     const live = new LivePlay(input);
     const isPass = play.kind === 'PASS';
-    const throwBeat = cpuOff ? CPU_THROW_BEAT[difficulty] : HUMAN_THROW_S;
 
-    let passClock = 0;
-    let windowsOpen = false;
-    let holdMs = 0;
-    let thrown = false;
+    // Mirror the live pass drivers: their clocks/flags, their receiver ranking,
+    // and their beat. The CPU passes through `cpuDrivePass` with `bestReceiver`.
+    const driver = {
+      windowsOpen: false,
+      passHoldMs: 0,
+      cpuPassClock: 0,
+      cpuPassAbandoned: false,
+    };
+    const targetPos = (t: 'A' | 'B' | 'C') => {
+      const r = receiverFor(live, t, g.possession);
+      return r ? { id: r.id, x: r.x, y: r.y } : undefined;
+    };
     let landing: SnapOptions | null = null;
-    let abandoned = false;
-
-    // A down that never whistles must never be silently skipped: that would
-    // leave GameSession stuck in HUDDLE_PLAYCALL and make every downstream
-    // metric (sacks, forfeits, final whistle) meaningless. `commitDown` is
-    // called on a whistle/landing, or with `aborted=true` if the step budget
-    // expires; aborted downs are counted so the regression test fails loudly.
     let committed = false;
+    const launchPass = (target: 'A' | 'B' | 'C'): void => {
+      const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
+      const receiver = receiverFor(live, target, g.possession);
+      if (!qb || !receiver) return;
+      // Mirror commitPass's established-contact guard.
+      if (live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE') return;
+      const defs = live
+        .snapshot()
+        .actors.filter((a) => a.side === 'DEFENSE')
+        .map((d) => ({ id: d.id, x: d.x, y: d.y }));
+      const attempt = resolvePassAttempt(
+        {
+          fromX: qb.x,
+          fromY: qb.y,
+          toX: receiver.x,
+          toY: receiver.y,
+          holdMs: driver.passHoldMs,
+          defenders: defs,
+        },
+        target,
+      );
+      // Shared tackle policy for a clean catch (matchSim does the same).
+      if (attempt.force?.complete) attempt.force.tackleDamage = baseTackleDamage(difficulty);
+      landing = attempt;
+      if (cpuOff) cpuThrows++;
+      else humanThrows++;
+    };
     const commitDown = (aborted: boolean): void => {
       let res: ReturnType<GameSession['snap']>;
       if (landing && !aborted) {
         res = g.snap(landing);
       } else {
         const r = live.result();
-        const force: Record<string, unknown> = {
-          yards: aborted ? 0 : r.finalX,
-          outOfBounds: aborted ? true : r.outOfBounds,
-        };
-        if (r.tackler && !aborted)
-          force.tackleDamage = difficulty === 'easy' ? 5 : difficulty === 'normal' ? 6 : 10;
-        if (isPass && !aborted) {
-          const scramble = resolveScrambleOutcome({
-            finalX: r.finalX,
-            outOfBounds: r.outOfBounds,
-            outcome: r.outcome as Parameters<typeof resolveScrambleOutcome>[0]['outcome'],
-          });
-          if (scramble.sacked) force.sacked = true;
-          if (scramble.qbRun) force.qbRun = true;
-          force.yards = scramble.yards;
+        const force = buildDownForce({
+          finalX: r.finalX,
+          outOfBounds: r.outOfBounds,
+          tackler: r.tackler,
+          reason: r.outcome.kind === 'WHISTLE' ? r.outcome.reason : null,
+          isPassPlay: isPass,
+          difficulty,
+        });
+        if (aborted) {
+          force.yards = 0;
+          force.outOfBounds = true;
+          delete force.tackleDamage;
+          delete force.sacked;
         }
         res = g.snap({ force } as Parameters<GameSession['snap']>[0]);
       }
@@ -197,41 +245,30 @@ export function playHeadlessMatch(
       });
     };
 
+    // A down that never whistles must never be silently skipped: that would
+    // leave GameSession stuck in HUDDLE_PLAYCALL and make every downstream
+    // metric (sacks, forfeits, final whistle) meaningless.
     for (let step = 0; step < 900; step++) {
-      const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
-      if (isPass && !thrown && qb) {
-        if (qb.x > 0) {
-          // Mirrors cpuDrivePass's scramble latch / human forward-pass guard.
-          windowsOpen = false;
-          abandoned = true;
-        } else if (!abandoned) {
-          passClock += DT;
-          if (!windowsOpen && passClock >= CPU_PASS_WINDOW_OPEN_S) {
-            windowsOpen = true;
-            holdMs = 0;
-          }
-          // Same hold-time accumulation as cpuDrivePass / humanPassInput.
-          if (windowsOpen) holdMs = Math.round(passClock * HOLD_MS_PER_SECOND);
-          if (windowsOpen && passClock >= throwBeat) {
-            const target = cpuOff ? bestReceiver(live) : 'C';
-            const receiver = receiverFor(live, target);
-            if (qb && receiver) {
-              const defs = live
-                .snapshot()
-                .actors.filter((a) => a.side === 'DEFENSE')
-                .map((d) => ({ id: d.id, x: d.x, y: d.y }));
-              landing = resolvePassAttempt(
-                {
-                  fromX: qb.x,
-                  fromY: qb.y,
-                  toX: receiver.x,
-                  toY: receiver.y,
-                  holdMs,
-                  defenders: defs,
-                },
-                target,
-              );
-              thrown = true;
+      const decided = live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE';
+      if (isPass && !landing && !decided) {
+        const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
+        if (qb && qb.x > 0) {
+          // Both production drivers abandon a scrambled pass for good.
+          driver.windowsOpen = false;
+          driver.cpuPassAbandoned = true;
+        } else if (!decided) {
+          if (cpuOff) {
+            cpuDrivePass(driver, DT, qb?.x ?? 0, targetPos, (t) => launchPass(t), live, difficulty);
+          } else {
+            // Human regression script: hold A/C/B, throw after one second.
+            driver.cpuPassClock += DT;
+            if (driver.cpuPassClock >= CPU_PASS_WINDOW_OPEN_S) {
+              driver.windowsOpen = true;
+              driver.passHoldMs = Math.round(driver.cpuPassClock * 1000);
+            }
+            if (driver.cpuPassClock >= HUMAN_THROW_S) {
+              launchPass('C');
+              driver.cpuPassClock = 0;
             }
           }
         }
@@ -246,7 +283,7 @@ export function playHeadlessMatch(
         defenderSteerY: 0,
       });
       const outcome = live.advance();
-      if (outcome.kind === 'WHISTLE' || (thrown && landing)) {
+      if (outcome.kind === 'WHISTLE' || landing) {
         commitDown(false);
         break;
       }
@@ -259,6 +296,9 @@ export function playHeadlessMatch(
     humanScore: g.score.home,
     cpuSnaps,
     cpuSacks,
+    cpuThrows,
+    humanThrows,
+    acceptedNasties,
     forfeit: g.endReason === 'FORFEIT_BY_CARNAGE',
     cpuForfeit: g.forfeitLoser === cpu,
     finalWhistle: g.phase === 'GAME_OVER' && g.endReason !== 'FORFEIT_BY_CARNAGE',
@@ -266,21 +306,10 @@ export function playHeadlessMatch(
   };
 }
 
-function receiverFor(live: LivePlay, t: 'A' | 'B' | 'C') {
+/** Receiver id for a target letter on a given possession (production mapping). */
+function receiverFor(live: LivePlay, t: 'A' | 'B' | 'C', team: TeamId) {
   const slot = { A: 'WR/TE', B: 'RB2/WR', C: 'RB1' }[t];
-  return live.snapshot().actors.find((a) => a.id === `away-${slot}`);
-}
-
-function bestReceiver(live: LivePlay): 'A' | 'B' | 'C' {
-  const defs = live.snapshot().actors.filter((a) => a.side === 'DEFENSE');
-  let best: { t: 'A' | 'B' | 'C'; gap: number } = { t: 'A', gap: -Infinity };
-  for (const t of ['A', 'B', 'C'] as const) {
-    const r = receiverFor(live, t);
-    if (!r) continue;
-    const gap = Math.min(...defs.map((d) => Math.hypot(d.x - r.x, d.y - r.y)), 999);
-    if (gap > best.gap) best = { t, gap };
-  }
-  return best.t;
+  return live.snapshot().actors.find((a) => a.id === `${team}-${slot}`);
 }
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
@@ -294,6 +323,9 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
     let scored = 0;
     let sacks = 0;
     let snaps = 0;
+    let cpuThrows = 0;
+    let humanThrows = 0;
+    let acceptedNasties = 0;
     let forfeits = 0;
     let finalWhistles = 0;
     let abortedDowns = 0;
@@ -304,6 +336,9 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
       if (r.cpuScore > 0) scored++;
       sacks += r.cpuSacks;
       snaps += r.cpuSnaps;
+      cpuThrows += r.cpuThrows;
+      humanThrows += r.humanThrows;
+      acceptedNasties += r.acceptedNasties;
       if (r.forfeit) forfeits++;
       if (r.finalWhistle) finalWhistles++;
       abortedDowns += r.abortedDowns;
@@ -320,6 +355,9 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
       abortedDowns,
       cpuSnaps: snaps,
       cpuSacks: sacks,
+      cpuThrows,
+      humanThrows,
+      acceptedNasties,
     };
   }
   return out;
