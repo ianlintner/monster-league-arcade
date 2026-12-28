@@ -11,6 +11,7 @@ import { projectActor } from '../field/fieldMapper';
 import { projectToScreen, toPhaserColor, type InputSnapshot } from '@monster-league/shared-core';
 import type { LiveActorState } from '../field/LivePlay';
 import { resolvePassAttempt } from '../field/PlayOrchestrator';
+import { baseTackleDamage } from '../sim/tacklePolicy';
 import { styleForHold } from '../field/Ballistics';
 import { resolveKick, meterValue } from '../field/KickMeter';
 import { catalogForDown, type MatchRuntime } from './matchController';
@@ -50,7 +51,11 @@ export function updateLive(s: MatchRuntime, dt: number): void {
 
   // Pass plays: C opens the receiving windows (scope: behind LOS); A/B/C throw
   // to the matching receiver while the windows are open. Hold length sets style.
-  if (s.isPassPlay) {
+  // A pending whistle (tackle hit-stop) owns the down: no new throw may be
+  // driven on the same tick that contact lands. commitPass repeats the guard
+  // for direct/debug callers.
+  const downDecided = live.snapshot().outcome.kind === 'WHISTLE' || live.isHitStopActive();
+  if (s.isPassPlay && !downDecided) {
     // CPU offense: the away QB opens its windows on a beat, then throws to the
     // receiver the existing pass-window logic scores best. No human key feeds it.
     if (offenseCpu) {
@@ -64,6 +69,7 @@ export function updateLive(s: MatchRuntime, dt: number): void {
         },
         (target) => commitPass(s, target),
         live,
+        s.difficulty ?? 'normal',
       );
       // Fall through to the fixed-step loop with zero steer (below). A throw that
       // launched sets `ballFlight`, which the in-flight guard eats next frame.
@@ -115,18 +121,23 @@ export function updateLive(s: MatchRuntime, dt: number): void {
     pressedBThisTick = false;
 
     // Hex of Confusion inverts the carrier's steering while its timer is live.
-    let sx = cpuOff ? 0 : offenseInput.x;
+    // CPU carriers get a simple downfield stem instead of an idle stick. With
+    // zero input the designed lane often dies at the line (especially on
+    // short-yardage/goal-line runs), which is why the CPU could never finish a
+    // drive. A held downfield stick follows the play lane via carrierSteering.
+    let sx = cpuOff ? (s.isPassPlay ? 0 : 1) : offenseInput.x;
     let sy = cpuOff ? 0 : offenseInput.y;
     if (s.nastySnap.hexRemaining > 0) {
       sx = -sx;
       sy = -sy;
     }
+    const cpuShortYardage = cpuOff && !s.isPassPlay && s.session.yardsToGo <= 2;
 
     live.command({
       steerX: sx,
       steerY: sy,
-      dive: (cpuOff ? false : offenseInput.pressed.A) && !s.isPassPlay,
-      turbo: turboHeld,
+      dive: cpuOff ? cpuShortYardage : offenseInput.pressed.A && !s.isPassPlay,
+      turbo: cpuOff ? cpuShortYardage : turboHeld,
       defenderSteerX: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.x,
       defenderSteerY: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.y,
       frictionMult: s.lastFriction,
@@ -335,6 +346,14 @@ export function commitPass(s: MatchRuntime, target: 'A' | 'B' | 'C'): void {
     );
     return;
   }
+  // Established contact wins: once a tackle has armed the hit-stop/pending
+  // whistle, no throw may launch. Otherwise a pass can be committed after the
+  // QB is already down, replacing a pending tackle with a pick or leaving a
+  // committed sack with a ball still in flight.
+  if (live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE') {
+    s.windowsOpen = false;
+    return;
+  }
   // A forward pass is only legal while the QB is behind (or on) the LOS. Guard
   // here so the debug throw path cannot bypass the windows check and throw
   // downfield after a scramble.
@@ -397,6 +416,11 @@ function resolvePassLanding(s: MatchRuntime, target: 'A' | 'B' | 'C', holdMs: nu
     },
     target,
   );
+  // A clean catch is immediately tackled by the covering defender: apply the
+  // same difficulty-scaled contact hit as a live tackle. Without this the sim
+  // fell back to unscaled 13-17 HP random damage on ordinary completions, which
+  // burned the bench at a different rate from every other down ending.
+  if (snap.force?.complete) snap.force.tackleDamage = baseTackleDamage(s.difficulty ?? 'normal');
   // Fold any accumulated hazard hits into the same snap.
   if (s.pendingHazardHits.length > 0) snap.hazards = [...s.pendingHazardHits];
   const res = s.session.snap(snap);
