@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from .body import merge
-from .moves import BOOK, FLAT, LOOPS, stance_pose
+from .moves import BOOK, FLAT, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, touch, turn
 
 # Pixels at full size, unless it says something else.
@@ -248,5 +248,4 @@ def pancake(style):
 
 
 BOOK.update(line=line, explode=explode, engage=engage, push=push, pushed=pushed, pancake=pancake)
-LOOPS.update({"line", "push", "pushed"})
 FLAT.add("pancake")

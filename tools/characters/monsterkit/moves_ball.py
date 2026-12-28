@@ -8,7 +8,7 @@ legs of the run, frame for frame: the game can change between these moves in the
 from __future__ import annotations
 
 from .body import merge
-from .moves import BOOK, FROM_RUN, LOOPS, STRIDES, stance_pose
+from .moves import BOOK, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, pose, turn
 
 HOLD = {"R": "open"}  # the fingers go round the nose of the ball
@@ -26,22 +26,22 @@ SHOWN = {  # how the arm gives way on each side, so that the ball can be seen
 }
 
 
-def shown(p):
-    """The same pose with the ball under the right arm."""
-    sides = {side: {**p.get(side, {}), "armR": more} for side, more in SHOWN.items()}
+def shown(p, own=None):
+    """The same pose with the ball under the right arm. ``own`` changes how one man's arm gives way."""
+    sides = {side: {**p.get(side, {}), "armR": more} for side, more in merge(SHOWN, own).items()}
     return {**p, **sides, "ball": "tuck"}
 
 
-def tucked(p, bounce=0.0):
+def tucked(p, bounce=0.0, own=None):
     """The same body with the ball high against the ribs, the forearm under it and the hand round its nose."""
-    return shown({**p, "armR": {**TUCK, "swing": TUCK["swing"] + bounce}})
+    return shown({**p, "armR": {**TUCK, "swing": TUCK["swing"] + bounce}}, own)
 
 
 def strides(style, more=None):
     """The eight frames of the run with the ball. ``more`` holds changes for single frames."""
     out = []
     for i, shot in enumerate(BOOK["run"](style)):
-        p = tucked(shot["pose"], (0, 3, 1, -3)[i % 4])
+        p = tucked(shot["pose"], (0, 3, 1, -3)[i % 4], style.get("show"))
         hands = HOLD
         if more and i in more:
             p, hands = merge(p, more[i]), OPEN
@@ -229,6 +229,3 @@ BOOK.update(
     catch=catch,
     catchover=catchover,
 )
-LOOPS.add("carry")
-STRIDES.update({"carry", "take", "stiffarm", "catchover"})
-FROM_RUN.add("breaktackle")

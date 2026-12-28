@@ -290,9 +290,10 @@ def stance(style):
 
 
 MOVES = ["stance", "run", "throw", "dive", "fall", "getup", "celebrate"]
-LOOPS = {"stance", "run", "celebrate"}
-STRIDES = {"run"}  # moves that cover ground step by step, all with the legs of the run
-FROM_RUN = set()  # moves that start or end in it
+LOOPS = {"stance", "run", "celebrate", "carry", "line", "push", "pushed"}
+# Moves that cover ground step by step, all with the legs of the run.
+STRIDES = {"run", "carry", "take", "stiffarm", "catchover"}
+FROM_RUN = {"breaktackle"}  # moves that start or end in it
 FLAT = set()  # moves that end or begin on the ground: a sheet shows them from four sides, see ``pack``
 SHOW = {"celebrate"}  # moves played to the camera: a sheet shows them from three sides
 BOOK = {"stance": stance, "run": run}  # the other files with moves add the rest, see ``learn``
