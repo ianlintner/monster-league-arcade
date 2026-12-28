@@ -117,7 +117,9 @@ def main():
             atlas[y:y + h, x:x + w] = pixels
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray(atlas).save(OUT / "props.png", optimize=True)
-    rows = ",\n".join(f'  "{name}": {json.dumps(boxes)}' for name, boxes in sorted(places.items()))
+    # one box to a line, as the format check of the repository wants it
+    lists = {name: ",\n".join(f"    {json.dumps(box)}" for box in boxes) for name, boxes in places.items()}
+    rows = ",\n".join(f'  "{name}": [\n{boxes}\n  ]' for name, boxes in sorted(lists.items()))
     (OUT / "props.json").write_text("{\n" + rows + "\n}\n")
     print(f"{len(drawn)} props, atlas {atlas.shape[1]}x{atlas.shape[0]}, "
           f"{(OUT / 'props.png').stat().st_size // 1024} KB")
