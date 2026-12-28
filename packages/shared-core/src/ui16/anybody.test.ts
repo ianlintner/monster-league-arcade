@@ -163,7 +163,8 @@ function anybody(seed: number, faults: string[]): number {
     way = to;
   };
   const touch = (): string | null => {
-    const [x, y] = [roll(host.grid.w), roll(host.grid.h)];
+    // the middle of a pixel: on the line between two targets rounding would decide
+    const [x, y] = [roll(host.grid.w) + 0.5, roll(host.grid.h) + 0.5];
     const id = pick(host.hots, x, y);
     if (id?.startsWith('item:')) shown += `${LINES[Number(id.slice(5))]},`;
     if (BUTTONS.some((b) => b === id)) button = id as ArcadeButton;
@@ -173,10 +174,19 @@ function anybody(seed: number, faults: string[]): number {
     return id;
   };
 
+  /** Now and then the game does something for its own reasons. */
+  let alone = true;
+  const sometimes = (odds: number, act: () => void): void => {
+    if (roll(odds)) return;
+    alone = false;
+    act();
+  };
+
   next();
   let rest = false;
   for (let f = 0; f < 300; f++) {
     const before = [shown, done].join();
+    alone = true;
     let touched: string | null = null;
     const looks = own ? 1 : of([1, 1, 1, 1, 2, 3]);
     for (let look = 0; look < looks; look++) {
@@ -187,22 +197,25 @@ function anybody(seed: number, faults: string[]): number {
       else if (rest && !way && !look && !roll(2)) touched = touch();
       if (own) continue;
       const snap = input.poll(0);
-      // the game opens a screen for its own reasons, and hands on the snapshot it has used
-      if (!roll(60)) next();
+      // a game may open a screen and hand on the snapshot it has used
+      sometimes(60, next);
       host.feed(snap);
     }
     const { hud } = on;
-    if (hud && !roll(150))
-      hud.announce({ kind: of(['penalty', 'trick'] as const), team: 'ghouls' });
-    if (hud && !roll(200)) hud.pause(true);
-    if (hud && !hud.calling && !roll(20)) hud.callPlay(deal());
+    if (hud) {
+      sometimes(150, () =>
+        hud.announce({ kind: of(['penalty', 'trick'] as const), team: 'ghouls' }),
+      );
+      sometimes(200, () => hud.pause(true));
+      if (!hud.calling) sometimes(20, () => hud.callPlay(deal()));
+    }
     const first = /^Pick your team: ([^,]+),/.exec(shown)?.[1];
     now += 1000 / 60;
     host.tick(now);
     shown = host.live.root.textContent!;
     names = host.devices.hands;
     if (first && shown.startsWith('Pick a rival')) home = first;
-    if (touched && looks === 1 && before === [shown, done].join())
+    if (touched && alone && looks === 1 && before === [shown, done].join())
       fault(`a touch on ${touched} did nothing`);
     rest = !way && !touched;
     const view = { x: 0, y: 0, w: host.grid.w, h: host.grid.h };
