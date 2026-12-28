@@ -40,9 +40,9 @@ const urlSetup: HockeySetup = normalizeHockeySetup({
   players: params.get('players') === '2' ? 2 : 1,
 });
 const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup();
-const newLook = wantsNewLook(location.search);
 /** The team of a single player. Only the new look can be asked for the away team. */
-const solo: TeamId = newLook && params.get('humans') === 'away' ? 'away' : 'home';
+const solo: TeamId =
+  wantsNewLook(location.search) && params.get('humans') === 'away' ? 'away' : 'home';
 
 /** The setup of the match on the ice; a rematch reuses it even without storage. */
 let current = initialSetup;
@@ -213,11 +213,13 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   const input = createHockeyInput(setup.players);
   controls = input;
   const config = hockeyConfigFor(setup, matchSeed(playerStarted), solo);
-  const show = newLook ? startOnStage : startInPage;
+  const show = wantsNewLook(location.search) ? startOnStage : startInPage;
   show(host, { setup, config, input, playerStarted });
 }
 
 function startInPage(rink: HTMLElement, { setup, config, input, playerStarted }: Match): void {
+  // This rink has order pads of its own: no room has to stay free for the pad of the new look.
+  document.body.classList.remove('gsn-touch-ready');
   game = bootHockey(rink, {
     config,
     input,
@@ -266,8 +268,6 @@ function startOnStage(rink: HTMLElement, match: Match): void {
     },
     instead: () => {
       unmountTouchControls(pad);
-      // The ordinary rink has order pads of its own. The page need not keep room for this one.
-      document.body.classList.remove('gsn-touch-ready');
       startInPage(rink, match);
     },
   });

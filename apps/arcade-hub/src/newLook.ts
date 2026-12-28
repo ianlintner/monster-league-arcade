@@ -1,15 +1,23 @@
 /**
  * The new look behind `?look=new`. Its code and its pictures are fetched when a match starts in it,
  * so they can fail to arrive, or hang. Nobody is left in front of an empty window then: the same
- * match starts in the ordinary look, and a line says why.
+ * match starts in the ordinary look, and a line says why. So do all later ones, until the page is
+ * loaded again.
  */
 import type { StartOnStage } from '@monster-league/shared-core/stage';
 import { el } from '@monster-league/shared-core/ui';
 import type { StagePage } from './stagePage';
 
-/** Whether the address asks for the new look. Nothing links to it yet. */
+/**
+ * A match could not be shown in the new look. Asking again would make it worse: a style sheet that
+ * failed counts as loaded, so the next match would come without it, and one that hangs would have to
+ * be waited for once more.
+ */
+let failed = false;
+
+/** Whether a match that starts now is for the new look. Nothing links to such an address yet. */
 export const wantsNewLook = (search: string): boolean =>
-  new URLSearchParams(search).get('look') === 'new';
+  !failed && new URLSearchParams(search).get('look') === 'new';
 
 export interface StageMatch {
   /** The touch controls that lie over the picture. */
@@ -23,12 +31,8 @@ export interface StageMatch {
 /** Whoever has waited this long for the new look gets the ordinary one, which is there already. */
 const PATIENCE_SECONDS = 30;
 
-const NOTICE = 'look-notice';
-
 /** Show a match on the new stage. Returns how to leave it, which works at any moment. */
 export function showOnStage(match: StageMatch): () => void {
-  // A line about the match before may not be true of this one.
-  document.querySelector(`[data-testid="${NOTICE}"]`)?.remove();
   let left = false;
   const undo: (() => void)[] = [];
   const leave = (): void => {
@@ -55,6 +59,7 @@ export function showOnStage(match: StageMatch): () => void {
     setTimeout(() => giveUp(error), PATIENCE_SECONDS * 1000);
   });
   Promise.race([open(), tooLate]).catch((error: unknown) => {
+    failed = true;
     if (left) return;
     console.warn('The new look could not be loaded:', error);
     leave();
@@ -71,9 +76,9 @@ function tellWhy(): void {
   const notice = el(
     'p',
     undefined,
-    'The new look could not be loaded, so this match is in the ordinary one. Reload to try again.',
+    'The new look could not be loaded, so you play in the ordinary one. Reload to try again.',
   );
-  notice.dataset.testid = NOTICE;
+  notice.dataset.testid = 'look-notice';
   notice.setAttribute('role', 'status');
   notice.style.cssText =
     'position:fixed;top:0;left:0;right:0;z-index:990;margin:0;padding:10px 16px;' +

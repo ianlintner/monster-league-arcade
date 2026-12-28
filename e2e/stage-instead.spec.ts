@@ -1,6 +1,7 @@
 /**
  * When the new look does not come, the ordinary one takes over. It has to be the same match, with
- * the player on the same side, on a page where nothing of the new look is left.
+ * the player on the same side, on a page where nothing of the new look is left. It stays for all
+ * matches after that one, too.
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -16,6 +17,9 @@ import {
 } from './hockey-page';
 
 type Failure = 'fails' | 'never comes';
+type FootballWindow = Window & {
+  __mlf?: { setup(): object; mode: string; session: { score: { home: number } } };
+};
 
 /** Hold back a picture that the new look waits for. The answer is how to end the waiting. */
 async function holdPicture(page: Page, failure: Failure): Promise<() => Promise<void>> {
@@ -69,6 +73,52 @@ for (const failure of ['fails', 'never comes'] as const) {
   });
 }
 
+test('hockey: a restart after a failure does not try the new look again', async ({ page }) => {
+  // The page never fetches a style sheet that failed a second time: the new look would come up bare.
+  const sheet = '**/stagePage*.css';
+  await page.route(sheet, (route) => route.abort());
+  await page.goto('/hockey/?look=new&humans=away');
+  await page.getByTestId('hockey-faceoff').click();
+  await ordinaryLook(page);
+  await skipFaceoff(page);
+  await page.unroute(sheet);
+
+  await page.getByTestId('hockey-pause').click();
+  await page.getByTestId('hockey-pause-restart').click();
+  await skipFaceoff(page);
+  expect((await hockeyState(page)).humans.map(({ team }) => team)).toEqual(['away']);
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await expect(page.getByTestId('stage')).toHaveCount(0);
+});
+
+test('football: a Monster Bowl goes on in the ordinary look after a failure', async ({ page }) => {
+  test.setTimeout(60_000);
+  const picture = '**/assets/stage/props.png';
+  const mode = () => page.evaluate(() => (window as FootballWindow).__mlf?.mode);
+  await page.route(picture, (route) => route.abort());
+  await page.goto('/football/?look=new&mode=bowl&difficulty=easy');
+  await page.getByTestId('setup-kickoff').click();
+  await page.getByTestId('bracket-primary').click();
+  await ordinaryLook(page);
+  await page.unroute(picture);
+
+  // A touchdown ahead when the time runs out.
+  await expect.poll(mode, { timeout: 15_000 }).toBe('PICK');
+  await page.evaluate(() => {
+    const { session } = (window as FootballWindow).__mlf!;
+    session.score.home = 7;
+    Object.assign(session, { quarter: 4, clock: 0.1, clockRunning: true });
+  });
+  await page.getByTestId('back-to-bracket').click();
+  const mine = page.getByTestId('bracket-semi-1').locator('[data-you="true"]');
+  await expect(mine.locator('.gsn-bracket__score')).toHaveText('7');
+
+  await page.getByTestId('bracket-primary').click();
+  await expect.poll(mode, { timeout: 15_000 }).toBe('PICK');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await expect(page.getByTestId('stage')).toHaveCount(0);
+});
+
 const PARTS = [
   '.gsn-chrome',
   '.gsn-toolbar',
@@ -83,9 +133,7 @@ const PARTS = [
 /** The match and the page around it, as far as a look can have a hand in them. */
 const whatIsThere = (page: Page) =>
   page.evaluate((parts) => {
-    const { __mlf: football, __mlh: hockey } = window as HockeyWindow & {
-      __mlf?: { setup(): object; mode: string };
-    };
+    const { __mlf: football, __mlh: hockey } = window as HockeyWindow & FootballWindow;
     const rink = hockey?.state();
     const place = (selector: string): string => {
       const part = document.querySelector(selector);
