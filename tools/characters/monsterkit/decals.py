@@ -58,15 +58,14 @@ class Marker:
         n = self.joints[joint][:3, :3] @ np.array(out, float)
         return float(self.basis[2] @ n / np.linalg.norm(n))
 
-    def dot(self, x, y, slot, allowed):
+    def takes(self, x, y, allowed):
+        """Whether a mark may be drawn on this pixel: a pixel of the body, and of a part that the mark names."""
         h, w = self.out.shape
-        if (
-            0 <= x < w
-            and 0 <= y < h
-            and self.cover[y, x] > 110
-            and self.out[y, x]
-            and self.parts[self.part[y, x]] in allowed
-        ):
+        inside = 0 <= x < w and 0 <= y < h
+        return bool(inside and self.cover[y, x] > 110 and self.out[y, x] and self.parts[self.part[y, x]] in allowed)
+
+    def dot(self, x, y, slot, allowed):
+        if self.takes(x, y, allowed):
             self.out[y, x] = slot
 
     def spot(self, d, flip):
@@ -135,7 +134,7 @@ class Marker:
         face = self.facing(d["joint"], d["out"])
         up = self.basis @ self.joints[d["joint"]][:3, :3] @ np.array(d.get("up", [0, 0, 1.0]))
         lean = np.degrees(np.arctan2(abs(up[0]), up[1]))
-        if face < d.get("least", 0.42) or lean > 32:
+        if face < d.get("least", 0.42) or lean > d.get("tilt", 32):
             return
         flat = abs((self.basis @ self.joints[d["joint"]][:3, 0])[0])  # how much of its width we see
         font = BIG if d.get("big") and self.size > 0.8 and flat > d.get("flat", 0.85) else SMALL
@@ -145,20 +144,19 @@ class Marker:
         wide = sum(len(g[0]) for g in glyphs) + len(glyphs) - 1
         px, py, _ = self.place(d["joint"], d["at"])
         x, y0 = int(np.floor(px - wide / 2 + 0.5)), int(np.floor(py - len(glyphs[0]) / 2 + 0.5))
-        if d.get("rim"):  # one darker pixel round the strokes, so that they stand out in any light
-            left = x
-            for g in glyphs:
-                for r, bits in enumerate(g):
-                    for c in (c for c, b in enumerate(bits) if b == "1"):
-                        for dy, dx in tones.RING:
-                            self.dot(left + c + dx, y0 + r + dy, self.slot[d["rim"]], d["on"])
-                left += len(g[0]) + 1
+        strokes, left = [], x
         for g in glyphs:
-            for r, bits in enumerate(g):
-                for c, b in enumerate(bits):
-                    if b == "1":
-                        self.dot(x + c, y0 + r, self.slot[d["slot"]], d["on"])
-            x += len(g[0]) + 1
+            strokes += [(left + c, y0 + r) for r, bits in enumerate(g) for c, b in enumerate(bits) if b == "1"]
+            left += len(g[0]) + 1
+        # half a number reads as dirt, or as another number: then there is none
+        if sum(self.takes(*at, d["on"]) for at in strokes) < d.get("whole", 0.7) * len(strokes):
+            return
+        if d.get("rim"):  # one darker pixel round the strokes, so that they stand out in any light
+            for col, row in strokes:
+                for dy, dx in tones.RING:
+                    self.dot(col + dx, row + dy, self.slot[d["rim"]], d["on"])
+        for col, row in strokes:
+            self.dot(col, row, self.slot[d["slot"]], d["on"])
 
     def rivets(self, d):
         """Single studs, each a point and the way it faces. ``pair`` sets each one left and right of the middle.

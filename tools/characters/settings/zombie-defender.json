@@ -1579,7 +1579,7 @@
       "at": [
         0,
         -7.2,
-        12.4
+        9.4
       ],
       "out": [
         0,
@@ -1589,7 +1589,16 @@
       "big": true,
       "narrow": 0.45,
       "rim": "ink",
-      "least": 0.28
+      "least": 0.28,
+      "on": [
+        "jersey",
+        "yoke",
+        "padR",
+        "padL",
+        "belly",
+        "lining"
+      ],
+      "tilt": 46
     },
     {
       "kind": "number",
@@ -1605,7 +1614,8 @@
       ],
       "big": true,
       "narrow": 0.45,
-      "rim": "ink"
+      "rim": "ink",
+      "whole": 0.8
     },
     {
       "kind": "rivets",

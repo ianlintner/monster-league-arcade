@@ -1157,7 +1157,7 @@
       "at": [
         0,
         -4.8,
-        13.4
+        11.4
       ],
       "out": [
         0,
@@ -1168,7 +1168,25 @@
       "narrow": 0.45,
       "slot": "trim1",
       "rim": "kit0",
-      "least": 0.28
+      "least": 0.28,
+      "on": [
+        "jersey",
+        "yoke",
+        "hollow",
+        "spine",
+        "rib0",
+        "rib1",
+        "rib2",
+        "rib3",
+        "rib4",
+        "breast",
+        "skirtR",
+        "skirtL",
+        "padR",
+        "padL",
+        "lining"
+      ],
+      "tilt": 46
     },
     {
       "kind": "number",
@@ -1185,7 +1203,8 @@
       "big": true,
       "narrow": 0.45,
       "slot": "trim1",
-      "rim": "kit0"
+      "rim": "kit0",
+      "whole": 0.8
     }
   ],
   "style": {
