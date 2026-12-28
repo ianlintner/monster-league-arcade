@@ -22,7 +22,7 @@ export interface HockeyOverlayOptions {
   /** Milliseconds; injectable for tests. */
   now?: () => number;
   initial?: HockeySetup;
-  /** The team of a single player, the "you" of these screens: home unless the page says else. */
+  /** The team of a single player, who is "you" on these screens. Home unless told otherwise. */
   solo?: TeamId;
   onFaceoff: (setup: HockeySetup) => void;
   onResume?: () => void;

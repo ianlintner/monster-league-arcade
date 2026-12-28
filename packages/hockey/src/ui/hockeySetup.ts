@@ -9,7 +9,7 @@ import type { CpuLevel, MatchConfig, TeamId } from '../sim/types';
 export interface HockeySetup {
   home: FactionId;
   away: FactionId;
-  /** Number of local human players. Two have a team each, one has home unless the page says else. */
+  /** Local human players: 2 have a team each, 1 has home unless the page says otherwise. */
   players: 1 | 2;
   cpu: CpuLevel;
 }
