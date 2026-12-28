@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { GameSession } from '../sim/GameSession';
 import { baseTackleDamage } from '../sim/tacklePolicy';
 import { buildDownForce } from '../field/PlayOrchestrator';
-import { LivePlay } from '../field/LivePlay';
+import { LivePlay, type LivePlayInput } from '../field/LivePlay';
 import { buildLivePlayInput } from '../field/fieldMapper';
 import { commitPass } from './matchSim';
 import type { MatchRuntime } from './matchController';
@@ -100,32 +100,50 @@ function passLive(): LivePlay {
   return new LivePlay(buildLivePlayInput(session, 'QUICK_SLANTS', 'BONE_CRUSH_BASE', 7, 1));
 }
 
+/** Drive a real `LivePlay` into a pending tackle, exercising the production
+ *  hit-stop/pending-whistle path instead of a stubbed `isHitStopActive`. */
+function liveAtTackleContact(): LivePlay {
+  const session = new GameSession({ seed: 7 });
+  session.possession = 'home';
+  session.los = 25;
+  session.phase = 'HUDDLE_PLAYCALL';
+  session.selectPlays('QUICK_SLANTS', 'BONE_CRUSH_BASE');
+  const input: LivePlayInput = buildLivePlayInput(session, 'QUICK_SLANTS', 'BONE_CRUSH_BASE', 7, 1);
+  // Put a defender right on top of the QB so contact fires on the first step.
+  const qb = input.actors.find((a) => a.id === 'home-QB');
+  const dl = input.actors.find((a) => a.id === 'away-DL1');
+  if (qb && dl) {
+    dl.x = qb.x;
+    dl.y = qb.y;
+  }
+  const live = new LivePlay(input);
+  live.command({ steerX: 0, steerY: 0, dive: false, turbo: false });
+  for (let i = 0; i < 30; i++) {
+    live.advance();
+    if (live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE') break;
+  }
+  return live;
+}
+
 describe('established contact blocks a pass launch', () => {
-  it('does not launch while the tackle hit-stop is active', () => {
-    const live = passLive();
+  it('does not launch while a real tackle hit-stop is active', () => {
+    const live = liveAtTackleContact();
+    expect(live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE').toBe(true);
     const s = runtimeWithLive(live, 'normal');
-    // Force a pending tackle on the QB without advancing a full rush: the
-    // live-play API exposes the hit-stop flag after `end('TACKLE', ...)`.
-    const withContact = {
-      isHitStopActive: () => true,
-      snapshot: () => live.snapshot(),
-      carrier: live.carrier,
-    } as unknown as LivePlay;
-    s.live = withContact;
     commitPass(s, 'C');
     expect(s.ballFlight).toBeNull();
     expect(s.windowsOpen).toBe(false);
   });
 
-  it('does not launch after a whistle', () => {
-    const live = passLive();
+  it('does not launch once a real pending whistle resolves', () => {
+    const live = liveAtTackleContact();
+    // Run out the hit-stop so `outcome` becomes WHISTLE for real.
+    for (let i = 0; i < 30; i++) {
+      live.advance();
+      if (live.snapshot().outcome.kind === 'WHISTLE') break;
+    }
+    expect(live.snapshot().outcome.kind).toBe('WHISTLE');
     const s = runtimeWithLive(live, 'normal');
-    const decided = {
-      isHitStopActive: () => false,
-      snapshot: () => ({ ...live.snapshot(), outcome: { kind: 'WHISTLE', reason: 'TACKLE' } }),
-      carrier: live.carrier,
-    } as unknown as LivePlay;
-    s.live = decided;
     commitPass(s, 'A');
     expect(s.ballFlight).toBeNull();
   });
@@ -196,6 +214,17 @@ describe('contact safety carries the sack hit', () => {
     expect(r.kind).toBe('SACK');
     expect(hpBefore - (g.roster.home.players[0]?.currentHp ?? 0)).toBeGreaterThan(0);
     expect(r.damage.some((d) => d.slot === 'QB' && d.team === 'home')).toBe(true);
+  });
+
+  it('a forced-fumble safety reports no unresolved fumble/turnover flag', () => {
+    const g = safetySession('normal');
+    const r = g.snap({ force: { yards: -10, sacked: true, tackleDamage: 6, fumble: true } });
+    // The safety resolves the down and flips possession through finishPlay;
+    // the sibling fumble resolver is intentionally not invoked here.
+    expect(r.safety).toBe(true);
+    expect(r.fumble).toBe(false);
+    expect(r.turnover).toBe(false);
+    expect(r.points).toBe(2);
   });
 
   it('Crypt Blitz amplifies the contact safety hit', () => {

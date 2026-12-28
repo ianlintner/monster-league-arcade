@@ -19,6 +19,7 @@ import { getOffensePlay } from './Playbook';
 import { buildLivePlayInput } from '../field/fieldMapper';
 import { LivePlay } from '../field/LivePlay';
 import { buildDownForce, resolvePassAttempt } from '../field/PlayOrchestrator';
+import { styleForHold } from '../field/Ballistics';
 import { meterValue, resolveKick } from '../field/KickMeter';
 import { cpuCallOffense, cpuDrivePass, CPU_PASS_WINDOW_OPEN_S } from '../scenes/cpuOpponent';
 import { DIFFICULTY_TUNING, type MatchDifficulty } from '../scenes/matchSetup';
@@ -182,6 +183,7 @@ export function playHeadlessMatch(
       return r ? { id: r.id, x: r.x, y: r.y } : undefined;
     };
     let landing: SnapOptions | null = null;
+    let flightRemaining = 0;
     let committed = false;
     const launchPass = (target: 'A' | 'B' | 'C'): void => {
       const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
@@ -207,6 +209,14 @@ export function playHeadlessMatch(
       // Shared tackle policy for a clean catch (matchSim does the same).
       if (attempt.force?.complete) attempt.force.tackleDamage = baseTackleDamage(difficulty);
       landing = attempt;
+      // Mirror commitPass: the ball is airborne for max(0.45, dist/speed)
+      // seconds. The live down keeps running during that flight, so a tackle
+      // in the same frame does not erase an already-released throw.
+      const dist = Math.hypot(receiver.x - qb.x, receiver.y - qb.y);
+      flightRemaining = Math.max(
+        0.45,
+        dist / (styleForHold(driver.passHoldMs) === 'BULLET' ? 22 : 13),
+      );
       if (cpuOff) cpuThrows++;
       else humanThrows++;
     };
@@ -245,10 +255,16 @@ export function playHeadlessMatch(
       });
     };
 
-    // A down that never whistles must never be silently skipped: that would
-    // leave GameSession stuck in HUDDLE_PLAYCALL and make every downstream
-    // metric (sacks, forfeits, final whistle) meaningless.
-    for (let step = 0; step < 900; step++) {
+    // Mirror `updateLive` exactly: pass drivers are evaluated ONCE per render
+    // frame, before the fixed-step loop. The previous harness checked inside
+    // the step loop, so a throw could never be committed on the same frame as
+    // the tackle contact that arms the hit-stop. That made the gate an
+    // optimistic bound: it under-counted the sacks/interceptions the live
+    // scene produces at the reported 1 s beat. A frame is one `dt` of driver
+    // time followed by the fixed steps that frame consumes (capped at 4, as in
+    // matchSim.updateLive).
+    let simAccumulator = 0;
+    for (let frame = 0; frame < 900 && !committed; frame++) {
       const decided = live.isHitStopActive() || live.snapshot().outcome.kind === 'WHISTLE';
       if (isPass && !landing && !decided) {
         const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
@@ -256,7 +272,7 @@ export function playHeadlessMatch(
           // Both production drivers abandon a scrambled pass for good.
           driver.windowsOpen = false;
           driver.cpuPassAbandoned = true;
-        } else if (!decided) {
+        } else {
           if (cpuOff) {
             cpuDrivePass(driver, DT, qb?.x ?? 0, targetPos, (t) => launchPass(t), live, difficulty);
           } else {
@@ -273,19 +289,39 @@ export function playHeadlessMatch(
           }
         }
       }
-      const shortYardage = cpuOff && !isPass && g.yardsToGo <= 2;
-      live.command({
-        steerX: cpuOff && !isPass ? 1 : !cpuOff && !isPass ? 1 : 0,
-        steerY: 0,
-        dive: shortYardage || (!cpuOff && !isPass && g.yardsToGo <= 2),
-        turbo: shortYardage || (!cpuOff && !isPass),
-        defenderSteerX: 0,
-        defenderSteerY: 0,
-      });
-      const outcome = live.advance();
-      if (outcome.kind === 'WHISTLE' || landing) {
-        commitDown(false);
-        break;
+
+      simAccumulator += DT;
+      let steps = 0;
+      while (simAccumulator >= DT && steps < 4) {
+        simAccumulator -= DT;
+        steps++;
+        const shortYardage = cpuOff && !isPass && g.yardsToGo <= 2;
+        live.command({
+          // CPU pass plays fall through with zero steer (as in updateLive), so
+          // the QB dropback does not run past the LOS before the throw.
+          steerX: cpuOff ? (isPass ? 0 : 1) : isPass ? 0 : 1,
+          steerY: 0,
+          dive: shortYardage || (!cpuOff && !isPass && g.yardsToGo <= 2),
+          turbo: shortYardage || (!cpuOff && !isPass),
+          defenderSteerX: 0,
+          defenderSteerY: 0,
+        });
+        const outcome = live.advance();
+        if (landing) {
+          // Ball flight advances on render frames in production; here we
+          // approximate it with fixed steps (1:1 at 60 Hz). The pass resolves
+          // on landing even if the live down whistles first — same as
+          // `advanceBallFlight`, which runs independently of the hit-stop.
+          flightRemaining -= DT;
+          if (flightRemaining <= 0) {
+            commitDown(false);
+            break;
+          }
+        }
+        if (outcome.kind === 'WHISTLE' && !landing) {
+          commitDown(false);
+          break;
+        }
       }
     }
     if (!committed) commitDown(true);

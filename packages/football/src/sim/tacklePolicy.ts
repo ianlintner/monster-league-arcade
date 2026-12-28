@@ -20,8 +20,3 @@ export type DifficultyLike = 'easy' | 'normal' | 'nasty';
 export function baseTackleDamage(difficulty: DifficultyLike): number {
   return difficulty === 'easy' ? 5 : difficulty === 'normal' ? 6 : 10;
 }
-
-/** True when the live down ended in contact (a tackler or a contact sack). */
-export function hasContact(tackler: string | null, sacked: boolean): boolean {
-  return Boolean(tackler) || sacked;
-}

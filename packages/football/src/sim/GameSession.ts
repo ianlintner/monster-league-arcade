@@ -605,7 +605,11 @@ export class GameSession {
         const mult = has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1;
         this.inflictDamage(offense, 'OFFENSE', 'QB', force.tackleDamage * mult, 'TACKLE');
         if (this.winner !== null) return this.finishForfeit(res);
-        if (this.carrierFumbled) raw.fumble = true;
+        // A contact-sack safety ends the down on the scoreboard (res.safety
+        // flips possession via finishPlay). Do NOT mark `raw.fumble` here:
+        // the fumble/turnover resolver lives in the sibling `else` branch,
+        // so setting the flag would leave res.fumble/turnover false and
+        // report a fumbled play that was never resolved.
       }
       res.safety = true;
       res.yards = -startLos;
