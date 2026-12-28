@@ -52,6 +52,26 @@ export class LightMap {
   }
 
   /**
+   * Brightness and warmth of evenly spaced spots in one row: the same as asking for each of them,
+   * without asking every lamp of the stadium every time.
+   */
+  along(w: number, u0: number, step: number, bright: Float64Array, warm: Float64Array): void {
+    bright.fill(this.ambient);
+    warm.fill(0);
+    for (const lamp of this.lamps) {
+      if (Math.abs(w - lamp.w) >= lamp.reachW) continue;
+      const sums = lamp.warm ? warm : bright;
+      for (let i = 0; i < sums.length; i++) {
+        sums[i]! += reach(lamp, u0 + i * step, w) * lamp.strength;
+      }
+    }
+    for (let i = 0; i < bright.length; i++) {
+      bright[i] = Math.max(0, Math.min(1, bright[i]!));
+      warm[i] = Math.min(1, warm[i]!);
+    }
+  }
+
+  /**
    * The band for a body standing at a spot. Pass the band it had: it changes only when the light
    * has clearly changed, so nobody flickers on the border between two bands.
    */

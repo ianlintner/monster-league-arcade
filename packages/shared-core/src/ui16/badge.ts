@@ -11,7 +11,7 @@ import type { Ui } from './ui';
 /** Size of a round badge with its black edge: 19 pixels, more where its letter has to be taller. */
 export const badgeSize = (ui: Ui): number => capHeight(ui.plain) + 9;
 
-const SIGNS: Record<Sign, readonly string[]> = {
+export const SIGNS: Readonly<Record<Sign, readonly string[]>> = {
   cross: ['##...##', '###.###', '.#####.', '..###..', '.#####.', '###.###', '##...##'],
   circle: ['.#####.', '##...##', '#.....#', '#.....#', '#.....#', '##...##', '.#####.'],
   square: ['#######', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '#######'],

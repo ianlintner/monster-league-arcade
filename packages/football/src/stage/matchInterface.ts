@@ -22,7 +22,6 @@ import {
 import {
   MatchStats,
   TrickBox,
-  barOf,
   coachTip,
   defenseCards,
   extraPointCards,
@@ -37,6 +36,7 @@ import { getOffensePlay, type GameSession, type NastyKind, type PlayResult } fro
 import type { MatchInterfaceOptions } from './matchDesk';
 import { PlayWords } from './playWords';
 import { BUSY, LAST_CALL, LAST_PLAY, SMALL, TRY_HOLD, paced } from './rhythm';
+import { Scoreboard } from './scoreboard';
 import { SideNews } from './sideNews';
 
 /** Lines from the middle of the huddles to the cards below them. */
@@ -46,6 +46,7 @@ const SKY = 0.24;
 export class MatchInterface implements Screen {
   readonly hud: MatchHud;
   readonly game: GameScreen;
+  readonly board: Scoreboard;
   private readonly o: MatchInterfaceOptions;
   private readonly side: SideNews;
   private readonly field: PlayWords;
@@ -73,10 +74,11 @@ export class MatchInterface implements Screen {
   constructor(o: MatchInterfaceOptions) {
     this.o = o;
     this.game = o.game;
+    this.board = new Scoreboard(o.desk, o.teams);
     this.side = new SideNews(o.desk, o.teams);
     this.field = new PlayWords(o.desk, o.game);
     this.hud = new MatchHud({
-      bar: () => barOf(o.desk.session, o.teams, this.side.shine),
+      bar: () => this.board.bar,
       pauseItems: o.pauseItems,
       hints: () => this.field.moves,
     });
@@ -142,6 +144,7 @@ export class MatchInterface implements Screen {
     else if (desk.mode === 'PICK') this.ask();
     else if (desk.mode === 'BANNER') this.tell();
     else this.lineUp();
+    this.board.follow(dt);
     if (this.later && this.clock >= this.later.at) {
       this.hud.announce(this.later.news);
       this.later = null;
@@ -159,6 +162,7 @@ export class MatchInterface implements Screen {
     this.stats = new MatchStats();
     this.asked = this.told = this.later = null;
     this.logged = this.ended = 0;
+    this.board.begin();
     this.side.begin();
     this.hud.clear();
     this.hud.announce({ kind: 'kickoff', team: teams.home, line: place, hold: 0.9 });
@@ -269,6 +273,7 @@ export class MatchInterface implements Screen {
       const news = topNews(result, session, teams, session.nastyLog.slice(this.logged));
       this.logged = session.nastyLog.length;
       const wait = onWhistle(result, playWord(result));
+      this.board.hold(wait);
       const last = session.clock <= 0;
       if (last && news) this.ended = session.quarter;
       return news ? this.announce(news, wait) : wait + (last ? LAST_PLAY : SMALL);
@@ -277,7 +282,9 @@ export class MatchInterface implements Screen {
     const by = result?.scoringTeam ?? session.possession;
     const news = extraPointNews(good, by, session.score, teams);
     if (two) news.words = good ? 'TWO POINTS!' : 'STOPPED!';
+    else if (good) news.words = "IT'S GOOD!";
     const wait = onExtraPoint(two ? 'CONVERSION' : 'KICK', good);
+    this.board.hold(wait);
     return this.announce({ ...news, hold: TRY_HOLD }, wait);
   }
 

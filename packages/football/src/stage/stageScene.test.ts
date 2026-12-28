@@ -208,6 +208,47 @@ describe('what can be heard', () => {
     expect(times(heard, 'kick')).toBe(1);
   });
 
+  it('is a crowd that waits for the end of a kick, however early the match knows it', () => {
+    const heard = listen();
+    match.asked();
+    Object.assign(match.scene.session, { down: 4, los: 88, yardsToGo: 5 });
+    match.scene.live = null;
+    match.choose('FIELD_GOAL');
+    match.snap();
+    match.hold('C');
+    match.hold('C', false);
+    match.until(() => match.scene.mode === 'BANNER');
+    match.frame();
+    expect(heard).toContain('kick');
+    const verdict = /crowd|whistle/;
+    expect(heard.join(' ')).not.toMatch(verdict);
+    match.until(() => match.stage.ball.how !== 'flying' || match.stage.ball.w > 121);
+    match.frame();
+    expect(heard.join(' ')).toMatch(verdict);
+  });
+
+  it('is a kick for the extra point when the foot meets the ball, and then the crowd', () => {
+    const heard = listen();
+    match.choose('INSIDE_GORE_RUN');
+    match.snap();
+    const { actors, carrier } = match.scene.live!;
+    for (const actor of actors) if (actor.id !== carrier.id) Object.assign(actor, { x: -8, y: 20 });
+    Object.assign(carrier, { x: 120, y: 0 });
+    match.until(() => Boolean(match.scene.patChoice) && match.ui.choosing);
+    heard.length = 0;
+    match.tap('A');
+    match.until(() => match.scene.mode === 'BANNER' && !match.scene.patChoice);
+    match.frame();
+    expect(heard.filter((id) => !id.startsWith('bleep'))).toEqual([]);
+    match.until(() => match.stage.ball.how === 'flying');
+    match.frame();
+    expect(times(heard, 'kick')).toBe(1);
+    expect(heard.join(' ')).not.toMatch(/crowd/);
+    match.until(() => match.stage.ball.how !== 'flying' || match.stage.ball.w > 121);
+    match.frame();
+    expect(heard.join(' ')).toMatch(/crowd/);
+  });
+
   it('is a press that calls a play, but not one that steers it', () => {
     const heard: string[] = [];
     match = startMatch({}, { paintEvery: 0, onAnswer: (by) => heard.push(by) });

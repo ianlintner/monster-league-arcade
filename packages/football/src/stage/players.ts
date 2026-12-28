@@ -15,12 +15,16 @@ import type { LiveActorState } from '../field/LivePlay';
 import type { ActorPresentationState } from '../scenes/spriteRenderer';
 import { OFFENSE_SLOTS, DEFENSE_SLOTS } from '../sim/Roster';
 import type { TeamId } from '../sim/index';
+import type { Role } from './aftermath';
 import type { Shift } from './formation';
 
 /** So near to his place, in yards, a player is ready for the snap. */
 const THERE = 0.4;
 /** Yards of a run cycle, and how fast players jog between plays. */
 const PACE: MoverPace = { stride: 2.6, standing: 0.7, pace: 9.5 };
+/** Getting up takes so many seconds of its drawing, and goes so many times as fast as it was drawn. */
+const RISE = 0.8;
+const RISE_HASTE = 1.7;
 
 export interface Spot {
   readonly id: string;
@@ -30,6 +34,8 @@ export interface Spot {
   readonly w: number;
   /** Way to face when standing. */
   readonly facing: Facing;
+  /** So much of his last step was a shove, in yards. */
+  readonly pushed?: { readonly u: number; readonly w: number };
 }
 
 const IN_PLACE: Shift = { du: 0, dw: 0 };
@@ -74,11 +80,15 @@ export function huddleSpots(offense: TeamId, los: number): Spot[] {
   ];
 }
 
-/** What the match says about a player besides its place. */
+/** What the match says about a player besides its place, and what the stage makes of it. */
 export interface Orders {
   readonly state?: LiveActorState;
   readonly told?: ActorPresentationState;
   readonly passing?: 'aim' | 'throw' | null;
+  /** The ball is under his arm. */
+  readonly carries?: boolean;
+  /** This and nothing else, however he moves. */
+  readonly role?: Role | null;
 }
 
 export class Player extends Mover {
@@ -98,15 +108,32 @@ export class Player extends Mover {
 
   /** Go where the engine is. */
   track(spot: Spot, dt: number, orders: Orders): void {
-    this.follow(spot.u, spot.w, dt);
-    this.settle(spot.facing, dt, orders);
+    const { state, role } = orders;
+    // whoever fights, flies or lies is pushed aside without a step of his own
+    const held = state?.engaged || state?.diving || state?.downed || Boolean(role);
+    this.follow(spot.u, spot.w, dt, held ? spot.pushed : undefined);
+    this.settle(role?.facing ?? spot.facing, dt, orders);
   }
 
-  /** Jog to a place and stop there, `haste` times as fast as usual. Returns whether he is there. */
-  jog(spot: Spot, dt: number, haste = 1): boolean {
+  /**
+   * Jog to a place and stop there, `haste` times as fast as usual, and do what there is to do. Returns
+   * whether he is there.
+   */
+  jog(spot: Spot, dt: number, haste = 1, orders: Orders = {}): boolean {
+    if (this.rises(dt)) return false;
     this.walkTo(spot.u, spot.w, dt * haste);
-    this.settle(spot.facing, dt, {});
-    return Math.hypot(spot.u - this.u, spot.w - this.w) < THERE;
+    const there = Math.hypot(spot.u - this.u, spot.w - this.w) < THERE;
+    this.settle(spot.facing, dt, there && !this.moving ? orders : {});
+    return there;
+  }
+
+  /** Whoever lies on the grass gets up before he goes anywhere. Returns whether he is still at it. */
+  private rises(dt: number): boolean {
+    const { move } = this;
+    if (move === 'rise' ? this.clock >= RISE : move !== 'fall' && move !== 'dive') return false;
+    this.walkTo(this.u, this.w, dt);
+    this.act('rise', dt * RISE_HASTE);
+    return true;
   }
 
   /** Stay here: the match is over. */
@@ -120,16 +147,22 @@ export class Player extends Mover {
     const engaged = orders.state?.engaged === true && this.speed < 2;
     if (dt > 0 && (engaged || !this.moving)) this.facing = rest;
     if (engaged) this.strides += dt * 1.6;
-    this.act(moveFor(orders, engaged || this.moving), dt);
+    const [before, now] = [this.move, moveFor(orders, engaged, this.moving)];
+    this.act(now, now === 'rise' ? dt * RISE_HASTE : dt);
+    if (now !== before) this.clock = orders.role?.from ?? 0;
   }
 }
 
 /** What to draw. How a play ended for a player outranks how it moves. */
-function moveFor({ state, told, passing }: Orders, moving: boolean): Move {
+function moveFor(orders: Orders, engaged: boolean, moving: boolean): Move {
+  const { state, told, passing, carries, role } = orders;
   if (told?.dead) return 'die';
+  if (role) return role.does;
   if (told?.downed || state?.downed) return 'fall';
   if (told?.celebrating) return 'cheer';
   if (state?.diving) return 'dive';
   if (passing) return passing;
-  return moving ? 'run' : 'stand';
+  if (engaged) return 'push';
+  if (!moving) return 'stand';
+  return carries ? 'carry' : 'run';
 }

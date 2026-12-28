@@ -170,5 +170,6 @@ function headline(r: PlayResult, s: GameSession, teams: Teams): Banner | null {
   if (r.kind === 'INTERCEPTION')
     return { kind: 'fumble', team, words: 'GOT IT BACK!', line: `${teamLook(team).nick} BALL` };
   if (!newDowns(r)) return null;
-  return { kind: 'firstDown', team, line: r.firstDown ? yardText(r.yards) : 'BY PENALTY' };
+  const line = r.firstDown ? yardText(Math.round(r.yards)) : 'BY PENALTY';
+  return { kind: 'firstDown', team, line };
 }

@@ -243,10 +243,11 @@ export function createFieldGround(light: LightMap, view: GroundView, seed = 1993
     const level = groundLevel(GROUND, perU, perW);
     const drawn = new Uint8Array(level.height);
     let turf: Turf | undefined;
-    const need = (row: number): void => {
-      if (drawn[row]) return;
+    const need = (row: number): boolean => {
+      if (drawn[row]) return false;
       drawn[row] = 1;
       (turf ??= new Turf(level, field)).draw(row);
+      return true;
     };
     return { ...level, need };
   });

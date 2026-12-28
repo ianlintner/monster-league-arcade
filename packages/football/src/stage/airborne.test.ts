@@ -26,7 +26,10 @@ function thrown(places: Places = {}, style: 'LOB' | 'BULLET' = 'LOB') {
   const match = runningMatch(LOS);
   const { actors } = match.live!;
   const put = (id: string, change: Partial<LiveActorState>): void => {
-    Object.assign(actors.find((actor) => actor.id === id)!, change);
+    Object.assign(
+      actors.find((actor) => actor.id === id)!,
+      change,
+    );
   };
   put('home-QB', { x: -6, y: 0 });
   put('home-WR/TE', { x: 12, y: 4, vx: 1, vy: 7 });

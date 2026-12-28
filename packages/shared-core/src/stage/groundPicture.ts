@@ -19,8 +19,11 @@ export interface GroundLevel {
    * table, so a new colour table is all it takes to swap the end zones.
    */
   readonly texels: Uint8Array;
-  /** Draws a row before it is first shown. Without it every row is there from the start. */
-  readonly need?: (row: number) => void;
+  /**
+   * Draws a row before it is first shown, and tells whether it had to. Without it every row is there
+   * from the start.
+   */
+  readonly need?: (row: number) => boolean;
 }
 
 export interface GroundPicture {

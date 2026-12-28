@@ -57,12 +57,14 @@ export class BallTrack {
     if (flight) {
       const share = flightShare(flight);
       const arc = air?.arc(ARC[flight.style]) ?? ARC[flight.style];
-      this.place = {
+      const before = this.place;
+      const now = {
         u: flight.fromY + (flight.toY - flight.fromY) * share,
         w: line + flight.fromX + (flight.toX - flight.fromX) * share,
         lift: THROWN + arc * 4 * share * (1 - share),
-        how: 'flying',
+        how: 'flying' as const,
       };
+      this.place = { ...now, turn: before.how === 'flying' ? wayOf(before, now) : undefined };
       return;
     }
     const goal = this.goal(match, line, holder, match.mode === 'PRE_SNAP' ? middle : 0);
@@ -88,6 +90,16 @@ export class BallTrack {
     if (over || match.mode === 'LIVE') return { ...this.place, lift: 0, how: 'lying' };
     return { u: middle, w: line - 0.2, lift: 0, how: 'lying' };
   }
+}
+
+/** A yard down the field is so many yards up the picture. */
+const FLAT = 0.62;
+
+/** Which way a ball points that has come from one place to another: along its way in the picture. */
+function wayOf(from: BallPlace, to: BallPlace): number | undefined {
+  const across = to.u - from.u;
+  const up = (to.w - from.w) * FLAT + to.lift - from.lift;
+  return Math.hypot(across, up) < 0.01 ? from.turn : Math.atan2(-up, across);
 }
 
 function inHands({ player, hand }: Holder): BallPlace {

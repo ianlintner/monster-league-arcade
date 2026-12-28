@@ -7,10 +7,10 @@ import {
   DITHER,
   FAR_STEPS,
   colourTable,
-  tableIndex,
   type Backdrop,
   type PropArt,
   type SpriteFrame,
+  type LightShape,
 } from '@monster-league/shared-core/stage';
 
 /** The light in two strengths. Only where it ends do dots mix with the dark. */
@@ -85,55 +85,71 @@ export function drawMasts(scene: Backdrop, art: PropArt, w: number): void {
 
 /** Their light: in front of everything else at the far end, behind the players. */
 export function drawBeams(scene: Backdrop, w: number): void {
-  const { picture, view } = scene;
   for (const side of SIDES) {
-    const foot = footOf(scene, side, w);
-    const size = FAR_STEPS[foot.step]!;
-    const y0 = Math.round(foot.y - LAMPS * size);
+    const { x, y, step } = footOf(scene, side, w);
+    const lamps = Math.round(y - LAMPS * FAR_STEPS[step]!);
     // A beam that comes from nowhere looks like dirt, so it lights up together with its lamp.
-    const power = 1.5 * Math.min(1, y0 / FULL_LIGHT);
-    if (power <= 0) continue;
-    glow(scene, side, foot.x, y0, size);
-    const fall = Math.round(BEAM.fall * size);
-    for (let row = 0; row < Math.min(fall, view.height - y0); row++) {
-      const t = row / fall;
-      const middle = foot.x - side * BEAM.lean * size * t;
-      const half = (BEAM.from + (BEAM.to - BEAM.from) * t) * size;
-      const line = (y0 + row) * view.width;
-      const from = Math.max(0, Math.ceil(middle - half));
-      const to = Math.min(view.width - 1, Math.floor(middle + half));
-      for (let x = from; x <= to; x++) {
-        const light = power * (1 - t) ** 1.5 * (1 - Math.abs((x - middle) / half) ** 1.5);
-        // The dots hang on the mast, so they do not swim when the camera moves.
-        const fray = (DITHER[(row & 3) * 4 + ((x - foot.x) & 3)]! - 0.5) * FRAY;
-        const table = HAZE[light + fray > BRIGHT ? 1 : light + fray > FAINT ? 0 : -1];
-        if (table) picture.pixels[line + x] = table[tableIndex(picture.pixels[line + x]!)]!;
-      }
-    }
+    if (lamps <= 0) continue;
+    scene.picture.light(glow(side, step), x, lamps, GLOW);
+    scene.picture.light(beam(side, step, Math.min(lamps, FULL_LIGHT)), x, lamps, HAZE);
   }
 }
 
-/** The air around the lamps glows; the lamps themselves are as bright as can be. */
-function glow(
-  { picture, view }: Backdrop,
-  side: number,
-  x0: number,
-  y0: number,
-  size: number,
-): void {
-  const [wide, tall] = [PANEL.across * size, PANEL.up * size];
-  for (let y = Math.max(0, Math.floor(y0 - tall - SHINE.far)); y < y0 + tall + SHINE.far; y++) {
-    for (let x = Math.floor(x0 - wide - SHINE.far); x < x0 + wide + SHINE.far; x++) {
-      if (x < 0 || x >= view.width) continue;
-      // the glow has the shape of the lamps, turned as they are, with round corners
-      const row = y - y0 + side * (x - x0) * TILT;
-      const [dx, dy] = [Math.abs(x - x0) - wide + 4, Math.abs(row) - tall + 4];
-      const away = Math.hypot(Math.max(0, dx), Math.max(0, dy)) - 4;
-      if (away <= 0) continue;
-      const fray = DITHER[(y & 3) * 4 + ((x - x0) & 3)]!;
-      const table = away < SHINE.near ? GLOW[0] : away + fray * 3 < SHINE.far ? GLOW[1] : undefined;
-      const at = y * view.width + x;
-      if (table) picture.pixels[at] = table[tableIndex(picture.pixels[at]!)]!;
+/** Light is worked out once for every size, and then only laid over the picture. */
+const worked = new Map<string, LightShape>();
+function once(key: string, make: () => LightShape): LightShape {
+  const known = worked.get(key);
+  if (known) return known;
+  const made = make();
+  worked.set(key, made);
+  return made;
+}
+
+/** The dots hang on the mast, so they do not swim when the camera moves. */
+const dots = (x: number, y: number): number => DITHER[(y & 3) * 4 + (x & 3)]!;
+
+/** The beam of a lamp that is `below` the top edge, from the middle of the lamp. */
+function beam(side: number, step: number, below: number): LightShape {
+  return once(`beam ${side} ${step} ${below}`, () => {
+    const size = FAR_STEPS[step]!;
+    const power = (1.5 * below) / FULL_LIGHT;
+    const height = Math.round(BEAM.fall * size);
+    const reach = Math.ceil((BEAM.lean + BEAM.to) * size);
+    const width = reach * 2 + 1;
+    const marks = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      const t = y / height;
+      const middle = -side * BEAM.lean * size * t;
+      const half = (BEAM.from + (BEAM.to - BEAM.from) * t) * size;
+      for (let x = Math.ceil(middle - half); x <= Math.floor(middle + half); x++) {
+        const light = power * (1 - t) ** 1.5 * (1 - Math.abs((x - middle) / half) ** 1.5);
+        const seen = light + (dots(x, y) - 0.5) * FRAY;
+        marks[y * width + x + reach] = seen > BRIGHT ? 2 : seen > FAINT ? 1 : 0;
+      }
     }
-  }
+    return { left: -reach, top: 0, width, height, marks };
+  });
+}
+
+/** The air around the lamps glows; the lamps themselves are as bright as can be. */
+function glow(side: number, step: number): LightShape {
+  return once(`glow ${side} ${step}`, () => {
+    const size = FAR_STEPS[step]!;
+    const [wide, tall] = [PANEL.across * size, PANEL.up * size];
+    const [right, down] = [Math.ceil(wide + SHINE.far), Math.ceil(tall + SHINE.far)];
+    const [width, height] = [right * 2 + 1, down * 2 + 1];
+    const marks = new Uint8Array(width * height);
+    for (let y = -down; y <= down; y++) {
+      for (let x = -right; x <= right; x++) {
+        // the glow has the shape of the lamps, turned as they are, with round corners
+        const [dx, dy] = [Math.abs(x) - wide + 4, Math.abs(y + side * x * TILT) - tall + 4];
+        const away = Math.hypot(Math.max(0, dx), Math.max(0, dy)) - 4;
+        if (away <= 0) continue;
+        const near = away < SHINE.near;
+        if (!near && away + dots(x, y) * 3 >= SHINE.far) continue;
+        marks[(y + down) * width + x + right] = near ? 1 : 2;
+      }
+    }
+    return { left: -right, top: -down, width, height, marks };
+  });
 }

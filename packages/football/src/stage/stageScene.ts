@@ -9,15 +9,18 @@ import {
   type GameScreen,
 } from '@monster-league/shared-core/stage';
 import { emptySnapshot, type ArcadeButton, type InputSnapshot } from '@monster-league/shared-core';
+import { badgeFor } from '@monster-league/shared-core/ui16';
 import { MatchScene } from '../scenes/MatchScene';
+import { cuesForPlayResult } from '../scenes/matchAudio';
 import { bowlComplete, resolvePatChoice } from '../scenes/matchOutcome';
 import { menuOpen } from '../scenes/preSnapRouter';
-import type { TeamId } from '../sim/index';
+import type { PlayResult, TeamId } from '../sim/index';
 import type { Onboarding } from '../ui/onboarding';
 import { FootballStage } from './footballStage';
 import type { FootballArt } from './loadArt';
 import type { MatchDesk } from './matchDesk';
 import { MatchInterface } from './matchInterface';
+import { PatientAudio } from './patientAudio';
 
 /** Where a match leads to. */
 export interface Ways {
@@ -29,6 +32,9 @@ export interface Ways {
   readonly sound?: { readonly on: () => boolean; readonly turn: () => void };
 }
 
+/** A frame that has taken less than this many milliseconds draws ground for later, so many yards ahead. */
+const QUICK = 2.2;
+const AHEAD = 40;
 /** Seconds between the last player at his place and the snap of the other team. */
 const CPU_BREATH = 0.45;
 
@@ -58,6 +64,9 @@ export class StageScene extends MatchScene implements MatchDesk {
   /** When the pause menu came up. */
   private stopped = 0;
   private away = { thrown: false, kicked: false };
+  override audio = new PatientAudio(MatchScene.audioSink);
+  /** Seconds until everybody knows how the kick ends that has just begun. */
+  private suspense = 0;
   /** Less motion: no hit holds the match, neither the stage's hold nor the freeze of a tackle. */
   skipFreeze = false;
 
@@ -68,6 +77,7 @@ export class StageScene extends MatchScene implements MatchDesk {
     const { canvas, art } = StageScene;
     this.picture = canvas;
     this.show = new FootballStage(art.props, art.teams);
+    this.show.faceOf = (button) => badgeFor(button, canvas.host.devices.hands);
     this.ui = this.buildInterface(canvas);
     canvas.hand(this.ui, (picture, insets) => this.show.resize(picture, insets));
     const forget = onReducedMotion((reduced) => {
@@ -110,11 +120,8 @@ export class StageScene extends MatchScene implements MatchDesk {
         ...(leave ? [{ label: 'LEAVE', run: leave }] : []),
       ],
       labels: () => this.show.labels,
-      onWhistle: (result, word) => this.show.whistle(result, word, this),
-      onExtraPoint: (kind, good) => {
-        if (kind === 'KICK') this.audio.play({ sfx: ['kick'], voice: null });
-        return this.show.tryExtra(kind, good);
-      },
+      onWhistle: (result, word) => this.whistled(result, word),
+      onExtraPoint: (kind, good) => (this.suspense = this.show.tryExtra(kind, good)),
       onNewTeams: newTeams,
       onEnd: this.isBowl
         ? { label: 'BACK TO THE BRACKET', run: () => bowlComplete(this) }
@@ -199,7 +206,14 @@ export class StageScene extends MatchScene implements MatchDesk {
     if (this.ui.paused) this.wait(dt);
     // A big hit holds the whole match for a few hundredths of a second, not only the picture.
     else super.update(time, this.show.stage.pass(dt) * 1000);
+    this.lookAhead();
     this.clock.stop();
+  }
+
+  /** A quick frame draws ground for the next ones: during a long run there is no time for it. */
+  private lookAhead(): void {
+    const { floor, camera } = this.show.stage;
+    floor.prepare(camera, AHEAD, () => this.clock.spent < QUICK);
   }
 
   /** The pause menu is up: nothing moves, and the clocks of the other coach stand still, too. */
@@ -215,17 +229,31 @@ export class StageScene extends MatchScene implements MatchDesk {
     this.paint(0);
   }
 
-  /** What the match does not say itself: the ball leaves a hand or a foot. */
-  private hear(): void {
-    const away = { thrown: this.ballFlight !== null, kicked: this.kickLocked !== null };
-    if (away.thrown && !this.away.thrown) this.audio.play({ sfx: ['pass-whoosh'], voice: null });
-    if (away.kicked && !this.away.kicked) this.audio.play({ sfx: ['kick'], voice: null });
+  /** The ball is dead. Returns for how many seconds a kick is still in the air. */
+  private whistled(result: PlayResult, word: string): number {
+    this.suspense = this.show.whistle(result, word, this);
+    // a kick has no sound of its own in the match: whistle and crowd, once the ball is there
+    const kick = result.kind === 'PUNT' || result.kind === 'FIELD_GOAL';
+    if (kick) this.audio.play(cuesForPlayResult(result, false));
+    return this.suspense;
+  }
+
+  /** What the match does not say itself, that the ball leaves a hand or a foot, and what it does. */
+  private hear(dt: number): void {
+    const { audio, show } = this;
+    const kicked = this.kickLocked !== null || show.kicked;
+    const away = { thrown: this.ballFlight !== null, kicked };
+    if (away.thrown && !this.away.thrown) audio.atOnce('pass-whoosh');
+    if (away.kicked && !this.away.kicked) audio.atOnce('kick');
     this.away = away;
+    if (this.mode !== 'BANNER') audio.hurry();
+    audio.follow(dt, this.suspense);
+    this.suspense = 0;
   }
 
   protected override drawMatch(dt: number): void {
     this.ui.follow(dt);
-    this.hear();
+    this.hear(dt);
     if (this.mode === 'PRE_SNAP' && !this.show.set) {
       this.cpuSnapClock = Math.max(this.cpuSnapClock, performance.now() + CPU_BREATH * 1000);
     }

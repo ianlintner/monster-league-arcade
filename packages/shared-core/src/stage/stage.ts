@@ -4,7 +4,15 @@
  * It knows nothing about a sport. An arena brings the ground, its paint, its light and the things
  * that stand around; the match brings its players on every frame.
  */
-import { ARROW, BADGES, BADGE_COLOURS, FAINT, type BadgeLetter } from './badges';
+import {
+  ARROW,
+  BADGES,
+  BADGE_COLOURS,
+  FAINT,
+  badgeFrame,
+  type BadgeFace,
+  type BadgeLetter,
+} from './badges';
 import { Bursts, type BurstPlace } from './burst';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
@@ -52,7 +60,9 @@ export interface Upright {
   readonly ring?: number;
   /** How much of the ring is lit, 0 to 1, for a player's stamina. */
   readonly ringShare?: number;
+  /** The button that picks him, and what it is called on the device in use. */
   readonly badge?: BadgeLetter;
+  readonly face?: BadgeFace;
   /** Its badge has no colour: a press for this one would do no good now. */
   readonly faint?: boolean;
   /** Lit by itself: the arena's light does not touch it. */
@@ -296,8 +306,9 @@ export class Stage {
     placed.forEach(({ item, drawing, x, y }, i) => {
       const above = y - drawing.frame.footY - 3 - bob;
       if (item.badge) {
-        const { frame, kit } = BADGES[item.badge];
-        picture.sprite(frame, x, above, (item.faint ? FAINT : kit).bands[2]!);
+        const { badge, face = { label: badge } } = item;
+        const kit = item.faint ? FAINT : BADGES[badge];
+        picture.sprite(badgeFrame(face), x, above, kit.bands[2]!);
       } else if (buried[i]) {
         picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring!));
       }

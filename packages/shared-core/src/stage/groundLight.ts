@@ -14,23 +14,26 @@ const EVERY = 8;
 export class LightRow {
   readonly bright: Float32Array;
   readonly warm: Float32Array;
+  /** Both, where they are looked up. */
+  private readonly posts: readonly [Float64Array, Float64Array];
 
   constructor(width: number) {
     this.bright = new Float32Array(width);
     this.warm = new Float32Array(width);
+    const count = Math.ceil(width / EVERY) + 1;
+    this.posts = [new Float64Array(count), new Float64Array(count)];
   }
 
   read(light: LightMap, w: number, u0: number, step: number): void {
-    const { bright, warm } = this;
-    let [b, f] = [light.brightnessAt(u0, w), light.warmthAt(u0, w)];
-    for (let i = 0; i < bright.length; i += EVERY) {
-      const u = u0 + (i + EVERY) * step;
-      const [nextB, nextF] = [light.brightnessAt(u, w), light.warmthAt(u, w)];
-      for (let k = 0; k < EVERY && i + k < bright.length; k++) {
-        bright[i + k] = b + ((nextB - b) * k) / EVERY;
-        warm[i + k] = f + ((nextF - f) * k) / EVERY;
+    const { bright, warm, posts } = this;
+    const [b, f] = posts;
+    light.along(w, u0, EVERY * step, b, f);
+    for (let post = 0, i = 0; i < bright.length; post++) {
+      const [riseB, riseF] = [b[post + 1]! - b[post]!, f[post + 1]! - f[post]!];
+      for (let k = 0; k < EVERY && i < bright.length; k++, i++) {
+        bright[i] = b[post]! + (riseB * k) / EVERY;
+        warm[i] = f[post]! + (riseF * k) / EVERY;
       }
-      [b, f] = [nextB, nextF];
     }
   }
 

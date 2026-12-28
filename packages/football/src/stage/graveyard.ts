@@ -41,6 +41,8 @@ const BACK_FENCE = 124.6;
 /** Half the width of the gate in the back fence, in front of the crypt. */
 const GATE = 4.6;
 const HORIZON = 132;
+/** Seconds for which the goal shines after a good kick. */
+const SHINE = 0.7;
 
 /**
  * The camera of a televised match, a little above the players' heads and close behind them. The
@@ -134,7 +136,7 @@ const BEYOND: readonly (readonly [PropName, u: number, w: number])[] = [
 ];
 
 /** Everything that stands around the field; what is beyond the fences comes first. */
-function furniture(art: PropBox): Upright[] {
+function furniture(art: PropBox, goal: Upright): Upright[] {
   const props: Upright[] = [];
   const put = (name: PropName, u: number, w: number, extra?: Parameters<typeof stand>[3]): number =>
     props.push(stand(art.get(name), u, w, extra));
@@ -151,7 +153,7 @@ function furniture(art: PropBox): Upright[] {
     const flip = u > 0;
     put(bowl ? 'firebowl' : index % 5 === 0 ? 'lantern' : 'pumpkin', u, w, { bright: true, flip });
   }
-  props.push(goalPost(GOAL_W));
+  props.push(goal);
   return props;
 }
 
@@ -202,11 +204,18 @@ export class Graveyard implements Arena {
   marks: FieldMarks;
   /** Seconds that have passed on the field, for water and warnings. */
   time = 0;
+  /** Until then the goal shines. */
+  private shine = 0;
+  /** Everybody looks at the goal: the crypt behind it puts out its lights. */
+  kicking = false;
   private readonly sky = new NightSky(HORIZON);
   private readonly tables = new Map<string, Uint32Array>();
 
   constructor(art: PropBox, near: EndZone, far: EndZone) {
-    const all = furniture(art);
+    const all = furniture(
+      art,
+      goalPost(GOAL_W, () => this.time < this.shine),
+    );
     this.props = all.filter(({ w }) => w <= BACK_FENCE);
     const behind = all.filter(({ w }) => w > BACK_FENCE).sort((a, b) => b.w - a.w);
     this.beyond = [...behind, ...wood(art)];
@@ -218,6 +227,11 @@ export class Graveyard implements Arena {
     });
     this.hazards = new Hazards(art);
     this.marks = { scrimmage: null, firstDown: null, near, far };
+  }
+
+  /** A kick has gone through the goal. */
+  score(): void {
+    this.shine = this.time + SHINE;
   }
 
   readonly ground = (view: GroundView): GroundPicture => createFieldGround(this.light, view);
@@ -262,7 +276,9 @@ export class Graveyard implements Arena {
     const size = Math.max(0, Math.min(FAR_STEPS.length - 1, sizeAt(foot.y) - larger));
     const { frame, flip } = item.drawing(size);
     if (Math.abs(foot.x - view.width / 2) > view.width / 2 + frame.width) return;
-    const band = item.bright ? 2 : this.light.bandAt(item.u, item.w);
+    const crypt = item.u === 0;
+    const bright = item.bright && !(crypt && this.kicking);
+    const band = bright ? 2 : crypt ? 0 : this.light.bandAt(item.u, item.w);
     picture.sprite(frame, foot.x, foot.y, item.kit.bands[band]!, flip);
   }
 }

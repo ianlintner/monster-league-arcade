@@ -144,6 +144,11 @@ export class ExtraPoint {
     return { u: u * 0.4, w: this.act ? Math.max(line, Math.min(w - 3, 113)) : line, vu: 0, vw: 0 };
   }
 
+  /** The ball has left the foot. */
+  get kicked(): boolean {
+    return this.kick !== null && this.kick.clock >= 0;
+  }
+
   /** Who carries the ball, or null while it is held for the kick or in the air. */
   get carrier(): string | null {
     return this.act?.kind === 'CONVERSION' ? `${this.offense}-${RUNNER}` : null;
@@ -151,7 +156,7 @@ export class ExtraPoint {
 
   /** The ball when nobody carries it. */
   get ball(): BallPlace {
-    if (this.kick && this.kick.clock >= 0) return this.kick.place;
+    if (this.kicked) return this.kick!.place;
     return { u: 0, w: TRY_LINE - TEE, lift: 0, how: 'upright' };
   }
 }

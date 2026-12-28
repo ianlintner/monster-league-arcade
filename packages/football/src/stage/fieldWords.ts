@@ -28,7 +28,7 @@ interface Word extends Spot {
 
 /** Seconds that the word about a play stays, and how it rises. */
 const STAYS = 1.15;
-const RISE = { from: 34, to: 56, seconds: 0.22 };
+const RISE = { from: 52, to: 74, seconds: 0.24 };
 /** The old screen has the middle of the field here. */
 const MIDDLE = 26.5;
 
@@ -53,11 +53,12 @@ export class FieldWords {
     if (this.play.age >= STAYS) this.play = null;
   }
 
-  /** Damage that rises from a hit. Returns those that go on. */
+  /** Damage that rises from a hit. Returns those that go on: none while a play has its word there. */
   popups<T extends { x: number; y: number; text: string; ttl: number }>(
     hits: readonly T[],
     dt: number,
   ): T[] {
+    if (this.play) return [];
     for (const { x, y, text, ttl } of hits) {
       const above = 46 + Math.round(12 * (1 - ttl));
       this.words.push({ ...placeOf(x, y + 20), text, above, style: 'bone' });

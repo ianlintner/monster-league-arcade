@@ -17,7 +17,9 @@ type Flight = NonNullable<MatchView['ballFlight']>;
 const CHASE = 7.4;
 const TRUDGE = 1.7;
 /** How near they get to that spot, in yards, one after the other. */
-const RING = [1.2, 2.3, 3.4, 4.4, 5.2, 6, 6.8];
+const RING = [1.4, 2.6, 4.6];
+/** All the others only turn to it: they come nearer by a part of the way, and no nearer than this. */
+const WATCH = { share: 0.3, from: 6.5 };
 /** A receiver runs on and comes back, so many yards at most; the others keep some of their pace. */
 const LOOP = 2.6;
 const ONWARD = 0.6;
@@ -27,9 +29,11 @@ const REACH = 3.3;
 /** Yards that an interceptor runs back, and how fast. */
 const RETURN = { far: 6, pace: 6.4 };
 /** A ball that somebody has knocked down: where it falls, in yards, and how long it takes. */
-const TIPPED = { aside: 2.2, on: 1.1, up: 1.5, seconds: 0.6 };
+const TIPPED = { aside: 2.2, on: 1.1, up: 1.5, seconds: 0.6, turns: 17 };
 /** No hand gets to the ball sooner than this, in seconds. */
 const SOONEST = 0.12;
+/** Seconds before the ball comes down in which somebody jumps for it, and until he has landed. */
+const JUMP = { before: 0.17, after: 0.22 };
 
 /** Yards in the match: `x` downfield from the line, `y` to the right. */
 interface Point {
@@ -58,14 +62,16 @@ function passing({ fromX, fromY, toX, toY }: Flight, { x, y }: Point): Point & {
 }
 
 export class Airborne {
-  /** Seconds since the ball has left the hand. */
-  private seconds = 0;
+  /** Since the ball has left the hand. */
+  seconds = 0;
   private readonly flight: Flight;
   private readonly line: number;
   private readonly ways: ReadonlyMap<string, Way>;
   /** The defender who gets a hand on it, when and where. */
   private readonly hand: { id: string; at: number; spot: Point & { share: number } } | null = null;
   private readonly catches: boolean = false;
+  /** Whoever the throw was meant for. */
+  readonly target: string | null;
 
   constructor(match: MatchView & { readonly ballFlight: Flight }) {
     const flight = match.ballFlight;
@@ -83,6 +89,10 @@ export class Airborne {
       this.hand = { id: by.id, at: Math.max(SOONEST, spot.share * dur), spot };
       this.catches = told.kind === 'INTERCEPTION';
     }
+    this.target =
+      actors
+        .filter(({ id }) => RUNNERS.test(id) && id !== carrier.id)
+        .sort((a, b) => far(a, to) - far(b, to))[0]?.id ?? null;
     this.ways = this.plan(actors, carrier.id);
   }
 
@@ -119,6 +129,24 @@ export class Airborne {
     return this.hand !== null && this.seconds >= this.hand.at;
   }
 
+  /** Whether somebody jumps for the ball right now. */
+  jumps(id: string): boolean {
+    const { hand, seconds } = this;
+    const at = hand
+      ? id === hand.id
+        ? hand.at
+        : Infinity
+      : id === this.target
+        ? this.flight.dur
+        : Infinity;
+    return seconds > at - JUMP.before && seconds < at + JUMP.after;
+  }
+
+  /** Whoever has the ball or waits for it: nobody may hide him. */
+  get star(): string | null {
+    return this.thief ?? this.target;
+  }
+
   /** The defender who runs with the ball now. */
   get thief(): string | null {
     return this.catches && this.touched ? this.hand!.id : null;
@@ -142,11 +170,12 @@ export class Airborne {
       w: line + hand.spot.x + TIPPED.on * share,
       lift: REACH * (1 - share) + TIPPED.up * 4 * share * (1 - share),
       how: share < 1 ? 'flying' : 'lying',
+      turn: seconds * TIPPED.turns,
     };
   }
 
   private plan(actors: readonly LiveActorState[], passer: string): ReadonlyMap<string, Way> {
-    const { hand, catches } = this;
+    const { hand, catches, target } = this;
     const { toX, toY, dur } = this.flight;
     const landing = { x: toX, y: toY };
     const thief = catches ? actors.find(({ id }) => id === hand!.id) : undefined;
@@ -154,9 +183,6 @@ export class Airborne {
     /** Where the ball is in the end, and everybody wants to be. */
     const goal = back ?? landing;
     const away = (one: Point): number => Math.hypot(one.x - goal.x, one.y - goal.y);
-    const target = actors
-      .filter(({ id }) => RUNNERS.test(id) && id !== passer)
-      .sort((a, b) => far(a, landing) - far(b, landing))[0]?.id;
     const ways = new Map<string, Way>();
     let ring = 0;
     for (const one of [...actors].sort((a, b) => away(a) - away(b))) {
@@ -175,13 +201,18 @@ export class Airborne {
       else if ((side === 'DEFENSE') !== Boolean(thief)) {
         // those without the ball close in on it
         const gap = away(one);
-        const step = Math.min(CHASE * dur, Math.max(0, gap - RING[Math.min(ring++, RING.length - 1)]!));
+        const near = RING[ring++];
+        const goes = near === undefined ? (gap - WATCH.from) * WATCH.share : gap - near;
+        const step = Math.min(CHASE * dur, Math.max(0, goes));
         const share = gap > 0 ? step / gap : 0;
         const spot = { x: x + (goal.x - x) * share, y: y + (goal.y - y) * share };
         ways.set(id, { stops: [to(dur, spot)] });
       } else if (RUNNERS.test(id)) {
         ways.set(id, { stops: [{ at: dur, x: one.vx * ONWARD * dur, y: one.vy * ONWARD * dur }] });
-      } else ways.set(id, { stops: [{ at: dur, x: (side === 'OFFENSE' ? 1 : -1) * TRUDGE * dur, y: 0 }] });
+      } else
+        ways.set(id, {
+          stops: [{ at: dur, x: (side === 'OFFENSE' ? 1 : -1) * TRUDGE * dur, y: 0 }],
+        });
     }
     return ways;
   }

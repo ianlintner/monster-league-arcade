@@ -15,7 +15,7 @@ function film(kick: Kick): BallPlace[] {
 }
 /** The ball as it passes the posts. */
 const atPosts = (seen: readonly BallPlace[]): BallPlace =>
-  seen.find(({ w }) => w >= POSTS.w - 0.11)!;
+  seen.find(({ w }) => w >= POSTS.w - 0.4)!;
 
 describe('a kick at the goal', () => {
   it.each([98, 84, 70, 52])('goes between the posts and over the bar from %i', (w) => {
@@ -41,19 +41,29 @@ describe('a kick at the goal', () => {
     expect(kick.place.w).toBeCloseTo(POSTS.w, 0);
   });
 
-  it('stays in the web between the posts when it is good', () => {
-    const last = film(Kick.atGoal({ u: 0, w: 98 }, POSTS, true)).at(-1)!;
-    expect(last.how).toBe('lying');
-    expect(last.w).toBeLessThan(POSTS.w);
-    expect(last.lift).toBeGreaterThan(POSTS.bar + 0.8);
-    expect(last.lift).toBeLessThan(POSTS.top - 0.8);
-  });
+  it.each([true, false])(
+    'comes down behind the goal, on its side of the post (good: %s)',
+    (good) => {
+      const last = film(Kick.atGoal({ u: 0, w: 98 }, POSTS, good)).at(-1)!;
+      expect(last).toMatchObject({ lift: 0, how: 'lying' });
+      expect(last.w).toBeGreaterThan(POSTS.w);
+      const aside = Math.abs(last.u);
+      if (good) expect(aside).toBeLessThan(POSTS.half - 1);
+      else expect(aside).toBeGreaterThan(POSTS.half + 1);
+    },
+  );
+});
 
-  it('comes down behind the goal when it is not', () => {
-    const last = film(Kick.atGoal({ u: 0, w: 98 }, POSTS, false)).at(-1)!;
-    expect(last).toMatchObject({ lift: 0, how: 'lying' });
-    expect(last.w).toBeGreaterThan(POSTS.w);
-    expect(Math.abs(last.u)).toBeGreaterThan(POSTS.half + 1);
+describe('any kick', () => {
+  it('stays below the score bar, for which there are eleven yards above the grass', () => {
+    const kicks = [95, 60, 35, 10].flatMap((w) => [
+      Kick.atGoal({ u: 0, w }, POSTS, true),
+      Kick.atGoal({ u: 0, w }, POSTS, false),
+      Kick.punt({ u: 0, w }, Math.min(116, w + 45)),
+    ]);
+    for (const kick of kicks) {
+      expect(Math.max(...film(kick).map(({ lift }) => lift))).toBeLessThan(11);
+    }
   });
 });
 

@@ -10,8 +10,9 @@ default and nothing links to the new one yet.
 
 ## One picture
 
-The whole visit is one picture, shown at a whole number of screen pixels for each pixel of its own. Menus, field, players, score, cards and touch buttons are all drawn into it. The page around
-it never changes, so nothing on it can move.
+The whole visit is one picture, shown at a whole number of screen pixels for each pixel of its own.
+Menus, field, players, score, cards and touch buttons are all drawn into it. The page around it never
+changes, so nothing on it can move.
 
 - `packages/shared-core/src/stage/gameScreen.ts` owns that picture. `open(screen)` shows a menu,
   `hand(screen, ...)` gives the picture to a match, and `paint(draw, above)` draws one frame of it. What
@@ -20,6 +21,8 @@ it never changes, so nothing on it can move.
 - `packages/football/src/stage/visit.ts` goes from screen to screen, `stageScene.ts` runs the match,
   `footballStage.ts` shows it, and `matchInterface.ts` tells and asks. The rules are the ones of the
   ordinary look; none of these files decides anything.
+- `cast.ts` knows everybody on the field. During a play they are where the rules have them, with small
+  corrections for the eye, see below.
 - `packages/hockey/src/stage/` has the same parts for hockey.
 
 ## Who plays where
@@ -38,8 +41,23 @@ match that a link asks for both teams wear the old ones, so the two never stand 
 A big one gets a banner, a held picture, a shake and the crowd. The next play call is never more than two
 seconds away, and any button skips the wait. Only a kick may take longer: the ball has to come down.
 
-A kick and the try after a touchdown are decided by the rules in one moment. `kick.ts` and
-`extraPoint.ts` show how it came to that.
+## What the rules do not say
+
+The rules count players as points and know only how a play ends. The stage makes up the rest, and it
+never moves the one who has the ball: a yard gained is a yard on the picture.
+
+| File            | What it adds                                                                         |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `formation.ts`  | the line-up of the playbook before the snap, which melts into the lanes of the rules |
+| `elbowroom.ts`  | room in a pile, so that nobody hides anybody, and least of all the ball              |
+| `pursuit.ts`    | tacklers who get to a run just when the rules end it                                 |
+| `airborne.ts`   | what everybody does while a throw is in the air, and who gets a hand on it           |
+| `kick.ts`       | the way of a kick through the air, between the posts or wide of them                 |
+| `extraPoint.ts` | the try after a touchdown, for which the rules only throw dice                       |
+| `aftermath.ts`  | who goes down with a tackle, who cheers and who walks off                            |
+
+What the rules decide at once is told when it can be seen: `scoreboard.ts` counts a point when the ball
+is between the posts, and `patientAudio.ts` lets the crowd roar only then.
 
 ## Look at it
 

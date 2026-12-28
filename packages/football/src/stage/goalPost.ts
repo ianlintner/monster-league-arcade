@@ -1,6 +1,6 @@
 /**
- * The goalpost behind the far end zone, drawn by code in every size. It is made of bones, and a spider
- * has spun its web between them: a good kick stays in it, for everybody to see.
+ * The goalpost behind the far end zone, drawn by code in every size. It is made of bones, with a skull
+ * under the bar and old webs in its corners, and it lights up when a kick has gone through.
  */
 import {
   FAR_STEPS,
@@ -16,14 +16,19 @@ const KIT = makeKit([
   0x240000, 0x924900, 0xb66d00, 0xffb600, 0xffdb6d, 0x6d2424, 0x922424, 0xb64949, 0xff6d24,
   0x6d6d92,
 ]);
+/** The same with light in every bone. */
+const SHINING = makeKit([
+  0x922400, 0xffb600, 0xffdb24, 0xffff6d, 0xffffdb, 0x922424, 0xdb4924, 0xff6d49, 0xffb649,
+  0xffdb92,
+]);
 const [EDGE, DARK, SHADE, BONE, LIGHT, PAD_DARK, PAD, PAD_LIGHT, RIBBON, THREAD] = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
 ] as const;
 
 /** Sizes in pixels where the action rests: ground to crossbar, bar to top, half the bar. */
-const RISE = 30;
-const TOWER = 46;
-const REACH = 38;
+const RISE = 32;
+const TOWER = 80;
+const REACH = 34;
 /** Yards from the near back line to the far goal. */
 export const GOAL_W = 120.9;
 
@@ -52,18 +57,6 @@ const SKULL = [
 const skull = drawnFrame(SKULL, { e: EDGE, L: LIGHT, B: BONE, S: SHADE });
 
 type Point = readonly [x: number, y: number];
-
-/** Where the threads end, from the middle of the web: in halves of the goal, clockwise. */
-const ENDS: readonly Point[] = [
-  [-1, -1],
-  [0, -0.78],
-  [1, -1],
-  [1, 0.05],
-  [1, 1],
-  [0.1, 1],
-  [-1, 1],
-  [-1, 0.1],
-];
 
 class Sheet {
   readonly pixels: Uint8Array;
@@ -120,30 +113,16 @@ class Sheet {
   }
 }
 
-/** A web around its middle: threads to the bones, and as many rings around as the size can bear. */
-function spin(
-  sheet: Sheet,
-  middle: number,
-  height: number,
-  wide: number,
-  tall: number,
-  rings: number,
-): void {
-  const at = ([x, y]: Point, share: number): Point => [
-    middle + x * wide * share,
-    height + y * tall * share,
-  ];
-  ENDS.forEach((end, i) => {
-    const next = ENDS[(i + 1) % ENDS.length]!;
-    if (rings > 1 || i % 2 === 0) sheet.thread(at(end, 0), at(end, 1));
-    for (let ring = 1; ring <= rings; ring++) {
-      const share = ring / (rings + 0.35);
-      // every piece of a ring hangs a little to the middle
-      const sag = at([(end[0] + next[0]) / 2, (end[1] + next[1]) / 2], share * 0.93);
-      sheet.thread(at(end, share), sag);
-      sheet.thread(sag, at(next, share));
-    }
-  });
+/** An old web in the corner of post and bar: threads from bone to bone, and those that hang between. */
+function spin(sheet: Sheet, x: number, y: number, inward: number, reach: number): void {
+  const at = (along: number, up: number): Point => [x + inward * along * reach, y - up * reach];
+  sheet.thread(at(0, 0), at(0.62, 0.62));
+  for (const far of [0.45, 0.75, 1]) {
+    // every piece hangs a little into the corner
+    const sag = at(far * 0.52, far * 0.52);
+    sheet.thread(at(far, 0), sag);
+    sheet.thread(sag, at(0, far));
+  }
 }
 
 function drawPost(size: number): SpriteFrame {
@@ -163,7 +142,6 @@ function drawPost(size: number): SpriteFrame {
   sheet.box(middle - (wide >> 1) + 1, foot - tall + 1, wide - 2, tall - 1, PAD);
   sheet.box(middle - (wide >> 1) + 1, foot - tall + 1, 2, tall - 1, PAD_LIGHT);
   sheet.box(middle + (wide >> 1) - 2, foot - tall + 1, 2, tall - 1, PAD_DARK);
-  spin(sheet, middle, bar - (tower >> 1), reach, tower / 2, near ? 4 : size > 0.45 ? 3 : 1);
   for (const side of [-1, 1]) {
     const x = middle + side * reach;
     sheet.bone(x - (thick >> 1), bar - tower, tower, thick, false);
@@ -173,6 +151,7 @@ function drawPost(size: number): SpriteFrame {
     sheet.box(x + 4, bar - tower - 1, of(8), 2, RIBBON);
     sheet.box(x + 5, bar - tower + 1, of(5), 1, PAD);
   }
+  if (near) for (const side of [-1, 1]) spin(sheet, middle + side * reach, bar, -side, of(15));
   sheet.bone(middle - reach, bar - (thick >> 1), reach * 2, thick, true);
   for (const side of [-1, 1]) sheet.knob(middle + side * reach, bar, knob);
   // the skull sits below the bar, where no ball passes
@@ -186,13 +165,15 @@ function drawPost(size: number): SpriteFrame {
   };
 }
 
-/** The goalpost, standing on the back line at `w`. */
-export function goalPost(w: number): Upright {
+/** The goalpost, standing on the back line at `w`. It shines for as long as `shines` says so. */
+export function goalPost(w: number, shines: () => boolean = () => false): Upright {
   const drawings = FAR_STEPS.map((size) => ({ frame: drawPost(size), flip: false }));
   return {
     u: 0,
     w,
-    kit: KIT,
+    get kit() {
+      return shines() ? SHINING : KIT;
+    },
     shadow: 'spot',
     spotReach: 0.1,
     bright: true,

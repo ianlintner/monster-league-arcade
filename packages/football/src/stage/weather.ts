@@ -65,7 +65,7 @@ const SEEN = 48;
 /** The bright line a thrown ball draws. */
 const TRAIL: ParticleKind = {
   colours: colours(0xffffdb, 0xffdb6d, 0xdb9249, 0x924924),
-  life: [0.14, 0.26],
+  life: [0.2, 0.38],
   fall: 0,
   drag: 1,
   sway: 0,
@@ -138,14 +138,14 @@ export class FieldWeather {
 
   /** A thrown ball leaves a short bright trail on the way it just came. */
   trail(from: InAir, to: InAir): void {
-    for (const share of [0, 0.5]) {
+    for (const share of [0, 0.33, 0.67]) {
       const between = (a: number, b: number): number => a + (b - a) * share;
       const [u, w] = [between(from.u, to.u), between(from.w, to.w)];
       this.particles.add(TRAIL, 1, { u, w, z: between(from.lift, to.lift) + 0.5 });
     }
   }
 
-  /** The web between the posts has caught a kick. */
+  /** A kick has gone between the posts. */
   sparks({ u, w, lift }: InAir): void {
     this.particles.add(SPARK, 34, { u, w, z: lift + 0.4, vz: 1.5, spread: 7 });
   }

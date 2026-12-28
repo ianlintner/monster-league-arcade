@@ -17,6 +17,7 @@ import type { MatchRuntime } from '../scenes/matchController';
 import type { Onboarding } from '../ui/onboarding';
 import type { BallPlace } from './ball';
 import { FootballStage } from './footballStage';
+import type { FootballArt } from './loadArt';
 import type { MatchInterface } from './matchInterface';
 import { StageScene, type Ways } from './stageScene';
 import { anyProp, blockTeam } from './testMatch';
@@ -63,6 +64,8 @@ export interface Circumstances {
   readonly window?: TestWindow;
   readonly ways?: Ways;
   readonly onAnswer?: (by: string) => void;
+  /** Real pictures instead of blocks, to look at what a match shows. */
+  readonly art?: FootballArt;
 }
 
 const SMALL: TestWindow = { width: 320, height: 240, dpr: 1, touch: false };
@@ -152,6 +155,10 @@ export function startRules(options: Options = {}, reducedMotion = false): Play<P
 /** The whole match as `?look=new` shows it. */
 export function startMatch(options: Options = {}, around: Circumstances = {}): PlayedMatch {
   const { paintEvery = 1, ways = {}, onAnswer } = around;
+  const blocks = (): FootballArt => ({
+    props: anyProp(),
+    teams: { home: blockTeam(), away: blockTeam() },
+  });
   const { draw } = FootballStage.prototype;
   let frames = 0;
   let painted = false;
@@ -168,7 +175,7 @@ export function startMatch(options: Options = {}, around: Circumstances = {}): P
   const match = play(options, around, (host, input) => {
     page = host;
     StageScene.canvas = testScreen(host, input, onAnswer);
-    StageScene.art = { props: anyProp(), teams: { home: blockTeam(), away: blockTeam() } };
+    StageScene.art = around.art ?? blocks();
     StageScene.stadium = 'THE YARD';
     StageScene.ways = ways;
     return new StageScene();

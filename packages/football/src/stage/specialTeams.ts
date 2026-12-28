@@ -77,6 +77,11 @@ export class SpecialTeams {
     return this.extra?.carrier === null ? this.extra.ball : null;
   }
 
+  /** The ball has left a foot. */
+  get kicked(): boolean {
+    return this.kick !== null || this.extra?.kicked === true;
+  }
+
   /** How far whoever has kicked has stepped through the ball, in yards. */
   get step(): number {
     return this.kick ? Math.min(STEP, this.kick.clock * 7) : 0;
