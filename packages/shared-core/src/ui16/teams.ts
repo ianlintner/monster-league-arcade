@@ -5,9 +5,6 @@
 import { FACTIONS, getFaction, type FactionId } from '../factions/index';
 import { ink, type Ink } from './colors';
 
-/** The zombie team was renamed; the registry still has the old name (see STYLE.md). */
-const SHOWN_NAME: Partial<Record<FactionId, string>> = { deadskins: 'Fester Valley Stiffs' };
-
 export interface TeamLook {
   id: FactionId;
   /** Full name in capitals. */
@@ -42,7 +39,7 @@ export function teamLook(id: FactionId): TeamLook {
   const known = looks.get(id);
   if (known) return known;
   const l = LOOK[id];
-  const name = (SHOWN_NAME[id] ?? getFaction(id).name).toUpperCase();
+  const name = getFaction(id).name.toUpperCase();
   const words = name.split(' ');
   const made: TeamLook = {
     id,

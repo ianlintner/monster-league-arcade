@@ -185,9 +185,12 @@ describe('letters', () => {
     expect(wrapEven('text', 'ONE LINE', 200)).toEqual(['ONE LINE']);
   });
 
-  it('shows the zombie team under its new name', () => {
-    expect(teamLook('deadskins').name).toBe('FESTER VALLEY STIFFS');
-    expect(teamLook('deadskins').nick).toBe('STIFFS');
+  it('splits the name of every team in the registry into a place and a nickname', () => {
+    for (const { id, name } of FACTIONS) {
+      const { place, nick } = teamLook(id);
+      expect(`${place} ${nick}`).toBe(name.toUpperCase());
+    }
+    expect(teamLook('deadskins')).toMatchObject({ place: 'FESTER VALLEY', nick: 'STIFFS' });
   });
 });
 
