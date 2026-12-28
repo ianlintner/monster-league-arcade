@@ -72,12 +72,13 @@ export class Surface implements Bitmap {
   notes: Note[] | null = null;
   private clipBox: Rect;
 
-  constructor(w: number, h: number) {
+  /** `data` is a picture that exists already, to draw over it. */
+  constructor(w: number, h: number, data = new Uint32Array(w * h)) {
+    if (data.length !== w * h) throw new Error(`No picture of ${w}x${h}: ${data.length} pixels`);
     this.w = w;
     this.h = h;
-    const buffer = new ArrayBuffer(w * h * 4);
-    this.data = new Uint32Array(buffer);
-    this.bytes = new Uint8ClampedArray(buffer);
+    this.data = data;
+    this.bytes = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
     this.clipBox = { x: 0, y: 0, w, h };
   }
 

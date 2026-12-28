@@ -1,7 +1,7 @@
 /** Prompts in the player's own terms: "J KICK OFF", a lit direction cross, or nothing on touch. */
 import type { ArcadeButton } from '../input/InputManager';
 import { badgeSize, badgeWidth, drawBadge } from './badge';
-import { badgeFor, directionKey } from './device';
+import { badgeFor, directionKey, type Hands } from './device';
 import { capHeight, drawText, textWidth, type FontName } from './font';
 import { KNOB, RAIL, boneUpright, drawFrame, snap, snapUp } from './frame';
 import { padIcon, type Direction } from './icons';
@@ -29,6 +29,8 @@ export interface Prompt {
   button?: ArcadeButton;
   dirs?: readonly Direction[];
   label: string;
+  /** Whose button it is, when it is not that of the player whose screen this is. */
+  hands?: Hands;
 }
 
 /** Height of the strip at the bottom: taller where a finger needs it. A target may be 1 row larger. */
@@ -56,12 +58,12 @@ const dirsOf = (ui: Ui, p: Prompt): readonly Direction[] =>
 
 /** Width of the badges in front of a prompt. */
 export function badgesWidth(ui: Ui, p: Prompt): number {
-  if (p.button) return badgeWidth(ui, badgeFor(p.button, ui.hands));
+  if (p.button) return badgeWidth(ui, badgeFor(p.button, p.hands ?? ui.hands));
   return Math.max(0, dirsOf(ui, p).length * (directionWidth(ui) + 2) - 2);
 }
 
 export function drawBadges(ui: Ui, p: Prompt, x: number, y: number): void {
-  if (p.button) drawBadge(ui, badgeFor(p.button, ui.hands), x, y);
+  if (p.button) drawBadge(ui, badgeFor(p.button, p.hands ?? ui.hands), x, y);
   else dirsOf(ui, p).forEach((d, i) => drawDirection(ui, d, x + i * (directionWidth(ui) + 2), y));
 }
 

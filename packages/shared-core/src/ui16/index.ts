@@ -7,6 +7,7 @@
  */
 export { Art, type ReadFile } from './art';
 export { bannerTime, drawBanner, type Banner, type BannerKind } from './banner';
+export { badgeSize, drawBadge } from './badge';
 export {
   defenseChoices,
   offenseChoices,
@@ -28,22 +29,33 @@ export {
 export { capHeight, drawText, textWidth, type FontName, type StyleName } from './font';
 export { drawFrame, drawPlaque } from './frame';
 export { pickGrid, type Grid } from './grid';
-export { UiHost, type HostOptions, type Screen } from './host';
+export { UiHost, type Backing, type HostOptions, type Screen } from './host';
 export { HUD_ART, MatchHud, type MatchHudOptions, type PauseItem, type PlayCall } from './hud';
+export { Lessons } from './lessons';
 export { LiveText } from './live';
 export {
   ArenaSelectScreen,
   MENU_ART,
   MatchUpScreen,
+  RESULT_ART,
   ResultScreen,
   TeamSelectScreen,
 } from './menus';
 export { drawPlayCall, layoutPlayCall, type PlayCallState, type PlayCard } from './playcall';
+export { drawHints, drawKickMeter, drawNotice, hintsHeight, type KickMeter } from './onField';
 export type { Prompt } from './prompt';
 export type { ResultState, StatRow } from './result';
 export { BAR_H, clockText, downText, drawScoreBar, periodName, type BarState } from './scorebar';
 export { Surface, bitmap, type Bitmap, type Rect } from './surface';
 export { TEAM_IDS, teamLook, teamRatings, type TeamLook } from './teams';
 export { TITLE_ART, TitleScreen } from './titleScreen';
+export {
+  TouchPad,
+  layoutPad,
+  padCover,
+  type PadButton,
+  type PadCover,
+  type PadPlan,
+} from './touchPad';
 export type { TrickFace, TrickState } from './trickCard';
 export { makeUi, pick, type Hot, type Insets, type Ui } from './ui';

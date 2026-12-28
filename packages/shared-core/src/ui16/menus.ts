@@ -22,13 +22,18 @@ import { TEAM_IDS, teamLook } from './teams';
 import type { Hot, Ui } from './ui';
 
 /** Pictures every menu needs before it opens. */
-export const MENU_ART: readonly string[] = [
+export const RESULT_ART: readonly string[] = [
   'backdrop',
   'floodlight',
   'fog',
-  'vs',
   'crests-32',
   ...TEAM_IDS.map((id) => teamLook(id).captain),
+];
+
+/** Pictures the menus need, the result among them. */
+export const MENU_ART: readonly string[] = [
+  ...RESULT_ART,
+  'vs',
   ...ARENAS.map((a) => `arena-${a.id}`),
 ];
 
@@ -39,6 +44,8 @@ const offered = (prompts: readonly Prompt[], other: unknown): readonly Prompt[] 
 export interface TeamSelectOptions {
   home?: FactionId;
   away?: FactionId;
+  /** Only these teams are offered. With two of them the one you leave is the rival. */
+  teams?: readonly FactionId[];
   onDone: (home: FactionId, away: FactionId) => void;
   onBack?: () => void;
 }
@@ -52,11 +59,15 @@ export class TeamSelectScreen implements Screen {
   private now = 0;
   private readonly buttons: Meaning;
   private readonly o: TeamSelectOptions;
+  private readonly teams: readonly FactionId[];
 
   constructor(o: TeamSelectOptions) {
     this.o = o;
-    this.home = o.home ?? TEAM_IDS[0]!;
-    this.away = o.away ?? TEAM_IDS[1]!;
+    this.teams = o.teams ?? TEAM_IDS;
+    const offered = (team: FactionId | undefined, other: number): FactionId =>
+      team && this.teams.includes(team) ? team : this.teams[other]!;
+    this.home = offered(o.home, 0);
+    this.away = offered(o.away, 1);
     this.buttons = new Meaning(this.means);
   }
 
@@ -67,6 +78,7 @@ export class TeamSelectScreen implements Screen {
       team: first ? this.home : this.away,
       taken: first ? null : this.home,
       moved: this.now - this.moved,
+      teams: this.teams,
     };
   }
 
@@ -89,7 +101,7 @@ export class TeamSelectScreen implements Screen {
   }
 
   tap(id: string): void {
-    const team = TEAM_IDS.find((x) => id === `team:${x}`);
+    const team = this.teams.find((x) => id === `team:${x}`);
     if (!team || team === this.state.taken) return;
     // the first touch shows a team, the second one takes it
     if (team === this.state.team && this.buttons.of('A') === this.means.A) this.choose();
@@ -123,7 +135,7 @@ export class TeamSelectScreen implements Screen {
 
   private move(by: number): void {
     const { team, taken } = this.state;
-    const free = TEAM_IDS.filter((id) => id !== taken);
+    const free = this.teams.filter((id) => id !== taken);
     this.show(turn(free, team, by));
   }
 
@@ -132,8 +144,12 @@ export class TeamSelectScreen implements Screen {
       this.o.onDone(this.home, this.away);
       return;
     }
+    if (this.away === this.home) this.away = turn(this.teams, this.home, 1);
+    if (this.teams.length === 2) {
+      this.o.onDone(this.home, this.away);
+      return;
+    }
     this.step = 'away';
-    if (this.away === this.home) this.away = turn(TEAM_IDS, this.home, 1);
     this.moved = this.now;
   }
 

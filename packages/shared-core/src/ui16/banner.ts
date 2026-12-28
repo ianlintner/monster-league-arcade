@@ -37,6 +37,8 @@ export interface Banner {
   skulls?: { lost: number; limit: number };
   /** News about a dirty trick: the number of its picture, see `trickIcon`. */
   trick?: number;
+  /** Seconds it stands still instead of the usual time, for a match that is in a hurry. */
+  hold?: number;
 }
 
 interface Spec {
@@ -97,13 +99,22 @@ export const SIGN = 56;
 const GLINT: TextStyle = { face: [ink('777')] };
 
 /** How long a banner is on screen, in seconds. */
-export const bannerTime = (kind: BannerKind): number => ENTER + SPECS[kind].hold + LEAVE;
+export const bannerTime = (kind: BannerKind, hold = SPECS[kind].hold): number =>
+  ENTER + hold + LEAVE;
+
+/** The moment it starts to leave. */
+export const bannerLeaves = (b: Banner): number => bannerTime(b.kind, b.hold) - LEAVE;
 
 export const bannerWord = (b: Banner): string => b.words ?? SPECS[b.kind].words;
 
 /** Sideways shift of the plate: in fast with a small knock at the end, out faster. */
-export function bannerSlide(kind: BannerKind, t: number, width: number): number {
-  const out = t - ENTER - SPECS[kind].hold;
+export function bannerSlide(
+  kind: BannerKind,
+  t: number,
+  width: number,
+  hold = SPECS[kind].hold,
+): number {
+  const out = t - ENTER - hold;
   if (out > 0) return -Math.round(width * Math.min(1, out / LEAVE) ** 2);
   if (t >= ENTER + 0.08) return 0;
   if (t >= ENTER) return t < ENTER + 0.04 ? -3 : 1;
@@ -204,10 +215,10 @@ export function layoutBanner(ui: Ui, b: Banner): Plan {
 
 /** Draw the banner `t` seconds after it started. Returns false when it is over. */
 export function drawBanner(ui: Ui, b: Banner, t: number): boolean {
-  if (t < 0 || t >= bannerTime(b.kind)) return false;
+  if (t < 0 || t >= bannerTime(b.kind, b.hold)) return false;
   const spec = SPECS[b.kind];
   const plan = layoutBanner(ui, b);
-  const dx = ui.calm ? 0 : bannerSlide(b.kind, t, ui.w);
+  const dx = ui.calm ? 0 : bannerSlide(b.kind, t, ui.w, b.hold);
   const { plate, text } = plan;
   const word = bannerWord(b);
   ribbon(ui, b.team, plate.y + 6, plate.h - 12, -dx);

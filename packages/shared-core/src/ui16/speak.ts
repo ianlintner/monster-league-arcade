@@ -8,9 +8,9 @@ import { emptyWords, type PlayCallState, type PlayCard } from './playcall';
 import type { Prompt } from './prompt';
 import type { ResultState } from './result';
 import type { BarState } from './scorebar';
-import type { TeamSelectState } from './teamSelect';
+import { teamsOf, type TeamSelectState } from './teamSelect';
 import { buttonName, directionKey, type Hands } from './device';
-import { TEAM_IDS, teamLook, teamRatings } from './teams';
+import { teamLook, teamRatings } from './teams';
 import type { TrickFace } from './trickCard';
 
 /** Capitals are spelled out letter by letter by some voices: BONEYARD becomes Boneyard. */
@@ -163,7 +163,9 @@ export function teamSelectActions(
   hands: Hands,
 ): string {
   const you = st.taken ? `You are ${teamName(st.taken)}. ` : '';
-  const free = TEAM_IDS.filter((id) => id !== st.taken).map(teamName);
+  const free = teamsOf(st)
+    .filter((id) => id !== st.taken)
+    .map(teamName);
   return `${you}${choices(free)} ${promptWords(prompts, hands)}`;
 }
 

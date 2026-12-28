@@ -24,6 +24,14 @@ export class Art {
     return this.pictures.get(name) ?? null;
   }
 
+  /** Load what is not there yet, and fail when anything is missing, for a match that needs all of it. */
+  async need(names: readonly string[]): Promise<this> {
+    await this.load(names);
+    const missing = names.filter((name) => this.get(name) === null);
+    if (missing.length > 0) throw new Error(`Pictures are missing: ${missing.join(', ')}`);
+    return this;
+  }
+
   put(name: string, picture: Bitmap): void {
     this.pictures.set(name, picture);
   }

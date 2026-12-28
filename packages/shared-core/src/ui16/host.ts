@@ -42,6 +42,17 @@ export interface Screen {
 /** Targets with these names press the game button itself. */
 const BUTTONS = new Set(['A', 'B', 'C', 'START', 'up', 'down', 'left', 'right']);
 
+/**
+ * A picture that somebody else shows, for example the one of a running match. Whoever shows it
+ * paints first, then ticks the host, then puts both on the screen at once.
+ */
+export interface Backing {
+  readonly canvas: HTMLCanvasElement;
+  readonly grid: Grid;
+  /** The memory of the picture. What the interface does not touch stays as it is. */
+  readonly surface: Surface;
+}
+
 export interface HostOptions {
   parent: HTMLElement;
   input: InputManager;
@@ -52,7 +63,27 @@ export interface HostOptions {
    * hands every snapshot on with `feed`, and the interface takes none of its presses.
    */
   poll?: boolean;
+  /**
+   * Draw into this picture instead of a canvas of its own. It lies clear of notches, and whoever
+   * changes it calls `resize`.
+   */
+  backing?: () => Backing;
   win?: Window;
+}
+
+function ownCanvas(doc: Document): HTMLCanvasElement {
+  const canvas = doc.createElement('canvas');
+  canvas.dataset.testid = 'ui16';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText =
+    'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none';
+  return canvas;
+}
+
+/** Make something on the page as large as the picture. */
+function fill({ style }: HTMLElement, { w, h, css }: Grid): void {
+  style.width = `${w * css}px`;
+  style.height = `${h * css}px`;
 }
 
 export class UiHost {
@@ -96,6 +127,7 @@ export class UiHost {
   private player: PlayerIndex;
   private readonly polls: boolean;
   private readonly calm: MediaQueryList | null;
+  private readonly backing: (() => Backing) | null;
 
   constructor(o: HostOptions) {
     this.win = o.win ?? window;
@@ -103,22 +135,19 @@ export class UiHost {
     this.art = o.art;
     this.player = o.player ?? 0;
     this.polls = o.poll ?? true;
+    this.backing = o.backing ?? null;
     const doc = this.win.document;
-    this.canvas = doc.createElement('canvas');
-    this.canvas.dataset.testid = 'ui16';
-    this.canvas.setAttribute('aria-hidden', 'true');
-    this.canvas.style.cssText =
-      'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none';
+    this.canvas = this.backing?.().canvas ?? ownCanvas(doc);
     this.glass = doc.createElement('div');
     this.glass.dataset.testid = 'ui16-glass';
     this.glass.setAttribute('aria-hidden', 'true');
-    this.glass.style.cssText =
-      'position:fixed;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none';
+    this.glass.style.cssText = `position:${this.backing ? 'absolute' : 'fixed'};left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none`;
     this.probe = doc.createElement('div');
     this.probe.style.cssText =
       'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     this.live = new LiveText(doc);
-    o.parent.append(this.canvas, this.glass, this.live.root, this.probe);
+    if (!this.backing) o.parent.append(this.canvas);
+    o.parent.append(this.glass, this.live.root, this.probe);
     this.calm =
       typeof this.win.matchMedia === 'function'
         ? this.win.matchMedia('(prefers-reduced-motion: reduce)')
@@ -159,7 +188,7 @@ export class UiHost {
     this.devices.detach();
     this.win.removeEventListener('blur', this.releaseAll);
     this.win.removeEventListener('resize', this.resize);
-    this.canvas.remove();
+    if (!this.backing) this.canvas.remove();
     this.glass.remove();
     this.live.root.remove();
     this.probe.remove();
@@ -189,7 +218,7 @@ export class UiHost {
       calm: this.calm?.matches ?? false,
       moment,
     });
-    this.surface.clear();
+    if (!this.backing) this.surface.clear();
     const hots = screen.draw(ui, t, dt);
     // a banner that ends may have opened another screen; then nothing of this one is written back
     if (this.screen !== screen) return;
@@ -255,13 +284,18 @@ export class UiHost {
 
   readonly resize = (): void => {
     const { win, canvas, glass } = this;
+    this.hots = [];
+    if (this.backing) {
+      const { grid, surface } = this.backing();
+      this.grid = grid;
+      this.surface = surface;
+      fill(glass, grid);
+      return;
+    }
     const grid = pickGrid(win.innerWidth, win.innerHeight, win.devicePixelRatio || 1);
     this.grid = grid;
-    this.hots = [];
-    for (const { style } of [canvas, glass]) {
-      style.width = `${grid.w * grid.css}px`;
-      style.height = `${grid.h * grid.css}px`;
-    }
+    fill(canvas, grid);
+    fill(glass, grid);
     if (canvas.width !== grid.w || canvas.height !== grid.h || !this.image) {
       canvas.width = grid.w;
       canvas.height = grid.h;

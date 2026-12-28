@@ -195,8 +195,9 @@ function playClock(ui: Ui, seconds: number, dy: number): void {
  * Draw everything; returns what can be touched. The strip lies over the cards, so a thumb on it
  * never meets a card that is passing by.
  */
-export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
-  const plan = layoutPlayCall(
+/** Where these cards go. */
+export const planPlayCall = (ui: Ui, st: PlayCallState): PlayCallLayout =>
+  layoutPlayCall(
     ui,
     st.cards.map((c) => ({
       title: c.title.toUpperCase(),
@@ -204,6 +205,8 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
       blurb: c.trick && tellOf(c.trick),
     })),
   );
+
+export function drawPlayCall(ui: Ui, st: PlayCallState, plan = planPlayCall(ui, st)): Hot[] {
   const hots: Hot[] = [];
   const low = stripDrop(ui, plan, st);
   // without a strip the cards come up from the edge of the window
