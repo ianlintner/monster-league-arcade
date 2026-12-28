@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WINDOWS } from '../../../shared-core/src/stage/testWindows';
 import { GROUND } from './fieldGround';
 import type { FootballStage } from './footballStage';
+import { PlayWords } from './playWords';
 import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
@@ -81,6 +82,27 @@ describe('the camera and the cards', () => {
     expect(furthest, 'it does back off far behind the field').toBeLessThan(-20);
     // the last yards of the drawn ground sink into the dark; behind them there is nothing
     expect(furthest).toBeGreaterThan(GROUND.w0 + 4.5);
+  });
+});
+
+describe('at the line', () => {
+  it('writes what the buttons do only once the chosen card has left the picture', () => {
+    const written = vi.spyOn(PlayWords.prototype, 'drawWords');
+    match = startMatch();
+    match.choose(RUN);
+    let over = 0;
+    let carded = 0;
+    for (let i = 0; i < 90; i++) {
+      written.mockClear();
+      match.frame();
+      if (!match.ui.hud.shown.length) continue;
+      carded++;
+      over += written.mock.calls.length;
+    }
+    expect(carded, 'the card stays for a moment').toBeGreaterThan(5);
+    expect(over).toBe(0);
+    expect(written, 'and then the prompts are there').toHaveBeenCalled();
+    written.mockRestore();
   });
 });
 

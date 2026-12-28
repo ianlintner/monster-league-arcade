@@ -330,7 +330,8 @@ export class MatchInterface implements Screen {
     const hots = this.hud.draw(ui, t, dt);
     if (this.hud.paused) return hots;
     if (!this.hud.busy) {
-      this.field.drawWords(ui);
+      // the chosen card falls for a moment yet, and nothing is written across it
+      if (!this.hud.shown.length) this.field.drawWords(ui);
       this.side.draw(ui);
     }
     return this.waits ? anywhere(ui, hots) : hots;
