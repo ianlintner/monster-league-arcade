@@ -3,7 +3,7 @@
   "name": "Rotgut Riley",
   "team": "Fester Valley Stiffs",
   "role": "runner",
-  "height": 50,
+  "height": 60,
   "fit": 1.0,
   "number": "28",
   "camera": {
@@ -925,37 +925,31 @@
         "L": "open"
       },
       "stancePose": {
-        "armR": {
-          "plant": [
-            0.95,
-            0.8
-          ],
-          "high": 0.24
-        },
-        "armL": {
-          "plant": [
-            0.8,
-            0.4
-          ],
-          "high": 0.96
-        },
         "head": {
           "roll": 6
         },
-        "side": {
-          "armR": {
-            "plant": [
-              -0.6,
-              0.3
-            ]
-          }
-        },
         "pelvis": {
           "z": -0.34,
-          "lean": 40
+          "lean": 24
         },
         "chest": {
-          "lean": 16
+          "lean": 8
+        },
+        "footR": {
+          "x": 0.9,
+          "knee": 44
+        },
+        "footL": {
+          "x": 0.9,
+          "knee": 44
+        },
+        "other": {
+          "footR": {
+            "y": -0.2
+          },
+          "footL": {
+            "y": 0.2
+          }
         }
       }
     },

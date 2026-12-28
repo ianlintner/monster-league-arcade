@@ -15,6 +15,7 @@ from monsterkit import moves, pack, preview, view  # noqa: E402
 
 NOTES = sorted(pack.PUBLIC.glob("*.json"))
 CAST = {"skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender"}
+ALIKE = 2 / 3  # so much of what two black shapes cover together may be covered by both, at the best shift
 
 
 class Shipped(unittest.TestCase):
@@ -99,6 +100,14 @@ class Shipped(unittest.TestCase):
         for note, sheets in self.cast:
             tall = np.median([self.frame(note, sheets, "1", "stance", d, 0)[0].shape[0] for d in note["facings"]])
             self.assertLess(abs(tall - note["tall"]), 3, note["id"])
+
+    def test_black_shapes_of_skeleton_and_zombie_cannot_be_confused(self):
+        cast = {n["id"]: (n, s) for n, s in self.cast}
+        for facing in pack.FACINGS:
+            thin, wide = (
+                self.frame(*cast[c], "1", "stance", facing, 0)[0] > 0 for c in ("skeleton-qb", "zombie-lineman")
+            )
+            self.assertGreater(wide.sum(), 4 / 3 * thin.sum(), f"{facing}: the zombie has to look much heavier")
 
     def test_no_two_black_shapes_can_be_confused(self):
         """Standing, from every side: where two shapes cover each other best, a good part of them still sticks out."""

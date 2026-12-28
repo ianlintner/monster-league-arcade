@@ -3,7 +3,7 @@
   "name": "Coffin Kowalski",
   "team": "Boneyard Reapers",
   "role": "defender",
-  "height": 57,
+  "height": 70,
   "fit": 1.0,
   "number": "90",
   "camera": {
@@ -605,6 +605,24 @@
       "hands": {
         "R": "open",
         "L": "open"
+      },
+      "stancePose": {
+        "front": {
+          "armR": {
+            "reach": [
+              0.1,
+              0.0,
+              0.18
+            ]
+          },
+          "armL": {
+            "reach": [
+              0.1,
+              0.0,
+              0.18
+            ]
+          }
+        }
       }
     },
     "run": {
