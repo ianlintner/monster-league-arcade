@@ -37,7 +37,7 @@ export class SpecialTeams {
     extra?.update(dt);
     if (this.cheer && (kick ? kick.clock >= kick.seconds : extra?.told)) {
       const good = this.cheer === CHEER.good;
-      const ran = extra?.carrier != null;
+      const ran = typeof extra?.carrier === 'string';
       decided(this.cheer, ran ? (good ? null : 'stopped') : good ? 'goal' : null);
       this.cheer = 0;
     }
