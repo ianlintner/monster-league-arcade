@@ -1,7 +1,7 @@
 /** What a finger hits: every target answers for itself, where its picture is, while things move too. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Art } from './art';
-import { HUD_ART } from './hud';
+import { HUD_ART, MatchHud } from './hud';
 import { MENU_ART } from './menus';
 import { drawPlayCall, type PlayCallState } from './playcall';
 import type { Rect } from './surface';
@@ -12,14 +12,16 @@ import {
   TOUCH,
   WINDOWS,
   apart,
+  notched,
   sizeName,
   testArt,
   uiFor,
   unseen,
+  within,
 } from './testKit';
-import { SAMPLES } from './testScreens';
+import { BAR, SAMPLES, type Sample } from './testScreens';
 import { TITLE_ART } from './titleScreen';
-import { TOUCH_CSS, hot, pick, type Hot, type Ui } from './ui';
+import { TOUCH_CSS, hot, pick, room, type Hot, type Ui } from './ui';
 
 let art: Art;
 beforeAll(async () => {
@@ -43,15 +45,15 @@ function* points({ x, y, w, h }: Rect): Generator<[number, number]> {
     for (const v of [0, 0.25, 0.5, 0.75, 1])
       yield [x + Math.min(w - 0.01, u * w), y + Math.min(h - 0.01, v * h)];
 }
-/** Nothing in the list hides another target, reaches out of the window or answers for another. */
+/** Nothing in the list hides another target, leaves the room for targets or answers for another. */
 function faults(ui: Ui, hots: readonly Hot[]): string[] {
   const out: string[] = [];
+  const free = room(ui);
   hots.forEach((h, i) => {
     const { seen, box } = h;
     if (seen.w <= 0 || seen.h <= 0) out.push(`${h.id} has nothing to see`);
     for (const b of [seen, box])
-      if (b.x < 0 || b.y < 0 || b.x + b.w > ui.w || b.y + b.h > ui.h)
-        out.push(`${h.id} reaches out of the window`);
+      if (!within(free, b)) out.push(`${h.id} reaches out of the window or under a notch`);
     for (const other of hots.slice(i + 1))
       if (!apart(seen, other.seen)) out.push(`${h.id} lies under ${other.id}`);
     for (const [x, y] of points(seen)) {
@@ -80,6 +82,27 @@ describe('one target', () => {
     expect(hot(ui(), 'A', { x: 40, y: h, w: 100, h: 80 })).toEqual([]);
     expect(hot(ui(), 'A', { x: w + 3, y: 5, w: 10, h: 10 })).toEqual([]);
     expect(hot(ui(), 'A', { x: 0, y: 50, w: 50, h: 50 }, { x: 0, y: 0, w, h: 50 })).toEqual([]);
+  });
+
+  it('grows away from a notch, a corner and the bar of the system, and is nowhere under them', () => {
+    const safe = { top: 20, right: 30, bottom: 12, left: 30 };
+    const free = uiFor([844, 390, 3], art, TOUCH, { safe });
+    const { x, y, w, h } = room(free);
+    const [far, low] = [x + w - 10, y + h - 10];
+    for (const [px, py, bx, by] of [
+      [x, y, x, y],
+      [far, y, x + w - free.touch, y],
+      [x, low, x, y + h - free.touch],
+      [far, low, x + w - free.touch, y + h - free.touch],
+    ] as const) {
+      const [got] = hot(free, 'A', { x: px, y: py, w: 10, h: 10 });
+      expect(got!.seen).toEqual({ x: px, y: py, w: 10, h: 10 });
+      expect(got!.box).toEqual({ x: bx, y: by, w: free.touch, h: free.touch });
+    }
+    // half under it, and all of it
+    const [half] = hot(free, 'A', { x: 100, y: 10, w: 40, h: 20 });
+    expect([half!.seen, half!.box]).toEqual(Array(2).fill({ x: 100, y: 20, w: 40, h: 10 }));
+    expect(hot(free, 'A', { x: 5, y: 40, w: 20, h: 20 })).toEqual([]);
   });
 
   it('never takes a touch from the picture of its neighbour; between two margins the nearer wins', () => {
@@ -157,25 +180,58 @@ describe('the play call under a finger', () => {
 });
 
 describe('every screen under a finger', () => {
-  const touchable = SAMPLES.filter((s) => !/^(score bar|banner)/.test(s.name));
+  /** The match: its score bar pauses on a touch, and the cards come up below it. */
+  const match: Sample['draw'] = (ui, t) => {
+    const hud = new MatchHud({ bar: () => BAR });
+    const plays = ['DIVE', 'SWEEP', 'BOMB', 'PUNT'].map((id) => ({ id, card: card(id) }));
+    const trick = {
+      ...plays[0]!,
+      card: { ...card('GAS'), trick: { icon: 1, blurb: 'Boom.', state: 'free' as const } },
+    };
+    const none = { onPlay: () => undefined, onTrick: () => true as const };
+    hud.callPlay({ plays, tricks: () => [trick], tricksLeft: () => 1, ...none });
+    hud.draw(ui, 0, 0);
+    return hud.draw(ui, t, t);
+  };
+  const screens = SAMPLES.filter((s) => !/^(score bar|banner)/.test(s.name));
+  const cases = [...screens.map((s) => [s.name, s.draw] as const), ['match', match] as const];
 
-  it.each(touchable.map((s) => [s.name, s] as const))(
+  /** What is wrong with the targets after `t` seconds. At rest each is as large as a finger. */
+  function look(ui: Ui, draw: Sample['draw'], t: number): string[] {
+    const hots = unseen(ui, () => draw(ui, t));
+    const out = faults(ui, hots);
+    if (t < 9) return out;
+    if (!hots.length) out.push('no target');
+    for (const { id, box } of hots)
+      if (Math.min(box.w, box.h) * ui.css < TOUCH_CSS)
+        out.push(`${id} is only ${box.w * ui.css} by ${box.h * ui.css}`);
+    return out;
+  }
+
+  it.each(cases)(
     '%s: every target answers for itself and is as large as a finger',
-    (_, { draw }) => {
+    (_, draw) => {
       const bad: string[] = [];
       for (const size of [...WINDOWS, ...SWEEP])
         for (const hands of [KEYS, TOUCH])
-          for (const t of [0, 0.2, 0.5, 9]) {
-            const ui = uiFor(size, art, hands);
-            const hots = unseen(ui, () => draw(ui, t));
-            const at = `${sizeName(size)} ${hands.device} after ${t} s`;
-            for (const f of faults(ui, hots)) bad.push(`${at}: ${f}`);
-            if (t < 9) continue;
-            if (!hots.length) bad.push(`${at}: no target`);
-            for (const { id, box } of hots)
-              if (Math.min(box.w, box.h) * ui.css < TOUCH_CSS)
-                bad.push(`${at}: ${id} is only ${box.w * ui.css} by ${box.h * ui.css}`);
-          }
+          for (const t of [0, 0.2, 0.5, 9])
+            for (const f of look(uiFor(size, art, hands), draw, t))
+              bad.push(`${sizeName(size)} ${hands.device} after ${t} s: ${f}`);
+      expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
+    },
+    SWEEP_TIME,
+  );
+
+  it.each(cases)(
+    '%s: so it is beside a notch, and nothing under it can be touched',
+    (_, draw) => {
+      const bad: string[] = [];
+      for (const { size, safe } of notched([...WINDOWS, ...SWEEP]))
+        for (const t of [0, 0.2, 0.5, 9])
+          for (const f of look(uiFor(size, art, TOUCH, { safe }), draw, t))
+            bad.push(
+              `${sizeName(size)} beside ${Math.max(safe.top, safe.left)} after ${t} s: ${f}`,
+            );
       expect(bad.slice(0, 5), `${bad.length} faults`).toEqual([]);
     },
     SWEEP_TIME,

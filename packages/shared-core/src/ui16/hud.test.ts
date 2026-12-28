@@ -5,8 +5,8 @@ import type { Art } from './art';
 import type { Choice } from './cards';
 import { HUD_ART, MatchHud, type PlayCall } from './hud';
 import type { BarState } from './scorebar';
-import { testArt, uiFor } from './testKit';
-import type { Ui } from './ui';
+import { TOUCH, testArt, uiFor } from './testKit';
+import { pick, type Ui } from './ui';
 
 let art: Art;
 beforeAll(async () => {
@@ -84,10 +84,16 @@ describe('cards and banners', () => {
   });
 });
 
-it('pauses on a touch of the score bar, and nowhere above it', () => {
-  ui.safe = { top: 16, right: 0, bottom: 0, left: 0 };
-  const [bar] = hud.draw(ui, 0, 1 / 60);
-  expect(bar).toMatchObject({ id: 'START', seen: { y: 18, h: 26 } });
+it('pauses on a touch of the score bar, and nowhere under the notch above it', () => {
+  // an upright phone whose clock and camera take 47 CSS pixels
+  ui = uiFor([390, 844, 3], art, TOUCH);
+  ui.safe.top = Math.ceil(47 / ui.css);
+  const { top } = ui.safe;
+  const hots = hud.draw(ui, 0, 1 / 60);
+  expect(hots).toMatchObject([{ id: 'START', seen: { y: top + 2, h: 26 } }]);
+  const rows = Array.from({ length: ui.h }, (_, y) => pick(hots, ui.w / 2, y + 0.5));
+  expect(rows.indexOf('START'), 'the first row that pauses').toBe(top);
+  expect(rows.lastIndexOf('START') + 1 - top).toBeGreaterThanOrEqual(ui.touch);
 });
 
 describe('a stick that is still pushed', () => {

@@ -12,7 +12,7 @@ import type { Screen } from './host';
 import { coverSky } from './scenery';
 import { Surface } from './surface';
 import { HORIZON, layoutTitle, skyLeft } from './titleLayout';
-import { hot, type Hot, type Ui } from './ui';
+import { hot, room, type Hot, type Ui } from './ui';
 
 /** Pictures of the title screen, loaded before the first one is shown. */
 export const TITLE_ART: readonly string[] = [
@@ -57,7 +57,7 @@ export function drawTitleScreen(ui: Ui, t: number): Hot[] {
   return startLine(ui, at.start, t);
 }
 
-/** PRESS START, slowly blinking, with the key for it. The whole screen can be touched. */
+/** PRESS START, slowly blinking, with the key for it. The whole picture can be touched. */
 function startLine(ui: Ui, y: number, t: number): Hot[] {
   const words = ui.hands.device === 'touch' ? 'TOUCH TO START' : 'PRESS START';
   const key = ui.hands.device === 'keys' ? badgeFor('START', ui.hands) : null;
@@ -69,7 +69,7 @@ function startLine(ui: Ui, y: number, t: number): Hot[] {
     drawText(ui.s, words, x, y, { font: 'head', style: 'stone' });
     if (key) drawBadge(ui, key, x + letters + 9, y - 1);
   }
-  return hot(ui, 'START', { x: 0, y: 0, w: ui.w, h: ui.h });
+  return hot(ui, 'START', room(ui));
 }
 
 export class TitleScreen implements Screen {

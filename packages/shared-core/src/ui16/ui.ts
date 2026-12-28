@@ -78,7 +78,17 @@ export function across(ui: Ui): { x: number; mid: number; w: number } {
   return { x, mid: x + Math.floor(w / 2), w };
 }
 
-/** Something the player can touch. */
+/** The window without what a notch, a rounded corner or the bar of the system covers. */
+export function room({ w, h, safe }: Ui): Rect {
+  return {
+    x: safe.left,
+    y: safe.top,
+    w: w - safe.left - safe.right,
+    h: h - safe.top - safe.bottom,
+  };
+}
+
+/** Something the player can touch. All of it lies in the `room`. */
 export interface Hot {
   id: string;
   /** The part of its picture that can be seen right now. */
@@ -96,20 +106,26 @@ export function overlap(a: Rect, b: Rect): Rect | null {
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
+/** One side of a target: `long` pixels from `at`, grown to `size` if it is less, within `all` from `from`. */
+function grow(at: number, long: number, size: number, from: number, all: number): [number, number] {
+  const now = Math.max(long, Math.min(size, all));
+  const start = Math.round(at + long / 2 - now / 2);
+  return [Math.max(from, Math.min(start, from + all - now)), now];
+}
+
 /**
  * The target for something drawn at `pic`, as a list: it is empty when nothing of it can be seen.
  * `view` is the part of the window that nothing covers. A whole picture gets a margin up to finger
- * size, kept inside the window; one that is cut off because it still moves answers only where it is.
+ * size; one that is cut off because it still moves answers only where it is.
  */
 export function hot(ui: Ui, id: string, pic: Rect, view: Rect = pic): Hot[] {
-  const shown = overlap(pic, { x: 0, y: 0, w: ui.w, h: ui.h });
+  const free = room(ui);
+  const shown = overlap(pic, free);
   const seen = shown && overlap(shown, view);
   if (!seen) return [];
   if (seen.w < pic.w || seen.h < pic.h) return [{ id, seen, box: seen }];
-  const w = Math.min(ui.w, Math.max(pic.w, ui.touch));
-  const h = Math.min(ui.h, Math.max(pic.h, ui.touch));
-  const x = Math.min(Math.max(0, Math.round(pic.x + pic.w / 2 - w / 2)), ui.w - w);
-  const y = Math.min(Math.max(0, Math.round(pic.y + pic.h / 2 - h / 2)), ui.h - h);
+  const [x, w] = grow(pic.x, pic.w, ui.touch, free.x, free.w);
+  const [y, h] = grow(pic.y, pic.h, ui.touch, free.y, free.h);
   return [{ id, seen, box: { x, y, w, h } }];
 }
 
