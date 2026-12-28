@@ -51,7 +51,7 @@ class Man:
 
 
 class Locked(unittest.TestCase):
-    """At the distance that the files in public/assets/characters give, whoever wins, at every moment, from every side."""
+    """At the distance that the files in public/assets/characters give: whoever wins, at any moment, from any side."""
 
     def fights(self):
         for a in REAPERS:
@@ -83,7 +83,7 @@ class Locked(unittest.TestCase):
                     self.assertLess(abs(x), wide + hand, f"{name}: the {side} hand of {man.st['id']} is beside him")
 
     def test_no_head_hides_the_other_face(self):
-        """From the side and at an angle, where both heads are on one height. From the front one stands above the other."""
+        """From the side and at an angle, where both heads are on one height. From the front, one is above another."""
         for name, facing, one, two in self.fights():
             if facing in ("N", "S"):
                 continue

@@ -27,7 +27,6 @@ from monsterkit.body import build, scaled_look, seed_of  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 from monsterkit.shapes import grain  # noqa: E402
 
-
 CHANNELS = ("label", "grain")  # what each face carries besides its shape
 
 

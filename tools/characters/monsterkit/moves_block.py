@@ -186,7 +186,7 @@ def locked(style, i, lean=28, chest=10, back=0.0, sign=1, head=-10, neck=-1.5):
     p["pelvis"]["roll"] = 3 + 7 * sway
     p["chest"]["roll"] = 3 - 15 * sway
     p["chest"]["yaw"] -= 6 * sway
-    for view in ("side", "other"):  # there the two faces stand side by side, and too much sway would bring them together
+    for view in ("side", "other"):  # there the two faces are side by side, and too much sway would bring them together
         p[view]["pelvis"]["x"] = 0.08 * sway
     p["pads"] = {"lift": 0.5 * beat, "rock": 4 * np.sin(2 * np.pi * i / 8)}
     p["head"]["jaw"] = 24 + 6 * beat

@@ -146,7 +146,7 @@ def outline(slots, mask):
 
 
 def soften(slots, facts, style):
-    """Where the dark line turns a corner, the pixel in its bend gets a darker tone, so curves do not look like stairs."""
+    """Where the dark line turns a corner, the pixel in its bend gets a darker tone, so curves do not look stepped."""
     ink = slots == INK
     up, down, left, right = (shift(ink, *d, fill=False) for d in CROSS)
     bend = (up ^ down) & (left ^ right) & (slots > INK)

@@ -23,7 +23,7 @@ def merge(base, extra):
 
 
 def scaled_look(settings, size):
-    """The look for one sprite size. Small sizes may thicken thin parts or drop detail. A ball shrinks less than its man."""
+    """The look for one sprite size. Small sizes thicken thin parts or drop detail; a ball shrinks less than a man."""
     return merge({**settings["look"], "ball": size**-0.6}, settings.get("sizes", {}).get(f"{size:g}"))
 
 
