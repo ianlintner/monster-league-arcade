@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from '../errors';
 import { P1, tap } from '../keys';
-import { actions, choosing, field, open, view, words } from './workshop';
+import { actions, choosing, field, open, push, view, words } from './workshop';
 
 /**
  * The interface workshop: the screens of the interface kit in a real browser, with the real build,
@@ -109,14 +109,15 @@ test('keyboard: teams and arena, a trick and a play, only the score stays, the n
   await tap(page, P1.START);
   await expect(words(page)).toContainText('Pick your team: Boneyard Reapers');
   await expect(actions(page)).toContainText('J key: choose. K key: back.');
-  await tap(page, P1.right);
+  await push(page, P1.right);
   await expect(words(page)).toContainText('Fester Valley Stiffs');
-  await tap(page, P1.left);
+  await push(page, P1.left);
+  await expect(words(page)).toContainText('Boneyard Reapers');
   await tap(page, P1.A);
   await expect(words(page)).toContainText('Pick a rival');
   await tap(page, P1.A);
   await expect(words(page)).toContainText('Pick the arena: The Cursed Graveyard');
-  await tap(page, P1.right);
+  await push(page, P1.right);
   await expect(words(page)).toContainText('Brimstone Hellfire Pit');
   await tap(page, P1.A);
   await expect(words(page)).toContainText('Boneyard Reapers against');
@@ -131,9 +132,9 @@ test('keyboard: teams and arena, a trick and a play, only the score stays, the n
   await expect(page.getByTestId('ui16-score')).toContainText('Boneyard Reapers 0');
   expect((await view(page)).phase).toBe('HUDDLE_PLAYCALL');
 
-  await tap(page, P1.down);
+  await push(page, P1.down);
   await expect(words(page)).toContainText('Choose a dirty trick');
-  await tap(page, P1.right);
+  await push(page, P1.right);
   await expect(words(page)).toContainText('Ghoul Gas');
   // a fast machine gets here before the cards take a press, a person does not
   await choosing(page);
@@ -210,7 +211,7 @@ test('Start pauses, the menu restarts the match', async ({ page }) => {
   await expect(words(page)).toHaveText('Time out. Resume, 1 of 3.');
   await expect(actions(page)).toContainText('S key: move. J key: choose. P key: resume.');
   expect((await view(page)).paused).toBe(true);
-  await tap(page, P1.down);
+  await push(page, P1.down);
   await expect(words(page)).toHaveText('Time out. Restart, 2 of 3.');
   await tap(page, P1.A);
   await expect(words(page)).toContainText('Call a play');
@@ -257,7 +258,7 @@ test('badges change with a new press, not because something is held', async ({ p
   await expect.poll(async () => (await view(page)).device).toBe('pad');
   await expect(words(page)).toContainText('A button:');
   // the pad's button is still down, the key is newer
-  await tap(page, P1.up);
+  await push(page, P1.up);
   await expect.poll(async () => (await view(page)).device).toBe('keys');
   await page.waitForTimeout(300);
   expect((await view(page)).device).toBe('keys');

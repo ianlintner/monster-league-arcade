@@ -1,5 +1,6 @@
 /** What the browser tests of the workshop share: open a screen, look at it, find its hidden text. */
 import { expect, type Locator, type Page } from '@playwright/test';
+import { tap } from '../keys';
 
 export interface View {
   screen: string;
@@ -40,3 +41,9 @@ export const field = (page: Page): Locator => page.getByTestId('field');
 /** Wait until a press counts for a card: not in the first moment after the cards have come up. */
 export const choosing = (page: Page): Promise<void> =>
   expect.poll(async () => (await view(page)).choosing).toBe(true);
+
+/**
+ * Push a direction. It counts only while it is down, so it is held for longer than a frame takes on
+ * a slow machine, and not long enough to count twice.
+ */
+export const push = (page: Page, key: string): Promise<void> => tap(page, key, 100);
