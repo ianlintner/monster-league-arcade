@@ -26,7 +26,7 @@
     "thigh": 16.0,
     "shin": 16.0,
     "ankle": 4.0,
-    "ball": 4.4,
+    "ball": 5.5,
     "waist": 3.4,
     "neckY": 4.6,
     "neckZ": 18.4,
@@ -441,17 +441,17 @@
       "type": "bone",
       "upper": [
         12.0,
-        3.3,
-        4.2
+        2.8,
+        4.3
       ],
       "fore": [
         12.4,
-        3.9,
-        4.6,
-        0.4,
-        0.44
+        3.3,
+        4.8,
+        0.3,
+        0.4
       ],
-      "elbow": 4.1
+      "elbow": 4.3
     },
     "hands": {
       "label": "bone",
@@ -501,10 +501,10 @@
       ],
       "shin": [
         16.89,
-        4.0,
-        4.8,
-        0.35,
-        0.5
+        3.6,
+        5.0,
+        0.3,
+        0.44
       ],
       "knee": [
         0.4,
@@ -637,18 +637,19 @@
       }
     },
     "run": {
-      "stride": 0.98,
-      "arm": 54,
-      "armOut": 32,
-      "elbow": 90,
-      "width": 0.34,
+      "stride": 1.02,
+      "arm": 76,
+      "armOut": 42,
+      "elbow": 88,
+      "width": 0.33,
       "apart": 0.44,
-      "lean": 20,
-      "sideLean": 8,
+      "lean": 32,
+      "sideLean": 4,
       "sway": 1.4,
       "twist": 1.1,
       "ms": 73,
-      "turnout": 13
+      "turnout": 13,
+      "look": -23
     },
     "list": [
       "stance",

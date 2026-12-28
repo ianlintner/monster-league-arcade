@@ -7,8 +7,9 @@ begins. How to read a pose: see ``poses``.
 from __future__ import annotations
 
 from .body import merge
-from .moves import BOOK, stance_pose
+from .moves import BOOK, FLAT, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, turn
+
 
 # fmt: off
 def throw(style):
@@ -104,7 +105,7 @@ def dive(style):
             leg(4, 14, -48, 14), leg(18, 50, -40, 16)
         ), slide), 110, None, OPEN),
         frame(lying(pose(
-            body(-0.66, 60), turn(4), turn(34),
+            body(-0.60, 60), turn(4), turn(34),
             plant(0.86, 1.02), plant(0.86, 1.12),
             leg(52, 98, -36, 14), leg(64, 100, -30, 16)
         ), slide), 90, None, OPEN),
@@ -262,3 +263,4 @@ def celebrate(style):
 
 
 BOOK.update(throw=throw, dive=dive, fall=fall, getup=getup, celebrate=celebrate)
+FLAT.update({"dive", "fall", "getup"})

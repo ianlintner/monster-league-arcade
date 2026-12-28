@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from .moves import BOOK, waving
+from .moves import BOOK, FLAT, waving
 from .poses import OPEN, arm, body, foot, frame, leg, pose, turn
 
 
@@ -62,3 +62,4 @@ def pushup(style):
 
 
 BOOK.update(trip=trip, slam=slam, pushup=pushup)
+FLAT.update({"trip", "slam", "pushup"})

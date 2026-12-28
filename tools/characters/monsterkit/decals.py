@@ -174,11 +174,11 @@ class Marker:
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
 
-        A thin, unbroken spine runs down the middle, the brightest thing on the back; from the front it is the
-        breastbone. Many fine ribs fall away from it, lit on the left: a row of bone, a row of dark. Rows count from
-        the chest's own pixel, so the pattern rides along and never crawls.
+        A thin, knotted spine runs down the middle; from the front it is the breastbone. Many fine ribs slant down from
+        it, lit on the left, darker and shorter toward the waist: a row of bone, a row of dark. Rows count from the
+        chest's own pixel, so the pattern rides along and never crawls.
         """
-        column = ((3, 4, 3), (2, 4, 1))
+        column = ((3, 4, 2), (1, 3, 0))
         pitch = len(column)
         on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
         other = (self.out > 0) & ~on
@@ -197,13 +197,18 @@ class Marker:
             a, b = self.place(d["joint"], (0, deep, z0)), self.place(d["joint"], (0, deep, z0 + 8))
             axis = int(np.floor(a[0] + (b[0] - a[0]) * np.clip((a[1] - y) / max(a[1] - b[1], 1e-6), -1, 1.5)))
             dim = 2 if front and not inside else 0  # the spine seen through the belly lies in the dark
+            reach = (
+                d.get("wide", 99)
+                if y < y0 - d.get("full", 99)
+                else d.get("wide", 99) - 1 - (y - y0 + d.get("full", 99)) // 3
+            )
             for x in np.nonzero(on[y])[0]:
                 u = x - axis
                 far = max(abs(u) - 1, 0)
-                beat = (y - y0 + int(far * far * d["fall"])) % pitch
+                beat = (y - y0 - int(far * d["fall"])) % pitch
                 if far == 0:
                     tone = column[beat][u + 1]
-                elif near[y, x] or beat == pitch - 1 or not (inside or far == 1):
+                elif near[y, x] or beat == pitch - 1 or not (inside or far == 1) or far > reach:
                     tone = -9
                 else:
                     tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)

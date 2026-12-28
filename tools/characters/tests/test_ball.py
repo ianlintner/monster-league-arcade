@@ -6,20 +6,24 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import facts, moves, pack, preview, scene, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
-CAST = ("skeleton-qb", "zombie-lineman")
+CAST = ("skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender")
 PARTS = ["none", "jersey", "helmet", "fistR"]
 JERSEY, HELMET, FIST = 1, 2, 3
 
 
 def drawn_grip(st, pose, facing, size):
     """Middle of the ball on the picture, worked out from the hand after it was put on whole pixels."""
+    facing = view.turned(facing, pose)  # in a whirl the body faces another way than the sheet says
     cell, b = view.cell(st, size), view.basis(facing, st["camera"])
     joints = Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[facing]))
+    if "ball" in pose:
+        return view.to_pixels(view.placed(joints, b, cell, st)["ball"][:3, 3], b, cell)[0], cell
     hand, nudge = joints["handR"], view.snap(joints, b, cell, st.get("snap", view.SNAP))["handR"]
     return view.to_pixels(hand[:3, :3] @ np.array(scene.GRIP) + hand[:3, 3] + nudge, b, cell)[0], cell
 
@@ -46,6 +50,32 @@ class Exported(unittest.TestCase):
                 if right != list(ball[:2]):
                     off.append((size, move, facing, f))
             self.assertEqual(off, [], f"{cid}: the ball is not in the hand")
+
+    def test_a_ball_that_is_drawn_already_says_so(self):
+        for cid in CAST:
+            told = {(m, f) for _, _, m, f, _, _, ball in self.every_frame(cid) if ball[2] == scene.DRAWN}
+            drawn = {(m, f) for _, _, m, f, pose, _, _ in self.every_frame(cid) if "ball" in pose}
+            self.assertEqual(told, drawn, cid)
+
+    def test_a_carried_ball_can_be_seen(self):
+        """Leather where the file says the ball is, from every side that shows his right arm."""
+        for cid in CAST:
+            note = json.loads((pack.PUBLIC / f"{cid}.json").read_text())
+            if "carry" not in note["moves"]:
+                continue
+            leather = [note["colours"]["slots"].index(n) + 1 for n in ("leather",)]
+            for size in ("1", "0.64"):
+                about = note["sizes"][size]
+                sheet = np.array(Image.open(pack.PUBLIC / about["sheet"]))
+                rows = np.array(about["frames"]["carry"]).reshape(8, -1, len(note["frame"]))
+                for d, facing in enumerate(note["facings"]):
+                    if facing in ("W", "NW", "SW"):
+                        continue  # his body is in front of it
+                    for f, (x, y, w, h, fx, fy, bx, by, _) in enumerate(rows[d]):
+                        box, reach = sheet[y : y + h, x : x + w], round(8 * float(size))
+                        top, left = max(fy + by - reach, 0), max(fx + bx - reach, 0)
+                        ball = np.isin(box[top : fy + by + reach, left : fx + bx + reach], leather).sum()
+                        self.assertGreater(ball, 12 * float(size) ** 2, f"{cid} {size} {facing} frame {f + 1}")
 
     def test_the_ball_never_covers_a_nearer_body_at_its_middle(self):
         for cid in CAST:

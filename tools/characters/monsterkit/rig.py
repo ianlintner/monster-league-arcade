@@ -119,14 +119,19 @@ class Rig:
         if "ball" in pose:
             out["ball"] = self._ball(out, pose["ball"])
         if b.get("tail"):
-            self._tail(out, pose, waist, chest)
+            self._tail(out, pose)
         return out
 
-    def _tail(self, out, pose, waist, chest):
-        """Three lengths of loose cloth from the neck. ``tail`` in a pose: how far it lifts, how much it waves, and when."""
+    def _tail(self, out, pose):
+        """Three lengths of loose cloth. ``tail`` in a pose: how far it lifts, how much it waves, and when.
+
+        The body says where it is tied (``knot``: a joint and a point on it) and ``wind``, how far to his left it flies,
+        so that it shows from all sides.
+        """
         lift, wave, when = pose.get("tail", (24, 8, 0))
-        n, wind = self.b["tail"], self.b.get("wind", 0)  # it flies to his left as well, so that it shows from all sides
-        at = waist + chest @ np.array(self.b["knot"], float)
+        n, wind = self.b["tail"], self.b.get("wind", 0)
+        joint, *point = self.b["knot"]
+        at = (out[joint] @ np.array([*point, 1.0]))[:3]
         for k in range(3):
             a = lift + wave * np.sin(when - 1.2 * k) + 4 * k
             drop = np.clip((at[2] - 0.8) / n, -0.2, 1)  # it lies on the ground, never in it
@@ -177,11 +182,11 @@ class Rig:
             elbow = joint + up @ np.array([0, 0, -b["upperArm"]])
             wrist = elbow + low @ np.array([0, 0, -b["forearm"]])
         hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
-        long = b.get("hand", 0)  # from the wrist to the finger tips
-        deep = (wrist + hand @ np.array([0, 0, -long]))[2]
+        tips = (wrist + hand @ np.array([0, 0, -b.get("hand", 0)]))[2]  # how high the finger tips are
         flat = "plant" in a and a.get("high", 0.12) < 0.2
-        if deep < 0 and not flat:  # no hand goes through the ground: the wrist comes up, the elbow stays where it points
-            up, low, elbow, wrist = two_bone(joint, wrist - [0, 0, deep], b["upperArm"], b["forearm"], elbow - joint, -1)
+        if tips < 0 and not flat:  # no hand goes through the ground: the wrist comes up, the elbow stays on its side
+            goal = wrist - [0, 0, tips]
+            up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], elbow - joint, -1)
             hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
         if flat:  # it lies on the grass, fingers the way the forearm points
             along = _unit(np.array([*(wrist - elbow)[:2], 0.0]) + [s * 1e-3, 0, 0])

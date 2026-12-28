@@ -70,7 +70,7 @@ class Recipe(unittest.TestCase):
                     names = [(n.module or "").split(".")[-1], *(a.name for a in n.names)]
                     near = [facts.ROOT / "monsterkit" / f"{name}.py" for name in names]
                     queue += [f for f in near if f.exists() and f.name not in found]
-        acting = {"moves.py", "moves_action.py", "moves_block.py", "poses.py"}  # known by the poses they write
+        acting = {f.name for f in (facts.ROOT / "monsterkit").glob("moves*.py")} | {"poses.py"}  # known by their poses
         self.assertEqual(found - {Path(t).name for t in facts.SHAPERS}, {"facts.py", "choose.py"} | acting)
 
     def test_a_rewritten_move_counts_and_leaves_the_others_alone(self):

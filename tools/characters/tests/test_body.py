@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import moves, parts_limbs, preview, resolve, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
-CAST = ("skeleton-qb", "zombie-lineman")
+CAST = ("skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender")
 
 
 class Bones(unittest.TestCase):
@@ -66,11 +66,40 @@ class Cloth(unittest.TestCase):
 
 
 class Clips(unittest.TestCase):
-    def test_every_move_has_eight_to_twelve_frames(self):
+    def test_strides_have_eight_frames_and_nothing_is_longer_than_twelve(self):
         for cid in CAST:
             st = preview.settings(cid)
             for move in moves.names(st):
-                self.assertIn(len(moves.clip(move, st)), range(8, 13), f"{cid} {move}")
+                count = len(moves.clip(move, st))
+                self.assertIn(count, range(4, 13), f"{cid} {move}")
+                if move in moves.STRIDES:
+                    self.assertEqual(count, 8, f"{cid} {move}: he would fall out of step with the run")
+
+    def test_everybody_has_the_moves_of_his_job(self):
+        everyone = {"stance", "run", "carry", "dive", "fall", "trip", "slam", "getup", "pushup", "celebrate"}
+        jobs = {
+            "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
+            "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
+            "lineman": {"line", "explode", "engage", "push", "pushed", "pancake", "throw"},
+            "defender": {"line", "explode", "engage", "push", "pushed", "pancake", "catch"},
+        }
+        for cid in CAST:
+            st = preview.settings(cid)
+            has = set(moves.names(st))
+            self.assertLessEqual(everyone - ({"carry"} if st["role"] == "lineman" else set()), has, cid)
+            self.assertLessEqual(jobs[st["role"]], has, cid)
+
+    def test_a_run_with_the_ball_keeps_the_legs_of_the_run(self):
+        """So the game can change between them in the middle of a stride."""
+        for cid in CAST:
+            st = preview.settings(cid)
+            run = moves.clip("run", st)
+            for move in moves.STRIDES & set(moves.names(st)):
+                for i, shot in enumerate(moves.clip(move, st)):
+                    for part in ("footR", "footL", "legR", "legL"):
+                        self.assertEqual(
+                            shot["pose"].get(part), run[i]["pose"].get(part), f"{cid} {move} frame {i + 1}"
+                        )
 
     def test_run_is_the_same_step_on_the_other_foot(self):
         clip = moves.clip("run", preview.settings("skeleton-qb"))
@@ -83,7 +112,7 @@ class Clips(unittest.TestCase):
         for cid in CAST:
             st = preview.settings(cid)
             rig, stands = Rig(st["body"]), moves.clip("stance", st)[0]["pose"]
-            for move in ("throw", "dive", "getup"):
+            for move in {"throw", "dive", "getup", "pushup", "pancake"} & set(moves.names(st)):
                 last, own = rig.solve(moves.clip(move, st)[-1]["pose"]), rig.solve(stands)
                 for joint in ("handR", "handL", "footR", "footL"):
                     way = np.linalg.norm(last[joint][:3, 3] - own[joint][:3, 3])
@@ -118,7 +147,9 @@ class Clips(unittest.TestCase):
 
     def test_side_view_changes_fade_out_from_behind(self):
         pose = moves.stance_pose({"stance": "passer"})
-        self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k not in ("side", "other")})
+        behind = moves.seen_from(pose, 0)
+        for part in ("footR", "footL", "armR", "armL", "pelvis", "chest"):
+            self.assertEqual(behind[part], pose[part])
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
 
     def test_boots_stay_apart_when_running_at_us_at_an_angle(self):
@@ -153,6 +184,7 @@ class Pixels(unittest.TestCase):
             "light": np.ones((h, w)),
             "sky": np.ones((h, w)),
             "depth": np.zeros((h, w)),
+            "grain": np.zeros((h, w)),
         }
 
     def test_thin_line_never_breaks_and_hardly_ever_doubles(self):

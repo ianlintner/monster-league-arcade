@@ -40,6 +40,7 @@ def put(pic, slots, pal, anchor, at):
 
 GRIP = (0, 1.2, -7.0)  # middle of a held ball, seen from the wrist: between the fingers
 BALL = 5  # half a ball in pixels at full size, between its long and its short side
+DRAWN = 2  # said of a frame that shows the ball already: under an arm or between the hands
 
 
 def held_ball(st, pose, d, one, meta):
@@ -53,14 +54,14 @@ def held_ball(st, pose, d, one, meta):
     and when that gets more of its pixels right than hiding it. With nothing but the hand behind it, the fingers lie
     over it, so that it looks gripped.
 
-    A frame that shows the ball already, under an arm or between the hands, answers 2: there is nothing left to draw.
+    A frame that shows the ball already answers ``DRAWN``: there is nothing left to draw.
     """
     cell, b = meta["cell"], view.basis(d, st["camera"])
     joints = view.placed(Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[d])), b, cell, st)
     ax, ay = cell["anchor"]
     if "ball" in pose:
         x, y, _ = view.to_pixels(joints["ball"][:3, 3], b, cell)[0]
-        return [round(float(x - ax)), round(float(y - ay)), 2]
+        return [round(float(x - ax)), round(float(y - ay)), DRAWN]
     hand = joints["handR"]
     x, y, close = view.to_pixels(hand[:3, :3] @ np.array(GRIP) + hand[:3, 3], b, cell)[0]
     right, down = round(float(x - ax)), round(float(y - ay))
@@ -72,7 +73,7 @@ def held_ball(st, pose, d, one, meta):
     holds = np.isin(one["part"], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
     under = body & (dome > 0)
     over = under & (ahead > dome)
-    grips = under & holds & (ahead > -BALL * meta["size"])  # the hand goes round the ball, so some of it shows on every side
+    grips = under & holds & (ahead > -BALL * meta["size"])  # the hand goes round it, so some of it shows on every side
     behind = under & ~over & ~grips
     if (body & ~holds & (ahead > 0))[row - 1 : row + 1, col - 1 : col + 1].any():
         front = False

@@ -148,8 +148,10 @@ def pads(p):
         for u in k.get("scuffs", []):
             m.paint(u[5] if len(u) > 5 else "lite", _stroke(u, s))
         for across, ahead, up, far, width, label in k.get("straps", []):  # a flat band laid over the dome
-            m.paint(label, lambda x, y, z, n=(s * across, ahead, up), d=far, w=width: abs(np.dot([*n], [x, y, z]) - d) < w)
-        horns = [spike((s * x, y, z), (s * dx, dy, dz), r, h, "spike", 8) for x, y, z, dx, dy, dz, r, h in k.get("horns", [])]
+            m.paint(label, _band((s * across, ahead, up), far, width))
+        horns = [
+            spike((s * x, y, z), (s * dx, dy, dz), r, h, "spike", 8) for x, y, z, dx, dy, dz, r, h in k.get("horns", [])
+        ]
         skirt = _skirt(k) if k.get("skirt") else []
         for q in (m, inner, *skirt, *horns):
             q.turn(rx(k.get("pitch", 0)) @ ry(s * k["slope"])).move(s * k["offset"][0], k["offset"][1], k["offset"][2])
@@ -160,6 +162,10 @@ def pads(p):
         y = p["yoke"]
         parts.append(("chest", "yoke", ellipsoid(y["size"], "kit", (2.6, 2.4), (72, 36)).move(*y["at"])))
     return parts
+
+
+def _band(across, far, width):
+    return lambda x, y, z: abs(across[0] * x + across[1] * y + across[2] * z - far) < width
 
 
 def _skirt(k):

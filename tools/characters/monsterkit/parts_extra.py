@@ -10,7 +10,7 @@ from .shapes import block, spike, tube
 def build_extras(look):
     parts = []
     for x in look.get("extras", []):
-        parts += {"crest": crest, "scarf": scarf, "axe": axe}[x["kind"]](x)
+        parts += {"crest": crest, "cloth": cloth, "axe": axe}[x["kind"]](x)
     return parts
 
 
@@ -27,17 +27,19 @@ def crest(x):
     return out
 
 
-def scarf(x):
-    """A long torn scarf: a knot round the neck and three lengths of cloth, each on a joint of its own."""
-    w, thin, long = x["wide"], x["thin"], x["long"]
-    a = np.linspace(0, 2 * np.pi, 28)
-    rx, ry, z = x["neck"]
-    ring = tube(np.stack([rx * np.cos(a), ry * np.sin(a) + x.get("neckY", 0), z + 0.5 * np.cos(a)], 1), x["roll"], "scarf", 12)
-    out = [("chest", "scarf", ring)]
+def cloth(x):
+    """A long torn scarf or a towel: three lengths of cloth, each on a joint of its own, and a roll round the neck."""
+    w, thin, long, label = x["wide"], x["thin"], x["long"], x.get("label", "scarf")
+    out = []
+    if x.get("neck"):
+        a = np.linspace(0, 2 * np.pi, 28)
+        rx, ry, z = x["neck"]
+        ring = np.stack([rx * np.cos(a), ry * np.sin(a) + x.get("neckY", 0), z + 0.5 * np.cos(a)], 1)
+        out.append(("chest", "scarf", tube(ring, x["roll"], label, 12)))
     for k in range(3):
         wide = w * (1 + 0.12 * k)
-        m = block((wide, thin, long * 1.16), "scarf", 3.2, (40, 24)).move(z=-long / 2)
-        m.paint("fold", lambda px, py, pz: np.abs(px - 0.16 * wide) < 0.42)
+        m = block((wide, thin, long * 1.16), label, 3.2, (40, 24)).move(z=-long / 2)
+        m.paint(x.get("fold", "fold"), lambda px, py, pz: np.abs(px - 0.16 * wide) < 0.42)
         if k == 2:  # torn into two tails
             m.cut(lambda px, py, pz: (pz < -0.55 * long) & (np.abs(px + 0.1 * wide) < 0.12 * wide * (-pz / long)))
         out.append((f"tail{k}", "scarf", m))

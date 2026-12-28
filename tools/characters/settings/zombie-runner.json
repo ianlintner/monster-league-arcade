@@ -26,7 +26,7 @@
     "thigh": 14.4,
     "shin": 14.6,
     "ankle": 3.4,
-    "ball": 3.8,
+    "ball": 4.7,
     "waist": 2.8,
     "neckY": 3.2,
     "neckZ": 15.4,
@@ -952,18 +952,19 @@
       }
     },
     "run": {
-      "stride": 1.06,
-      "lean": 21,
+      "stride": 1.14,
+      "lean": 38,
       "sway": 0.8,
-      "width": 0.24,
-      "arm": 62,
-      "armOut": 24,
-      "elbow": 98,
-      "ms": 66,
+      "width": 0.23,
+      "arm": 86,
+      "armOut": 34,
+      "elbow": 92,
+      "ms": 63,
       "twist": 1.1,
       "pads": 1.2,
-      "sideLean": 4,
-      "apart": 0.4
+      "sideLean": 2,
+      "apart": 0.4,
+      "look": -28
     },
     "list": [
       "stance",

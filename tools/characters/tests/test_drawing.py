@@ -29,6 +29,7 @@ def ball(size=24, radius=8.0, label="kit"):
         "light": np.round(light * inside * 255).astype(np.uint8),
         "sky": (inside * 200).astype(np.uint8),
         "depth": (300 - z).astype(np.float16),
+        "grain": np.zeros((size, size), np.int8),
     }
 
 
@@ -47,6 +48,13 @@ class Shading(unittest.TestCase):
     def test_one_material_uses_only_its_own_ramp(self):
         used = set(np.unique(tones.finish(ball(label="bone"), STYLE))) - {0, tones.INK}
         self.assertLessEqual(used, set(STYLE["materials"]["bone"]["ramp"]))
+
+    def test_worn_cloth_gets_other_tones_but_no_new_colours(self):
+        """Mottling moves a pixel up or down the ramp of its own material."""
+        rough = {**ball(), "grain": np.random.default_rng(1).integers(-127, 128, (24, 24)).astype(np.int8)}
+        plain, worn = tones.finish(ball(), STYLE), tones.finish(rough, STYLE)
+        self.assertGreater((plain != worn).sum(), 20)
+        self.assertLessEqual(set(np.unique(worn)) - {0}, {tones.INK, *STYLE["materials"]["kit"]["ramp"]})
 
     def test_far_limbs_are_darker(self):
         near = ball()

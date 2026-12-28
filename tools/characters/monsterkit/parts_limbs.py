@@ -31,12 +31,17 @@ def bone_arm(a, name):
 
 
 def grooved(f, right):
-    """``[length, shaft, knob, groove, width]``: two bones grown together, with a dark line where they meet."""
+    """``[length, shaft, knob, turned, width]``: two bones grown together, with a dark line where they meet.
+
+    The limb is ``turned`` outward by so many degrees when he stands, so the line has to lie turned inward to run down
+    the middle of what we see, from the front and from behind.
+    """
     n, shaft, knob, *groove = f
     m = long_bone(n, shaft, knob, "bone").move(z=0.5)
     if groove:
-        x0, wide = groove[0] if right else -groove[0], groove[1] if len(groove) > 1 else 0.36
-        m.paint("hollow", lambda x, y, z: (np.abs(x - x0) < wide) & (z < -0.2 * n) & (z > -0.86 * n))
+        a, wide = np.radians(groove[0] if right else -groove[0]), groove[1]
+        across = lambda x, y: np.abs(x * np.cos(a) + y * np.sin(a))
+        m.paint("crease", lambda x, y, z: (across(x, y) < wide) & (z < -0.16 * n) & (z > -0.88 * n))
     return m
 
 

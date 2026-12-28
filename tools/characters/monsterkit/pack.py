@@ -19,6 +19,7 @@ from . import facts, moves, moves_block, preview, scene, view
 
 FACINGS = view.ROUND
 FRAME = ["x", "y", "width", "height", "footX", "footY", "ballX", "ballY", "ballInFront"]  # numbers per frame
+ASLANT = {"NE": "E", "SE": "E", "SW": "W", "NW": "W"}  # who goes down at an angle is seen from his side
 LEVELS = {0, 36, 73, 109, 146, 182, 219, 255}
 PUBLIC = preview.ROOT.parent.parent / "public" / "assets" / "characters"
 
@@ -61,7 +62,7 @@ def png(slots, colours):
     """A PNG with a palette. Slot 0 is clear.
 
     Written by hand because picture libraries guess at filters that only hurt drawings in flat colours: this way the
-    file is a fifth smaller.
+    file is a fifth smaller, and Zopfli, which searches longer than they do, takes off another twelfth.
     """
 
     def chunk(kind, data):
@@ -69,17 +70,17 @@ def png(slots, colours):
 
     h, w = slots.shape
     rows = np.hstack([np.zeros((h, 1), np.uint8), slots.astype(np.uint8)]).tobytes()  # each row starts with "no filter"
-    tries = []
-    for strategy in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED):
-        squeeze = zlib.compressobj(9, zlib.DEFLATED, 15, 9, strategy)
-        tries.append(squeeze.compress(rows) + squeeze.flush())
+    try:
+        from zopfli.zlib import compress
+    except ImportError:
+        compress = lambda data: zlib.compress(data, 9)
     return b"".join(
         [
             b"\x89PNG\r\n\x1a\n",
             chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0)),
             chunk(b"PLTE", bytes([0, 0, 0]) + b"".join(bytes.fromhex(c) for c in colours)),
             chunk(b"tRNS", b"\0"),
-            chunk(b"IDAT", min(tries, key=len)),
+            chunk(b"IDAT", compress(rows)),
             chunk(b"IEND", b""),
         ]
     )
@@ -117,6 +118,16 @@ def about(move, st):
     return note
 
 
+def meeting(st):
+    """Where two locked bodies meet on the grass, for each facing: from his foot point, in pixels of the full size.
+
+    Right and down, as the picture has it. Two bodies are locked when these points of both lie on each other.
+    """
+    spot = np.array([-moves_block.ASIDE / 2, st["body"]["reach"], 0]) * st.get("fit", 1.0)
+    seen = [view.basis(facing, st["camera"]) @ spot for facing in FACINGS]
+    return [[round(float(right), 1), round(float(-up), 1)] for right, up, _ in seen]
+
+
 def pack(cid, out=PUBLIC, names=None, sizes=None):
     st = preview.settings(cid)
     palette = st["palette"]
@@ -140,7 +151,7 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
             "home": palette["home"],
             "away": palette["away"],
         },
-        "block": {"reach": st["body"]["reach"], "aside": moves_block.ASIDE},
+        "block": {"reach": st["body"]["reach"], "aside": moves_block.ASIDE, "meet": meeting(st)},
         "facings": FACINGS,
         "frame": FRAME,
         "moves": {move: about(move, st) for move in names},
@@ -161,17 +172,26 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
 
 
 def write_size(path, cid, st, names, size):
-    """The sheet of one drawn size. Returns the numbers of its frames: facing by facing, frame by frame, in one row."""
-    flat, keys, held = [], [], []
+    """The sheet of one drawn size. Returns the numbers of its frames: facing by facing, frame by frame, in one row.
+
+    Who goes down or gets up at an angle is shown from his side. That is a fifth of all pictures less, and a man on
+    the ground reads best from there. As soon as he stands, he looks where he looked before.
+    """
+    flat, keys, held, known = [], [], [], set()
     for move in names:
         samples, meta = facts.load(cid, move, size, st)
         a = preview.finish(samples, meta, st, FACINGS)
         for d, facing in enumerate(FACINGS):
             for f, shot in enumerate(moves.clip(move, st)):
-                flat.append(trim(a[f, d], meta["cell"]["anchor"]))
+                side, picture = facing, trim(a[f, d], meta["cell"]["anchor"])
+                if move in moves.FLAT and facing in ASLANT and picture[0].tobytes() not in known:
+                    side = ASLANT[facing]
+                    picture = trim(a[f, FACINGS.index(side)], meta["cell"]["anchor"])
+                known.add(picture[0].tobytes())
+                flat.append(picture)
                 keys.append(move)
-                one = facts.one(samples, meta, f, facing)
-                held.append(scene.held_ball(st, shot["pose"], view.turned(facing, shot["pose"]), one, meta))
+                one = facts.one(samples, meta, f, side)
+                held.append(scene.held_ball(st, shot["pose"], view.turned(side, shot["pose"]), one, meta))
     frames = {move: [] for move in names}
     for move, place, ball in zip(keys, write_sheet(path, flat, st["palette"]["home"]), held):
         frames[move] += [int(v) for v in place + ball]

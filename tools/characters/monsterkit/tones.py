@@ -145,10 +145,26 @@ def outline(slots, mask):
     return out
 
 
+def soften(slots, facts, style):
+    """Where the dark line turns a corner, the pixel in its bend gets a darker tone, so curves do not look like stairs."""
+    ink = slots == INK
+    up, down, left, right = (shift(ink, *d, fill=False) for d in CROSS)
+    bend = (up ^ down) & (left ^ right) & (slots > INK)
+    out, darker = slots.copy(), np.arange(256, dtype=np.uint8)
+    for name, mat in style["materials"].items():
+        ramp = [s for s in mat["ramp"] if s != INK]
+        darker[:] = np.arange(256)
+        for a, b in zip(ramp[1:], ramp):
+            darker[a] = b
+        here = bend & (facts["label"] == INDEX[name])
+        out[here] = darker[slots[here]]
+    return out
+
+
 def finish(facts, style, parts=()):
     """Facts of one picture to a finished slot picture."""
     mask = solid_mask(facts, style)
     slots = paint(facts, style, parts)
     slots = tidy(slots, facts, mask, style)
     slots = inner_lines(facts, slots, mask, style)
-    return outline(slots, mask)
+    return soften(outline(slots, mask), facts, style)

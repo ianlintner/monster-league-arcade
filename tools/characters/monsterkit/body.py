@@ -38,7 +38,7 @@ def build(look):
 
 
 def football():
-    """Eleven pixels long, pointed at both ends, with two pale rings and the laces. Only drawn in the hands of who has it."""
+    """Eleven pixels long, pointed at both ends, two pale rings and the laces. Only drawn with the man who has it."""
     m = ellipsoid((3.5, 3.5, 5.7), "ball", (2.0, 1.75), (48, 32))
     m.paint("lace", lambda x, y, z: np.abs(np.abs(z) - 3.5) < 0.5)
     m.paint("lace", lambda x, y, z: (np.abs(x) < 0.5) & (y > 0) & (np.abs(z) < 1.9))

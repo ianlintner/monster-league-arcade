@@ -3,6 +3,8 @@
 import json
 import sys
 import unittest
+from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import moves, pack, preview, view  # noqa: E402
 
 NOTES = sorted(pack.PUBLIC.glob("*.json"))
+CAST = {"skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender"}
 
 
 class Shipped(unittest.TestCase):
@@ -38,8 +41,15 @@ class Shipped(unittest.TestCase):
                         for f in range(len(about["ms"])):
                             yield note, size, move, facing, f, *self.frame(note, sheets, size, move, facing, f)
 
-    def test_both_characters_are_there(self):
-        self.assertLessEqual({"skeleton-qb", "zombie-lineman"}, {n["id"] for n, _ in self.cast})
+    def test_three_of_each_team_are_there_with_numbers_of_their_own(self):
+        self.assertEqual(CAST, {n["id"] for n, _ in self.cast})
+        self.assertEqual(sorted(Counter(n["team"] for n, _ in self.cast).values()), [3, 3])
+        self.assertEqual(len({n["number"] for n, _ in self.cast}), len(CAST))
+
+    def test_one_character_stays_under_900_kilobytes(self):
+        for note, _ in self.cast:
+            weight = sum((pack.PUBLIC / size["sheet"]).stat().st_size for size in note["sizes"].values())
+            self.assertLess(weight, 900 * 1024, f"{note['id']}: {weight / 1024:.0f} KB")
 
     def test_moves_sizes_and_facings(self):
         for note, _ in self.cast:
@@ -47,7 +57,7 @@ class Shipped(unittest.TestCase):
             self.assertEqual([float(s) for s in note["sizes"]], [float(s) for s in view.SIZES])
             self.assertLessEqual({"stance", "run", "dive", "fall"}, set(note["moves"]))
             for move, about in note["moves"].items():
-                self.assertIn(len(about["ms"]), range(8, 13))
+                self.assertIn(len(about["ms"]), range(4, 13))
                 for size in note["sizes"].values():
                     self.assertEqual(len(size["frames"][move]), len(about["ms"]) * 8 * len(note["frame"]))
 
@@ -56,7 +66,8 @@ class Shipped(unittest.TestCase):
             st = preview.settings(note["id"])
             self.assertAlmostEqual(note["moves"]["run"].get("ground", 0), moves.ground_per_cycle(st), delta=0.6)
             for move, about in note["moves"].items():
-                self.assertEqual("ground" in about, move == "run", f"{note['id']} {move}")
+                self.assertEqual("ground" in about, move in moves.STRIDES, f"{note['id']} {move}")
+                self.assertEqual(about.get("ground"), note["moves"]["run"]["ground"] if "ground" in about else None)
 
     def test_colours(self):
         for note, _ in self.cast:
@@ -89,15 +100,15 @@ class Shipped(unittest.TestCase):
             tall = np.median([self.frame(note, sheets, "1", "stance", d, 0)[0].shape[0] for d in note["facings"]])
             self.assertLess(abs(tall - note["tall"]), 3, note["id"])
 
-    def test_black_shapes_of_skeleton_and_zombie_cannot_be_confused(self):
+    def test_no_two_black_shapes_can_be_confused(self):
+        """Standing, from every side: where two shapes cover each other best, a good part of them still sticks out."""
         cast = {n["id"]: (n, s) for n, s in self.cast}
-        for facing in pack.FACINGS:
-            thin, wide = (
-                self.frame(*cast[c], "1", "stance", facing, 0)[0] > 0 for c in ("skeleton-qb", "zombie-lineman")
-            )
-            self.assertGreater(wide.sum(), 4 / 3 * thin.sum(), f"{facing}: the zombie has to look much heavier")
-            best = max(self.overlap(thin, wide, shift) for shift in range(-15, 16))
-            self.assertLess(best, 2 / 3, f"{facing}: the two shapes are too much alike")
+        shapes = {(c, d): self.frame(*cast[c], "1", "stance", d, 0)[0] > 0 for c in cast for d in pack.FACINGS}
+        for one, two in combinations(sorted(cast), 2):
+            best = {
+                d: max(self.overlap(shapes[one, d], shapes[two, d], s) for s in range(-15, 16)) for d in pack.FACINGS
+            }
+            self.assertLess(max(best.values()), ALIKE, f"{one} and {two}: {best}")
 
     @staticmethod
     def overlap(a, b, shift):

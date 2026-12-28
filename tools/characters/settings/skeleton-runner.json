@@ -26,7 +26,7 @@
     "thigh": 14.2,
     "shin": 14.4,
     "ankle": 3.0,
-    "ball": 3.4,
+    "ball": 4.4,
     "waist": 2.8,
     "neckY": 2.8,
     "neckZ": 15.0,
@@ -46,11 +46,12 @@
     "belly": 5.6,
     "tail": 8.8,
     "knot": [
+      "chest",
       -2.6,
       -3.0,
       14.4
     ],
-    "wind": 52,
+    "wind": 62,
     "hand": 7.0,
     "face": 7.5
   },
@@ -414,17 +415,17 @@
       "type": "bone",
       "upper": [
         10.0,
-        2.0,
-        2.7
+        1.7,
+        2.8
       ],
       "fore": [
         10.4,
-        2.4,
-        3.0,
-        0.4,
-        0.44
+        2.0,
+        3.1,
+        0.3,
+        0.4
       ],
-      "elbow": 2.7,
+      "elbow": 2.9,
       "bands": [
         [
           "fore",
@@ -483,9 +484,9 @@
       ],
       "shin": [
         15.08,
-        2.7,
-        3.3,
-        0.35,
+        2.4,
+        3.5,
+        0.3,
         0.44
       ],
       "knee": [
@@ -608,7 +609,7 @@
     ],
     "extras": [
       {
-        "kind": "scarf",
+        "kind": "cloth",
         "neck": [
           3.8,
           3.8,
@@ -633,16 +634,17 @@
       }
     },
     "run": {
-      "stride": 1.1,
-      "arm": 66,
-      "armOut": 24,
-      "elbow": 100,
+      "stride": 1.2,
+      "arm": 90,
+      "armOut": 34,
+      "elbow": 94,
       "flare": 0,
-      "width": 0.22,
+      "width": 0.21,
       "apart": 0.4,
-      "lean": 21,
-      "sideLean": 4,
-      "ms": 63
+      "lean": 40,
+      "sideLean": 2,
+      "ms": 60,
+      "look": -30
     },
     "celebrate": {
       "spin": 360

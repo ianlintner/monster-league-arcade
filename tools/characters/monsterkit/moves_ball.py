@@ -8,7 +8,7 @@ legs of the run, frame for frame: the game can change between these moves in the
 from __future__ import annotations
 
 from .body import merge
-from .moves import BOOK, LOOPS, STRIDES, stance_pose
+from .moves import BOOK, FROM_RUN, LOOPS, STRIDES, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, pose, turn
 
 HOLD = {"R": "open"}  # the fingers go round the nose of the ball
@@ -114,7 +114,8 @@ def give(style):
         ), "ball": "palm"}, 90, None, OPEN),
         frame(pose(
             body(-0.22, 18, 10, y=0.12), turn(12, 14), turn(-6, jaw=20),
-            hand(0.36, 1.06, -0.12, (0.9, -0.5, -0.9), palm=80), arm(-26, 40, 66), foot(0.46, -0.36, heel=26, turn=22), step
+            hand(0.36, 1.06, -0.12, (0.9, -0.5, -0.9), palm=80), arm(-26, 40, 66),
+            foot(0.46, -0.36, heel=26, turn=22), step
         ), 80, "give", OPEN),
         frame(pose(
             body(-0.22, 20, -4, y=0.04), turn(20, -4), turn(2, -14, jaw=14),
@@ -182,12 +183,16 @@ def catch(style):
 def catchover(style):
     """Over the shoulder at full speed: he looks back and up, the hands make a basket, the ball drops in."""
     run, done = BOOK["run"](style), strides(style)
-    reach = [(0.40, 0.50, -0.10), (0.38, 0.66, 0.16), (0.32, 0.80, 0.36), (0.28, 0.84, 0.42), (0.26, 0.80, 0.34), (0.24, 0.62, -0.10)]
+    reach = (
+        (0.40, 0.50, -0.10), (0.38, 0.66, 0.16), (0.32, 0.80, 0.36),
+        (0.28, 0.84, 0.42), (0.26, 0.80, 0.34), (0.24, 0.62, -0.10),
+    )
     out = []
     for i, (x, y, z) in enumerate(reach):
         back = min(i, 3) / 3 if i < 5 else 0.4  # how far he has turned to look
         p = {k: v for k, v in run[i]["pose"].items() if k != "back"}
-        p["chest"] = {**p["chest"], "lean": p["chest"]["lean"] - 14 * back, "yaw": 0.4 * p["chest"]["yaw"] + 12 * back}
+        chest = p["chest"]
+        p["chest"] = {**chest, "lean": chest["lean"] - 14 * back, "yaw": 0.4 * chest["yaw"] + 12 * back}
         p["head"] = {"lean": -30 * back, "yaw": 128 * back, "jaw": 12 + 14 * back, "up": 0.6}
         for side in "RL":
             p["arm" + side] = hand(x, y, z, (1.0, -0.5, -0.9), palm=80)
@@ -210,3 +215,4 @@ BOOK.update(
 )
 LOOPS.add("carry")
 STRIDES.update({"carry", "take", "stiffarm", "catchover"})
+FROM_RUN.add("breaktackle")
