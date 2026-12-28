@@ -2221,7 +2221,12 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     margin: 0 auto;
   }
   body.gsn-match-live .gsn-canvas-bezel canvas {
-    height: min(calc(100dvh - 34px), calc((100vw - 8px) * 9 / 16));
+    /* Fallback until applyIntegerScale (apps/arcade-hub/src/football.ts) sets
+       the inline height: the field starts below the header + scorebug strip
+       (~118px measured on a 844x390 phone). Reserving 34px here let the canvas
+       bottom sit ~84px below the fold on first paint. 120px keeps the pre-JS
+       fallback inside the viewport and matches the JS-sized field (271px). */
+    height: min(calc(100dvh - 120px), calc((100vw - 8px) * 9 / 16));
     width: auto;
     max-width: 100vw;
   }

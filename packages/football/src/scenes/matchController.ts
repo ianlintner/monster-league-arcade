@@ -170,19 +170,13 @@ function bodyForKind(
     }
     case 'REF_LIQUIDATED': {
       // `bannerFor` prefixes the real play after the ref-kill banner, e.g.
-      // "REF LIQUIDATED! INTERCEPTED! · 5 Yards — Ref Bashing". Classify that
-      // embedded play through the same core with flags off, then append the
-      // flags once at the end; the headline already says the ref went down.
+      // "REF LIQUIDATED! INTERCEPTED! · 5 Yards — Ref Bashing". Classify the
+      // embedded play (already stripped of the flag suffix by `embeddedPlay`)
+      // through the same core with flag appending off, then append the flags
+      // once here; the headline already says the ref went down.
       const play = embeddedPlay(raw, ctx);
       const innerKind = bannerKindForText(play);
-      // Routine plays (a run, a sack, an incompletion) have no ref-specific
-      // branch of their own, so hand NEUTRAL the full original line: it names
-      // the side and keeps the trailing flag text to be replaced by `flags`.
-      const detail =
-        innerKind === 'NEUTRAL'
-          ? bodyForKind('NEUTRAL', raw, ctx, false)
-          : bodyForKind(innerKind, play, ctx, false);
-      return `REF DOWN · ${detail}${flags}`;
+      return `REF DOWN · ${bodyForKind(innerKind, play, ctx, false)}${flags}`;
     }
     case 'PENALTY':
       return raw;
@@ -232,14 +226,12 @@ function bodyForKind(
           ? `PUNT BY ${teamName(r.offense, ctx)}${r.touchback ? ' · TOUCHBACK' : ''}${flags}`
           : raw;
       }
-      // A ref-killed routine play (a run, a sack, an incomplete pass) still
-      // arrives as "REF LIQUIDATED! +4 YARDS · 5 Yards — Ref Bashing". Name the
-      // side and keep the play words; the flag text is appended by the ref
-      // branch (`flags`), which passes `appendFlags` — so don't repeat it.
-      const killed = /^(REF LIQUIDATED|REF BASHING)!?\s/i.test(raw);
-      if (killed) {
-        const words = embeddedPlay(raw, ctx);
-        return ctx && r ? `${teamName(r.offense, ctx)} · ${words}` : raw;
+      // A ref-killed routine play (a run, a sack, an incomplete pass) reaches
+      // here as just its words ("+4 YARDS"); name the side from the committed
+      // result. The `REF DOWN ·` prefix and the flag text are added by the
+      // REF_LIQUIDATED branch that called us.
+      if (r?.refKilled) {
+        return ctx ? `${teamName(r.offense, ctx)} · ${raw}` : raw;
       }
       return raw;
     }

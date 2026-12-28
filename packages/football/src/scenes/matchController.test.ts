@@ -969,41 +969,74 @@ describe('banner detail adds to its headline', () => {
     session.ref.startHunt(by);
   }
 
+  /**
+   * Each row drives a real hunted ref through a real snap and asserts the exact
+   * detail string: the flag text appears exactly once, `REF DOWN ·` prefixes
+   * the body, and the embedded play survives. Kicks set down 4 so the catalog
+   * accepts them.
+   */
   it.each([
     [
       'interception',
       'away',
       'QUICK_SLANTS',
       { complete: false, sacked: false, intercepted: true, yards: 6, refKilled: true },
-      'PICK BY',
+      `REF DOWN · PICK BY ${HOME} · 5 Yards — Ref Bashing`,
     ],
     [
       'turnover on downs',
       'away',
       'INSIDE_GORE_RUN',
       { yards: 1, fumble: false, tackleDamage: 1, refKilled: true },
-      'TAKES OVER ON DOWNS',
+      `REF DOWN · ${HOME} TAKES OVER ON DOWNS · 5 Yards — Ref Bashing`,
     ],
     [
       'lost fumble',
       'away',
       'INSIDE_GORE_RUN',
       { yards: 2, fumble: true, tackleDamage: 1, refKilled: true },
-      'RECOVERS THE FUMBLE',
+      `REF DOWN · ${HOME} RECOVERS THE FUMBLE · 5 Yards — Ref Bashing`,
     ],
     [
       'missed field goal',
       'home',
       'FIELD_GOAL',
       { fieldGoalGood: false, refKilled: true },
-      'NO GOOD',
+      `REF DOWN · FIELD GOAL NO GOOD · ${HOME} MISSES · 5 Yards — Ref Bashing`,
     ],
-    ['punt', 'home', 'PUNT', { refKilled: true }, 'PUNT BY'],
+    [
+      'punt',
+      'home',
+      'PUNT',
+      { refKilled: true },
+      `REF DOWN · PUNT BY ${HOME} · 5 Yards — Ref Bashing`,
+    ],
+    [
+      'routine run',
+      'home',
+      'INSIDE_GORE_RUN',
+      { yards: 4, fumble: false, tackleDamage: 1, refKilled: true },
+      `REF DOWN · ${HOME} · +4 YARDS · 5 Yards — Ref Bashing`,
+    ],
+    [
+      'incomplete pass',
+      'away',
+      'QUICK_SLANTS',
+      { complete: false, sacked: false, intercepted: false, refKilled: true },
+      `REF DOWN · ${AWAY} · INCOMPLETE · 5 Yards — Ref Bashing`,
+    ],
+    [
+      'sack',
+      'away',
+      'QUICK_SLANTS',
+      { sacked: true, yards: -6, refKilled: true },
+      `REF DOWN · ${AWAY} · SACKED! · 5 Yards — Ref Bashing`,
+    ],
   ] as const)(
     'prints a ref-kill flag exactly once on a %s',
-    (label, offense, play, force, phrase) => {
+    (label, offense, play, force, expected) => {
       const session = committed(offense, play);
-      if (label === 'turnover on downs') {
+      if (play === 'FIELD_GOAL' || play === 'PUNT' || label === 'turnover on downs') {
         session.down = 4;
         session.yardsToGo = 30;
       }
@@ -1012,13 +1045,43 @@ describe('banner detail adds to its headline', () => {
       expect(result.refKilled).toBe(true);
       expect(result.penalties.length).toBeGreaterThan(0);
       const flag = result.penalties[0]!.text;
+      expect(flag).toBe('5 Yards — Ref Bashing');
       const detail = detailForKind(bannerKindForText(result.banner), result.banner, session);
-      expect(detail).toContain('REF DOWN');
-      expect(detail).toContain(phrase);
+      expect(detail).toBe(expected);
       expect(occurrences(detail, flag), detail).toBe(1);
-      expect(detail).toContain(flag);
     },
   );
+
+  it('names the side on a ref-killed routine run when the flag is half-distance', () => {
+    // A flag at half the distance to the goal (los = 0) still has appliedYards
+    // > 0, and the banner still must name the side.
+    const session = committed('home');
+    session.los = 0;
+    huntAndKill(session, 'home');
+    const result = session.snap({
+      force: { yards: 4, fumble: false, tackleDamage: 1, refKilled: true },
+    });
+    expect(result.refKilled).toBe(true);
+    expect(result.penalties[0]!.text).toBe('5 Yards — Ref Bashing');
+    const detail = detailForKind('REF_LIQUIDATED', result.banner, session);
+    expect(detail).toBe(`REF DOWN · ${HOME} · +4 YARDS · 5 Yards — Ref Bashing`);
+    expect(occurrences(detail, result.penalties[0]!.text), detail).toBe(1);
+  });
+
+  it('does not repeat the flag when the ref is also bribed (two-flag ref-kill)', () => {
+    const session = committed('home', 'FIELD_GOAL');
+    session.down = 4;
+    session.yardsToGo = 30;
+    huntAndKill(session, 'home');
+    session.ref.bribe('away');
+    const result = session.snap({ force: { fieldGoalGood: false, refKilled: true } });
+    expect(result.refKilled).toBe(true);
+    const detail = detailForKind('REF_LIQUIDATED', result.banner, session);
+    expect(detail).toBe(`REF DOWN · FIELD GOAL NO GOOD · ${HOME} MISSES · 5 Yards — Ref Bashing`);
+    for (const p of result.penalties) {
+      expect(occurrences(detail, p.text)).toBeLessThanOrEqual(1);
+    }
+  });
 
   it('names the play on a ref-killed routine run without repeating the flag', () => {
     const session = committed('home');
@@ -1042,9 +1105,8 @@ describe('banner detail adds to its headline', () => {
     expect(result.penalties[0]!.appliedYards).toBe(0);
     expect(result.banner).toBe('TOUCHDOWN!');
     const detail = detailForKind('TOUCHDOWN', result.banner, session);
-    expect(detail).toContain('DECLINED');
-    expect(detail).toContain(result.penalties[0]!.text);
-    expect(detail).toMatch(/SCORES · \d+-\d+ · /);
+    expect(detail).toBe(`${HOME} SCORES · 6-0 · ${result.penalties[0]!.text} (DECLINED)`);
+    expect(occurrences(detail, 'DECLINED')).toBe(1);
   });
 
   it('marks a flag declined on a scored field goal and a safety (ref kill)', () => {
@@ -1054,7 +1116,7 @@ describe('banner detail adds to its headline', () => {
     expect(made.fieldGoalGood).toBe(true);
     expect(made.penalties[0]!.appliedYards).toBe(0);
     const fgDetail = detailForKind('NEUTRAL', made.banner, fg);
-    expect(fgDetail).toContain('DECLINED');
+    expect(fgDetail).toBe(`FIELD GOAL BY ${HOME} · 3-0 · ${made.penalties[0]!.text} (DECLINED)`);
     expect(occurrences(fgDetail, made.penalties[0]!.text)).toBe(1);
 
     const sf = committed('home');

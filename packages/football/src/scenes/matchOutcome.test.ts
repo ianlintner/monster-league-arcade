@@ -176,9 +176,8 @@ describe('showBanner renders an informative broadcast banner', () => {
     const s = runtime(session);
     showBanner(s, result.banner);
     const body = document.querySelector('.gsn-banner__body')?.textContent ?? '';
-    expect(body).toContain('BONEYARD REAPERS SCORES');
-    expect(body).toContain('DECLINED');
-    expect(body).not.toMatch(/ · 5 Yards — .*\(DECLINED\).*\(DECLINED\)/);
+    expect(body).toBe(`BONEYARD REAPERS SCORES · 6-0 · ${result.penalties[0]!.text} (DECLINED)`);
+    expect(body.split(result.penalties[0]!.text).length - 1).toBe(1);
   });
 
   it('renders a ref-killed routine run with the side and one flag', () => {
