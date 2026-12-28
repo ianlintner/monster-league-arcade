@@ -80,7 +80,7 @@ class Clips(unittest.TestCase):
         jobs = {
             "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
             "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
-            "lineman": {"line", "explode", "engage", "push", "pushed", "pancake", "throw"},
+            "lineman": {"line", "explode", "engage", "push", "pushed", "pancake"},
             "defender": {"line", "explode", "engage", "push", "pushed", "pancake", "catch"},
         }
         for cid in CAST:

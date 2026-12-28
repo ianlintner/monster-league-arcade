@@ -212,6 +212,25 @@ RUNNER = {  # hands on his knees, weight on his toes, eyes up: he only waits for
     "back": {"head": {"up": 2.0}},
     "other": {"pelvis": {"yaw": 12}, "chest": {"yaw": 8}, "footR": {"y": 0.30}, "footL": {"y": -0.30}},
 }
+SPRINTER = {  # one foot back, one hand out in front: the whistle has not gone yet, and he is already leaving
+    "pelvis": {"z": -0.20, "lean": 20, "yaw": -10, "y": -0.04},
+    "chest": {"lean": 16, "yaw": -11, "roll": -4},
+    "head": {"lean": -8, "yaw": 4, "jaw": 20, "fwd": 0.8},
+    "armR": {"reach": [0.92, -0.42, -0.42], "poleX": 0.9, "poleY": -1.0, "poleZ": 0.3},
+    "armL": {"reach": [0.74, 0.80, -0.22], "poleX": 0.9, "poleY": -0.4, "poleZ": -0.9, "palm": 30},
+    "footR": {"x": 0.52, "y": -0.36, "heel": 36, "turn": 22, "knee": 34},
+    "footL": {"x": 0.54, "y": 0.26, "turn": 18, "knee": 34},
+    "pads": {},
+    "side": {
+        "footR": {"x": -0.30, "y": -0.24, "turn": -12, "knee": -16},
+        "footL": {"x": -0.30, "y": 0.26, "turn": -10, "knee": -14},
+        "armR": {"reach": [-0.50, -0.30, 0.20]},
+        "armL": {"reach": [-0.30, 0.16, 0.24]},
+    },
+    "front": {"pelvis": {"lean": -8}, "chest": {"lean": -8}, "head": {"lean": -4, "up": 1.0}},
+    "back": {"head": {"up": 1.6}},
+    "other": {"pelvis": {"yaw": 14}, "chest": {"yaw": 12}, "footR": {"y": 0.60}, "footL": {"y": -0.60}},
+}
 WALL = {  # drawn up to his full height, claws spread as high as his head: nobody gets past him
     "pelvis": {"z": -0.17, "lean": 12, "yaw": -6, "y": -0.08, "roll": 2},
     "chest": {"lean": 16, "yaw": -5, "roll": -3},
@@ -231,8 +250,15 @@ WALL = {  # drawn up to his full height, claws spread as high as his head: nobod
     "back": {"head": {"up": 1.6}},
     "other": {"pelvis": {"yaw": 14}, "chest": {"yaw": 10}, "footR": {"y": -0.36}, "footL": {"y": 0.36}},
 }
-STANCES = {"passer": PASSER, "lineman": LINEMAN, "hunter": HUNTER, "runner": RUNNER, "wall": WALL}
-SCAN = [-1.0, -1.0, -0.7, 0.1, 0.8, 1.0, 0.7, -0.4]  # where the eyes go while standing, from right to left
+STANCES = {
+    "passer": PASSER,
+    "lineman": LINEMAN,
+    "hunter": HUNTER,
+    "runner": RUNNER,
+    "sprinter": SPRINTER,
+    "wall": WALL,
+}
+SCAN = [-1.0, -0.8, 0.0, 0.8, 1.0]  # where the eyes go while he breathes out, from right to left
 
 
 def stance_pose(style):
@@ -240,16 +266,16 @@ def stance_pose(style):
 
 
 def stance(style):
-    """Eight frames of heavy breathing. The chest rises first, the pads follow, the head looks about."""
+    """Eight frames of heavy breathing: down, and the same five pictures back up. The head looks about."""
     base = stance_pose(style)
-    depth, look, n = style.get("breath", 1.0), style.get("scan", 24), len(SCAN)
+    depth, look, n = style.get("breath", 1.0), style.get("scan", 24), len(SCAN) - 1
     over = style.get("overShoulder", 0)  # seen from behind he looks this much further round, so that we see his face
     out = []
-    for i in range(n):
-        a = 0.5 - 0.5 * np.cos(2 * np.pi * i / n)
-        late = 0.5 - 0.5 * np.cos(2 * np.pi * (i - 1.3) / n)
+    for i in range(n + 1):
+        a = 0.5 - 0.5 * np.cos(np.pi * i / n)
+        late = 0.5 - 0.5 * np.cos(np.pi * max(i - 0.7, 0) / (n - 0.7))  # the pads follow the chest
         up = {
-            "pelvis": {"z": base["pelvis"]["z"] - 0.055 * a * depth, "x": 0.03 * _wave(i, n) * depth},
+            "pelvis": {"z": base["pelvis"]["z"] - 0.055 * a * depth, "x": 0.03 * (2 * a - 1) * depth},
             "chest": {"lean": base["chest"]["lean"] + 2.0 * a * depth},
             "head": {
                 "yaw": base["head"].get("yaw", 0) + look * SCAN[i],
@@ -257,10 +283,10 @@ def stance(style):
             },
             "pads": {"flap": 4 * late * depth, "lift": 0.5 * late * depth},
             "back": {"head": {**base.get("back", {}).get("head", {}), "yaw": over * SCAN[i]}},
-            "tail": [66, 14, 2 * np.pi * i / n],
+            "tail": [66, 16, np.pi * (i / n - 0.5)],
         }
         out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130), "hands": style.get("hands")})
-    return out
+    return out + out[-2:0:-1]
 
 
 MOVES = ["stance", "run", "throw", "dive", "fall", "getup", "celebrate"]
@@ -268,6 +294,7 @@ LOOPS = {"stance", "run", "celebrate"}
 STRIDES = {"run"}  # moves that cover ground step by step, all with the legs of the run
 FROM_RUN = set()  # moves that start or end in it
 FLAT = set()  # moves that end or begin on the ground: a sheet shows them from four sides, see ``pack``
+SHOW = {"celebrate"}  # moves played to the camera: a sheet shows them from three sides
 BOOK = {"stance": stance, "run": run}  # the other files with moves add the rest, see ``learn``
 
 

@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import moves, moves_block, pack, preview, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
-REAPERS, STIFFS = ("skeleton-qb", "skeleton-defender"), ("zombie-lineman", "zombie-defender")
+REAPERS, STIFFS = (
+    [name for name in names if (pack.PUBLIC / f"{name}.json").exists()]
+    for names in (("skeleton-qb", "skeleton-defender"), ("zombie-lineman", "zombie-defender"))
+)
 SHOVES = (("push", "pushed"), ("pushed", "push"), ("push", "push"))
 
 

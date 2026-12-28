@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from .body import merge
-from .moves import BOOK, LOOPS, stance_pose
+from .moves import BOOK, FLAT, LOOPS, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, touch, turn
 
 # Pixels at full size, unless it says something else.
@@ -107,7 +107,6 @@ def explode(style):
             foot(0.54, 0.20), foot(0.48, 0.10, 0.18, toe=-14)
         )), 50, None, OPEN),
         frame(lock(style, -0.14, 22, 6, -20, (0.04, 0.06), (0.10, 0.36), pads={"lift": 1.4, "flap": 8}), 80, "contact"),
-        frame(lock(style, -0.19, 22, 10, -12, (-0.02, 0.24), (-0.10, 0.10)), 80),
         frame(locked(style, 0), 80),
     ]
 
@@ -165,7 +164,6 @@ def engage(style):
             lock(style, -0.13, 10, 4, -26, (0.14, 0.0), (-0.38, 0.5), {"lift": 1.0, "flap": 5}, 32, near=NEAR - 1.5), 70
         ),
         frame(lock(style, -0.20, 18, 8, -16, (0.06, 0.0), (-0.38, 0.5), {"lift": -0.6}), 80),
-        frame(lock(style, -0.23, 20, 8, -14, (-0.06, 0.1), (-0.34, 0.5)), 80),
         frame(lock(style, -0.20, 20, 9, -14, (0.02, 0.1), (-0.40, 0.7)), 80),
         frame(locked(style, 0), 80),
     ]
@@ -251,3 +249,4 @@ def pancake(style):
 
 BOOK.update(line=line, explode=explode, engage=engage, push=push, pushed=pushed, pancake=pancake)
 LOOPS.update({"line", "push", "pushed"})
+FLAT.add("pancake")

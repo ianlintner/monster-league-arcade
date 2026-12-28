@@ -20,6 +20,7 @@ from . import facts, moves, moves_block, preview, scene, view
 FACINGS = view.ROUND
 FRAME = ["x", "y", "width", "height", "footX", "footY", "ballX", "ballY", "ballInFront"]  # numbers per frame
 ASLANT = {"NE": "E", "SE": "E", "SW": "W", "NW": "W"}  # who goes down at an angle is seen from his side
+TO_US = {"N": "S", "NE": "SE", "E": "SE", "W": "SW", "NW": "SW"}  # who celebrates turns to the camera
 LEVELS = {0, 36, 73, 109, 146, 182, 219, 255}
 PUBLIC = preview.ROOT.parent.parent / "public" / "assets" / "characters"
 
@@ -171,11 +172,16 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
     return note
 
 
+def side_of(move, facing):
+    """The side a move is shown from. This saves a quarter of all pictures, and a man on the ground reads best so."""
+    sides = ASLANT if move in moves.FLAT else TO_US if move in moves.SHOW else {}
+    return sides.get(facing, facing)
+
+
 def write_size(path, cid, st, names, size):
     """The sheet of one drawn size. Returns the numbers of its frames: facing by facing, frame by frame, in one row.
 
-    Who goes down or gets up at an angle is shown from his side. That is a fifth of all pictures less, and a man on
-    the ground reads best from there. As soon as he stands, he looks where he looked before.
+    A frame that another move has anyway, like the stance at the end of getting up, is taken from its own side.
     """
     flat, keys, held, known = [], [], [], set()
     for move in names:
@@ -184,8 +190,8 @@ def write_size(path, cid, st, names, size):
         for d, facing in enumerate(FACINGS):
             for f, shot in enumerate(moves.clip(move, st)):
                 side, picture = facing, trim(a[f, d], meta["cell"]["anchor"])
-                if move in moves.FLAT and facing in ASLANT and picture[0].tobytes() not in known:
-                    side = ASLANT[facing]
+                if side_of(move, facing) != facing and picture[0].tobytes() not in known:
+                    side = side_of(move, facing)
                     picture = trim(a[f, FACINGS.index(side)], meta["cell"]["anchor"])
                 known.add(picture[0].tobytes())
                 flat.append(picture)

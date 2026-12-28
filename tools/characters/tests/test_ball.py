@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import facts, moves, pack, preview, scene, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
-CAST = ("skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender")
+CAST = tuple(sorted(path.stem for path in pack.PUBLIC.glob("*.json")))
 PARTS = ["none", "jersey", "helmet", "fistR"]
 JERSEY, HELMET, FIST = 1, 2, 3
 
@@ -39,7 +39,15 @@ class Exported(unittest.TestCase):
                 rows = np.array(note["sizes"][f"{size:g}"]["frames"][move]).reshape(8, -1, wide)
                 for f, shot in enumerate(moves.clip(move, st)):
                     for d, facing in enumerate(note["facings"]):
-                        yield st, size, move, f, shot["pose"], facing, rows[d, f][note["frame"].index("ballX") :]
+                        ball = rows[d, f][note["frame"].index("ballX") :]
+                        yield st, size, move, f, shot["pose"], self.shown_from(note, rows[:, f], move, facing), ball
+
+    @staticmethod
+    def shown_from(note, pictures, move, facing):
+        """The side this picture shows. A sheet has some moves from fewer sides, see ``pack.side_of``."""
+        other = pack.side_of(move, facing)
+        mine, its = (pictures[note["facings"].index(side)][:4] for side in (facing, other))
+        return other if (mine == its).all() else facing
 
     def test_the_ball_rides_on_the_hand_as_it_is_drawn(self):
         for cid in CAST:
