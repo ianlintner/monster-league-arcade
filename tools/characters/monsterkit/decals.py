@@ -174,12 +174,11 @@ class Marker:
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
 
-        A column of vertebrae runs down the middle, three pixels wide and the brightest thing on the back; from the
-        front it is the breastbone. Ribs fall away from it, lit on the left: a bright row, a shaded row, a gap, or
-        on small drawings a row and a gap. Rows count from the chest's own pixel, so the pattern rides along and
-        never crawls.
+        A thin, unbroken spine runs down the middle, the brightest thing on the back; from the front it is the
+        breastbone. Many fine ribs fall away from it, lit on the left: a row of bone, a row of dark. Rows count from
+        the chest's own pixel, so the pattern rides along and never crawls.
         """
-        column = ((4, 4, 3), (4, 4, 2), (2, 3, 0)) if self.size > d.get("thin", 0.7) else ((4, 4, 2), (2, 3, 0))
+        column = ((3, 4, 3), (2, 4, 1))
         pitch = len(column)
         on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
         other = (self.out > 0) & ~on
@@ -207,7 +206,7 @@ class Marker:
                 elif near[y, x] or beat == pitch - 1 or not (inside or far == 1):
                     tone = -9
                 else:
-                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1) - 2 * beat
+                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)
                 self.out[y, x] = tones.PIT if tone < 0 else bone[max(tone - dim, 0)]
 
 

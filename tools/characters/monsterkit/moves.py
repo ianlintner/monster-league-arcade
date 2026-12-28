@@ -127,19 +127,19 @@ PASSER = {  # low and wide, the ball cocked above the shoulder, the other hand r
     "pelvis": {"z": -0.28, "x": 0.03, "lean": 12, "yaw": -14, "roll": 3, "y": -0.02},
     "chest": {"lean": 14, "yaw": -10, "roll": -8},
     "head": {"lean": 0, "yaw": -12, "jaw": 16},
-    "armR": {"reach": [0.96, 0.12, 0.02], "poleX": 0.25, "poleY": -0.5, "poleZ": -1.0, "palm": 40},
-    "armL": {"reach": [0.98, 0.42, -0.36], "poleX": 1.2, "poleY": -0.7, "poleZ": -0.5, "palm": 40},
+    "armR": {"reach": [1.02, 0.12, 0.04], "poleX": 0.25, "poleY": -0.5, "poleZ": -1.0, "palm": 40},
+    "armL": {"reach": [0.96, 0.46, -0.30], "poleX": 0.9, "poleY": -0.7, "poleZ": -0.9, "palm": 40},
     "footR": {"x": 0.70, "y": -0.16, "turn": 30, "knee": 34},
     "footL": {"x": 0.76, "y": 0.04, "turn": 30, "knee": 34},
     "pads": {},
     "side": {
         "footR": {"x": -0.42, "y": -0.30, "turn": -14, "knee": -14},
         "footL": {"x": -0.46, "y": 0.34, "turn": -8, "knee": -6},
-        "armR": {"reach": [-0.34, 0.10, 0.16]},
-        "armL": {"reach": [-0.30, 0.24, 0.16]},
+        "armR": {"reach": [-0.50, -0.62, 0.40]},
+        "armL": {"reach": [-0.36, 0.44, 0.34]},
     },
-    "front": {"pelvis": {"lean": -7}, "chest": {"lean": -8}, "head": {"lean": -8, "yaw": 46}},
-    "back": {"head": {"up": 2.0}},
+    "front": {"pelvis": {"lean": -7}, "chest": {"lean": -8}, "head": {"lean": -8}},
+    "back": {"head": {"up": 3.8}},
     "other": {  # the same stance with the other foot in front
         "pelvis": {"yaw": 20},
         "chest": {"yaw": 14, "roll": -4},
@@ -159,8 +159,8 @@ LINEMAN = {  # weight low and forward, head sunk between the pads, claws open an
     "side": {
         "footR": {"x": -0.38, "y": -0.28, "turn": -14},
         "footL": {"x": -0.38, "y": 0.30, "turn": -12},
-        "armR": {"reach": [-0.20, 0.34, 0.16]},
-        "armL": {"reach": [-0.20, 0.18, 0.24]},
+        "armR": {"reach": [-0.20, 0.30, 0.44]},
+        "armL": {"reach": [-0.20, 0.24, 0.40]},
     },
     "front": {"pelvis": {"lean": -10}, "chest": {"lean": -14}, "head": {"lean": -8, "up": 1.2, "fwd": -1.0}},
     "other": {
@@ -184,6 +184,7 @@ def stance(style):
     """Eight frames of heavy breathing. The chest rises first, the pads follow, the head looks about."""
     base = stance_pose(style)
     depth, look, n = style.get("breath", 1.0), style.get("scan", 24), len(SCAN)
+    over = style.get("overShoulder", 0)  # seen from behind he looks this much further round, so that we see his face
     out = []
     for i in range(n):
         a = 0.5 - 0.5 * np.cos(2 * np.pi * i / n)
@@ -196,6 +197,7 @@ def stance(style):
                 "jaw": base["head"].get("jaw", 0) + 5 * late * depth,
             },
             "pads": {"flap": 4 * late * depth, "lift": 0.5 * late * depth},
+            "back": {"head": {**base.get("back", {}).get("head", {}), "yaw": over * SCAN[i]}},
         }
         out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130), "hands": style.get("hands")})
     return out

@@ -137,7 +137,7 @@ def legs(k, name, s):
     """Pants to the knee, then bone or bare shin."""
     thigh = loft(k["thighRings"], k["label"], 84, 8)
     if k.get("stripe"):
-        thigh.paint("trim", lambda x, y, z: (s * x > 0) & (np.abs(y - k.get("stripeY", 0)) < k["stripe"]))
+        thigh.paint("trim", lambda x, y, z: (s * x > 0) & (np.abs(np.abs(y) - k.get("stripeY", 0)) < k["stripe"]))
     for f in k.get("folds", []):
         z0, slope, width = f
         thigh.paint("fold", lambda x, y, z: np.abs(z - z0 - slope * np.abs(x)) < width)
