@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountHockeyOverlay } from './hockeyScreens';
 import type { HockeyOverlayHandle } from './hockeyScreens';
+import { howToList, resultCard } from './hockeyPanels';
 
 /**
  * The overlay listens for keys on the window in the capture phase, so it can
@@ -311,5 +312,80 @@ describe('hockey overlay keyboard navigation', () => {
     const text = host.querySelector('[data-testid="hockey-howto"]')!.textContent!;
     expect(text).not.toMatch(/stranger/i);
     expect(text).toMatch(/shootout/i);
+  });
+});
+
+/**
+ * The zombie franchise was renamed; no hockey screen may still show the old
+ * name, in any letter case. The football suite owns the shared registry and the
+ * football pages; hockey's own screens are checked here, inside the package.
+ */
+describe('hockey screens show the renamed team', () => {
+  const RETIRED = /deadskin/i;
+  let host: HTMLElement;
+  let overlay: HockeyOverlayHandle;
+
+  /** Every visible string under `root`: text nodes, attributes that name things. */
+  function visibleStrings(root: Element): string[] {
+    const strings: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) strings.push(walker.currentNode.textContent ?? '');
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      for (const attr of ['aria-label', 'title', 'alt']) {
+        const value = node.getAttribute(attr);
+        if (value) strings.push(value);
+      }
+    }
+    return strings;
+  }
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    host = document.createElement('div');
+    document.body.append(host);
+    overlay = mountHockeyOverlay({ host, onFaceoff: () => undefined });
+  });
+
+  afterEach(() => {
+    overlay.close();
+    document.body.replaceChildren();
+  });
+
+  it('names the team Fester Valley Stiffs on the setup screen and in results', () => {
+    overlay.showSetup();
+    const setup = host.querySelector('[data-testid="hockey-row-away"]')!;
+    expect(setup.textContent).toContain('Fester Valley Stiffs');
+    expect(visibleStrings(host).join(' ')).not.toMatch(RETIRED);
+
+    overlay.showResults({
+      home: 2,
+      away: 1,
+      winner: 'away' as const,
+      reason: 'SCORE',
+      shootout: null,
+      homeName: 'Boneyard Reapers',
+      awayName: 'Fester Valley Stiffs',
+      players: 1 as const,
+    });
+    const card = host.querySelector('[data-testid="hockey-result"]')!;
+    expect(card.textContent).toContain('FESTER VALLEY STIFFS WIN!');
+    expect(card.textContent).toContain('Fester Valley Stiffs');
+    expect(visibleStrings(host).join(' ')).not.toMatch(RETIRED);
+  });
+
+  it('names the team Fester Valley Stiffs on the results panels', () => {
+    const card = resultCard({
+      home: 2,
+      away: 1,
+      winner: 'home' as const,
+      reason: 'SCORE',
+      shootout: null,
+      homeName: 'Boneyard Reapers',
+      awayName: 'Fester Valley Stiffs',
+      players: 1 as const,
+    });
+    expect(card.textContent).toContain('Fester Valley Stiffs');
+    expect(visibleStrings(card).join(' ')).not.toMatch(RETIRED);
+    expect(visibleStrings(howToList()).join(' ')).not.toMatch(RETIRED);
   });
 });
