@@ -211,9 +211,9 @@ for (const { name, use } of DEVICES) {
         const finger = new Touch(await page.context().newCDPSession(page));
         const holds = touches && sport === 'hockey';
         if (holds) {
-          // Impatient: this thumb is on the pad while the pad goes away.
-          const { x, y, width, height } = (await page.getByTestId('touch-left').boundingBox())!;
-          await finger.put(1, { x: x + width / 2, y: y + height / 2 });
+          // Impatient: this thumb lies where the stick will be while the picture goes away.
+          const { height } = page.viewportSize()!;
+          await finger.put(1, { x: 70, y: height - 70 });
         }
         await giveUp();
         await ordinaryLook(page);
