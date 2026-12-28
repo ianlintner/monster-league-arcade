@@ -30,13 +30,17 @@ describe('dirty tricks in a match', () => {
   });
 
   it('say that they fizzled, and are used up all the same', () => {
-    const seat = new Seat();
-    seat.huddle();
-    seat.trick('Pumpkin Bomb Pass');
-    seat.run(1);
-    expect(seat.play('Inside Gore Run').fizzled).toEqual(['PUMPKIN_BOMB_PASS']);
-    expect(seat.said).toContain('Fizzled! Pumpkin Bomb Pass: Not On This Play.');
-    if (seat.m.session.possession !== 'home') return;
+    // the first match in which our side still has the ball after it, however the game is balanced
+    let seat!: Seat;
+    for (let seed = 1; seed <= 40; seed++) {
+      seat = new Seat({ seed });
+      seat.huddle();
+      seat.trick('Pumpkin Bomb Pass');
+      seat.run(1);
+      expect(seat.play('Inside Gore Run').fizzled).toEqual(['PUMPKIN_BOMB_PASS']);
+      expect(seat.said).toContain('Fizzled! Pumpkin Bomb Pass: Not On This Play.');
+      if (seat.m.session.possession === 'home') break;
+    }
     seat.push(0, 1);
     expect(seat.words).toContain('Pumpkin Bomb Pass, already used');
   });
@@ -177,6 +181,7 @@ describe('numbers in a match', () => {
           plays
             .filter((r) => r.offense === team && kinds.includes(r.kind))
             .reduce((n, r) => n + r.yards, 0);
+        // the play that ends a match early has a name of its own; labStats.test.ts counts that one
         if (m.session.endReason !== 'FORFEIT_BY_CARNAGE') {
           expect(by.RUSHING![team], `${seed}`).toBe(Math.round(sum('RUN')));
           expect(by.PASSING![team], `${seed}`).toBe(Math.round(sum('PASS_COMPLETE', 'SACK')));
