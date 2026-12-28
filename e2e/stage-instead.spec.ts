@@ -17,6 +17,7 @@ import {
 } from './hockey-page';
 
 type Failure = 'fails' | 'never comes';
+/** The slice of football's debug handle that is read here. */
 type FootballWindow = Window & {
   __mlf?: { setup(): object; mode: string; session: { score: { home: number } } };
 };
