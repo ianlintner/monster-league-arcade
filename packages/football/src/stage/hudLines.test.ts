@@ -61,7 +61,11 @@ describe('the headline', () => {
     ['+12 YARDS', '+12 YARDS', undefined],
     ['EXTRA POINT GOOD! +1', 'EXTRA POINT GOOD!', '+1'],
     ['SACKED! · 5 Yards — Excessive Whining!', 'SACKED!', '5 Yards — Excessive Whining!'],
-    ['REF LIQUIDATED! 5 Yards — Ref Bashing', 'REF LIQUIDATED!', '5 Yards — Ref Bashing'],
+    [
+      'REF LIQUIDATED! INTERCEPTED! · 5 Yards — Ref Bashing',
+      'REF LIQUIDATED!',
+      'INTERCEPTED! · 5 Yards — Ref Bashing',
+    ],
     [
       '+4 YARDS · 5 Yards — Ref Bashing · 10 Yards — Unsportsmanlike Pulse!',
       '+4 YARDS',
