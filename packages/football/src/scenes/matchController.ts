@@ -7,14 +7,14 @@
  * The frame-by-frame sim loop (matchSim), outcome commit/banner (matchOutcome)
  * and this state machine together replace the former scene methods.
  */
-import type { GameSession, HazardHit, NastyKind, TeamId } from '../sim/index';
+import type { GameSession, HazardHit, NastyKind, PlayResult, TeamId } from '../sim/index';
 import { getOffensePlay } from '../sim/index';
+import { FACTIONS, type ArcadeButton, type InputSnapshot } from '@monster-league/shared-core';
 import { buildLivePlayInput } from '../field/fieldMapper';
-import type { ArcadeButton, InputSnapshot } from '@monster-league/shared-core';
 import { LivePlay, type LivePlayResult } from '../field/LivePlay';
 import type { HazardManager } from '../field/HazardManager';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
-import type { BannerKind } from '../ui/hud';
+import { bannerKindForText, type BannerKind } from '../ui/hud';
 import type { BowlHandoff } from '../modes/bowlHandoff';
 import type { ActorAnimation, ActorPresentationState } from './spriteRenderer';
 import { INITIAL_SHAKE, type CameraShake } from './cameraRig';
@@ -54,14 +54,161 @@ export const FOURTH_DOWN_CATALOG: ReadonlyArray<{ id: string; label: string; kin
 ];
 export const DEFAULT_DEFENSE = 'BONE_CRUSH_BASE';
 
-/** Banner body line for a classified broadcast banner. */
-export function detailForKind(kind: BannerKind, raw: string): string {
+/** Play-over context used to write a detail line that adds to the headline. */
+export type BannerContext = Pick<GameSession, 'score' | 'possession' | 'lastResult' | 'cfg'>;
+
+function teamName(team: TeamId, ctx: BannerContext | undefined): string {
+  if (!ctx) return team.toUpperCase();
+  const faction = team === 'home' ? ctx.cfg.homeFaction : ctx.cfg.awayFaction;
+  return (
+    FACTIONS.find((f) => f.id.toLowerCase() === faction.toLowerCase())?.name.toUpperCase() ??
+    faction.toUpperCase()
+  );
+}
+
+/**
+ * The committed play result this banner is actually about, or `undefined`.
+ *
+ * `session.lastResult` survives after the play is over (through the extra-point
+ * decision and the quarter-break wind-down). Reading it for *any* banner would
+ * print the previous play's detail on a `HALF TIME` / `END OF Q*` line, a PAT
+ * banner, or the `INCOMPLETE` fallback, and would let `detailForKind` rewrite
+ * arbitrary literal text. `GameSession.bannerFor` writes `lastResult.banner`
+ * into the banner for exactly that play, so tying on it is both necessary and
+ * sufficient: any banner that does not carry the committed result's own
+ * headline is not about that result.
+ */
+function resultFor(raw: string, ctx: BannerContext | undefined): PlayResult | undefined {
+  const r = ctx?.lastResult;
+  if (!r) return undefined;
+  return raw === r.banner ? r : undefined;
+}
+
+/**
+ * Flags to show in the banner body, formatted for appending after a ` · `.
+ *
+ * `GameSession.finishPlay` assesses flags on a scoring play as `appliedYards = 0`
+ * ("they are declined on scoring plays") and leaves them out of the headline. A
+ * zero applied yardage is only "declined" when the play actually scored; a
+ * non-scoring play can also apply 0 yards (half the distance at the goal line),
+ * and that flag was assessed. Returns '' when there is nothing to say.
+ */
+function flagsFor(r: PlayResult | undefined): string {
+  const list = r?.penalties ?? [];
+  if (list.length === 0) return '';
+  const declined = r!.touchdown || r!.safety || r!.fieldGoalGood;
+  const parts = list.map((p) =>
+    declined && p.appliedYards === 0 ? `${p.text} (DECLINED)` : p.text,
+  );
+  return ` · ${parts.join(' · ')}`;
+}
+
+/**
+ * The play words inside a ref-kill headline, without its prefix or trailing
+ * flag text.
+ *
+ * `bannerFor` joins every flag's `text` with ' · ' and appends the whole list to
+ * the headline, e.g. `REF LIQUIDATED! +4 YARDS · 5 Yards — Ref Bashing · 10
+ * Yards — Holding`. Strip that exact tail (each flag longest-first, and
+ * strip repeatedly: two flags can share a suffix, e.g. "5 Yards — Ref Bashing"
+ * inside "15 Yards — Ref Bashing") rather than splitting on every ' · ': a
+ * play's own words (e.g. "PUNT — TOUCHBACK") must survive.
+ */
+function embeddedPlay(raw: string, r: PlayResult | undefined): string {
+  let body = raw.replace(/^(REF LIQUIDATED|REF BASHING)!?\s*/i, '').trim();
+  const texts = (r?.penalties ?? []).map((p) => p.text).sort((a, b) => b.length - a.length);
+  let stripped = true;
+  while (stripped) {
+    stripped = false;
+    for (const text of texts) {
+      const marked = ` · ${text}`;
+      if (body.endsWith(marked)) {
+        body = body.slice(0, -marked.length).trim();
+        stripped = true;
+        break;
+      }
+    }
+  }
+  return body;
+}
+
+/**
+ * Banner body line for a classified broadcast banner. It must add information
+ * the headline does not already say — repeating `TOUCHDOWN! TOUCHDOWN!` (or
+ * `INTERCEPTED! INTERCEPTED!`) reads like a broken ticker — while never dropping
+ * the event itself: the control bar is hidden while a banner is up, so the body
+ * is the only place a player can read `FIELD GOAL`, the penalty, or the pick.
+ *
+ * Classification uses the committed result only when *this* banner is that
+ * result's own headline (`resultFor`), not the raw headline (a ref kill or a
+ * penalty prefixes it) and not `session.possession` alone (post-snap possession
+ * is the recovering/intercepting side, not the throwing offense).
+ * `scoringTeam` is authoritative for scores. Any other banner — a period break,
+ * a PAT result, a literal fallback line — is returned as written.
+ *
+ * Flags are appended exactly once, by the call that owns the final line: a
+ * `REF_LIQUIDATED` headline is classified through the same core with its own
+ * flag appending turned off, so the ref-kill branch adds them once at the end.
+ */
+export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext): string {
+  // Only the banner that *is* the committed result may read that result's
+  // fields. Period/PAT/literal banners carry no tie and are returned as given
+  // (the HALFTIME / QUARTER_END / PENALTY branches never consult `r`).
+  return bodyForKind(kind, raw, resultFor(raw, ctx), ctx, true);
+}
+
+function bodyForKind(
+  kind: BannerKind,
+  raw: string,
+  r: PlayResult | undefined,
+  ctx: BannerContext | undefined,
+  appendFlags: boolean,
+): string {
+  const score = ctx ? ` · ${ctx.score.home}-${ctx.score.away}` : '';
+  const flags = appendFlags ? flagsFor(r) : '';
   switch (kind) {
-    case 'TOUCHDOWN':
-    case 'TURNOVER':
-    case 'FUMBLE':
+    case 'TOUCHDOWN': {
+      const scorer = r?.scoringTeam;
+      if (!scorer) return `${raw.replace(/^TOUCHDOWN!?\s*/i, '').trim() || 'SIX POINTS!'}`;
+      return ctx
+        ? `${teamName(scorer, ctx)} SCORES${score}${flags}`
+        : `${scorer.toUpperCase()} SCORES`;
+    }
+    case 'TURNOVER': {
+      if (!r || !ctx) return 'TURNOVER';
+      // The intercepting defender made the pick even when a Pumpkin Bomb blast
+      // kills them and the offense recovers the loose ball (`turnover === false`).
+      // Credit the defense for the play, then say who kept the ball.
+      if (r.kind === 'INTERCEPTION') {
+        const recovery = r.turnover ? '' : ` · ${teamName(r.offense, ctx)} RECOVERS`;
+        return `PICK BY ${teamName(r.defense, ctx)}${recovery}${flags}`;
+      }
+      // Fourth-down stops are a turnover on downs; the defense takes over.
+      if (r.turnoverOnDowns) {
+        return `${teamName(r.defense, ctx)} TAKES OVER ON DOWNS${flags}`;
+      }
+      return `${teamName(r.defense, ctx)} TAKES OVER${flags}`;
+    }
+    case 'FUMBLE': {
+      if (!r || !ctx) return 'BALL ON THE GROUND';
+      // A lost fumble is recovered by the committed defense; a fumble the
+      // offense keeps (`turnover === false`) stays with the offense that
+      // fumbled. Name the committed team directly — post-snap possession has
+      // already flipped and is not the source of truth.
+      const recoveredBy = r.turnover ? r.defense : r.offense;
+      return `${teamName(recoveredBy, ctx)} RECOVERS THE FUMBLE${flags}`;
+    }
+    case 'REF_LIQUIDATED': {
+      // `bannerFor` prefixes the real play after the ref-kill banner, e.g.
+      // "REF LIQUIDATED! INTERCEPTED! · 5 Yards — Ref Bashing". Classify the
+      // embedded play (already stripped of the flag suffix by `embeddedPlay`)
+      // through the same core with flag appending off, then append the flags
+      // once here; the headline already says the ref went down.
+      const play = embeddedPlay(raw, r);
+      const innerKind = bannerKindForText(play);
+      return `REF DOWN · ${bodyForKind(innerKind, play, r, ctx, false)}${flags}`;
+    }
     case 'PENALTY':
-    case 'REF_LIQUIDATED':
       return raw;
     case 'HALFTIME':
     case 'QUARTER_END':
@@ -73,8 +220,41 @@ export function detailForKind(kind: BannerKind, raw: string): string {
       return raw.replace(/^FORFEIT BY CARNAGE[!]?\s*/, '');
     case 'CASUALTY':
       return raw;
-    case 'NEUTRAL':
+    case 'NEUTRAL': {
+      // Scoring and routine plays land here; name the side involved and the
+      // score when a score changed, instead of echoing the control-bar line.
+      // Anything not tied to the committed result is returned verbatim.
+      if (!r || !ctx) return raw;
+      if (r.safety) {
+        const scorer = r.scoringTeam ?? r.defense;
+        return `${teamName(scorer, ctx)} SCORES A SAFETY${score}${flags}`;
+      }
+      if (r.fieldGoalGood || r.kind === 'FIELD_GOAL') {
+        // A kick aborted by a lethal hit is a fumble/turnover, not a miss: the
+        // committed result decides whether the kick happened at all.
+        if (!r.fieldGoalGood && r.fumble) {
+          return `${teamName(r.defense, ctx)} RECOVERS · NO KICK${flags}`;
+        }
+        if (r.fieldGoalGood) {
+          return `FIELD GOAL BY ${teamName(r.scoringTeam ?? r.offense, ctx)}${score}${flags}`;
+        }
+        return `FIELD GOAL NO GOOD · ${teamName(r.offense, ctx)} MISSES${flags}`;
+      }
+      if (r.kind === 'PUNT') {
+        if (r.fumble) {
+          return `PUNT ABORTED · ${teamName(r.defense, ctx)} RECOVERS${flags}`;
+        }
+        return `PUNT BY ${teamName(r.offense, ctx)}${r.touchback ? ' · TOUCHBACK' : ''}${flags}`;
+      }
+      // A ref-killed routine play (a run, a sack, an incomplete pass) reaches
+      // here as just its words ("+4 YARDS"); name the side from the committed
+      // result. The `REF DOWN ·` prefix and the flag text are added by the
+      // REF_LIQUIDATED branch that called us.
+      if (r.refKilled) {
+        return `${teamName(r.offense, ctx)} · ${raw}`;
+      }
       return raw;
+    }
   }
 }
 

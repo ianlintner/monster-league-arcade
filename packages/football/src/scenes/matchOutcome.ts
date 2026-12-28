@@ -56,7 +56,9 @@ export function showBanner(s: MatchRuntime, text: string): void {
 function renderKineticBanner(s: MatchRuntime, text: string): void {
   const host = document.getElementById('banner');
   if (!host) return;
-  host.replaceChildren(buildBroadcastBanner(s.bannerKind, detailForKind(s.bannerKind, text)));
+  host.replaceChildren(
+    buildBroadcastBanner(s.bannerKind, detailForKind(s.bannerKind, text, s.session)),
+  );
 }
 
 /** Read the just-committed snap's damage/casualties into floating popups. */
@@ -343,7 +345,6 @@ export function resolvePatChoice(s: MatchRuntime, kind: 'KICK' | 'CONVERSION'): 
         ? '2-PT CONVERSION GOOD! +2'
         : '2-PT CONVERSION FAILED!';
   showBanner(s, text);
-  s.bannerKind = 'NEUTRAL';
   s.audio?.play({
     sfx: good ? ['crowd-roar'] : ['crowd-groan'],
     voice: good ? 'its-good' : null,
