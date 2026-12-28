@@ -1,7 +1,7 @@
 /** The interface workshop in the hand: touches alone, early thumbs, and a phone that is turned. */
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from '../errors';
-import { field, open, view, words, type Box, type View } from './workshop';
+import { choosing, field, open, view, words, type Box, type View } from './workshop';
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -99,4 +99,49 @@ test('a thumb on the strip never calls a play, however early it comes', async ({
     // it opens the tricks, or did nothing because the strip was not there yet
     await expect(words(page)).toContainText(/^(Choose a dirty trick|Call a play)/);
   }
+});
+
+/** Points of the window at which the browser finds something else on top than the targets say. */
+const wrong = (page: Page, below: string): Promise<string[]> =>
+  page.evaluate((field) => {
+    const { hots, grid } = (window as unknown as { __ui16: () => View }).__ui16();
+    const out: string[] = [];
+    // never on the edge of a game pixel, where rounding would decide
+    for (let y = 2.3; y < window.innerHeight; y += 9)
+      for (let x = 2.3; x < window.innerWidth; x += 9) {
+        const [px, py] = [x / grid.css, y / grid.css];
+        const target = hots
+          .flatMap((h) => [h.seen, h.box])
+          .some((b) => px >= b.x && py >= b.y && px < b.x + b.w && py < b.y + b.h);
+        const top = document.elementFromPoint(x, y)?.getAttribute('data-testid');
+        if (top !== (target ? 'ui16-glass' : field)) out.push(`${x}, ${y}: ${top}`);
+      }
+    return out;
+  }, below);
+
+test('a finger beside the bar and the cards reaches the match below them', async ({ page }) => {
+  await open(page, 'screen=play&seed=7');
+  await choosing(page);
+  expect(await wrong(page, 'field')).toEqual([]);
+  await field(page).evaluate((match) => {
+    match.addEventListener('pointerdown', () => {
+      match.dataset.touches = `${Number(match.dataset.touches ?? 0) + 1}`;
+    });
+  });
+  // half way between the score and the first card
+  const v = await view(page);
+  const [bar, card] = ['START', 'A'].map((id) => v.hots.find((h) => h.id === id)!.box);
+  const free = { x: v.grid.w / 2, y: (bar!.y + bar!.h + card!.y) / 2, w: 0, h: 0 };
+  await press(page, v, free);
+  await expect(field(page)).toHaveAttribute('data-touches', '1');
+  await expect(words(page)).toContainText('Call a play');
+  await touch(page, 'down');
+  await expect(words(page)).toContainText('Choose a dirty trick');
+  await touch(page, 'START');
+  await expect(words(page)).toContainText('Time out');
+  await expect(field(page), 'the match gets none of the others').toHaveAttribute(
+    'data-touches',
+    '1',
+  );
+  expect(await wrong(page, 'ui16-glass'), 'the menu has the whole window').toEqual([]);
 });

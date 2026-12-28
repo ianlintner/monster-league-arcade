@@ -38,10 +38,12 @@ describe('on the page', () => {
 
   it('fills the window without taking space on the page', () => {
     const { host, parent } = setup({ draw: () => [] });
-    expect(parent.childElementCount).toBe(3);
-    expect(host.canvas.style.position).toBe('fixed');
-    expect(parseFloat(host.canvas.style.width)).toBeGreaterThanOrEqual(window.innerWidth);
-    expect(parseFloat(host.canvas.style.height)).toBeGreaterThanOrEqual(window.innerHeight);
+    expect(parent.childElementCount).toBe(4);
+    for (const { style } of [host.canvas, host.glass]) {
+      expect(style.position).toBe('fixed');
+      expect(parseFloat(style.width)).toBeGreaterThanOrEqual(window.innerWidth);
+      expect(parseFloat(style.height)).toBeGreaterThanOrEqual(window.innerHeight);
+    }
     expect([host.canvas.width, host.canvas.height]).toEqual([host.grid.w, host.grid.h]);
     expect(host.canvas.getAttribute('aria-hidden')).toBe('true');
     expect(host.live.root.style.position).toBe('absolute');
@@ -56,10 +58,10 @@ describe('on the page', () => {
       input: (s) => void seen.push(s),
     });
     host.tick(now + 16);
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    host.glass.dispatchEvent(point('pointerdown', 20, 20));
     host.tick(now + 32);
     host.tick(now + 48);
-    host.canvas.dispatchEvent(point('pointerup', 20, 20));
+    host.glass.dispatchEvent(point('pointerup', 20, 20));
     host.tick(now + 64);
     expect(seen.map((s) => s.pressed.A)).toEqual([false, true, false, false]);
     expect(seen.map((s) => s.buttons.A)).toEqual([false, true, true, false]);
@@ -80,8 +82,8 @@ describe('on the page', () => {
       host.tick(now + n * 16);
     };
     frame(1);
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
-    host.canvas.dispatchEvent(point('pointerup', 20, 20));
+    host.glass.dispatchEvent(point('pointerdown', 20, 20));
+    host.glass.dispatchEvent(point('pointerup', 20, 20));
     // a fast display may show a picture before the game reads its input
     if (!own) host.tick(now + 20);
     frame(2);
@@ -100,7 +102,7 @@ describe('on the page', () => {
       facts: () => 'Reapers 7, Ghouls 3.',
     });
     host.tick(now + 16);
-    host.canvas.dispatchEvent(point('pointerdown', 5, 5));
+    host.glass.dispatchEvent(point('pointerdown', 5, 5));
     expect(tap).toHaveBeenCalledExactlyOnceWith('team:ghouls');
     expect(host.live.root.querySelector('[role="status"]')!.textContent).toBe('Pick your team');
     const news = host.live.root.querySelector('[data-testid="ui16-news"]')!;
@@ -190,7 +192,7 @@ describe('on the page', () => {
     input.setKey('KeyJ', true);
     host.tick(16);
     input.setKey('KeyZ', true);
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    host.glass.dispatchEvent(point('pointerdown', 20, 20));
     host.tick(32);
     expect(seen.map((s) => [s.pressed.A, s.pressed.B])).toEqual([
       [false, false],
@@ -206,12 +208,12 @@ describe('on the page', () => {
     const right = Object.assign(point('pointerdown', 20, 20), { button: 2 });
     const beside = point('pointerdown', 500, 400);
     for (const e of [right, beside]) {
-      host.canvas.dispatchEvent(e);
+      host.glass.dispatchEvent(e);
       expect(e.defaultPrevented).toBe(false);
       expect(input.poll(0).buttons.A).toBe(false);
     }
     const left = point('pointerdown', 20, 20);
-    host.canvas.dispatchEvent(left);
+    host.glass.dispatchEvent(left);
     expect(left.defaultPrevented).toBe(true);
     expect(input.poll(0).buttons.A).toBe(true);
     host.destroy();
@@ -219,20 +221,20 @@ describe('on the page', () => {
 
   it.each([
     ['the window is left', () => window.dispatchEvent(new Event('blur'))],
-    ['the system takes the touch', (h) => h.canvas.dispatchEvent(point('pointercancel', 20, 20))],
+    ['the system takes the touch', (h) => h.glass.dispatchEvent(point('pointercancel', 20, 20))],
     ['another screen opens', (h) => h.show({ draw: () => [] })],
     ['the other player takes over', (h) => h.handTo(1)],
     ['the interface is removed', (h) => h.destroy()],
   ] as readonly [string, (h: UiHost) => void][])('lets go of a button when %s', (_, happens) => {
     const { host, input, now } = setup({ draw: () => [spot('A')] }, false);
     host.tick(now + 16);
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    host.glass.dispatchEvent(point('pointerdown', 20, 20));
     const held = input.poll(0);
     expect(held.buttons.A).toBe(true);
     host.feed(held);
     happens(host);
     expect(input.poll(0).buttons.A).toBe(false);
-    host.canvas.dispatchEvent(point('pointerup', 20, 20));
+    host.glass.dispatchEvent(point('pointerup', 20, 20));
     expect(input.poll(0).buttons.A).toBe(false);
     host.destroy();
   });
@@ -268,7 +270,7 @@ describe('on the page', () => {
     expect(host.hots).toHaveLength(2);
     host.show({ draw: () => [], tap: next, input: next });
     expect(host.hots).toEqual([]);
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+    host.glass.dispatchEvent(point('pointerdown', 20, 20));
     expect(old).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
     host.destroy();
@@ -348,7 +350,7 @@ describe('on the page', () => {
       input.setKey('KeyD', true);
       frame(now + 16);
       // the finger comes down after the last look at the input, and the screen changes before the next
-      host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+      host.glass.dispatchEvent(point('pointerdown', 20, 20));
       input.setKey('KeyK', true);
       host.show({ draw: () => [], input: (s) => void seen.push(s) });
       const later = performance.now();

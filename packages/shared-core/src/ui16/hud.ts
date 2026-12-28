@@ -139,6 +139,11 @@ export class MatchHud implements Screen {
     return this.up !== null;
   }
 
+  /** The menu has the whole window; else a finger beside the bar and the cards is for the match. */
+  get over(): boolean {
+    return !this.paused;
+  }
+
   /** Bring up the three cards, after any banner that is still to be seen. */
   callPlay(call: PlayCall): void {
     const tip = Math.max(0, Math.floor(call.plays.findIndex((p) => p.id === call.coach) / 3));

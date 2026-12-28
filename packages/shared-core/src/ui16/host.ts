@@ -15,7 +15,7 @@ import { pickGrid, type Grid } from './grid';
 import type { Direction } from './icons';
 import { LiveText } from './live';
 import { heading } from './steps';
-import { Surface } from './surface';
+import { Surface, type Rect } from './surface';
 import { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
 
 export interface Screen {
@@ -35,6 +35,8 @@ export interface Screen {
   facts?(): string;
   /** Say the words at once instead of politely (results). */
   readonly urgent?: boolean;
+  /** It lies over a game that goes on: a touch beside its targets is for the game. */
+  readonly over?: boolean;
 }
 
 /** Targets with these names press the game button itself. */
@@ -55,6 +57,8 @@ export interface HostOptions {
 
 export class UiHost {
   readonly canvas: HTMLCanvasElement;
+  /** What takes the touches: a pane over the picture, as large as it, or only as large as the targets. */
+  readonly glass: HTMLElement;
   readonly live: LiveText;
   readonly devices: DeviceWatch;
   grid: Grid = { w: 1, h: 1, zoom: 1, css: 1 };
@@ -66,6 +70,7 @@ export class UiHost {
   opened = 0;
   private screen: Screen | null = null;
   private last = 0;
+  private shape = '';
   private surface = new Surface(1, 1);
   private image: ImageData | null = null;
   /** Game button under each finger. */
@@ -103,12 +108,17 @@ export class UiHost {
     this.canvas.dataset.testid = 'ui16';
     this.canvas.setAttribute('aria-hidden', 'true');
     this.canvas.style.cssText =
-      'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;touch-action:none;user-select:none;-webkit-user-select:none';
+      'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none';
+    this.glass = doc.createElement('div');
+    this.glass.dataset.testid = 'ui16-glass';
+    this.glass.setAttribute('aria-hidden', 'true');
+    this.glass.style.cssText =
+      'position:fixed;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none';
     this.probe = doc.createElement('div');
     this.probe.style.cssText =
       'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     this.live = new LiveText(doc);
-    o.parent.append(this.canvas, this.live.root, this.probe);
+    o.parent.append(this.canvas, this.glass, this.live.root, this.probe);
     this.calm =
       typeof this.win.matchMedia === 'function'
         ? this.win.matchMedia('(prefers-reduced-motion: reduce)')
@@ -116,9 +126,9 @@ export class UiHost {
     this.devices = new DeviceWatch({ 0: o.input.keysOf(0), 1: o.input.keysOf(1) });
     this.devices.follow(this.player);
     this.devices.attach(this.win);
-    this.canvas.addEventListener('pointerdown', this.onDown);
-    this.canvas.addEventListener('pointerup', this.onUp);
-    this.canvas.addEventListener('pointercancel', this.onUp);
+    this.glass.addEventListener('pointerdown', this.onDown);
+    this.glass.addEventListener('pointerup', this.onUp);
+    this.glass.addEventListener('pointercancel', this.onUp);
     this.win.addEventListener('blur', this.releaseAll);
     this.win.addEventListener('resize', this.resize);
     this.resize();
@@ -128,6 +138,7 @@ export class UiHost {
   show(screen: Screen): void {
     this.releaseAll();
     this.hots = [];
+    this.cut(false);
     this.since = Infinity;
     this.live.clear();
     this.screen = screen;
@@ -149,6 +160,7 @@ export class UiHost {
     this.win.removeEventListener('blur', this.releaseAll);
     this.win.removeEventListener('resize', this.resize);
     this.canvas.remove();
+    this.glass.remove();
     this.live.root.remove();
     this.probe.remove();
   }
@@ -180,6 +192,7 @@ export class UiHost {
     // a banner that ends may have opened another screen; then nothing of this one is written back
     if (this.screen !== screen) return;
     this.hots = hots;
+    this.cut(screen.over ?? false);
     if (this.since === Infinity && this.player === player) {
       this.since = moment;
       this.stale = heading(input.direction(player)) ?? this.byHand;
@@ -223,15 +236,30 @@ export class UiHost {
     this.settle(polled);
   }
 
+  /**
+   * Over a game the pane is cut down to the targets. Every other touch goes to what lies below, and
+   * the focus of the page with it, so a finger can still steer there.
+   */
+  private cut(over: boolean): void {
+    const { css } = this.grid;
+    const piece = ({ x, y, w, h }: Rect): string =>
+      `M${x * css} ${y * css}h${w * css}v${h * css}h${-w * css}z`;
+    const pieces = this.hots.flatMap(({ seen, box }) => [piece(seen), piece(box)]);
+    const shape = over ? `path("M0 0z${pieces.join('')}")` : 'none';
+    if (shape !== this.shape) this.glass.style.clipPath = this.shape = shape;
+  }
+
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
   readonly resize = (): void => {
-    const { win, canvas } = this;
+    const { win, canvas, glass } = this;
     const grid = pickGrid(win.innerWidth, win.innerHeight, win.devicePixelRatio || 1);
     this.grid = grid;
     this.hots = [];
-    canvas.style.width = `${grid.w * grid.css}px`;
-    canvas.style.height = `${grid.h * grid.css}px`;
+    for (const { style } of [canvas, glass]) {
+      style.width = `${grid.w * grid.css}px`;
+      style.height = `${grid.h * grid.css}px`;
+    }
     if (canvas.width !== grid.w || canvas.height !== grid.h || !this.image) {
       canvas.width = grid.w;
       canvas.height = grid.h;
@@ -264,7 +292,7 @@ export class UiHost {
       this.screen?.tap?.(id);
       return;
     }
-    this.canvas.setPointerCapture?.(e.pointerId);
+    this.glass.setPointerCapture?.(e.pointerId);
     this.held.set(e.pointerId, id);
     this.input.setTouch(this.player, id, true);
     this.fresh.set(id, this.input.moment);

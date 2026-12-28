@@ -99,7 +99,7 @@ export class Game {
       button: 0,
       pointerType: 'touch',
     };
-    this.host.canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), at));
+    this.host.glass.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), at));
   }
 
   /** A short press: down and up again before anybody looks. */

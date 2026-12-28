@@ -247,7 +247,7 @@ function anybody(seed: number, tally: Tally): void {
     else down.set(BUTTONS.find((b) => b === id) ?? 'finger', { shown, names, offered: true });
     const at = { clientX: x * host.grid.css, clientY: y * host.grid.css, pointerId: 1, button: 0 };
     for (const type of ['pointerdown', 'pointerup'])
-      host.canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), at));
+      host.glass.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), at));
     down.delete('finger');
     return id;
   };
