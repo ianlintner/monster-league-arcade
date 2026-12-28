@@ -37,9 +37,9 @@ function contrast(from: number, to: number): number {
 }
 
 describe('the grass', () => {
-  it('has a third less contrast where the players run than at the edges', () => {
+  it('has about a fifth less contrast where the players run than at the edges', () => {
     const [middle, edge] = [contrast(0, 12), contrast(23, 26.6)];
-    expect(middle / edge).toBeLessThan(0.68);
-    expect(middle / edge, 'but it is still grass').toBeGreaterThan(0.45);
+    expect(middle / edge).toBeLessThan(0.85);
+    expect(middle / edge, 'but it is still grass').toBeGreaterThan(0.7);
   });
 });

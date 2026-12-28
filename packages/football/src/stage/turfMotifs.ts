@@ -22,13 +22,10 @@ export const INK: Readonly<Record<string, number>> = {
   o: TONE.LEAF,
 };
 
-/**
- * Where the players run, the grass is quieter: fewer flecks, and tufts that are only drawn in their
- * darker tones.
- */
+/** Where the players run, the grass is quieter: fewer flecks, and tufts without bright tips. */
 export const CALM = {
-  flecks: 0.07,
-  ink: { ...INK, b: TONE.LIGHT, t: TONE.LIGHT, l: TONE.GRASS, h: TONE.EARTH, g: TONE.DARK },
+  flecks: 0.03,
+  ink: { ...INK, b: TONE.LIGHT, t: TONE.LIGHT, h: TONE.EARTH, g: TONE.DARK },
 } as const;
 
 /** Tufts: bright tips to the upper left, a green body, a dark foot. */
