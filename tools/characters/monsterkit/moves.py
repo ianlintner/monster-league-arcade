@@ -123,14 +123,14 @@ def ground_per_cycle(settings):
     return back * stride * Rig(settings["body"]).leg * len(RUN_FOOT)
 
 
-PASSER = {  # low and wide, the ball cocked beside the shoulder, the other hand ready to fend off
-    "pelvis": {"z": -0.23, "x": 0.06, "lean": 12, "yaw": -14, "roll": 5, "y": -0.02},
+PASSER = {  # low and wide, the ball cocked above the shoulder, the other hand ready to fend off
+    "pelvis": {"z": -0.28, "x": 0.03, "lean": 12, "yaw": -14, "roll": 3, "y": -0.02},
     "chest": {"lean": 14, "yaw": -10, "roll": -8},
     "head": {"lean": 0, "yaw": -12, "jaw": 16},
-    "armR": {"reach": [0.90, 0.10, -0.08], "poleX": 0.3, "poleY": -0.4, "poleZ": -1.0, "palm": 60},
+    "armR": {"reach": [0.96, 0.12, 0.02], "poleX": 0.25, "poleY": -0.5, "poleZ": -1.0, "palm": 40},
     "armL": {"reach": [0.98, 0.42, -0.36], "poleX": 1.2, "poleY": -0.7, "poleZ": -0.5, "palm": 40},
-    "footR": {"x": 0.68, "y": -0.26, "turn": 34, "knee": 26},
-    "footL": {"x": 0.80, "y": 0.22, "turn": 24, "knee": 14},
+    "footR": {"x": 0.70, "y": -0.16, "turn": 30, "knee": 34},
+    "footL": {"x": 0.76, "y": 0.04, "turn": 30, "knee": 34},
     "pads": {},
     "side": {
         "footR": {"x": -0.42, "y": -0.30, "turn": -14, "knee": -14},
@@ -139,6 +139,7 @@ PASSER = {  # low and wide, the ball cocked beside the shoulder, the other hand 
         "armL": {"reach": [-0.30, 0.24, 0.16]},
     },
     "front": {"pelvis": {"lean": -7}, "chest": {"lean": -8}, "head": {"lean": -8, "yaw": 46}},
+    "back": {"head": {"up": 2.0}},
     "other": {  # the same stance with the other foot in front
         "pelvis": {"yaw": 20},
         "chest": {"yaw": 14, "roll": -4},

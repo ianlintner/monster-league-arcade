@@ -57,7 +57,7 @@ class Recipe(unittest.TestCase):
 
     def test_a_move_depends_on_its_own_acting_and_on_the_stance_it_ends_in(self):
         self.assertEqual(facts.recipe(changed("moves", "run", to={"lean": 1}), "dive", 1), facts.recipe(RAW, "dive", 1))
-        other = changed("moves", "stance", "stancePose", "pelvis", to={"z": -0.4})
+        other = changed("moves", "stance", to={**RAW["moves"]["stance"], "stancePose": {"footR": {"x": 0.9}}})
         self.assertNotEqual(facts.recipe(other, "dive", 1), facts.recipe(RAW, "dive", 1))
 
     def test_all_code_that_blender_runs_counts(self):
@@ -70,7 +70,42 @@ class Recipe(unittest.TestCase):
                     names = [(n.module or "").split(".")[-1], *(a.name for a in n.names)]
                     near = [facts.ROOT / "monsterkit" / f"{name}.py" for name in names]
                     queue += [f for f in near if f.exists() and f.name not in found]
-        self.assertEqual(found - {Path(t).name for t in facts.SHAPERS}, {"facts.py", "choose.py"})
+        acting = {"moves.py", "moves_action.py", "moves_block.py", "poses.py"}  # known by the poses they write
+        self.assertEqual(found - {Path(t).name for t in facts.SHAPERS}, {"facts.py", "choose.py"} | acting)
+
+    def test_a_rewritten_move_counts_and_leaves_the_others_alone(self):
+        now = {move: facts.recipe(RAW, move, 1) for move in ("run", "dive", "stance")}
+        for change in ({"pelvis": {"z": 0.01}}, {"back": {"head": {"yaw": 1}}}, {"side": {"footR": {"x": 0.01}}}):
+            old = moves.BOOK["dive"]
+
+            def dive(style, change=change, old=old):
+                first, *rest = old(style)
+                return [{**first, "pose": moves.merge(first["pose"], change)}, *rest]
+
+            with mock.patch.dict(moves.BOOK, dive=dive):
+                changed_now = {move for move in now if facts.recipe(RAW, move, 1) != now[move]}
+            self.assertEqual(changed_now, {"dive"}, change)
+        slower = {**RAW, "moves": {**RAW["moves"], "tempo": 2.0}}
+        self.assertEqual(facts.recipe(slower, "run", 1), now["run"], "time is no matter for the samples")
+
+    def test_open_hands_count(self):
+        def closed(style, old=moves.BOOK["dive"]):
+            return [{**shot, "hands": None} for shot in old(style)]
+
+        now = facts.recipe(RAW, "dive", 1)
+        with mock.patch.dict(moves.BOOK, dive=closed):
+            self.assertNotEqual(facts.recipe(RAW, "dive", 1), now)
+
+    def test_the_last_digit_of_another_computer_does_not_count(self):
+        now = facts.recipe(RAW, "run", 1)
+
+        def run(style, old=moves.BOOK["run"]):
+            out = old(style)
+            out[0]["pose"]["pelvis"]["z"] += 1e-13
+            return out
+
+        with mock.patch.dict(moves.BOOK, run=run):
+            self.assertEqual(facts.recipe(RAW, "run", 1), now)
 
 
 class Packing(unittest.TestCase):
@@ -96,6 +131,7 @@ class Packing(unittest.TestCase):
         one = {k: full(255, np.uint8) for k in ("cover", "share", "light", "sky")}
         one["label"], one["part"] = full(resolve.INDEX["cloth"], np.uint8), full(1, np.uint8)
         one["normal"] = np.stack([full(v, np.int8) for v in (0, 0, 127)], -1)
+        one["grain"] = full(0, np.int8)
         one["depth"] = full(300, np.float16)
         frames = [[one for _ in dirs] for _ in moves.clip("stance", st)]
         meta = {"move": "stance", "size": size, "zoom": zoom, "dirs": list(dirs), "parts": ["none", "jersey"]}

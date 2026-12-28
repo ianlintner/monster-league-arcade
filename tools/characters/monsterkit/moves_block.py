@@ -14,7 +14,7 @@ from .body import merge
 from .moves import BOOK, LOOPS, stance_pose
 from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, touch, turn
 
-ASIDE = 5  # the other man stands this far to the left, so that the heads pass each other
+ASIDE = 2  # the other man stands this far to the left, so that the heads pass each other
 HIGH, LOW = (12.0, 2.0, 34.0), (17.0, 2.0, 29.0)  # where the right and the left fist grip him, in pixels
 OUT, DOWN = (0.9, -0.4, -1.6), (0.6, -0.4, -2.0)  # which way the right and the left elbow point: down, under the pads
 PUSH_FOOT = [  # right foot over one cycle of short, hard steps: forward, height, toe lift, heel lift
@@ -95,10 +95,10 @@ def lock(style, z, lean, chest, y, head, right, left, pads=None, jaw=26, hands=0
     (ry, rh), (ly, lh) = right, left
     return low_front(pose(
         body(z - style.get("crouch", 0), lean, 0, 3, x=0.05, y=y), turn(chest, -4, 4),
-        turn(head, 54, 0, jaw=jaw, right=2.5, fwd=-1.0, up=-0.6),
+        turn(head, 14, 0, jaw=jaw, right=2.5, fwd=-1.0, up=0.4),
         touch(HIGH[0], HIGH[1] + hands, HIGH[2], OUT), touch(LOW[0], LOW[1] + hands, LOW[2], DOWN),
         foot(0.78, ry, heel=60 * rh, turn=30, knee=18), foot(0.78, ly, heel=60 * lh, turn=30, knee=18), pads
-    ), 3.0, glare=24)
+    ), 3.0, 0.65)
 
 
 def engage(style):
@@ -124,13 +124,18 @@ def engage(style):
 
 
 def locked(style, i, lean=28, chest=12, back=0.0, sign=1, head=-10):
-    """Frame ``i`` of the shoving match. ``sign`` -1 runs the feet the other way."""
-    p = lock(style, -0.20 + 0.3 * back, lean, chest, 0.04 - back, head, (0, 0), (0, 0))
+    """Frame ``i`` of the shoving match. ``sign`` -1 runs the feet the other way.
+
+    The leg that drives reaches out behind and to the side, the other one bends under the body: seen from the front
+    or from behind, only the side step tells the two apart.
+    """
+    p = lock(style, -0.25 + 0.3 * back, lean, chest, 0.04 - back, head, (0, 0), (0, 0))
     for name, k in (("R", i), ("L", i + 4)):
         y, z, toe, heel = PUSH_FOOT[sign * k % 8]
-        p["foot" + name] = foot(0.78, y - back, z, toe, heel, 30, 18)
+        p["foot" + name] = foot(0.70 - 0.70 * y, y - back, z, toe, heel, 26, 34)
     beat = np.cos(4 * np.pi * i / 8)  # he rises with every push of a leg
     p["pelvis"]["z"] += 0.025 * beat
+    p["pelvis"]["x"] = 0.05 - 0.07 * np.cos(2 * np.pi * (i - 0.5) / 8) * sign  # over the bent leg
     p["pelvis"]["roll"] += 4 * np.sin(2 * np.pi * i / 8)
     p["pads"] = {"lift": 0.5 * beat, "rock": 4 * np.sin(2 * np.pi * i / 8)}
     p["head"]["jaw"] = 24 + 6 * beat

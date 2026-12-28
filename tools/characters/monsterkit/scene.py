@@ -38,7 +38,7 @@ def put(pic, slots, pal, anchor, at):
     pic[py[ok], px[ok]] = pal[slots[ys[ok], xs[ok]], :3]
 
 
-GRIP = (0, 1.0, -6.4)  # middle of a held ball, seen from the wrist: between the fingers
+GRIP = (0, 1.2, -7.0)  # middle of a held ball, seen from the wrist: between the fingers
 BALL = 5  # half a ball in pixels at full size, between its long and its short side
 
 
