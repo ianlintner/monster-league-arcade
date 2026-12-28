@@ -4,12 +4,12 @@
  * the page entry and the setup screen read exactly the same defaults.
  */
 import { safeStorage, type FactionId, type SafeStorage } from '@monster-league/shared-core';
-import type { CpuLevel, MatchConfig } from '../sim/types';
+import type { CpuLevel, MatchConfig, TeamId } from '../sim/types';
 
 export interface HockeySetup {
   home: FactionId;
   away: FactionId;
-  /** Number of local human players: 1 (home) or 2 (home and away). */
+  /** Number of local human players. Two have a team each, one has home unless the page says else. */
   players: 1 | 2;
   cpu: CpuLevel;
 }
@@ -88,15 +88,19 @@ export function saveHockeySetup(
   storage.setItem(HOCKEY_SETUP_STORAGE_KEY, JSON.stringify({ v: 1, ...setup }));
 }
 
-/** Convert the setup into the sim's match config. */
-export function hockeyConfigFor(setup: HockeySetup, seed: number): MatchConfig {
+/** Convert the setup into the sim's match config. `solo` is the team of a single player. */
+export function hockeyConfigFor(
+  setup: HockeySetup,
+  seed: number,
+  solo: TeamId = 'home',
+): MatchConfig {
   return {
     seed,
     periodSeconds: 60,
     periods: 3,
     homeFaction: setup.home,
     awayFaction: setup.away,
-    humans: setup.players === 2 ? ['home', 'away'] : ['home'],
+    humans: setup.players === 2 ? ['home', 'away'] : [solo],
     homeCpu: setup.cpu,
     awayCpu: setup.cpu,
   };

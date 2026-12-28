@@ -21,6 +21,7 @@ import {
   type HockeySetup,
 } from '@monster-league/hockey';
 import type { HockeyDebugHandle, ScoreSnapshot } from '@monster-league/hockey';
+import type { MatchConfig, TeamId } from '@monster-league/hockey/sim';
 import { asCpu, asFaction, parseSeed } from './hockeyUrl';
 import { applyCanvasBox, fitCanvasInPage } from './hockeyLayout';
 import { wireOrderPads } from './hockeyPads';
@@ -39,6 +40,9 @@ const urlSetup: HockeySetup = normalizeHockeySetup({
   players: params.get('players') === '2' ? 2 : 1,
 });
 const initialSetup: HockeySetup = directConfig ? urlSetup : loadHockeySetup();
+const newLook = wantsNewLook(location.search);
+/** The team of a single player. Only the new look can be asked for the away team. */
+const solo: TeamId = newLook && params.get('humans') === 'away' ? 'away' : 'home';
 
 /** The setup of the match on the ice; a rematch reuses it even without storage. */
 let current = initialSetup;
@@ -178,6 +182,18 @@ function matchSeed(playerStarted: boolean): number {
 }
 
 /**
+ * A match about to start. Whichever look shows it gets this very object, so neither can decide
+ * for itself who plays for whom, or with which dice.
+ */
+interface Match {
+  readonly setup: HockeySetup;
+  readonly config: MatchConfig;
+  readonly input: InputManager;
+  /** A menu button started it, and not the address. */
+  readonly playerStarted: boolean;
+}
+
+/**
  * Boot (or reboot) the match. Reboot replaces the Phaser game cleanly. A match the
  * player asked for (a menu button) also takes the keyboard; a page load does not.
  */
@@ -194,21 +210,16 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
   leaveStage?.();
   leaveStage = null;
   if (!host) return;
-  controls = createHockeyInput(setup.players);
-  const seed = matchSeed(playerStarted);
-  if (wantsNewLook(location.search)) startOnStage(setup, seed, controls, playerStarted);
-  else startInPage(host, setup, seed, controls, playerStarted);
+  const input = createHockeyInput(setup.players);
+  controls = input;
+  const config = hockeyConfigFor(setup, matchSeed(playerStarted), solo);
+  const show = newLook ? startOnStage : startInPage;
+  show(host, { setup, config, input, playerStarted });
 }
 
-function startInPage(
-  rink: HTMLElement,
-  setup: HockeySetup,
-  seed: number,
-  input: InputManager,
-  playerStarted: boolean,
-): void {
+function startInPage(rink: HTMLElement, { setup, config, input, playerStarted }: Match): void {
   game = bootHockey(rink, {
-    config: hockeyConfigFor(setup, seed),
+    config,
     input,
     audioSink: audio,
     reducedMotion: reduced,
@@ -230,16 +241,10 @@ function startInPage(
   if (playerStarted) focusRink();
 }
 
-/** The same match behind `?look=new`. `humans=away` has a single player play the away team. */
-function startOnStage(
-  setup: HockeySetup,
-  seed: number,
-  input: InputManager,
-  playerStarted: boolean,
-): void {
+/** The same match behind `?look=new`, or in the page after all when that cannot be loaded. */
+function startOnStage(rink: HTMLElement, match: Match): void {
+  const { setup, config, input } = match;
   const pad = mountTouchControls({ input, labels: STAGE_PAD });
-  const config = hockeyConfigFor(setup, seed);
-  if (setup.players === 1 && params.get('humans') === 'away') config.humans = ['away'];
   const leave = showOnStage({
     pad,
     load: async () => {
@@ -262,7 +267,7 @@ function startOnStage(
     instead: () => {
       // The ordinary rink has order pads of its own, and no room to keep free for this one.
       unmountTouchControls(pad);
-      if (host) startInPage(host, setup, seed, input, playerStarted);
+      startInPage(rink, match);
     },
   });
   leaveStage = () => {
@@ -284,6 +289,7 @@ if (host) {
 const overlay = mountHockeyOverlay({
   host: document.getElementById('hockey-overlay') ?? document.body,
   initial: initialSetup,
+  solo,
   onFaceoff: (setup) => {
     // Only what the player chose here is theirs to keep. A match link is not.
     saveHockeySetup(setup);
