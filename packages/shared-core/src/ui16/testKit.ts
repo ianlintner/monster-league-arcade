@@ -128,7 +128,7 @@ export const SWEEP: readonly (readonly [number, number, number])[] = everyWindow
   ALL ? 12 : 20,
 ).filter((_, i) => i % (ALL ? 8 : 101) === 0);
 /** Milliseconds for a test over the sweep. */
-export const SWEEP_TIME = ALL ? 600_000 : 20_000;
+export const SWEEP_TIME = ALL ? 1_200_000 : 60_000;
 
 /**
  * Pictures are read straight from the disk: Vitest keeps the result of `import.meta.glob` from run

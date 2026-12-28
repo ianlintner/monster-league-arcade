@@ -2,7 +2,12 @@
  * Puts the interface on the page: one canvas at a whole-number zoom over the match, input from the
  * shared `InputManager`, touches turned into button presses, words into the live region.
  */
-import type { InputManager, InputSnapshot, PlayerIndex } from '../input/InputManager';
+import {
+  emptySnapshot,
+  type InputManager,
+  type InputSnapshot,
+  type PlayerIndex,
+} from '../input/InputManager';
 import type { Art } from './art';
 import { DeviceWatch } from './device';
 import { pickGrid, type Grid } from './grid';
@@ -64,6 +69,8 @@ export class UiHost {
   private image: ImageData | null = null;
   /** Game button under each finger. */
   private readonly held = new Map<number, string>();
+  /** False until there is a picture of this screen for this player. */
+  private drawn = false;
   /** Where the stick is pushed, and the push the current screen opened under: it does not count. */
   private pushed: Direction | null = null;
   private stale: Direction | null = null;
@@ -117,7 +124,7 @@ export class UiHost {
     this.releaseAll();
     this.hots = [];
     this.stale = this.pushed;
-    if (this.polls) this.input.poll(this.player);
+    this.forget();
     this.live.clear();
     this.screen = screen;
     this.opened = this.last = this.win.performance.now();
@@ -128,9 +135,15 @@ export class UiHost {
     if (player === this.player) return;
     this.releaseAll();
     this.player = player;
-    if (this.polls) this.input.poll(player);
+    this.forget();
     this.handed = true;
     this.devices.follow(player);
+  }
+
+  /** What was pressed until now was meant for something else. */
+  private forget(): void {
+    this.input.poll(this.player);
+    this.drawn = false;
   }
 
   destroy(): void {
@@ -167,6 +180,7 @@ export class UiHost {
     // a banner that ends may have opened another screen; then nothing of this one is written back
     if (this.screen !== screen) return;
     this.hots = hots;
+    this.drawn = true;
     if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
@@ -180,13 +194,18 @@ export class UiHost {
     this.give(snap, Math.max(0, (this.last - this.opened) / 1000));
   }
 
-  /** A stick that is still pushed from the last screen counts again once it was let go or turned. */
+  /**
+   * Nothing counts for a screen that nobody has seen yet, not even when the game hands on the very
+   * press that has opened it. A stick that is still pushed from before counts again once it was let
+   * go or turned.
+   */
   private give(snap: InputSnapshot, t: number): void {
     this.pushed = heading(snap);
-    if (this.handed) this.stale = this.pushed;
+    if (this.handed || !this.drawn) this.stale = this.pushed;
     this.handed = false;
     if (this.pushed !== this.stale) this.stale = null;
-    this.screen?.input?.(this.stale ? { ...snap, x: 0, y: 0 } : snap, t);
+    const heard = this.drawn ? snap : emptySnapshot();
+    this.screen?.input?.(this.stale ? { ...heard, x: 0, y: 0 } : heard, t);
     this.settle();
   }
 

@@ -271,10 +271,11 @@ async function begin(): Promise<void> {
   });
   const loop = (now: number): void => {
     frame(now);
+    // from the first picture on a press counts
+    ready = true;
     window.requestAnimationFrame(loop);
   };
   window.requestAnimationFrame(loop);
-  ready = true;
 }
 
 void begin();

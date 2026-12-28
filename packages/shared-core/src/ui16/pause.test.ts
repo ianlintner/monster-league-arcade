@@ -300,10 +300,16 @@ describe('the pause menu', () => {
     hud.callPlay(call);
     watch(1);
     hud.input(press('START'));
+    watch(0.1);
   });
+  /** One line on, and the picture of it. */
+  const move = (x: number, y: number): void => {
+    step(x, y);
+    watch(1 / 60);
+  };
 
   it('stops the match once and lets it go on once', () => {
-    step(0, 1);
+    move(0, 1);
     hud.pause(true);
     expect(at(), 'it was open already').toBe('Restart, 2 of 3');
     expect(onPause.mock.calls).toEqual([[true]]);
@@ -313,7 +319,7 @@ describe('the pause menu', () => {
   });
 
   it.each(['START', 'B'] as const)('closes with %s, nothing chosen, the cards still there', (b) => {
-    step(0, 1);
+    move(0, 1);
     hud.input(press(b));
     expect(hud.paused).toBe(false);
     expect(restart).not.toHaveBeenCalled();
@@ -324,12 +330,12 @@ describe('the pause menu', () => {
   it('goes up and down and round, and A does what the line says', () => {
     const seen = [at()];
     for (const y of [-1, -1, 1, 1, 1]) {
-      step(0, y);
+      move(0, y);
       seen.push(at());
     }
     const lines = ['Resume, 1 of 3', 'Restart, 2 of 3', 'Quit, 3 of 3'] as const;
     expect(seen).toEqual([0, 2, 1, 2, 0, 1].map((i) => lines[i]));
-    step(1, 0);
+    move(1, 0);
     expect(at(), 'sideways is nothing').toBe(lines[1]);
     hud.input(press('A'));
     expect([restart.mock.calls.length, quit.mock.calls.length]).toEqual([1, 0]);

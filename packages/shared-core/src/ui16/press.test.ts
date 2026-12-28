@@ -1,19 +1,19 @@
 /**
  * A button acts on what was on show when it came: never on a page, a team or a menu line that comes
  * up in the same moment, and never on cards that open under a thumb still busy with the last play.
+ * `anybody.test.ts` looks for more of the kind at random.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARENAS, type ArenaId, type FactionId } from '../factions/index';
 import { emptySnapshot, type ArcadeButton, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import type { Choice } from './cards';
-import { buttonName } from './device';
 import { HUD_ART, MatchHud, type PlayCall } from './hud';
 import { ArenaSelectScreen, ResultScreen, TeamSelectScreen } from './menus';
 import { TEAM_IDS } from './teams';
-import { KEYS, PAD, TOUCH, WINDOWS, testArt, uiFor, unseen, within } from './testKit';
+import { TOUCH, WINDOWS, testArt, uiFor, unseen } from './testKit';
 import { BAR, RESULTS } from './testScreens';
-import { pick, type Hot, type Ui } from './ui';
+import type { Hot, Ui } from './ui';
 
 const SLOTS = ['A', 'B', 'C'] as const;
 
@@ -120,10 +120,75 @@ describe('a button and a push in the same moment', () => {
     const arena = vi.fn<(id: ArenaId) => void>();
     const first = new TeamSelectScreen({ onDone: teams });
     first.input(snap(1, 0, 'A'), 1);
+    unseen(ui, () => first.draw(ui, 1));
     first.input(snap(-1, 0, 'START'), 2);
     expect(teams.mock.calls).toEqual([[TEAM_IDS[0], TEAM_IDS[1]]]);
     new ArenaSelectScreen({ onDone: arena }).input(snap(1, 0, 'A'), 1);
     expect(arena.mock.calls).toEqual([[ARENAS[0]!.id]]);
+  });
+});
+
+describe('what no picture has shown yet', () => {
+  const lit = (draw: (u: Ui, t: number) => unknown): unknown => unseen(ui, () => draw(ui, 9));
+
+  it('is no team to choose, to take back or to touch', () => {
+    const [onDone, onBack] = [vi.fn<(h: FactionId, a: FactionId) => void>(), vi.fn<() => void>()];
+    const screen = new TeamSelectScreen({ onDone, onBack });
+    const draw = (): unknown => lit((u, t) => screen.draw(u, t));
+    draw();
+    // the game may look at the input more than once between two pictures
+    screen.input(snap(1, 0), 1);
+    screen.input(snap(1, 0, 'A'), 1);
+    screen.input(snap(1, 0, 'START'), 1);
+    expect(screen.words(), 'still the first team').toMatch(/^Pick your team: Fester Valley/);
+    draw();
+    screen.input(snap(0, 0, 'A'), 2);
+    expect(screen.words()).toMatch(/^Pick a rival: Transylvania/);
+    screen.input(snap(0, 0, 'A'), 2);
+    screen.input(snap(0, 0, 'B'), 2);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.words(), 'nobody has seen the second step').toMatch(/^Pick a rival/);
+    draw();
+    screen.tap('team:ghouls');
+    screen.tap('team:ghouls');
+    expect(onDone, 'the first touch shows it').not.toHaveBeenCalled();
+    draw();
+    screen.input(snap(0, 0, 'B'), 3);
+    screen.input(snap(0, 0, 'B'), 3);
+    expect(onBack, 'back to the first step, and not out of it').not.toHaveBeenCalled();
+    draw();
+    screen.tap('team:deadskins');
+    draw();
+    screen.tap('team:ghouls');
+    expect(onDone.mock.calls).toEqual([['deadskins', 'ghouls']]);
+  });
+
+  it('is no arena to choose or to touch', () => {
+    const onDone = vi.fn<(id: ArenaId) => void>();
+    const screen = new ArenaSelectScreen({ onDone });
+    const draw = (): unknown => lit((u) => screen.draw(u));
+    draw();
+    screen.input(snap(1, 0), 1);
+    screen.input(snap(1, 0, 'A'), 1);
+    screen.tap(`arena:${ARENAS[1]!.id}`);
+    expect(onDone).not.toHaveBeenCalled();
+    draw();
+    screen.tap(`arena:${ARENAS[1]!.id}`);
+    expect(onDone.mock.calls).toEqual([[ARENAS[1]!.id]]);
+  });
+
+  it('is no line of the pause menu, and no menu to close', () => {
+    // the game pauses by itself, when the window is left, and somebody is just pressing something
+    hud.pause(true);
+    for (const b of ['START', 'A', 'B'] as const) hud.input(snap(0, 0, b));
+    expect(hud.paused).toBe(true);
+    run(1 / 60);
+    hud.input(snap(0, 1));
+    hud.input(snap(0, 1, 'A'));
+    expect([hud.paused, restart.mock.calls.length]).toEqual([true, 0]);
+    run(1 / 60);
+    hud.input(snap(0, 0, 'A'));
+    expect([hud.paused, restart.mock.calls.length]).toEqual([false, 1]);
   });
 });
 
@@ -175,11 +240,21 @@ describe('a thumb that is still busy with the last play', () => {
 
   it.each(opens)('calls nothing while the cards come up %s, and soon after it does', (_, open) => {
     for (const b of SLOTS) {
-      const from = Array.from({ length: 60 }, (_, f) => f).find((f) => counts(b, f, open))!;
+      // somebody who presses in every single frame
+      onPlay.mockClear();
+      open();
+      let from = 0;
+      for (; from < 60; from++) {
+        hud.input(snap(0, 0, b));
+        if (onPlay.mock.calls.length) break;
+        run(1 / 60);
+      }
       expect(from / 60).toBeGreaterThan(0.2);
       expect(from / 60).toBeLessThan(0.4);
-      // and from then on it always does
-      for (let f = from; f < from + 30; f++) expect(counts(b, f, open), `${b} ${f}`).toBe(true);
+      // and somebody who presses once: from then on it always does, and never before
+      expect(counts(b, from - 1, open), `${b} a moment too early`).toBe(false);
+      for (const later of [0, 1, 7, 30])
+        expect(counts(b, from + later, open), `${b} ${later} frames later`).toBe(true);
     }
   });
 
@@ -272,103 +347,3 @@ describe('a thumb that is still busy with the last play', () => {
     expect([hud.calling, hud.choosing]).toEqual([false, false]);
   });
 });
-
-/** The same row of numbers for the same seed. */
-function dice(seed: number): (sides: number) => number {
-  let s = seed;
-  return (sides) => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) % sides;
-  };
-}
-
-type Way = readonly [number, number];
-const WAYS: Readonly<Record<string, Way>> = {
-  left: [-1, 0],
-  right: [1, 0],
-  up: [0, -1],
-  down: [0, 1],
-};
-/** Somebody who presses, pushes and touches without looking, in any window, with any lists. */
-function anybody(seed: number, faults: string[]): number {
-  const roll = dice(seed);
-  const of = <T>(list: readonly T[]): T => list[roll(list.length)]!;
-  const hands = of([KEYS, TOUCH, PAD]);
-  ui = uiFor(of(WINDOWS), art, hands);
-  let states = Array.from({ length: roll(8) }, () => of(['free', 'set', 'used'] as const));
-  /** The hidden text of the last picture, and the button of this moment. */
-  let shown = '';
-  let button: ArcadeButton | null = null;
-  let done = 0;
-  const check = (what: string, id: string): void => {
-    done++;
-    const name = what === 'line' ? `${id},` : `${buttonName(button!, hands)}: ${id}`;
-    if (!new RegExp(`${name}\\b`).test(shown) && !shown.includes(name))
-      faults.push(`seed ${seed}: ${what} ${id} with ${button}, on show: ${shown}`);
-  };
-  const next = (): PlayCall =>
-    call({
-      plays: plays(roll(8)),
-      tricks: () => tricks(states),
-      coach: of([null, 'Play 1', 'Play 4']),
-      onPlay: (id) => check('play', id),
-      onTrick: (id) => {
-        check('trick', id);
-        return roll(3) ? true : 'NOT NOW';
-      },
-    });
-  hud = new MatchHud({
-    bar: () => BAR,
-    pauseItems: ['Restart', 'Quit'].map((label) => ({ label, run: () => check('line', label) })),
-  });
-  hud.callPlay(next());
-  let hots: readonly Hot[] = [];
-  let way: Way = [0, 0];
-  for (let f = 0; f < 300; f++) {
-    if (!roll(6))
-      way = of([
-        [0, 0],
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const);
-    button = roll(4) ? null : of(['A', 'B', 'C', 'A', 'B', 'C', 'START'] as const);
-    let id: string | null = null;
-    // a finger, while the stick is at rest
-    if (!button && !way[0] && !way[1] && !roll(2)) id = pick(hots, roll(ui.w), roll(ui.h));
-    const before = [hud.words(ui), hud.paused, done].join();
-    let push = way;
-    if (id && ['A', 'B', 'C', 'START'].includes(id)) button = id as ArcadeButton;
-    else if (id?.startsWith('item:')) {
-      // it goes straight to a line; the words name only the one that is lit
-      shown = `${['Resume', 'Restart', 'Quit'][Number(id.slice(5))]},`;
-      hud.tap(id);
-    } else if (id) push = WAYS[id]!;
-    hud.input(snap(...push, ...(button ? [button] : [])));
-    if (id && before === [hud.words(ui), hud.paused, done].join())
-      faults.push(`seed ${seed}: a touch on ${id} did nothing, on show: ${shown}`);
-    if (id) hud.input(snap(0, 0));
-    if (!roll(150)) hud.announce({ kind: of(['penalty', 'trick'] as const), team: 'ghouls' });
-    if (!roll(60)) states = Array.from({ length: roll(8) }, () => 'free' as const);
-    if (!hud.calling && !roll(20)) hud.callPlay(next());
-    hots = run(1 / 60);
-    shown = hud.words(ui);
-    const view = { x: 0, y: 0, w: ui.w, h: ui.h };
-    if (!hots.every((h) => within(view, h.seen) && within(view, h.box)))
-      faults.push(`seed ${seed}: a target outside the window`);
-    if (/undefined|NaN/.test(shown + hud.news() + hud.facts() + hud.actions(ui)))
-      faults.push(`seed ${seed}: ${shown}`);
-  }
-  return done;
-}
-
-it('whatever anybody presses at any moment, it does what was on show and nothing else', () => {
-  const faults: string[] = [];
-  let done = 0;
-  for (let seed = 1; seed <= 60; seed++) done += anybody(seed, faults);
-  expect(faults.slice(0, 5), `${faults.length} faults`).toEqual([]);
-  expect(done, 'things done').toBeGreaterThan(100);
-}, 30_000);

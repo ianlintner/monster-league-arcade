@@ -203,6 +203,7 @@ describe('choosing the arena', () => {
     s.tap(`arena:${ids[2]}`);
     expect(now()).toBe(ids[2]);
     expect(onDone).not.toHaveBeenCalled();
+    s.draw(ui);
     s.tap(`arena:${ids[2]}`);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(ids[2]);
   });
@@ -237,6 +238,7 @@ describe('choosing a team', () => {
     expect(s.state.moved).toBeCloseTo(0.5);
     s.tap('team:nightstalkers');
     expect(s.state.moved).toBe(0);
+    s.draw(ui, 4);
     s.input(press('A'), 5);
     expect(s.state).toMatchObject({ step: 'away', moved: 0 });
     s.draw(ui, 6);

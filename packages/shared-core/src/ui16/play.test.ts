@@ -8,7 +8,7 @@ import { clockText, downText, periodName, type BarState } from './scorebar';
 import { barWords, bannerWords, resultWords } from './speak';
 import { Steps } from './steps';
 import { TitleScreen } from './titleScreen';
-import { TOUCH, testArt, uiFor } from './testKit';
+import { TOUCH, testArt, uiFor, unseen } from './testKit';
 import type { Ui } from './ui';
 
 let art: Art;
@@ -189,6 +189,7 @@ describe('over the match', () => {
     expect(hud.words(ui)).toBe('Time out. Resume, 1 of 2.');
     hud.input(push(0, 1));
     expect(hud.words(ui)).toBe('Time out. Restart, 2 of 2.');
+    run(0.1);
     hud.input(press('A'));
     expect(restart).toHaveBeenCalledTimes(1);
     expect(onPause).toHaveBeenLastCalledWith(false);
@@ -212,6 +213,12 @@ describe('the title', () => {
 });
 
 describe('choosing teams', () => {
+  /** The picture after a step: only what it shows can be taken. */
+  const look = (s: TeamSelectScreen | ArenaSelectScreen): void => {
+    const ui = uiFor([1366, 768, 1], art);
+    unseen(ui, () => s.draw(ui, 9));
+  };
+
   it('never lets a team play itself, and goes back one step at a time', () => {
     const onDone = vi.fn();
     const onBack = vi.fn();
@@ -227,8 +234,10 @@ describe('choosing teams', () => {
     expect([...seen].sort()).toEqual(['deadskins', 'ghouls', 'nightstalkers']);
     s.tap('team:reapers');
     expect(s.state.team).not.toBe('reapers');
+    look(s);
     s.input(press('B'), 20);
     expect(s.state).toMatchObject({ step: 'home', team: 'reapers' });
+    look(s);
     s.input(press('B'), 21);
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(onDone).not.toHaveBeenCalled();
@@ -239,9 +248,10 @@ describe('choosing teams', () => {
     const s = new TeamSelectScreen({ onDone });
     s.tap('team:ghouls');
     expect(s.state).toMatchObject({ step: 'home', team: 'ghouls' });
-    s.tap('team:ghouls');
-    s.tap('team:nightstalkers');
-    s.tap('team:nightstalkers');
+    for (const id of ['ghouls', 'nightstalkers', 'nightstalkers']) {
+      look(s);
+      s.tap(`team:${id}`);
+    }
     expect(onDone).toHaveBeenCalledExactlyOnceWith('ghouls', 'nightstalkers');
     expect(s.words()).toContain('Transylvania Nightstalkers, Vampires');
   });
@@ -251,6 +261,7 @@ describe('choosing teams', () => {
     const s = new ArenaSelectScreen({ onDone });
     s.input(push(0, 1), 0);
     s.input(push(1, 0), 1);
+    look(s);
     s.input(press('A'), 2);
     expect(onDone).toHaveBeenCalledExactlyOnceWith('ectoplasm-swamp');
   });

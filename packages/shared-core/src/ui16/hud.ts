@@ -99,7 +99,8 @@ export class MatchHud implements Screen {
   private open: Open | null = null;
   private up: { banner: Banner; at: number; done?: () => void } | null = null;
   private readonly waiting: { banner: Banner; done?: () => void }[] = [];
-  private menu: { picked: number } | null = null;
+  /** `shown` is false from a change until a picture has shown it. */
+  private menu: { picked: number; shown: boolean } | null = null;
 
   constructor(o: MatchHudOptions) {
     this.o = o;
@@ -155,7 +156,7 @@ export class MatchHud implements Screen {
 
   pause(on: boolean): void {
     if (on === this.paused) return;
-    this.menu = on ? { picked: 0 } : null;
+    this.menu = on ? { picked: 0, shown: false } : null;
     // whoever pauses in the middle of a run still pushes the stick
     this.steps.rest();
     if (this.open) this.open.ready = this.clock + READY;
@@ -179,6 +180,7 @@ export class MatchHud implements Screen {
     }
     if (this.up) drawBanner(ui, this.up.banner, this.clock - this.up.at);
     if (!this.menu) return hots;
+    this.menu.shown = true;
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
     drawScoreBar(ui, line);
@@ -361,12 +363,15 @@ export class MatchHud implements Screen {
 
   private menuInput(snap: InputSnapshot, dir: string | null): void {
     const menu = this.menu!;
-    const rows = this.items.map((_, i) => i);
+    const { A, B, START } = snap.pressed;
     // a button is for the line that is lit, also when the stick is pushed in the same moment
-    if (snap.pressed.START || snap.pressed.B) this.pause(false);
-    else if (snap.pressed.A) this.run();
-    else if (dir === 'down') menu.picked = turn(rows, menu.picked, 1);
-    else if (dir === 'up') menu.picked = turn(rows, menu.picked, -1);
+    if (menu.shown && (START || B)) this.pause(false);
+    else if (menu.shown && A) this.run();
+    else if (dir === 'down' || dir === 'up') {
+      const rows = this.items.map((_, i) => i);
+      menu.picked = turn(rows, menu.picked, dir === 'down' ? 1 : -1);
+      menu.shown = false;
+    }
   }
 
   private run(): void {

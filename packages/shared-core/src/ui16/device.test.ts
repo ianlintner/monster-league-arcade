@@ -262,43 +262,44 @@ describe('two players', () => {
     watch.detach();
   });
 
-  it.each([true, false])('take turns on one screen (it polls itself: %s)', (own) => {
-    const input = new InputManager();
-    const parent = document.createElement('div');
-    document.body.append(parent);
-    const host = new UiHost({ parent, input, art: testArt(), poll: own });
-    const seen: InputSnapshot[] = [];
-    host.show({ draw: () => [], input: (s) => void seen.push(s) });
-    const now = performance.now();
-    const frame = (n: number): void => {
-      if (!own) host.feed(input.poll(1));
-      host.tick(now + n * 16);
-    };
-    input.setKey('ArrowDown', true);
-    input.setKey('KeyX', true);
-    // a game reads both players all the time
-    if (!own) input.poll(1);
-    host.handTo(1);
-    expect(host.devices.hands.player).toBe(1);
-    input.setKey('KeyJ', true);
-    frame(1);
-    input.setKey('KeyZ', true);
-    frame(2);
-    expect(seen.map((s) => s.pressed.A)).toEqual([false, true]);
-    expect(
-      seen.map((s) => [s.pressed.B, s.y]),
-      'pressed before it was his turn',
-    ).toEqual([
-      [false, 0],
-      [false, 0],
-    ]);
-    input.setKey('ArrowDown', false);
-    frame(3);
-    input.setKey('ArrowDown', true);
-    frame(4);
-    expect(seen.map((s) => s.y)).toEqual([0, 0, 0, 1]);
-    host.destroy();
-  });
+  it.each(['polls itself', 'is fed, then draws', 'draws, then is fed'])(
+    'take turns on one screen (%s)',
+    (how) => {
+      const input = new InputManager();
+      const parent = document.createElement('div');
+      const host = new UiHost({ parent, input, art: testArt(), poll: how === 'polls itself' });
+      const seen: InputSnapshot[] = [];
+      host.show({ draw: () => [], input: (s) => void seen.push(s) });
+      const now = performance.now();
+      const frame = (n: number): void => {
+        if (how.startsWith('is fed')) host.feed(input.poll(1));
+        host.tick(now + n * 16);
+        if (how.startsWith('draws')) host.feed(input.poll(1));
+      };
+      input.setKey('ArrowDown', true);
+      input.setKey('KeyX', true);
+      host.handTo(1);
+      expect(host.devices.hands.player).toBe(1);
+      input.setKey('KeyJ', true);
+      frame(1);
+      input.setKey('KeyZ', true);
+      frame(2);
+      expect(seen.map((s) => s.pressed.A)).toEqual([false, true]);
+      expect(
+        seen.map((s) => [s.pressed.B, s.y]),
+        'pressed before it was his turn',
+      ).toEqual([
+        [false, 0],
+        [false, 0],
+      ]);
+      input.setKey('ArrowDown', false);
+      frame(3);
+      input.setKey('ArrowDown', true);
+      frame(4);
+      expect(seen.map((s) => s.y)).toEqual([0, 0, 0, 1]);
+      host.destroy();
+    },
+  );
 
   it('get their badges from the keys of this very game', () => {
     const own: KeyMap = { ...KEY_MAPS[0], A: ['KeyQ'] };

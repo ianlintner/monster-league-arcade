@@ -334,24 +334,61 @@ describe('on the page', () => {
     host.destroy();
   });
 
-  it('opens a screen with clean hands: no press and no push from the one before', () => {
+  it.each(['polls itself', 'is fed, then draws', 'draws, then is fed'])(
+    'opens a screen with clean hands: no press and no push from the one before (%s)',
+    (how) => {
+      const seen: InputSnapshot[] = [];
+      const { host, input, now } = setup({ draw: () => [spot('A')] }, how === 'polls itself');
+      const frame = (at: number): void => {
+        if (how.startsWith('is fed')) host.feed(input.poll(0));
+        host.tick(at);
+        if (how.startsWith('draws')) host.feed(input.poll(0));
+      };
+      input.setKey('KeyD', true);
+      frame(now + 16);
+      // the finger comes down after the last look at the input, and the screen changes before the next
+      host.canvas.dispatchEvent(point('pointerdown', 20, 20));
+      input.setKey('KeyK', true);
+      host.show({ draw: () => [], input: (s) => void seen.push(s) });
+      const later = performance.now();
+      frame(later + 16);
+      expect(seen[0]!.pressed).toMatchObject({ A: false, B: false });
+      expect(seen[0]!.x, 'D is still down from the old screen').toBe(0);
+      input.setKey('KeyD', false);
+      frame(later + 32);
+      input.setKey('KeyD', true);
+      frame(later + 48);
+      expect(seen.map((s) => s.x)).toEqual([0, 0, 1]);
+      host.destroy();
+    },
+  );
+
+  it('tells a screen nothing before its first picture, not even the press that opened it', () => {
     const seen: InputSnapshot[] = [];
-    const { host, input, now } = setup({ draw: () => [spot('A')] });
-    input.setKey('KeyD', true);
+    const { host, input, now } = setup({ draw: () => [] }, false);
     host.tick(now + 16);
-    // the finger comes down after the last look at the input, and the screen changes before the next
-    host.canvas.dispatchEvent(point('pointerdown', 20, 20));
-    input.setKey('KeyK', true);
+    // the game opens a screen for START, hands on the snapshot it has used, and looks once more
+    input.setKey('KeyP', true);
+    const used = input.poll(0);
+    expect(used.pressed.START).toBe(true);
     host.show({ draw: () => [], input: (s) => void seen.push(s) });
-    const later = performance.now();
-    host.tick(later + 16);
-    expect(seen[0]!.pressed).toMatchObject({ A: false, B: false });
-    expect(seen[0]!.x, 'D is still down from the old screen').toBe(0);
-    input.setKey('KeyD', false);
-    host.tick(later + 32);
-    input.setKey('KeyD', true);
-    host.tick(later + 48);
-    expect(seen.map((s) => s.x)).toEqual([0, 0, 1]);
+    host.feed(used);
+    input.setKey('KeyJ', true);
+    input.setKey('KeyS', true);
+    host.feed(input.poll(0));
+    host.tick(now + 32);
+    // from here on a press counts, and a push that begins now
+    input.setKey('KeyK', true);
+    host.feed(input.poll(0));
+    input.setKey('KeyS', false);
+    host.feed(input.poll(0));
+    input.setKey('KeyS', true);
+    host.feed(input.poll(0));
+    const told = seen.map(({ pressed, y }) => [
+      ...(['A', 'B', 'START'] as const).filter((b) => pressed[b]),
+      ...(y ? ['down'] : []),
+    ]);
+    expect(told).toEqual([[], [], ['B'], [], ['down']]);
     host.destroy();
   });
 });

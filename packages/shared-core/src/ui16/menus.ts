@@ -50,6 +50,8 @@ export class TeamSelectScreen implements Screen {
   private away: FactionId;
   private moved = 0;
   private now = 0;
+  /** False from a change until a picture has shown it: nobody can mean what he has not seen. */
+  private shown = true;
   private readonly o: TeamSelectOptions;
 
   constructor(o: TeamSelectOptions) {
@@ -70,15 +72,17 @@ export class TeamSelectScreen implements Screen {
 
   draw(ui: Ui, t: number): readonly Hot[] {
     this.now = t;
+    this.shown = true;
     return drawTeamSelect(ui, this.state, t, this.prompts);
   }
 
   input(snap: InputSnapshot, t: number): void {
     this.now = t;
     const dir = this.steps.next(snap, t);
+    const { A, B, START } = snap.pressed;
     // a button is for the team on show, also when the stick is pushed in the same moment
-    if (snap.pressed.A || snap.pressed.START) this.choose();
-    else if (snap.pressed.B) this.back();
+    if (this.shown && (A || START)) this.choose();
+    else if (this.shown && B) this.back();
     else if (dir === 'left' || dir === 'right') this.move(dir === 'right' ? 1 : -1);
   }
 
@@ -86,7 +90,7 @@ export class TeamSelectScreen implements Screen {
     const team = TEAM_IDS.find((x) => id === `team:${x}`);
     if (!team || team === this.state.taken) return;
     // the first touch shows a team, the second one takes it
-    if (team === this.state.team) this.choose();
+    if (team === this.state.team && this.shown) this.choose();
     else this.show(team);
   }
 
@@ -105,7 +109,12 @@ export class TeamSelectScreen implements Screen {
   private show(team: FactionId): void {
     if (this.step === 'home') this.home = team;
     else this.away = team;
+    this.changed();
+  }
+
+  private changed(): void {
     this.moved = this.now;
+    this.shown = false;
   }
 
   private move(by: number): void {
@@ -121,7 +130,7 @@ export class TeamSelectScreen implements Screen {
     }
     this.step = 'away';
     if (this.away === this.home) this.away = turn(TEAM_IDS, this.home, 1);
-    this.moved = this.now;
+    this.changed();
   }
 
   private back(): void {
@@ -130,7 +139,7 @@ export class TeamSelectScreen implements Screen {
       return;
     }
     this.step = 'home';
-    this.moved = this.now;
+    this.changed();
   }
 }
 
@@ -143,6 +152,8 @@ export interface ArenaSelectOptions {
 export class ArenaSelectScreen implements Screen {
   private readonly steps = new Steps();
   private arena: ArenaId;
+  /** False from a change until a picture has shown it. */
+  private shown = true;
   private readonly o: ArenaSelectOptions;
 
   constructor(o: ArenaSelectOptions) {
@@ -151,27 +162,32 @@ export class ArenaSelectScreen implements Screen {
   }
 
   draw(ui: Ui): readonly Hot[] {
+    this.shown = true;
     return drawArenaSelect(ui, this.arena, offered(ARENA_PROMPTS, this.o.onBack));
   }
 
   input(snap: InputSnapshot, t: number): void {
     const dir = this.steps.next(snap, t);
-    if (snap.pressed.A || snap.pressed.START) this.o.onDone(this.arena);
-    else if (snap.pressed.B) this.o.onBack?.();
+    const { A, B, START } = snap.pressed;
+    if (this.shown && (A || START)) this.o.onDone(this.arena);
+    else if (B) this.o.onBack?.();
     // cards stand side by side or one above the other, so both ways work
-    else if (dir)
-      this.arena = turn(
-        ARENAS.map((a) => a.id),
-        this.arena,
-        dir === 'right' || dir === 'down' ? 1 : -1,
-      );
+    else if (dir) {
+      const ids = ARENAS.map((a) => a.id);
+      this.light(turn(ids, this.arena, dir === 'right' || dir === 'down' ? 1 : -1));
+    }
   }
 
   tap(id: string): void {
     const arena = ARENAS.find((a) => id === `arena:${a.id}`);
     if (!arena) return;
-    if (arena.id === this.arena) this.o.onDone(arena.id);
-    else this.arena = arena.id;
+    if (arena.id === this.arena && this.shown) this.o.onDone(arena.id);
+    else this.light(arena.id);
+  }
+
+  private light(arena: ArenaId): void {
+    this.arena = arena;
+    this.shown = false;
   }
 
   words(): string {
