@@ -29,6 +29,22 @@ function run(g: GameSession, yards: number, off = 'INSIDE_GORE_RUN') {
   return g.snap({ force: { yards, fumble: false, tackleDamage: 1 } });
 }
 
+describe('sack damage accounting', () => {
+  it('charges the QB once for a live sack (no extra rush hit)', () => {
+    const g = start(11);
+    // Home has the ball and calls a pass; simulate a live sack with a measured hit.
+    setup(g, 'POST_CORNER');
+    const qb = g.roster.home.players[0];
+    const hpBefore = qb?.currentHp ?? 0;
+    const r = g.snap({ force: { yards: -5, sacked: true, tackleDamage: 10 } });
+    expect(r.kind).toBe('SACK');
+    const dealt = hpBefore - (g.roster.home.players[0]?.currentHp ?? 0);
+    // One measured hit (armor may shave 1 HP), not the old 10 + (6..12)*1.5 double charge.
+    expect(dealt).toBeGreaterThan(0);
+    expect(dealt).toBeLessThanOrEqual(10);
+  });
+});
+
 describe('determinism & roster', () => {
   it('same seed gives same rosters and results', () => {
     const a = start(42);
@@ -447,6 +463,20 @@ describe('nasty audibles', () => {
     expect(g.effects.qbHitDamageMult).toBe(1.5);
     const r = g.snap({ force: { sacked: false, complete: false, intercepted: false } });
     expect(r.damage.some((d) => d.team === 'home' && d.slot === 'QB')).toBe(true);
+  });
+  it('QB Crypt Blitz multiplies sack tackle damage instead of dropping it', () => {
+    const g = pre('QUICK_SLANTS');
+    g.callNasty('away', 'QB_CRYPT_BLITZ');
+    const hpBefore = g.roster.home.players[0]?.currentHp ?? 0;
+    const r = g.snap({ force: { yards: -5, sacked: true, tackleDamage: 6 } });
+    expect(r.kind).toBe('SACK');
+    const qbHits = r.damage.filter((d) => d.team === 'home' && d.slot === 'QB');
+    // One amplified hit (6 * 1.5 = 9, armor may shave 1), not a dropped blitz
+    // and not a second flat 6-12 rush hit stacked on the tackle.
+    expect(qbHits).toHaveLength(1);
+    expect(qbHits[0]!.dealt).toBeGreaterThanOrEqual(8);
+    expect(qbHits[0]!.dealt).toBeLessThanOrEqual(9);
+    expect(hpBefore - (g.roster.home.players[0]?.currentHp ?? 0)).toBe(qbHits[0]!.dealt);
   });
   it('Phantom Shroud 4s and Hex 3s', () => {
     const g = pre('INSIDE_GORE_RUN');

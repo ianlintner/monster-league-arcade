@@ -15,6 +15,7 @@
  * fields with live inputs and reads the derived `snap` args once the down ends.
  */
 import type { SnapOptions } from '../sim/GameSession';
+import { baseTackleDamage, type DifficultyLike } from '../sim/tacklePolicy';
 import { resolvePass, buildFlight, styleForHold } from './Ballistics';
 import { resolveFumble } from './LooseBall';
 
@@ -121,6 +122,53 @@ export function resolveTackleAttempt(
     return { force: { tackleDamage: attempt.damage } };
   }
   return { force: { tackleDamage: attempt.damage } };
+}
+
+/**
+ * Shared live-down → `snap()` force mapping. Used by the scene (matchOutcome)
+ * and the seeded headless batch, so the balance gate exercises the same
+ * production down-resolution code players run. `tackleDamage` is applied only
+ * for contact endings; a bounds/score finish has no tackle to scale.
+ */
+export interface DownForceInput {
+  finalX: number;
+  outOfBounds: boolean;
+  tackler: string | null;
+  /** Reason from the live whistle; `null` when the ball landed in flight. */
+  reason: 'TACKLE' | 'OUT_OF_BOUNDS' | 'SCORE' | null;
+  isPassPlay: boolean;
+  difficulty: DifficultyLike;
+}
+
+export function buildDownForce(input: DownForceInput): NonNullable<SnapOptions['force']> {
+  const force: NonNullable<SnapOptions['force']> = {
+    yards: input.finalX,
+    outOfBounds: input.outOfBounds,
+  };
+  // A tackle (named defender or the synthetic held-stick end) is contact.
+  // Out-of-bounds / scores without a named tackler are not.
+  const contact =
+    input.reason === 'TACKLE' ||
+    (Boolean(input.tackler) && input.reason !== 'OUT_OF_BOUNDS' && input.reason !== 'SCORE');
+  if (contact && !input.outOfBounds) force.tackleDamage = baseTackleDamage(input.difficulty);
+
+  if (input.isPassPlay && input.reason !== null) {
+    const scramble = resolveScrambleOutcome({
+      finalX: input.finalX,
+      outOfBounds: input.outOfBounds,
+      outcome: { kind: 'WHISTLE', reason: input.reason },
+    });
+    if (scramble.sacked) {
+      force.sacked = true;
+      // A sack is always contact, even if LivePlay recorded no named tackler
+      // (a synthetic end behind the LOS). Give it the same measured hit so the
+      // safety branch in GameSession sees the contact and charges the QB.
+      if (!input.outOfBounds) force.tackleDamage = baseTackleDamage(input.difficulty);
+    }
+    if (scramble.qbRun) force.qbRun = true;
+    force.yards = scramble.yards;
+  }
+  return force;
 }
 
 /**
