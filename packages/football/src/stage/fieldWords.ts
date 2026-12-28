@@ -42,9 +42,12 @@ export class FieldWords {
   private words: Word[] = [];
   private play: { text: string; at: Spot; age: number } | null = null;
 
-  /** A play is over here. */
-  ended(text: string, at: Spot): void {
-    this.play = text ? { text, at: { u: at.u, w: at.w }, age: 0 } : null;
+  /**
+   * A play is over here. `told` means that a banner says what it was worth: nothing is written for
+   * it, and nothing else rises there while the banner is up.
+   */
+  ended(text: string, at: Spot, told = false): void {
+    this.play = text || told ? { text, at: { u: at.u, w: at.w }, age: 0 } : null;
   }
 
   update(dt: number): void {
@@ -85,7 +88,7 @@ export class FieldWords {
   /** Where everything is written in this picture. */
   take({ floor, camera }: Stage): Label[] {
     const { play } = this;
-    if (play) {
+    if (play?.text) {
       const share = Math.min(1, play.age / RISE.seconds);
       const above = RISE.from + (RISE.to - RISE.from) * share * (2 - share);
       const style = /^[+]/.test(play.text) ? 'goldStone' : 'stone';

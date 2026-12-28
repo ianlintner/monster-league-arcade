@@ -208,9 +208,9 @@ export class FootballStage {
   }
 
   /** The ball is dead. Returns for how many seconds a kick is still in the air. */
-  whistle(result: PlayResult, word: string, match: MatchView): number {
+  whistle(result: PlayResult, word: string, match: MatchView, told = false): number {
     const { session } = match;
-    this.words.ended(word, this.ball);
+    this.words.ended(word, this.ball, told);
     // the other team counts from its own goal line, which is the far one
     const landing = result.touchback ? DEEP : lineW(100 - session.los);
     const star = this.air?.thief ?? match.ballHolderId ?? null;

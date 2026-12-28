@@ -272,7 +272,8 @@ export class MatchInterface implements Screen {
       this.field.passed();
       const news = topNews(result, session, teams, session.nastyLog.slice(this.logged));
       this.logged = session.nastyLog.length;
-      const wait = onWhistle(result, playWord(result));
+      const told = news?.kind === 'firstDown';
+      const wait = onWhistle(result, told ? '' : playWord(result), told);
       this.board.hold(wait);
       const last = session.clock <= 0;
       if (last && news) this.ended = session.quarter;

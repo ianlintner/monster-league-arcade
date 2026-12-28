@@ -24,8 +24,11 @@ export interface MatchInterfaceOptions {
   readonly pauseItems: readonly PauseItem[];
   /** Words over the field, for this picture. */
   readonly labels: () => readonly Label[];
-  /** The ball is dead. Returns for how many seconds it is still in the air, after a kick. */
-  readonly onWhistle: (result: PlayResult, word: string) => number;
+  /**
+   * The ball is dead. `told` means that a banner says what the play was worth. Returns for how many
+   * seconds the ball is still in the air, after a kick.
+   */
+  readonly onWhistle: (result: PlayResult, word: string, told: boolean) => number;
   /** Points after a touchdown were tried. */
   readonly onExtraPoint: (kind: 'KICK' | 'CONVERSION', good: boolean) => number;
   /** Leave the match for the teams. Without it the last screen offers only what follows. */

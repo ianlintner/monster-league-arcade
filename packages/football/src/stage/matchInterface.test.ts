@@ -1,6 +1,7 @@
 /** The rhythm of a match in the new look, and what its cards, banners and menus do. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WINDOWS } from '../../../shared-core/src/stage/testWindows';
+import type { FootballStage } from './footballStage';
 import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
@@ -155,6 +156,25 @@ describe('after the whistle', () => {
       });
       if (news) expect(said, way).toMatch(news);
       else expect(said, way).toBe('');
+      match.end();
+    }
+    match = startMatch({}, FAST);
+  });
+
+  it('writes the yards over the spot, unless the banner tells them', () => {
+    for (const [way, words] of [
+      ['a short run', ['+4']],
+      ['a run for new downs', []],
+    ] as const) {
+      match = startMatch();
+      const { show } = match.scene as unknown as { show: FootballStage };
+      WHISTLES[way]!();
+      const written = new Set<string>();
+      frames(() => {
+        for (const { text } of show.labels) written.add(text);
+        return match.ui.hud.calling;
+      });
+      expect([...written], way).toEqual(words);
       match.end();
     }
     match = startMatch({}, FAST);

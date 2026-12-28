@@ -120,7 +120,7 @@ export class StageScene extends MatchScene implements MatchDesk {
         ...(leave ? [{ label: 'LEAVE', run: leave }] : []),
       ],
       labels: () => this.show.labels,
-      onWhistle: (result, word) => this.whistled(result, word),
+      onWhistle: (result, word, told) => this.whistled(result, word, told),
       onExtraPoint: (kind, good) => (this.suspense = this.show.tryExtra(kind, good)),
       onNewTeams: newTeams,
       onEnd: this.isBowl
@@ -230,8 +230,8 @@ export class StageScene extends MatchScene implements MatchDesk {
   }
 
   /** The ball is dead. Returns for how many seconds a kick is still in the air. */
-  private whistled(result: PlayResult, word: string): number {
-    this.suspense = this.show.whistle(result, word, this);
+  private whistled(result: PlayResult, word: string, told: boolean): number {
+    this.suspense = this.show.whistle(result, word, this, told);
     // a kick has no sound of its own in the match: whistle and crowd, once the ball is there
     const kick = result.kind === 'PUNT' || result.kind === 'FIELD_GOAL';
     if (kick) this.audio.play(cuesForPlayResult(result, false));
