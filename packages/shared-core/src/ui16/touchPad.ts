@@ -143,10 +143,9 @@ export class TouchPad {
     drawBase(s, { ...base, r });
     drawKnob(s, steering ? limit(steering, r) : base, Math.round(r * 0.5), steering !== null);
     for (const b of PAD_BUTTONS) {
-      const word = this.labels[b];
-      drawButton(s, b, plan.buttons[b], this.down.has(b), word !== undefined);
-      if (word) drawWord(s, word, plan.buttons[b]);
+      drawButton(s, b, plan.buttons[b], this.down.has(b), this.labels[b] !== undefined);
     }
+    drawWords(s, placeWords(plan, this.labels, s.w));
   }
 
   dispose(): void {
@@ -293,9 +292,104 @@ function drawButton(s: Surface, button: PadButton, at: Round, held: boolean, use
   drawText(s, button, x, y, { font, style: held ? 'gold' : use ? 'bone' : 'dim' });
 }
 
-/** What the button does, across its upper edge and whole inside the picture. */
-function drawWord(s: Surface, word: string, { x, y, r }: Round): void {
-  const half = Math.ceil(textWidth('text', word) / 2);
-  const mid = Math.min(Math.round(x), s.w - half - 3);
-  drawText(s, word, mid, y - r - 5, { font: 'text', align: 'center', style: 'gold' });
+/** One line of what a button does, where it is written: the box of its letters. */
+export interface PadWord {
+  readonly button: PadButton;
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Room between two words, and between a word and what it must not touch. */
+const GAP = 2;
+
+/** Two lines at the space nearest to the middle, for words that are wider than the picture. */
+function lines(word: string, width: number): readonly string[] {
+  if (textWidth('text', word) <= width - 6) return [word];
+  const spaces = [...word.matchAll(/ /g)].map(({ index }) => index);
+  const half = word.length / 2;
+  const at = spaces.sort((a, b) => Math.abs(a - half) - Math.abs(b - half))[0];
+  return at === undefined ? [word] : [word.slice(0, at), word.slice(at + 1)];
+}
+
+/**
+ * Where the words go: each one right over its own button, across its upper edge. Buttons lie in an
+ * arc and words can be long, so one that would run under another button or into a word that is there
+ * already slides aside as long as it still reaches over its own button, and climbs above it if not.
+ */
+export function placeWords(
+  plan: PadPlan,
+  labels: Partial<Record<PadButton, string>>,
+  width: number,
+): PadWord[] {
+  const placed: PadWord[] = [];
+  const tall = capHeight('text');
+  // the highest button first: its word has the least in its way
+  for (const button of [...PAD_BUTTONS].reverse()) {
+    const word = labels[button];
+    if (!word) continue;
+    const { x, y, r } = plan.buttons[button];
+    const rows = lines(word, width);
+    const w = Math.max(...rows.map((row) => textWidth('text', row)));
+    const h = rows.length * (tall + GAP) - GAP;
+    const inside = (left: number): number => Math.max(3, Math.min(left, width - w - 3));
+    let left = inside(Math.round(x - w / 2));
+    let top = y - r - 5 - (h - tall);
+    for (let tries = 0; tries < 8; tries++) {
+      const inTheWay = obstacle(plan, placed, button, { x: left, y: top, w, h });
+      if (!inTheWay) break;
+      const aside = inside(
+        inTheWay.x + inTheWay.w / 2 > x
+          ? Math.floor(inTheWay.x) - GAP - w
+          : Math.ceil(inTheWay.x + inTheWay.w) + GAP,
+      );
+      const stillOver = aside <= x && x <= aside + w;
+      if (stillOver && !obstacle(plan, placed, button, { x: aside, y: top, w, h })) left = aside;
+      else top = Math.floor(inTheWay.y) - h - GAP;
+    }
+    let row = top;
+    for (const text of rows) {
+      const narrow = textWidth('text', text);
+      placed.push({ button, text, x: left + ((w - narrow) >> 1), y: row, w: narrow, h: tall });
+      row += tall + GAP;
+    }
+  }
+  return placed;
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** The first other button or word that a word in this box would run into, as far as it reaches. */
+function obstacle(plan: PadPlan, words: readonly PadWord[], own: PadButton, box: Box): Box | null {
+  for (const button of PAD_BUTTONS) {
+    if (button === own) continue;
+    const { x, y, r } = plan.buttons[button];
+    const dy = Math.max(box.y - y, 0, y - box.y - box.h);
+    const dx = Math.max(box.x - x, 0, x - box.x - box.w);
+    if (Math.hypot(dx, dy) > r) continue;
+    // as wide as the disc is at the height of the word, as high as the disc
+    const half = Math.sqrt(Math.max(0, r * r - dy * dy));
+    return { x: x - half, y: y - r, w: half * 2, h: r * 2 };
+  }
+  return (
+    words.find(
+      (word) =>
+        word.button !== own &&
+        box.x < word.x + word.w + GAP &&
+        word.x < box.x + box.w + GAP &&
+        box.y < word.y + word.h + 1 &&
+        word.y < box.y + box.h + 1,
+    ) ?? null
+  );
+}
+
+function drawWords(s: Surface, words: readonly PadWord[]): void {
+  for (const { text, x, y } of words) drawText(s, text, x, y, { font: 'text', style: 'gold' });
 }

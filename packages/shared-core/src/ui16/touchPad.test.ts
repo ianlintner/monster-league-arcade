@@ -5,7 +5,7 @@ import { pickGrid } from './grid';
 import { BAR_H } from './scorebar';
 import { Surface } from './surface';
 import { WINDOWS, sizeName } from './testKit';
-import { PAD_BUTTONS, TouchPad, buttonAt, layoutPad } from './touchPad';
+import { PAD_BUTTONS, TouchPad, buttonAt, layoutPad, placeWords } from './touchPad';
 
 const PHONES = WINDOWS.filter(([w, h, dpr]) => dpr >= 2 && Math.min(w, h) < 500 && w >= 280);
 
@@ -24,6 +24,59 @@ describe('where the thumbs find everything', () => {
     for (const [i, a] of all.entries())
       for (const b of all.slice(i + 1))
         expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+  });
+});
+
+/** What the buttons of the two games are called while they are held up. */
+const WORDS = [
+  { A: 'CHANGE PLAY', C: 'HIKE' },
+  { C: 'HOLD, LET GO IN THE GREEN' },
+  { A: 'INSIDE GORE RUN', B: 'QUICK SLANTS', C: 'DIRTY TRICKS' },
+  { A: 'DIVE', B: 'DROP THE GAS', C: 'TURBO' },
+  { A: 'BRIBE THE REF', B: 'KILL THE REF', C: 'BACK' },
+];
+
+describe('the words over the buttons', () => {
+  it.each(PHONES.map((size) => [sizeName(size), size] as const))(
+    'are never under a button, on each other or out of the picture on %s',
+    (_, size) => {
+      const grid = pickGrid(...size);
+      const plan = layoutPad(grid);
+      for (const labels of WORDS) {
+        const words = placeWords(plan, labels, grid.w);
+        const named = new Set(words.map(({ button }) => button));
+        expect([...named].sort()).toEqual(Object.keys(labels));
+        for (const [i, word] of words.entries()) {
+          const where = `${word.text} of ${JSON.stringify(labels)}`;
+          expect(word.x, where).toBeGreaterThanOrEqual(0);
+          expect(word.x + word.w, where).toBeLessThanOrEqual(grid.w);
+          expect(word.y, where).toBeGreaterThan(BAR_H);
+          for (const other of PAD_BUTTONS.filter((b) => b !== word.button)) {
+            const { x, y, r } = plan.buttons[other];
+            const dx = Math.max(word.x - x, 0, x - word.x - word.w);
+            const dy = Math.max(word.y - y, 0, y - word.y - word.h);
+            expect(Math.hypot(dx, dy), `${where} under ${other}`).toBeGreaterThanOrEqual(r);
+          }
+          for (const next of words.slice(i + 1)) {
+            const apart =
+              word.x + word.w <= next.x ||
+              next.x + next.w <= word.x ||
+              word.y + word.h <= next.y ||
+              next.y + next.h <= word.y;
+            expect(apart, `${where} on ${next.text}`).toBe(true);
+          }
+        }
+      }
+    },
+  );
+
+  it('stand right over their own button where there is room', () => {
+    const grid = pickGrid(844, 390, 3);
+    const plan = layoutPad(grid);
+    const [word] = placeWords(plan, { C: 'HIKE' }, grid.w);
+    const { x, y, r } = plan.buttons.C;
+    expect(Math.abs(word!.x + word!.w / 2 - x)).toBeLessThanOrEqual(1);
+    expect(word!.y).toBe(y - r - 5);
   });
 });
 
