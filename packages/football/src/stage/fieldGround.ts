@@ -36,8 +36,11 @@ export const FIELD = {
   numbers: 16.4,
 } as const;
 
-/** The ground around the field that can be seen. */
-export const GROUND = { u0: -48, w0: -12, across: 96, along: 152 } as const;
+/**
+ * The ground around the field that can be seen. It reaches far behind the near end zone, because an
+ * upright phone backs off that far when the cards cover its lower half.
+ */
+export const GROUND = { u0: -48, w0: -48, across: 96, along: 188 } as const;
 
 /** Above this the grass is gone; the flecks move the border by up to half of `RAGGED`. */
 const BARE = 0.72;

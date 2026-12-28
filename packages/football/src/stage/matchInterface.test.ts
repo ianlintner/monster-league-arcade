@@ -1,6 +1,7 @@
 /** The rhythm of a match in the new look, and what its cards, banners and menus do. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WINDOWS } from '../../../shared-core/src/stage/testWindows';
+import { GROUND } from './fieldGround';
 import type { FootballStage } from './footballStage';
 import { startMatch, type PlayedMatch } from './testScene';
 
@@ -65,6 +66,23 @@ const WHISTLES: Record<string, () => void> = {
     down();
   },
 };
+
+describe('the camera and the cards', () => {
+  it('has lit ground to show wherever it backs off to at the kick-off of an upright phone', () => {
+    match = startMatch({}, { ...FAST, window: WINDOWS['on an upright phone']! });
+    let furthest = Infinity;
+    match.frame();
+    match.until(
+      () => match.ui.choosing,
+      () => (furthest = Math.min(furthest, match.stage.camera.w)),
+    );
+    wait(2);
+    furthest = Math.min(furthest, match.stage.camera.w);
+    expect(furthest, 'it does back off far behind the field').toBeLessThan(-20);
+    // the last yards of the drawn ground sink into the dark; behind them there is nothing
+    expect(furthest).toBeGreaterThan(GROUND.w0 + 4.5);
+  });
+});
 
 describe('after the whistle', () => {
   it.each(Object.entries(WHISTLES))('the next cards are up within two seconds: %s', (_, way) => {

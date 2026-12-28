@@ -99,6 +99,21 @@ export const FIRES: readonly Fire[] = SIDES.flatMap((side) =>
 const GARGOYLES = [13, 57, 101];
 const TORCHES = [15.5, 26.5];
 
+/** An old corner behind the near end zone, seen only by a camera that has backed off. */
+const YARD: readonly (readonly [PropName, u: number, w: number])[] = [
+  ['tombstone', 12.5, -16],
+  ['cross', -15, -17],
+  ['tombstone', -8.5, -22],
+  ['stump', 6, -24.5],
+  ['pumpkin', -13, -28],
+  ['tombstone', 16, -29],
+  ['cross', 9, -34],
+  ['tombstone', -5, -36],
+  ['crooked-tree', -19, -37],
+  ['tombstone', 3.5, -41],
+  ['tree', 20, -41],
+];
+
 function lamps(): Lamp[] {
   const found: Lamp[] = [];
   for (const side of SIDES) {
@@ -116,6 +131,9 @@ function lamps(): Lamp[] {
     }
   }
   found.push({ u: 0, w: 126.5, reachU: 9, reachW: 4, strength: 1.1, warm: true });
+  for (const [name, u, w] of YARD) {
+    if (name === 'pumpkin') found.push({ u, w, reachU: 3, reachW: 2.6, strength: 1.1, warm: true });
+  }
   return found;
 }
 
@@ -153,6 +171,7 @@ function furniture(art: PropBox, goal: Upright): Upright[] {
     const flip = u > 0;
     put(bowl ? 'firebowl' : index % 5 === 0 ? 'lantern' : 'pumpkin', u, w, { bright: true, flip });
   }
+  for (const [name, u, w] of YARD) put(name, u, w, { bright: name === 'pumpkin', flip: u > 0 });
   props.push(goal);
   return props;
 }
