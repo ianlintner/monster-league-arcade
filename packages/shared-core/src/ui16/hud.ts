@@ -219,7 +219,8 @@ export class MatchHud implements Screen {
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
     drawScoreBar(ui, line);
-    return drawPause(ui, { ...this.menu.show(ui.moment), hints: this.hints }, t);
+    const under = { hints: this.hints, clear: bar.y + bar.h };
+    return drawPause(ui, { ...this.menu.show(ui.moment), ...under }, t);
   }
 
   private advance(dt: number): void {
