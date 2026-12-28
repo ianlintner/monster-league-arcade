@@ -32,7 +32,8 @@ const TEAMS = {
     second: 'zombie-defender',
   },
 };
-if (!out || !TEAMS[attack]) throw new Error('usage: lineup.mjs OUT.png [reapers|stiffs] [480x270] [3]');
+if (!out || !TEAMS[attack])
+  throw new Error('usage: lineup.mjs OUT.png [reapers|stiffs] [480x270] [3]');
 const us = TEAMS[attack];
 const them = TEAMS[attack === 'reapers' ? 'stiffs' : 'reapers'];
 /** Yards from the near back line. */
@@ -104,7 +105,10 @@ async function character(name) {
 
 const names = [...new Set([...Object.values(us), ...Object.values(them)])];
 const cast = new Map(await Promise.all(names.map(async (name) => [name, await character(name)])));
-const props = game.cutProps(await readPixels('stage/props.png'), await readJson('stage/props.json'));
+const props = game.cutProps(
+  await readPixels('stage/props.png'),
+  await readJson('stage/props.json'),
+);
 const zone = (team) => game.OLD_CAST[team === 'reapers' ? 'reapers' : 'deadskins'].zone;
 const other = attack === 'reapers' ? 'stiffs' : 'reapers';
 const arena = new game.Graveyard(props, zone(attack), zone(other));

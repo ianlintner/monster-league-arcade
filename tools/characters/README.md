@@ -9,32 +9,32 @@ colours each. One settings file per monster, no drawing by hand.
 
 ## The cast
 
-| File                | Name             | Team                 | Number | Build  | What gives him away in plain black        |
-| ------------------- | ---------------- | -------------------- | ------ | ------ | ----------------------------------------- |
-| `skeleton-qb`       | Rib Rodriguez    | Boneyard Reapers     | 13     | normal | bare skull, thin waist, an arm held high  |
-| `skeleton-runner`   | Skip Femur       | Boneyard Reapers     | 31     | light  | a long torn scarf, a sprinter's crouch    |
-| `skeleton-defender` | Coffin Kowalski  | Boneyard Reapers     | 90     | heavy  | spikes on the helmet, horns on the pads   |
-| `zombie-lineman`    | Lurch McSlab     | Fester Valley Stiffs | 66     | heavy  | the widest of all, no neck, one torn pad  |
-| `zombie-runner`     | Rotgut Riley     | Fester Valley Stiffs | 28     | light  | a tall mohawk, low and wide, on his knees |
-| `zombie-defender`   | Hatchet Hoskins  | Fester Valley Stiffs | 54     | normal | a hatchet stuck in his helmet, long arms  |
+| File                | Name            | Team                 | Number | Build  | What gives him away in plain black        |
+| ------------------- | --------------- | -------------------- | ------ | ------ | ----------------------------------------- |
+| `skeleton-qb`       | Rib Rodriguez   | Boneyard Reapers     | 13     | normal | bare skull, thin waist, an arm held high  |
+| `skeleton-runner`   | Skip Femur      | Boneyard Reapers     | 31     | light  | a long torn scarf, a sprinter's crouch    |
+| `skeleton-defender` | Coffin Kowalski | Boneyard Reapers     | 90     | heavy  | spikes on the helmet, horns on the pads   |
+| `zombie-lineman`    | Lurch McSlab    | Fester Valley Stiffs | 66     | heavy  | the widest of all, no neck, one torn pad  |
+| `zombie-runner`     | Rotgut Riley    | Fester Valley Stiffs | 28     | light  | a tall mohawk, low and wide, on his knees |
+| `zombie-defender`   | Hatchet Hoskins | Fester Valley Stiffs | 54     | normal | a hatchet stuck in his helmet, long arms  |
 
 The scarf and the mohawk belong to the two runners alone. They are the stars.
 
 ## The moves
 
-| Move                                 | Who              | What happens, and the events the file names                                     |
-| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------- |
-| `stance`, `run`, `celebrate`         | all              | loops                                                                           |
-| `throw`                              | passer, runners  | `release`                                                                       |
-| `give`, `take`                       | passer, runners  | the two sides of a hand-off: `give`, `take`                                     |
-| `carry`                              | passer, runners  | the run with the ball tucked away, frame for frame the same legs                |
-| `catch`, `catchover`                 | who catches      | standing with a jump, and over the shoulder at full speed: `catch`              |
-| `stiffarm`, `breaktackle`            | ball carriers    | a hand in the other man's face (`contact`); hit, whirl, gone (`hit`, `free`)    |
-| `line`, `explode`                    | the heavy ones   | three-point stance, a hand on the grass, and out of it into the block (`go`)    |
-| `engage`, `push`, `pushed`           | who blocks       | into the other man (`contact`), winning, losing                                 |
-| `pancake`                            | the heavy ones   | he lifts him (`lift`), drives him into the ground (`land`), gets up             |
-| `dive`, `fall`, `trip`, `slam`       | all              | forward, on the back, caught by the foot, wrapped up and put down (`down`)      |
-| `getup`, `pushup`                    | all              | up again: `getup` after `fall` and `slam`, `pushup` after `dive` and `trip`     |
+| Move                           | Who             | What happens, and the events the file names                                  |
+| ------------------------------ | --------------- | ---------------------------------------------------------------------------- |
+| `stance`, `run`, `celebrate`   | all             | loops                                                                        |
+| `throw`                        | passer, runners | `release`                                                                    |
+| `give`, `take`                 | passer, runners | the two sides of a hand-off: `give`, `take`                                  |
+| `carry`                        | passer, runners | the run with the ball tucked away, frame for frame the same legs             |
+| `catch`, `catchover`           | who catches     | standing with a jump, and over the shoulder at full speed: `catch`           |
+| `stiffarm`, `breaktackle`      | ball carriers   | a hand in the other man's face (`contact`); hit, whirl, gone (`hit`, `free`) |
+| `line`, `explode`              | the heavy ones  | three-point stance, a hand on the grass, and out of it into the block (`go`) |
+| `engage`, `push`, `pushed`     | who blocks      | into the other man (`contact`), winning, losing                              |
+| `pancake`                      | the heavy ones  | he lifts him (`lift`), drives him into the ground (`land`), gets up          |
+| `dive`, `fall`, `trip`, `slam` | all             | forward, on the back, caught by the foot, wrapped up and put down (`down`)   |
+| `getup`, `pushup`              | all             | up again: `getup` after `fall` and `slam`, `pushup` after `dive` and `trip`  |
 
 A move that starts or ends in the run keeps its legs, so the game can change between them in the middle
 of a stride.
