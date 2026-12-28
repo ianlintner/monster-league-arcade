@@ -66,10 +66,36 @@ function teamName(team: TeamId, ctx: BannerContext | undefined): string {
   );
 }
 
-/** The assessed flags GameSession appended to the headline, if any. */
+/**
+ * Flags to show in the banner body, formatted for appending after a ` · `.
+ *
+ * `GameSession.finishPlay` scores flags as `appliedYards = 0` ("they are
+ * declined on scoring plays") and leaves them out of the headline. The body
+ * must say the same thing: a scored-down flag is shown as DECLINED, and only
+ * an assessed flag is shown as itself. Returns '' when there is nothing to say
+ * (and whenever there is no committed `lastResult` to read penalties from).
+ */
 function flagsFor(ctx: BannerContext | undefined): string {
-  const flags = ctx?.lastResult?.penalties?.map((p) => p.text).join(' · ') ?? '';
-  return flags ? ` · ${flags}` : '';
+  const list = ctx?.lastResult?.penalties ?? [];
+  if (list.length === 0) return '';
+  const parts = list.map((p) => (p.appliedYards === 0 ? `${p.text} (DECLINED)` : p.text));
+  return ` · ${parts.join(' · ')}`;
+}
+
+/** The play words inside a ref-kill headline, without its prefix or trailing flag text. */
+function embeddedPlay(raw: string, ctx: BannerContext | undefined): string {
+  const body = raw.replace(/^(REF LIQUIDATED|REF BASHING)!?\s*/i, '').trim();
+  // `bannerFor` joins each flag's `text` with ' · ' and appends it to the
+  // headline. Strip that exact suffix (longest first) rather than splitting on
+  // every ' · ': a play's own words (e.g. "PUNT — TOUCHBACK") must survive.
+  const suffixes = (ctx?.lastResult?.penalties ?? [])
+    .map((p) => p.text)
+    .sort((a, b) => b.length - a.length);
+  for (const suffix of suffixes) {
+    const marked = ` · ${suffix}`;
+    if (body.endsWith(marked)) return body.slice(0, -marked.length).trim();
+  }
+  return body;
 }
 
 /**
@@ -83,11 +109,24 @@ function flagsFor(ctx: BannerContext | undefined): string {
  * kill or a penalty prefixes it) and not `session.possession` alone (post-snap
  * possession is the recovering/intercepting side, not the throwing offense).
  * `lastResult.scoringTeam` is authoritative for scores.
+ *
+ * Flags are appended exactly once, by the call that owns the final line: a
+ * `REF_LIQUIDATED` headline is classified through the same core with its own
+ * `appendFlags` turned off, so the ref-kill branch adds them once at the end.
  */
 export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext): string {
+  return bodyForKind(kind, raw, ctx, true);
+}
+
+function bodyForKind(
+  kind: BannerKind,
+  raw: string,
+  ctx: BannerContext | undefined,
+  appendFlags: boolean,
+): string {
   const r = ctx?.lastResult;
   const score = ctx ? ` · ${ctx.score.home}-${ctx.score.away}` : '';
-  const flags = flagsFor(ctx);
+  const flags = appendFlags ? flagsFor(ctx) : '';
   switch (kind) {
     case 'TOUCHDOWN': {
       const scorer = r?.scoringTeam;
@@ -131,22 +170,18 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
     }
     case 'REF_LIQUIDATED': {
       // `bannerFor` prefixes the real play after the ref-kill banner, e.g.
-      // "REF LIQUIDATED! INTERCEPTED! · OFFENSIVE HOLDING". Classify that
-      // embedded line so the body still names the play and its teams; the
-      // headline already says the ref went down.
-      const embedded = raw.replace(/^(REF LIQUIDATED|REF BASHING)!?\s*/i, '');
-      // `bannerFor` also appends " · <flags>" to the embedded line; `flagsFor`
-      // puts those flags back once at the end of the composed detail.
-      const flagSuffix = flagsFor(ctx);
-      const embeddedPlay = flagSuffix ? embedded.replace(flagSuffix, '') : embedded;
-      const innerKind = bannerKindForText(embeddedPlay);
+      // "REF LIQUIDATED! INTERCEPTED! · 5 Yards — Ref Bashing". Classify that
+      // embedded play through the same core with flags off, then append the
+      // flags once at the end; the headline already says the ref went down.
+      const play = embeddedPlay(raw, ctx);
+      const innerKind = bannerKindForText(play);
+      // Routine plays (a run, a sack, an incompletion) have no ref-specific
+      // branch of their own, so hand NEUTRAL the full original line: it names
+      // the side and keeps the trailing flag text to be replaced by `flags`.
       const detail =
-        innerKind === 'REF_LIQUIDATED' || innerKind === 'PENALTY'
-          ? embeddedPlay.replace(
-              /^(TOUCHDOWN!?|INTERCEPTED!|TURNOVER ON DOWNS|FUMBLE LOST!)\s*/i,
-              '',
-            )
-          : detailForKind(innerKind, embeddedPlay, ctx);
+        innerKind === 'NEUTRAL'
+          ? bodyForKind('NEUTRAL', raw, ctx, false)
+          : bodyForKind(innerKind, play, ctx, false);
       return `REF DOWN · ${detail}${flags}`;
     }
     case 'PENALTY':
@@ -196,6 +231,15 @@ export function detailForKind(kind: BannerKind, raw: string, ctx?: BannerContext
         return ctx
           ? `PUNT BY ${teamName(r.offense, ctx)}${r.touchback ? ' · TOUCHBACK' : ''}${flags}`
           : raw;
+      }
+      // A ref-killed routine play (a run, a sack, an incomplete pass) still
+      // arrives as "REF LIQUIDATED! +4 YARDS · 5 Yards — Ref Bashing". Name the
+      // side and keep the play words; the flag text is appended by the ref
+      // branch (`flags`), which passes `appendFlags` — so don't repeat it.
+      const killed = /^(REF LIQUIDATED|REF BASHING)!?\s/i.test(raw);
+      if (killed) {
+        const words = embeddedPlay(raw, ctx);
+        return ctx && r ? `${teamName(r.offense, ctx)} · ${words}` : raw;
       }
       return raw;
     }

@@ -8,7 +8,7 @@ import {
   type MatchRuntime,
 } from './matchController';
 import { updateBanner } from './matchOutcome';
-import { bannerTitle } from '../ui/bannerCopy';
+import { bannerTitle, bannerKindForText } from '../ui/bannerCopy';
 import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
@@ -954,5 +954,119 @@ describe('banner detail adds to its headline', () => {
     expect(result.banner).toContain('ABORTED');
     const detail = detailForKind('NEUTRAL', result.banner, session);
     expect(detail).toContain('PUNT ABORTED');
+  });
+
+  /** Count non-overlapping occurrences of `needle` in `text`. */
+  function occurrences(text: string, needle: string): number {
+    return text.split(needle).length - 1;
+  }
+
+  /**
+   * Arrange a hunted ref who is slain this play. `endPlay` always assesses a
+   * Ref Bashing flag on a ref kill, so every ref-kill banner carries one.
+   */
+  function huntAndKill(session: GameSession, by: 'home' | 'away') {
+    session.ref.startHunt(by);
+  }
+
+  it.each([
+    [
+      'interception',
+      'away',
+      'QUICK_SLANTS',
+      { complete: false, sacked: false, intercepted: true, yards: 6, refKilled: true },
+      'PICK BY',
+    ],
+    [
+      'turnover on downs',
+      'away',
+      'INSIDE_GORE_RUN',
+      { yards: 1, fumble: false, tackleDamage: 1, refKilled: true },
+      'TAKES OVER ON DOWNS',
+    ],
+    [
+      'lost fumble',
+      'away',
+      'INSIDE_GORE_RUN',
+      { yards: 2, fumble: true, tackleDamage: 1, refKilled: true },
+      'RECOVERS THE FUMBLE',
+    ],
+    [
+      'missed field goal',
+      'home',
+      'FIELD_GOAL',
+      { fieldGoalGood: false, refKilled: true },
+      'NO GOOD',
+    ],
+    ['punt', 'home', 'PUNT', { refKilled: true }, 'PUNT BY'],
+  ] as const)(
+    'prints a ref-kill flag exactly once on a %s',
+    (label, offense, play, force, phrase) => {
+      const session = committed(offense, play);
+      if (label === 'turnover on downs') {
+        session.down = 4;
+        session.yardsToGo = 30;
+      }
+      huntAndKill(session, offense);
+      const result = session.snap({ force });
+      expect(result.refKilled).toBe(true);
+      expect(result.penalties.length).toBeGreaterThan(0);
+      const flag = result.penalties[0]!.text;
+      const detail = detailForKind(bannerKindForText(result.banner), result.banner, session);
+      expect(detail).toContain('REF DOWN');
+      expect(detail).toContain(phrase);
+      expect(occurrences(detail, flag), detail).toBe(1);
+      expect(detail).toContain(flag);
+    },
+  );
+
+  it('names the play on a ref-killed routine run without repeating the flag', () => {
+    const session = committed('home');
+    huntAndKill(session, 'home');
+    const result = session.snap({
+      force: { yards: 4, fumble: false, tackleDamage: 1, refKilled: true },
+    });
+    expect(result.banner).toMatch(/^REF LIQUIDATED! \+4 YARDS/);
+    const detail = detailForKind('REF_LIQUIDATED', result.banner, session);
+    expect(detail).toBe(`REF DOWN · ${HOME} · +4 YARDS · ${result.penalties[0]!.text}`);
+  });
+
+  it('marks a flag declined on a touchdown instead of showing it as assessed', () => {
+    const session = committed('home');
+    session.ref.bribe('home');
+    const result = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(result.touchdown).toBe(true);
+    // Flags never take points off the board: GameSession scores them as 0 yards
+    // and leaves them out of the headline.
+    expect(result.penalties.length).toBeGreaterThan(0);
+    expect(result.penalties[0]!.appliedYards).toBe(0);
+    expect(result.banner).toBe('TOUCHDOWN!');
+    const detail = detailForKind('TOUCHDOWN', result.banner, session);
+    expect(detail).toContain('DECLINED');
+    expect(detail).toContain(result.penalties[0]!.text);
+    expect(detail).toMatch(/SCORES · \d+-\d+ · /);
+  });
+
+  it('marks a flag declined on a scored field goal and a safety (ref kill)', () => {
+    const fg = committed('home', 'FIELD_GOAL');
+    huntAndKill(fg, 'home');
+    const made = fg.snap({ force: { fieldGoalGood: true, refKilled: true } });
+    expect(made.fieldGoalGood).toBe(true);
+    expect(made.penalties[0]!.appliedYards).toBe(0);
+    const fgDetail = detailForKind('NEUTRAL', made.banner, fg);
+    expect(fgDetail).toContain('DECLINED');
+    expect(occurrences(fgDetail, made.penalties[0]!.text)).toBe(1);
+
+    const sf = committed('home');
+    sf.los = 0;
+    huntAndKill(sf, 'home');
+    const safety = sf.snap({
+      force: { yards: -1, fumble: false, tackleDamage: 1, refKilled: true },
+    });
+    expect(safety.safety).toBe(true);
+    expect(safety.penalties[0]!.appliedYards).toBe(0);
+    const sfDetail = detailForKind('NEUTRAL', safety.banner, sf);
+    expect(sfDetail).toContain('DECLINED');
+    expect(occurrences(sfDetail, safety.penalties[0]!.text)).toBe(1);
   });
 });

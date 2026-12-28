@@ -148,4 +148,53 @@ describe('showBanner renders an informative broadcast banner', () => {
     expect(rendered.body).toContain('FIELD GOAL BY');
     expect(rendered.body).toContain('BONEYARD REAPERS');
   });
+
+  it('prints the ref-kill flag once on a ref-killed pick (end-to-end)', () => {
+    const { banner, rendered } = snap({
+      offense: 'away',
+      play: 'QUICK_SLANTS',
+      refKilled: true,
+      force: { complete: false, sacked: false, intercepted: true, yards: 6, refKilled: true },
+    });
+    expect(banner).toMatch(/^REF LIQUIDATED! INTERCEPTED!/);
+    const flag = '5 Yards — Ref Bashing';
+    expect(banner).toContain(flag);
+    expect(rendered.body.split(flag).length - 1, rendered.body).toBe(1);
+    expect(rendered.body).toMatch(/^REF DOWN · PICK BY BONEYARD REAPERS · 5 Yards — Ref Bashing$/);
+  });
+
+  it('marks a flag on a scored touchdown as declined, not assessed', () => {
+    // Bribe the ref from home, then score: the flag is declined on the score.
+    const session = new GameSession({ seed: 7 });
+    session.coinToss('home');
+    session.kickoff({ touchback: true });
+    session.ref.bribe('home');
+    session.selectPlays('INSIDE_GORE_RUN', 'BONE_CRUSH_BASE');
+    const result = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(result.touchdown).toBe(true);
+    expect(result.banner).toBe('TOUCHDOWN!');
+    const s = runtime(session);
+    showBanner(s, result.banner);
+    const body = document.querySelector('.gsn-banner__body')?.textContent ?? '';
+    expect(body).toContain('BONEYARD REAPERS SCORES');
+    expect(body).toContain('DECLINED');
+    expect(body).not.toMatch(/ · 5 Yards — .*\(DECLINED\).*\(DECLINED\)/);
+  });
+
+  it('renders a ref-killed routine run with the side and one flag', () => {
+    const session = new GameSession({ seed: 7 });
+    session.coinToss('home');
+    session.kickoff({ touchback: true });
+    session.selectPlays('INSIDE_GORE_RUN', 'BONE_CRUSH_BASE');
+    session.ref.startHunt('home');
+    const result = session.snap({
+      force: { yards: 4, fumble: false, tackleDamage: 1, refKilled: true },
+    });
+    const s = runtime(session);
+    showBanner(s, result.banner);
+    const banner = document.querySelector('[data-testid="banner"]')!;
+    const body = banner.querySelector('.gsn-banner__body')?.textContent ?? '';
+    expect(result.banner).toMatch(/^REF LIQUIDATED! \+4 YARDS/);
+    expect(body).toBe(`REF DOWN · BONEYARD REAPERS · +4 YARDS · 5 Yards — Ref Bashing`);
+  });
 });

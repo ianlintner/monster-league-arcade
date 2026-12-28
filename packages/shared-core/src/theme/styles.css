@@ -2221,9 +2221,7 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     margin: 0 auto;
   }
   body.gsn-match-live .gsn-canvas-bezel canvas {
-    /* Leave room for the scorebug above the field: reserving only 34px
-       pushes the canvas bottom below the viewport and the test catches it. */
-    height: min(calc(100dvh - 120px), calc((100vw - 8px) * 9 / 16));
+    height: min(calc(100dvh - 34px), calc((100vw - 8px) * 9 / 16));
     width: auto;
     max-width: 100vw;
   }
