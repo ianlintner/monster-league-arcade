@@ -39,6 +39,8 @@ export interface Ui {
   hands: Hands;
   /** The player asked for reduced motion: no slides, no shake. */
   calm: boolean;
+  /** When this picture is drawn, on `InputManager.moment`: a press that comes later is for it. */
+  moment: number;
 }
 
 /** The first size that is 12 CSS pixels tall in this window, or the last one there is. */
@@ -49,7 +51,7 @@ export function makeUi(
   grid: Grid,
   art: Art,
   hands: Hands,
-  o: { safe?: Partial<Insets>; calm?: boolean; surface?: Surface } = {},
+  o: { safe?: Partial<Insets>; calm?: boolean; surface?: Surface; moment?: number } = {},
 ): Ui {
   return {
     s: o.surface ?? new Surface(grid.w, grid.h),
@@ -65,6 +67,7 @@ export function makeUi(
     art,
     hands,
     calm: o.calm ?? false,
+    moment: o.moment ?? 0,
   };
 }
 

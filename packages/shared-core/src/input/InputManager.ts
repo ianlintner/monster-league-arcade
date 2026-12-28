@@ -23,6 +23,13 @@ export interface InputSnapshot {
    * two frames is still delivered exactly once). Consumed by the next poll.
    */
   pressed: ButtonStates;
+  /**
+   * When this was polled, and when each press in `pressed` was made, on `InputManager.moment`.
+   * Whoever draws pictures can tell by them which one a press was made for, however late he hears
+   * of it. A snapshot made by hand has none.
+   */
+  polled?: number;
+  came?: Partial<Record<Button, number>>;
 }
 
 export interface KeyMap {
@@ -116,13 +123,14 @@ export class InputManager {
   private target: Window | null = null;
   private owns: ((e: KeyboardEvent) => boolean) | null = null;
   private readonly mappedCodes: ReadonlySet<string>;
+  private count = 0;
   /**
-   * Edge latches: a keydown (or touch/gamepad press) sets the latch; the next
-   * `poll()` reads it into `snapshot.pressed` and clears it. This is what makes a
-   * fast tap between two frames still register exactly once.
+   * Edge latches: a keydown (or touch/gamepad press) sets the latch, to the moment it
+   * came; the next `poll()` reads it into `snapshot.pressed` and clears it. This is what
+   * makes a fast tap between two frames still register exactly once.
    */
-  private pressedKeys = new Set<string>();
-  private pressedTouch: Record<PlayerIndex, Set<string>> = { 0: new Set(), 1: new Set() };
+  private pressedKeys = new Map<string, number>();
+  private pressedTouch: Record<PlayerIndex, Map<string, number>> = { 0: new Map(), 1: new Map() };
   private prevPadButtons: Record<PlayerIndex, Set<Button>> = {
     0: new Set(),
     1: new Set(),
@@ -134,9 +142,9 @@ export class InputManager {
    * ~30 ms press is captured before it is released; `poll()` then consumes the
    * latch exactly once, just like keyboard/touch edges.
    */
-  private latchedPadButtons: Record<PlayerIndex, Set<Button>> = {
-    0: new Set(),
-    1: new Set(),
+  private latchedPadButtons: Record<PlayerIndex, Map<Button, number>> = {
+    0: new Map(),
+    1: new Map(),
   };
 
   constructor(private readonly keyMaps: Record<PlayerIndex, KeyMap> = KEY_MAPS) {
@@ -154,7 +162,7 @@ export class InputManager {
     // Ignore auto-repeat: only a fresh keydown (repeat === false) latches an edge,
     // otherwise holding a key would re-fire "pressed" at the OS repeat rate — the
     // old `JustDown` path did not.
-    if (!e.repeat) this.pressedKeys.add(e.code);
+    if (!e.repeat) this.pressedKeys.set(e.code, ++this.count);
     if (this.mappedCodes.has(e.code)) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent): void => {
@@ -243,7 +251,7 @@ export class InputManager {
   setTouch(player: PlayerIndex, control: string, pressed: boolean): void {
     if (pressed) {
       this.touch[player].add(control);
-      this.pressedTouch[player].add(control);
+      this.pressedTouch[player].set(control, ++this.count);
     } else {
       this.touch[player].delete(control);
     }
@@ -258,10 +266,18 @@ export class InputManager {
   setKey(code: string, pressed: boolean): void {
     if (pressed) {
       this.keys.add(code);
-      this.pressedKeys.add(code);
+      this.pressedKeys.set(code, ++this.count);
     } else {
       this.keys.delete(code);
     }
+  }
+
+  /**
+   * A clock that only counts: it moves on with every press and every poll, so of two things one can
+   * tell which came first. Looking at it takes nothing from anybody.
+   */
+  get moment(): number {
+    return this.count;
   }
 
   /** The keys of one player, for prompts that name them. */
@@ -300,10 +316,34 @@ export class InputManager {
       if (!pad) continue;
       const now = new Set(BUTTONS.filter((b) => padButtonDown(pad, b)));
       for (const b of now) {
-        if (!this.prevPadButtons[player].has(b)) this.latchedPadButtons[player].add(b);
+        if (!this.prevPadButtons[player].has(b))
+          this.latchedPadButtons[player].set(b, ++this.count);
       }
       this.prevPadButtons[player] = now;
     }
+  }
+
+  /** Where a player pushes at this moment, on a pad, with keys or a finger. Takes no press. */
+  direction(player: PlayerIndex): { x: number; y: number } {
+    const pad = this.gamepadFor(player);
+    if (pad) {
+      const dx = (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0);
+      const dy = (pad.buttons[13]?.pressed ? 1 : 0) - (pad.buttons[12]?.pressed ? 1 : 0);
+      const padDir =
+        dx !== 0 || dy !== 0
+          ? digitalDirection(dy < 0, dy > 0, dx < 0, dx > 0)
+          : normalizeDirection(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+      if (padDir.x !== 0 || padDir.y !== 0) return padDir;
+    }
+    const dir = digitalDirection(
+      this.held(player, 'up'),
+      this.held(player, 'down'),
+      this.held(player, 'left'),
+      this.held(player, 'right'),
+    );
+    const stick = this.touchStick[player];
+    if (!stick || dir.x !== 0 || dir.y !== 0) return dir;
+    return normalizeDirection(stick.x, stick.y, 0);
   }
 
   poll(player: PlayerIndex): InputSnapshot {
@@ -313,52 +353,32 @@ export class InputManager {
     // sample sees the same held level, not a new rising edge).
     this.sampleGamepads();
     const snap = emptySnapshot();
-    const dir = digitalDirection(
-      this.held(player, 'up'),
-      this.held(player, 'down'),
-      this.held(player, 'left'),
-      this.held(player, 'right'),
-    );
-    let { x, y } = dir;
-    const stick = this.touchStick[player];
-    if (stick && x === 0 && y === 0) ({ x, y } = normalizeDirection(stick.x, stick.y, 0));
-    for (const b of BUTTONS) snap.buttons[b] = this.held(player, b);
+    ({ x: snap.x, y: snap.y } = this.direction(player));
+    const pad = this.gamepadFor(player);
+    for (const b of BUTTONS)
+      snap.buttons[b] = this.held(player, b) || (pad !== null && padButtonDown(pad, b));
 
     // Edge-buffered presses: a button is "pressed" this poll if its key/touch
     // latch fired since the last poll, or its gamepad button transitioned
-    // false→true since the last poll. Consume the latches now so each press is
-    // delivered exactly once.
+    // false→true since the last poll. Of several presses the last one counts.
+    const came: Partial<Record<Button, number>> = {};
+    const take = (b: Button, moment: number | undefined): void => {
+      if (moment !== undefined) came[b] = Math.max(came[b] ?? 0, moment);
+    };
     for (const b of BUTTONS) {
-      const keyPressed = this.codesFor(player, b).some((c) => this.pressedKeys.has(c));
-      const touchPressed = this.pressedTouch[player].has(b);
-      snap.pressed[b] = keyPressed || touchPressed;
+      for (const c of this.codesFor(player, b)) take(b, this.pressedKeys.get(c));
+      take(b, this.pressedTouch[player].get(b));
+      if (pad) take(b, this.latchedPadButtons[player].get(b));
     }
+    // Consume the latches now so each press is delivered exactly once.
     for (const b of BUTTONS) {
+      snap.pressed[b] = came[b] !== undefined;
       for (const c of this.codesFor(player, b)) this.pressedKeys.delete(c);
       this.pressedTouch[player].delete(b);
     }
-
-    const pad = this.gamepadFor(player);
-    if (pad) {
-      const dx = (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0);
-      const dy = (pad.buttons[13]?.pressed ? 1 : 0) - (pad.buttons[12]?.pressed ? 1 : 0);
-      const padStick = normalizeDirection(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
-      const padDir =
-        dx !== 0 || dy !== 0 ? digitalDirection(dy < 0, dy > 0, dx < 0, dx > 0) : padStick;
-      if (padDir.x !== 0 || padDir.y !== 0) {
-        x = padDir.x;
-        y = padDir.y;
-      }
-      for (const b of BUTTONS) if (padButtonDown(pad, b)) snap.buttons[b] = true;
-      // Latched false→true edges (from `sampleGamepads()` since the last poll)
-      // are delivered now and consumed; a tap between polls is never dropped.
-      for (const b of this.latchedPadButtons[player]) {
-        snap.pressed[b] = true;
-      }
-      this.latchedPadButtons[player].clear();
-    }
-    snap.x = x;
-    snap.y = y;
+    if (pad) this.latchedPadButtons[player].clear();
+    snap.came = came;
+    snap.polled = ++this.count;
     return snap;
   }
 }

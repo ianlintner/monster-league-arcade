@@ -114,8 +114,9 @@ describe('on the page', () => {
   it('leaves the input alone when the game polls it itself', () => {
     const got = vi.fn();
     const { host, input, now } = setup({ draw: () => [], input: got }, false);
-    input.setTouch(0, 'A', true);
     host.tick(now + 16);
+    input.setTouch(0, 'A', true);
+    host.tick(now + 32);
     expect(got).not.toHaveBeenCalled();
     const snap = input.poll(0);
     expect(snap.pressed.A).toBe(true);

@@ -4,6 +4,7 @@
  */
 import {
   emptySnapshot,
+  type ButtonStates,
   type InputManager,
   type InputSnapshot,
   type PlayerIndex,
@@ -20,7 +21,7 @@ import { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
 export interface Screen {
   /** Draw the picture `t` seconds after the screen opened; return what can be touched. */
   draw(ui: Ui, t: number, dt: number): readonly Hot[];
-  /** Button and stick input, once per frame. */
+  /** Button and stick input, once for every look at it. */
   input?(snap: InputSnapshot, t: number): void;
   /** A touch on something that is not a game button. */
   tap?(id: string): void;
@@ -46,7 +47,7 @@ export interface HostOptions {
   player?: PlayerIndex;
   /**
    * Set to false when the game polls the input itself (a press is delivered only once). It then
-   * hands every snapshot on with `feed`.
+   * hands every snapshot on with `feed`, and the interface takes none of its presses.
    */
   poll?: boolean;
   win?: Window;
@@ -69,15 +70,19 @@ export class UiHost {
   private image: ImageData | null = null;
   /** Game button under each finger. */
   private readonly held = new Map<number, string>();
-  /** False until there is a picture of this screen for this player. */
-  private drawn = false;
-  /** Where the stick is pushed, and the push the current screen opened under: it does not count. */
-  private pushed: Direction | null = null;
+  /**
+   * The moment of the first picture of this screen for this player, on the clock of the input. What
+   * was pressed before it was meant for something else. Infinity as long as there is none.
+   */
+  private since = Infinity;
+  /** Where the stick was pushed at that moment: it counts again once it was let go or turned. */
   private stale: Direction | null = null;
-  /** The other player took over: what he pushes at the first look was not meant for this screen. */
-  private handed = false;
-  /** Pressed since the last frame, and lifted again before the game could see it. */
-  private readonly fresh = new Set<string>();
+  /** The last push in a snapshot made by hand, of which the input knows nothing. */
+  private byHand: Direction | null = null;
+  /** The last looks at the input that were handed on: a game may hand one on twice. */
+  private readonly given: number[] = [];
+  /** Touches nobody has read yet, by the moment they came, and those of them that are over. */
+  private readonly fresh = new Map<string, number>();
   private readonly lifted = new Set<string>();
   private readonly probe: HTMLElement;
   private readonly win: Window;
@@ -123,8 +128,7 @@ export class UiHost {
   show(screen: Screen): void {
     this.releaseAll();
     this.hots = [];
-    this.stale = this.pushed;
-    this.forget();
+    this.since = Infinity;
     this.live.clear();
     this.screen = screen;
     this.opened = this.last = this.win.performance.now();
@@ -135,15 +139,8 @@ export class UiHost {
     if (player === this.player) return;
     this.releaseAll();
     this.player = player;
-    this.forget();
-    this.handed = true;
+    this.since = Infinity;
     this.devices.follow(player);
-  }
-
-  /** What was pressed until now was meant for something else. */
-  private forget(): void {
-    this.input.poll(this.player);
-    this.drawn = false;
   }
 
   destroy(): void {
@@ -164,23 +161,29 @@ export class UiHost {
     const t = Math.max(0, (now - this.opened) / 1000);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    if (this.polls) {
-      this.give(this.input.poll(this.player), t);
-    }
+    if (this.polls) this.give(this.input.poll(this.player), t);
     // the input may have opened another screen; that one draws from its own start
     if (this.screen !== screen) return;
     const begun = this.win.performance.now();
+    // a press from here on is for the new picture; pads are heard only when they are asked
+    this.input.sampleGamepads();
+    const { player, input } = this;
+    const { moment } = input;
     const ui = makeUi(this.grid, this.art, this.devices.hands, {
       surface: this.surface,
       safe: this.insets,
       calm: this.calm?.matches ?? false,
+      moment,
     });
     this.surface.clear();
     const hots = screen.draw(ui, t, dt);
     // a banner that ends may have opened another screen; then nothing of this one is written back
     if (this.screen !== screen) return;
     this.hots = hots;
-    this.drawn = true;
+    if (this.since === Infinity && this.player === player) {
+      this.since = moment;
+      this.stale = heading(input.direction(player)) ?? this.byHand;
+    }
     if (this.image) this.canvas.getContext('2d')?.putImageData(this.image, 0, 0);
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
@@ -189,24 +192,35 @@ export class UiHost {
     if (screen.actions) this.live.actions(screen.actions(ui));
   }
 
-  /** Input from a game that polls for itself. */
+  /**
+   * Input from a game that polls for itself: every snapshot it has polled, before or after `tick`. In
+   * a frame without a new one it may hand on the last one again.
+   */
   feed(snap: InputSnapshot): void {
     this.give(snap, Math.max(0, (this.last - this.opened) / 1000));
   }
 
   /**
-   * Nothing counts for a screen that nobody has seen yet, not even when the game hands on the very
-   * press that has opened it. A stick that is still pushed from before counts again once it was let
-   * go or turned.
+   * Hand a look at the input on to the screen, without what was not meant for it. A press counts when
+   * it was made after the first picture, and only once. What was looked up before that picture, like
+   * the press that has opened the screen, says nothing about now.
    */
   private give(snap: InputSnapshot, t: number): void {
-    this.pushed = heading(snap);
-    if (this.handed || !this.drawn) this.stale = this.pushed;
-    this.handed = false;
-    if (this.pushed !== this.stale) this.stale = null;
-    const heard = this.drawn ? snap : emptySnapshot();
-    this.screen?.input?.(this.stale ? { ...heard, x: 0, y: 0 } : heard, t);
-    this.settle();
+    const { polled = Infinity, came } = snap;
+    const { since, given } = this;
+    let heard = emptySnapshot();
+    if (polled > since) {
+      if (heading(snap) !== this.stale) this.stale = null;
+      heard = { ...snap, pressed: { ...snap.pressed }, ...(this.stale && { x: 0, y: 0 }) };
+      const again = given.includes(polled);
+      for (const b of Object.keys(heard.pressed) as (keyof ButtonStates)[])
+        if (again || (came?.[b] ?? polled) <= since) heard.pressed[b] = false;
+    }
+    this.byHand = snap.polled === undefined ? heading(snap) : null;
+    if (snap.polled !== undefined) given.push(polled);
+    if (given.length > 4) given.shift();
+    this.screen?.input?.(heard, t);
+    this.settle(polled);
   }
 
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -252,8 +266,8 @@ export class UiHost {
     }
     this.canvas.setPointerCapture?.(e.pointerId);
     this.held.set(e.pointerId, id);
-    this.fresh.add(id);
     this.input.setTouch(this.player, id, true);
+    this.fresh.set(id, this.input.moment);
   };
 
   private readonly onUp = (e: PointerEvent): void => {
@@ -269,13 +283,16 @@ export class UiHost {
   }
 
   /**
-   * After the input was read. A touch shorter than a frame is released only now: directions are
-   * read as "held at this moment" and would be lost.
+   * After a look at the input. A touch that was shorter is released only now: directions are read as
+   * "held at this moment" and would be lost.
    */
-  private settle(): void {
-    for (const id of this.lifted) this.release(id);
-    this.lifted.clear();
-    this.fresh.clear();
+  private settle(polled: number): void {
+    for (const [id, moment] of this.fresh) {
+      // handed on again, and polled before the finger came down
+      if (moment > polled) continue;
+      this.fresh.delete(id);
+      if (this.lifted.delete(id)) this.release(id);
+    }
   }
 
   private readonly releaseAll = (): void => {
