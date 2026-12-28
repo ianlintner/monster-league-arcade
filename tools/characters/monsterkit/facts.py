@@ -20,6 +20,7 @@ SHAPERS = [  # the code that shapes them too. The files with moves only write po
         f"monsterkit/{name}.py"
         for name in (
             "body",
+            "parts_extra",
             "parts_head",
             "parts_limbs",
             "parts_torso",

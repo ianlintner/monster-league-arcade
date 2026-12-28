@@ -40,6 +40,10 @@ LABELS = [
     "shell",
     "ball",
     "lace",
+    "hair",
+    "scarf",
+    "wood",
+    "steel",
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
 VOICE = {

@@ -112,6 +112,7 @@ def run(style):
             "chest": {"lean": 0.75 * s["sideLean"]},
         }
         pose["back"] = {"armR": {"twist": -s["flare"]}, "armL": {"twist": -s["flare"]}}
+        pose["tail"] = [68, 15, 2 * np.pi * i / 8]
         out.append({"pose": pose, "ms": s["ms"], "event": {1: "step", 5: "step"}.get(i)})
     return out
 
@@ -159,8 +160,9 @@ LINEMAN = {  # weight low and forward, head sunk between the pads, claws open an
     "side": {
         "footR": {"x": -0.38, "y": -0.28, "turn": -14},
         "footL": {"x": -0.38, "y": 0.30, "turn": -12},
-        "armR": {"reach": [-0.20, 0.30, 0.44]},
-        "armL": {"reach": [-0.20, 0.24, 0.40]},
+        "armR": {"reach": [-0.24, 0.16, 0.60]},
+        "armL": {"reach": [-0.24, 0.06, 0.66]},
+        "chest": {"lean": 6},
     },
     "front": {"pelvis": {"lean": -10}, "chest": {"lean": -14}, "head": {"lean": -8, "up": 1.2, "fwd": -1.0}},
     "other": {
@@ -172,7 +174,64 @@ LINEMAN = {  # weight low and forward, head sunk between the pads, claws open an
         "armL": {"reach": [0.04, -0.20, -0.20]},
     },
 }
-STANCES = {"passer": PASSER, "lineman": LINEMAN}
+HUNTER = {  # on his toes, arms wide and low, head out in front like a dog on a scent
+    "pelvis": {"z": -0.26, "lean": 26, "yaw": 8, "y": -0.16, "roll": -3},
+    "chest": {"lean": 22, "yaw": 6, "roll": 5},
+    "head": {"lean": -4, "yaw": 0, "jaw": 22, "fwd": 1.0},
+    "armR": {"reach": [1.10, 0.36, -0.50], "poleX": 1.2, "poleY": -0.9, "poleZ": 0.2, "palm": 20},
+    "armL": {"reach": [1.02, 0.56, -0.20], "poleX": 1.2, "poleY": -0.8, "poleZ": 0.2, "palm": 20},
+    "footR": {"x": 0.60, "y": 0.10, "heel": 22, "turn": 24, "knee": 30},
+    "footL": {"x": 0.62, "y": -0.20, "heel": 30, "turn": 26, "knee": 30},
+    "pads": {},
+    "side": {
+        "footR": {"x": -0.36, "y": 0.26, "turn": -12, "knee": -14},
+        "footL": {"x": -0.36, "y": -0.26, "turn": -12, "knee": -14},
+        "armR": {"reach": [-0.26, 0.30, 0.16]},
+        "armL": {"reach": [-0.26, 0.16, 0.30]},
+    },
+    "front": {"pelvis": {"lean": -14}, "chest": {"lean": -12}, "head": {"lean": -6, "up": 1.6, "fwd": -2.0}},
+    "back": {"head": {"up": 3.0}},
+    "other": {"pelvis": {"yaw": -16}, "chest": {"yaw": -12}, "footR": {"y": -0.40}, "footL": {"y": 0.40}},
+}
+RUNNER = {  # hands on his knees, weight on his toes, eyes up: he only waits for the ball
+    "pelvis": {"z": -0.26, "lean": 30, "yaw": -5, "y": -0.20},
+    "chest": {"lean": 14, "yaw": -4, "roll": 3},
+    "head": {"lean": -6, "yaw": 0, "jaw": 14, "fwd": 0.6},
+    "armR": {"plant": [0.70, 0.50], "high": 0.92, "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
+    "armL": {"plant": [0.70, 0.56], "high": 0.92, "poleX": 1.3, "poleY": -0.5, "poleZ": 0.2},
+    "footR": {"x": 0.56, "y": -0.12, "heel": 12, "turn": 24, "knee": 30},
+    "footL": {"x": 0.56, "y": 0.02, "heel": 6, "turn": 24, "knee": 30},
+    "pads": {},
+    "side": {
+        "footR": {"x": -0.30, "y": -0.26, "turn": -12, "knee": -16},
+        "footL": {"x": -0.30, "y": 0.22, "turn": -12, "knee": -16},
+        "armR": {"plant": [-0.36, -0.10]},
+        "armL": {"plant": [-0.36, 0.16]},
+    },
+    "front": {"pelvis": {"lean": -12}, "chest": {"lean": -8}, "head": {"lean": -8, "up": 1.0}},
+    "back": {"head": {"up": 2.0}},
+    "other": {"pelvis": {"yaw": 12}, "chest": {"yaw": 8}, "footR": {"y": 0.30}, "footL": {"y": -0.30}},
+}
+WALL = {  # drawn up to his full height, claws spread as high as his head: nobody gets past him
+    "pelvis": {"z": -0.17, "lean": 12, "yaw": -6, "y": -0.08, "roll": 2},
+    "chest": {"lean": 16, "yaw": -5, "roll": -3},
+    "head": {"lean": 6, "yaw": 0, "jaw": 24, "fwd": 1.0},
+    "armR": {"reach": [1.22, 0.34, 0.26], "poleX": 0.6, "poleY": -0.6, "poleZ": -1.0, "palm": 20},
+    "armL": {"reach": [1.20, 0.46, 0.06], "poleX": 0.6, "poleY": -0.6, "poleZ": -1.0, "palm": 20},
+    "footR": {"x": 0.60, "y": 0.10, "heel": 16, "turn": 26, "knee": 26},
+    "footL": {"x": 0.62, "y": -0.18, "heel": 26, "turn": 28, "knee": 26},
+    "pads": {},
+    "side": {
+        "footR": {"x": -0.34, "y": 0.22, "turn": -12, "knee": -12},
+        "footL": {"x": -0.34, "y": -0.24, "turn": -12, "knee": -12},
+        "armR": {"reach": [-0.40, 0.42, 0.20]},
+        "armL": {"reach": [-0.40, 0.30, 0.44]},
+    },
+    "front": {"pelvis": {"lean": -7}, "chest": {"lean": -10}, "head": {"lean": -6}},
+    "back": {"head": {"up": 1.6}},
+    "other": {"pelvis": {"yaw": 14}, "chest": {"yaw": 10}, "footR": {"y": -0.36}, "footL": {"y": 0.36}},
+}
+STANCES = {"passer": PASSER, "lineman": LINEMAN, "hunter": HUNTER, "runner": RUNNER, "wall": WALL}
 SCAN = [-1.0, -1.0, -0.7, 0.1, 0.8, 1.0, 0.7, -0.4]  # where the eyes go while standing, from right to left
 
 
@@ -198,6 +257,7 @@ def stance(style):
             },
             "pads": {"flap": 4 * late * depth, "lift": 0.5 * late * depth},
             "back": {"head": {**base.get("back", {}).get("head", {}), "yaw": over * SCAN[i]}},
+            "tail": [66, 14, 2 * np.pi * i / n],
         }
         out.append({"pose": merge(base, up), "ms": style.get("stanceMs", 130), "hands": style.get("hands")})
     return out
@@ -231,14 +291,21 @@ def acting(move, settings):
     return merge({**shared, **stance}, book.get(move))
 
 
+def waving(shots):
+    """Loose cloth goes on waving in moves that say nothing about it."""
+    return [{**s, "pose": {"tail": [40, 14, 2 * np.pi * i / 8], **s["pose"]}} for i, s in enumerate(shots)]
+
+
 def clip(move, settings):
     """Frames of a move for this monster: a list of ``{"pose", "ms", "event", "hands"}``."""
     style = acting(move, settings)
     if move not in BOOK:
         learn()
-    out = BOOK[move](style)
+    out = waving(BOOK[move](style))
     for shot in out:  # heavy bodies take longer over everything
         shot["ms"] = round(shot["ms"] * style.get("tempo", 1.0))
+        if not settings["body"].get("tail"):  # nothing loose on him, nothing to wave
+            shot["pose"].pop("tail", None)
     return out
 
 

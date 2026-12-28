@@ -31,12 +31,12 @@ def bone_arm(a, name):
 
 
 def grooved(f, right):
-    """``[length, shaft, knob, groove]``: two bones grown together, with a dark line where they meet."""
+    """``[length, shaft, knob, groove, width]``: two bones grown together, with a dark line where they meet."""
     n, shaft, knob, *groove = f
     m = long_bone(n, shaft, knob, "bone").move(z=0.5)
     if groove:
-        x0 = groove[0] if right else -groove[0]
-        m.paint("hollow", lambda x, y, z: (np.abs(x - x0) < 0.36) & (z < -0.2 * n) & (z > -0.82 * n))
+        x0, wide = groove[0] if right else -groove[0], groove[1] if len(groove) > 1 else 0.36
+        m.paint("hollow", lambda x, y, z: (np.abs(x - x0) < wide) & (z < -0.2 * n) & (z > -0.86 * n))
     return m
 
 

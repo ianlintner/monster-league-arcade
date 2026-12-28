@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from .moves import BOOK
+from .moves import BOOK, waving
 from .poses import OPEN, arm, body, foot, frame, leg, pose, turn
 
 
 # fmt: off
 def trip(style):
     """Caught by the foot: one leg stays behind, arms row, he goes down flat on his face and slides."""
-    dive = BOOK["dive"](style)
+    dive = waving(BOOK["dive"](style))
     return [
         frame(pose(
             body(-0.18, 32, y=0.02), turn(20, -8), turn(-8, jaw=32),
@@ -34,7 +34,7 @@ def trip(style):
 
 def slam(style):
     """Wrapped up from his right: he folds round the arm, both feet leave the grass, he is turned over and put down."""
-    fall = BOOK["fall"](style)
+    fall = waving(BOOK["fall"](style))
     return [
         frame(pose(
             body(-0.14, 10, -10, -24, x=-0.06), turn(16, -8, -22), turn(-8, 16, 14, jaw=34),
@@ -57,7 +57,7 @@ def slam(style):
 
 def pushup(style):
     """Up from the belly: the last four frames of the dive."""
-    return BOOK["dive"](style)[6:]
+    return waving(BOOK["dive"](style))[6:]
 # fmt: on
 
 

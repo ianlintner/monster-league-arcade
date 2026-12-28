@@ -62,7 +62,7 @@ def stiffarm(style):
 def breaktackle(style):
     """Hit at the waist: he buckles, drops a shoulder, whirls once round to his right and is gone."""
     run = strides(style)
-    held = lambda p: {**p, "ball": "tuck"}
+    held = lambda p: {**p, "ball": "tuck", "tail": [78, 12, 0]}  # the same picture on every side
     tight = {**TUCK, "out": 6, "elbow": 118, "twist": 40}
     whirl = held(pose(
         body(-0.16, 14, 0, 6), turn(16, 0, -6), turn(4, 26, jaw=30),
@@ -72,7 +72,7 @@ def breaktackle(style):
     return [
         frame(held(pose(
             body(-0.26, 34, 12, 14, y=0.04), turn(26, 10, 14), turn(-20, 8, jaw=36),
-            tight, arm(30, 74, 50),
+            tight, arm(24, 50, 62),
             foot(0.44, 0.34, turn=10), foot(0.50, -0.56, heel=48), {"lift": 2.0, "flap": 14}
         )), 80, "hit", OPEN),
         frame(held(pose(
@@ -158,11 +158,11 @@ def catch(style):
         ), 80, None, OPEN),
         frame(pose(
             body(-0.02, 4), turn(-4), turn(-38, jaw=26),
-            up(0.34, 0.52, 0.82), up(0.34, 0.52, 0.82), *high, {"lift": 1.0, "flap": 8}
+            up(0.36, 0.44, 0.72), up(0.36, 0.44, 0.72), *high, {"lift": 1.0, "flap": 8}
         ), 70, None, OPEN),
         frame({**pose(
             body(0.06, 2), turn(-8), turn(-40, jaw=30),
-            up(0.26, 0.48, 0.90), up(0.26, 0.48, 0.90), *high, {"lift": 1.6, "flap": 12}
+            up(0.28, 0.40, 0.78), up(0.28, 0.40, 0.78), *high, {"lift": 1.6, "flap": 12}
         ), "ball": "both"}, 90, "catch", OPEN),
         frame({**pose(
             body(-0.12, 12), turn(10), turn(-8, jaw=22),

@@ -105,6 +105,10 @@ class Rig:
         base = chest if head.get("free") else np.eye(3)
         hrot = base @ turn(head)
         lift = np.array([head.get("right", 0), head.get("fwd", 0), head.get("up", 0)])
+        if "meet" in p:  # no face crosses that line, and it gives way to the other one, as far as the neck may bend
+            nose = neck + hrot @ (lift + [0, b.get("face", 7.5), 4.0])
+            give = np.array([p["pass"] - nose[0], min(b["reach"] - 1.0 - nose[1], 0), 0])
+            neck = neck + np.clip(give, -p["bend"], p["bend"])
         out["head"] = frame(hrot, neck + hrot @ lift)
         jaw = np.array([0, b.get("jawY", 1.0), b.get("jawZ", 1.6)])
         out["jaw"] = frame(hrot @ rx(-head.get("jaw", 0)), neck + hrot @ (lift + jaw))
@@ -114,7 +118,22 @@ class Rig:
             self._leg(out, pose, name, s, pos, rot)
         if "ball" in pose:
             out["ball"] = self._ball(out, pose["ball"])
+        if b.get("tail"):
+            self._tail(out, pose, waist, chest)
         return out
+
+    def _tail(self, out, pose, waist, chest):
+        """Three lengths of loose cloth from the neck. ``tail`` in a pose: how far it lifts, how much it waves, and when."""
+        lift, wave, when = pose.get("tail", (24, 8, 0))
+        n, wind = self.b["tail"], self.b.get("wind", 0)  # it flies to his left as well, so that it shows from all sides
+        at = waist + chest @ np.array(self.b["knot"], float)
+        for k in range(3):
+            a = lift + wave * np.sin(when - 1.2 * k) + 4 * k
+            drop = np.clip((at[2] - 0.8) / n, -0.2, 1)  # it lies on the ground, never in it
+            a = max(a, np.degrees(np.arccos(drop)))
+            m = rz(-wind + 1.2 * wave * np.sin(when - 1.1 * k)) @ rx(-a)
+            out[f"tail{k}"] = frame(m, at)
+            at = at + m @ np.array([0, 0, -n])
 
     def _ball(self, out, how):
         """A ball in the drawing. Its long axis is its Z.
@@ -158,7 +177,13 @@ class Rig:
             elbow = joint + up @ np.array([0, 0, -b["upperArm"]])
             wrist = elbow + low @ np.array([0, 0, -b["forearm"]])
         hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
-        if "plant" in a and a.get("high", 0.12) < 0.2:  # the hand lies flat, fingers the way the forearm points
+        long = b.get("hand", 0)  # from the wrist to the finger tips
+        deep = (wrist + hand @ np.array([0, 0, -long]))[2]
+        flat = "plant" in a and a.get("high", 0.12) < 0.2
+        if deep < 0 and not flat:  # no hand goes through the ground: the wrist comes up, the elbow stays where it points
+            up, low, elbow, wrist = two_bone(joint, wrist - [0, 0, deep], b["upperArm"], b["forearm"], elbow - joint, -1)
+            hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
+        if flat:  # it lies on the grass, fingers the way the forearm points
             along = _unit(np.array([*(wrist - elbow)[:2], 0.0]) + [s * 1e-3, 0, 0])
             hand = np.stack([np.cross([0, 0, -1.0], -along), [0, 0, -1.0], -along], axis=1)
         out["arm" + name] = frame(up, joint)

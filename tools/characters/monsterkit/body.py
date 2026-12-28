@@ -7,6 +7,7 @@ import zlib
 
 import numpy as np
 
+from .parts_extra import build_extras
 from .parts_head import build_head
 from .parts_limbs import build_limbs
 from .parts_torso import build_torso
@@ -28,7 +29,8 @@ def scaled_look(settings, size):
 
 def build(look):
     """All parts as ``(joint, name, mesh)``. The order does not matter."""
-    parts = build_head(look) + build_torso(look) + build_limbs(look) + [("ball", "ball", football())]
+    parts = build_head(look) + build_torso(look) + build_limbs(look) + build_extras(look)
+    parts.append(("ball", "ball", football()))
     parts = [(j, n, m) for j, n, m in parts if len(m.f)]
     for rule in look.get("grime", []):
         soil(parts, rule)
