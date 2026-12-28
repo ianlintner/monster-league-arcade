@@ -1138,4 +1138,151 @@ describe('banner detail adds to its headline', () => {
     expect(sfDetail).toContain('DECLINED');
     expect(occurrences(sfDetail, safety.penalties[0]!.text)).toBe(1);
   });
+
+  it('shows a flag assessed in a non-scoring play as itself, not DECLINED', () => {
+    // A half-the-distance flag at the goal line applies 0 yards on a play that
+    // did not score: the flag was assessed, not declined. (Real flag strings
+    // make this hard to reach with the seeded sim, so build the committed
+    // result shape `finishPlay` writes and tie it to its own banner.)
+    const base = new GameSession({ seed: 7 });
+    base.coinToss('home');
+    const banner = 'REF LIQUIDATED! +4 YARDS · 5 Yards — Ref Bashing';
+    const ctx = {
+      cfg: base.cfg,
+      score: base.score,
+      possession: base.possession,
+      lastResult: {
+        playNumber: 1,
+        kind: 'RUN',
+        offense: 'home',
+        defense: 'away',
+        yards: 4,
+        touchdown: false,
+        safety: false,
+        fieldGoalGood: false,
+        fumble: false,
+        turnover: false,
+        turnoverOnDowns: false,
+        touchback: false,
+        refKilled: true,
+        penalties: [
+          {
+            kind: 'REF_BASHING',
+            against: 'home',
+            yards: 5,
+            label: 'Ref Bashing',
+            text: '5 Yards — Ref Bashing',
+            appliedYards: 0,
+          },
+        ],
+        banner,
+      },
+    } as unknown as Parameters<typeof detailForKind>[2];
+    const detail = detailForKind('REF_LIQUIDATED', banner, ctx);
+    expect(detail).toBe(`REF DOWN · ${HOME} · +4 YARDS · 5 Yards — Ref Bashing`);
+    expect(detail).not.toContain('DECLINED');
+  });
+
+  it('does not print the previous play on a period-break banner', () => {
+    // lastResult survives the play-over state through the quarter wind-down.
+    const session = committed('home');
+    const result = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(result.touchdown).toBe(true);
+    expect(session.lastResult).toBe(result); // still the touchdown result
+
+    // bannerKindForText('HALF TIME · ...') = HALFTIME
+    const halftime = `HALF TIME · ${HOME} 6 — 0 ${AWAY} · ${AWAY} get the ball`;
+    expect(detailForKind('HALFTIME', halftime, session)).toBe(
+      `${HOME} 6 — 0 ${AWAY} · ${AWAY} get the ball`,
+    );
+
+    // A period line misrouted to NEUTRAL/or any non-break kind is returned verbatim,
+    // never rewritten into the last touchdown's scorer/score.
+    const quarterEnd = `END OF Q1 · ${HOME} 6 — 0 ${AWAY}`;
+    expect(detailForKind('QUARTER_END', quarterEnd, session)).toBe(`${HOME} 6 — 0 ${AWAY}`);
+    expect(detailForKind('NEUTRAL', quarterEnd, session)).toBe(quarterEnd);
+  });
+
+  it('does not rewrite a PAT result banner into the touchdown result', () => {
+    const session = committed('home');
+    const td = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(td.touchdown).toBe(true);
+    for (const pat of [
+      'EXTRA POINT GOOD! +1',
+      'PAT FAILED!',
+      '2-PT CONVERSION GOOD! +2',
+      '2-PT CONVERSION FAILED!',
+    ]) {
+      expect(detailForKind('NEUTRAL', pat, session)).toBe(pat);
+    }
+  });
+
+  it('does not rewrite the literal INCOMPLETE banner after a ref-killed down', () => {
+    const session = committed('away', 'QUICK_SLANTS');
+    huntAndKill(session, 'away');
+    const result = session.snap({
+      force: { complete: false, sacked: false, intercepted: false, refKilled: true },
+    });
+    expect(result.refKilled).toBe(true);
+    // The endDownFromPass fallback shows the literal text 'INCOMPLETE'.
+    expect(detailForKind('NEUTRAL', 'INCOMPLETE', session)).toBe('INCOMPLETE');
+    // A stray literal with the prior result still set is not rewritten either.
+    expect(detailForKind('NEUTRAL', 'PLAYER LIQUIDATED!', session)).toBe('PLAYER LIQUIDATED!');
+  });
+
+  it('strips every penalty suffix even when one flag text is a suffix of another', () => {
+    // Two flags where one text ends with the other: the old single-pass strip
+    // removed only the shorter suffix and left the longer one in the play text,
+    // then re-appended both flags — printing a flag twice.
+    const base = new GameSession({ seed: 7 });
+    base.coinToss('home');
+    base.kickoff({ touchback: true });
+    const fake = {
+      cfg: base.cfg,
+      score: base.score,
+      possession: base.possession,
+      lastResult: {
+        ...base.lastResult,
+        kind: 'RUN',
+        offense: 'home',
+        defense: 'away',
+        yards: 4,
+        touchdown: false,
+        safety: false,
+        fieldGoalGood: false,
+        fumble: false,
+        turnover: false,
+        turnoverOnDowns: false,
+        touchback: false,
+        refKilled: true,
+        penalties: [
+          {
+            kind: 'REF_BASHING',
+            against: 'home',
+            yards: 15,
+            label: 'Ref Bashing',
+            text: '15 Yards — Ref Bashing',
+            appliedYards: 15,
+          },
+          {
+            kind: 'REF_BASHING',
+            against: 'home',
+            yards: 5,
+            label: 'Ref Bashing',
+            text: '5 Yards — Ref Bashing',
+            appliedYards: 5,
+          },
+        ],
+        banner: 'REF LIQUIDATED! +4 YARDS · 15 Yards — Ref Bashing · 5 Yards — Ref Bashing',
+      },
+    } as unknown as Parameters<typeof detailForKind>[2];
+    const detail = detailForKind('REF_LIQUIDATED', fake!.lastResult!.banner, fake);
+    expect(detail).toBe(
+      `REF DOWN · ${HOME} · +4 YARDS · 15 Yards — Ref Bashing · 5 Yards — Ref Bashing`,
+    );
+    // Count whole flag tokens, not substrings ('5 Yards' sits inside '15 Yards').
+    const tokens = detail.split(' · ');
+    expect(tokens.filter((t) => t === '15 Yards — Ref Bashing').length, detail).toBe(1);
+    expect(tokens.filter((t) => t === '5 Yards — Ref Bashing').length, detail).toBe(1);
+  });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GameSession } from '../sim/GameSession';
 import type { MatchRuntime } from './matchController';
-import { showBanner } from './matchOutcome';
+import { resolvePatChoice, showBanner } from './matchOutcome';
 import type { BannerKind } from '../ui/hud';
 
 /**
@@ -195,5 +195,64 @@ describe('showBanner renders an informative broadcast banner', () => {
     const body = banner.querySelector('.gsn-banner__body')?.textContent ?? '';
     expect(result.banner).toMatch(/^REF LIQUIDATED! \+4 YARDS/);
     expect(body).toBe(`REF DOWN · BONEYARD REAPERS · +4 YARDS · 5 Yards — Ref Bashing`);
+  });
+
+  it('does not print the last play on the period-break banner', () => {
+    // A touchdown leaves lastResult set through the wind-down; the HALF TIME
+    // line must show the score line, not "BONEYARD REAPERS SCORES · 6-0".
+    const session = new GameSession({ seed: 7 });
+    session.coinToss('home');
+    session.kickoff({ touchback: true });
+    session.selectPlays('INSIDE_GORE_RUN', 'BONE_CRUSH_BASE');
+    const td = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(td.touchdown).toBe(true);
+    expect(session.lastResult).toBe(td);
+    const s = runtime(session);
+    const text =
+      'HALF TIME · BONEYARD REAPERS 6 — 0 FESTER VALLEY STIFFS · FESTER VALLEY STIFFS get the ball';
+    showBanner(s, text);
+    const banner = document.querySelector('[data-testid="banner"]')!;
+    expect(banner.getAttribute('data-kind')).toBe('HALFTIME');
+    const body = banner.querySelector('.gsn-banner__body')?.textContent ?? '';
+    expect(body).toBe(
+      'BONEYARD REAPERS 6 — 0 FESTER VALLEY STIFFS · FESTER VALLEY STIFFS get the ball',
+    );
+    expect(body).not.toContain('SCORES');
+  });
+
+  it('renders the PAT result banner as its own words after a touchdown', () => {
+    const session = new GameSession({ seed: 7 });
+    session.coinToss('home');
+    session.kickoff({ touchback: true });
+    session.selectPlays('INSIDE_GORE_RUN', 'BONE_CRUSH_BASE');
+    const td = session.snap({ force: { yards: 80, fumble: false, tackleDamage: 1 } });
+    expect(td.touchdown).toBe(true);
+    session.dismissBanner(); // the TD banner is dismissed before the PAT choice
+    expect(session.phase).toBe('EXTRA_POINT');
+    const s = runtime(session);
+    s.patChoice = { team: 'home', remaining: 5 };
+    resolvePatChoice(s, 'KICK');
+    expect(s.bannerText).toMatch(/^EXTRA POINT GOOD! \+1|^PAT FAILED!$/);
+    const banner = document.querySelector('[data-testid="banner"]')!;
+    expect(banner.getAttribute('data-kind')).toBe('NEUTRAL');
+    const body = banner.querySelector('.gsn-banner__body')?.textContent ?? '';
+    expect(body).toBe(s.bannerText);
+    expect(body).not.toContain('SCORES');
+  });
+
+  it('renders the literal INCOMPLETE banner verbatim after a ref-killed down', () => {
+    const session = new GameSession({ seed: 7 });
+    session.coinToss('away');
+    session.kickoff({ touchback: true });
+    session.selectPlays('QUICK_SLANTS', 'BONE_CRUSH_BASE');
+    session.ref.huntedBy = 'away';
+    const res = session.snap({
+      force: { complete: false, sacked: false, intercepted: false, refKilled: true },
+    });
+    expect(res.refKilled).toBe(true);
+    const s = runtime(session);
+    showBanner(s, 'INCOMPLETE');
+    const body = document.querySelector('.gsn-banner__body')?.textContent ?? '';
+    expect(body).toBe('INCOMPLETE');
   });
 });

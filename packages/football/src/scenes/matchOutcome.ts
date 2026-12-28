@@ -362,7 +362,6 @@ export function resolvePatChoice(s: MatchRuntime, kind: 'KICK' | 'CONVERSION'): 
         ? '2-PT CONVERSION GOOD! +2'
         : '2-PT CONVERSION FAILED!';
   showBanner(s, text);
-  s.bannerKind = 'NEUTRAL';
   s.audio?.play({
     sfx: good ? ['crowd-roar'] : ['crowd-groan'],
     voice: good ? 'its-good' : null,
