@@ -36,7 +36,8 @@ function threeRuns(reducedMotion: boolean) {
         longest = Math.max(longest, still);
       },
     );
-    if (scene.liveResult!.tackler) tackles++;
+    const { outcome } = scene.liveResult!;
+    if (outcome.kind === 'WHISTLE' && outcome.reason === 'TACKLE') tackles++;
     const { session, liveElapsed } = scene;
     // Between two plays the clock adds up the time of the frames, whose last digits differ.
     results.push([session.lastResult, session.los, session.clock.toFixed(6), liveElapsed]);
