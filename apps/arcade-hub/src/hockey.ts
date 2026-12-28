@@ -3,6 +3,7 @@ import {
   AudioManager,
   getFaction,
   mountTouchControls,
+  unmountTouchControls,
   type InputManager,
 } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
@@ -257,9 +258,9 @@ function startOnStage(
         },
       });
     },
-    // The ordinary rink has order pads of its own.
     instead: () => {
-      pad.remove();
+      // The ordinary rink has order pads of its own, and no room to keep free for this one.
+      unmountTouchControls(pad);
       if (host) startInPage(host, setup, seed, input, playerStarted);
     },
   });

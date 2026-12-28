@@ -118,11 +118,16 @@ function makeButton(
   return button;
 }
 
+/** On the body once the overlay is in use. The style sheet then makes room for it. */
+const READY = 'gsn-touch-ready';
+/** What it takes to undo each mounted overlay. */
+const undo = new WeakMap<HTMLElement, () => void>();
+
 /**
  * Build the pad + A/B/C/START overlay once and append it to `host` (body by
  * default). CSS shows it on coarse pointers and after the first real touch on a
- * hybrid device; desktop never sees it. Returns nothing by design — the manager
- * is the only state, so there is nothing to tear down explicitly.
+ * hybrid device; desktop never sees it. A page that will mount it again can just
+ * remove it; one that goes on without it calls `unmountTouchControls`.
  */
 export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
   const { input, doc = document, win = window, player = 0 } = opts;
@@ -233,16 +238,35 @@ export function mountTouchControls(opts: TouchControlsOptions): HTMLElement {
 
   // Coarse pointers are already covered by CSS; this handles hybrids where the
   // first touch happens before any button is visible.
-  const activate = (): void => doc.body.classList.add('gsn-touch-ready');
+  const activate = (): void => doc.body.classList.add(READY);
   win.addEventListener('touchstart', activate, { once: true, passive: true });
   if (typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches) {
     activate();
   }
 
   // A held button must never survive an app switch or a lost window focus.
-  win.addEventListener('blur', releaseAll);
-  doc.addEventListener('visibilitychange', () => {
+  const onVisibility = (): void => {
     if (doc.hidden) releaseAll();
+  };
+  win.addEventListener('blur', releaseAll);
+  doc.addEventListener('visibilitychange', onVisibility);
+  undo.set(root, () => {
+    // Once it is off the page, a button never hears that its finger was lifted.
+    releaseAll();
+    root.remove();
+    doc.body.classList.remove(READY);
+    win.removeEventListener('touchstart', activate);
+    win.removeEventListener('blur', releaseAll);
+    doc.removeEventListener('visibilitychange', onVisibility);
   });
   return root;
+}
+
+/**
+ * Take the overlay off a page that goes on with controls of its own: nothing stays held, the page
+ * gets back the room it had made, and no later touch brings any of it back.
+ */
+export function unmountTouchControls(root: HTMLElement): void {
+  undo.get(root)?.();
+  undo.delete(root);
 }

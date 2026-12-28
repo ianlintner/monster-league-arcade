@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InputManager } from './InputManager';
-import { mountTouchControls } from './touchControls';
+import { InputManager, emptySnapshot } from './InputManager';
+import { mountTouchControls, unmountTouchControls } from './touchControls';
 
 function pointerEvent(type: string, clientX = 0, clientY = 0): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -173,5 +173,42 @@ describe('mountTouchControls', () => {
     expect(input.poll(0).buttons.A).toBe(false);
     expect(button('A').classList.contains('is-pressed')).toBe(false);
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  });
+});
+
+describe('unmountTouchControls', () => {
+  /** Its window is a stand-in: the pads of the tests above still listen to the real one. */
+  function mounted() {
+    document.body.replaceChildren();
+    document.body.classList.remove('gsn-touch-ready');
+    const win = document.createElement('i') as unknown as Window;
+    const input = new InputManager();
+    return { win, input, root: mountTouchControls({ input, win }) };
+  }
+  const ready = (): boolean => document.body.classList.contains('gsn-touch-ready');
+
+  it('lets go of every button and gives the page its room back', () => {
+    const { win, input, root } = mounted();
+    win.dispatchEvent(new Event('touchstart'));
+    expect(ready()).toBe(true);
+    for (const held of ['left', 'C']) button(held).dispatchEvent(pointerEvent('pointerdown'));
+    expect(input.poll(0)).toMatchObject({ x: -1, buttons: { C: true } });
+
+    unmountTouchControls(root);
+    // The fingers are still on the glass, but there is nothing under them any more.
+    expect(input.poll(0)).toMatchObject(emptySnapshot());
+    expect(document.querySelectorAll('.gsn-touch-btn')).toHaveLength(0);
+    expect(ready()).toBe(false);
+  });
+
+  it('is over for good: no later touch brings it back, and it lets go of nothing else', () => {
+    const { win, input, root } = mounted();
+    unmountTouchControls(root);
+    win.dispatchEvent(new Event('touchstart'));
+    expect(ready()).toBe(false);
+    // The page has other controls on the same manager by now.
+    input.setTouch(0, 'A', true);
+    win.dispatchEvent(new Event('blur'));
+    expect(input.poll(0).buttons.A).toBe(true);
   });
 });
