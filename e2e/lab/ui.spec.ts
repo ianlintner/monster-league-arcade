@@ -135,6 +135,8 @@ test('keyboard: teams and arena, a trick and a play, only the score stays, the n
   await expect(words(page)).toContainText('Choose a dirty trick');
   await tap(page, P1.right);
   await expect(words(page)).toContainText('Ghoul Gas');
+  // a fast machine gets here before the cards take a press, a person does not
+  await choosing(page);
   await tap(page, P1.A);
   await expect(words(page)).toContainText('6 left, 1 set for this play');
   await choosing(page);
