@@ -145,7 +145,10 @@ describe('the play call under a finger', () => {
 
   it('lets the play clock come out from under the score bar while the cards move', () => {
     const over: string[] = [];
-    const moving = FRAMES.flatMap((t) => [{ since: t, open: t }, { open: 5, called: t }]);
+    const moving = FRAMES.flatMap((t) => [
+      { since: t, open: t },
+      { open: 5, called: t },
+    ]);
     for (const size of WINDOWS)
       for (const at of [{}, ...moving]) {
         const ui = uiFor(size, art, TOUCH);
