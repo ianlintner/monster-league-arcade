@@ -13,6 +13,16 @@
  * (positive = the offense's right). No Phaser imports.
  */
 
+import {
+  canSprint,
+  carrierHeading,
+  heldStickSpent,
+  nextRouteDirection,
+  scrambleSpeedMult,
+  steeringDownfield,
+  type CarrierSteering,
+  type Heading,
+} from './carrierSteering';
 import { stepControlledDefender } from './defenderControl';
 
 export interface LiveActorSpec {
@@ -52,6 +62,8 @@ export interface LivePlayInput {
   routes?: Record<string, LiveWaypoint[]>;
   /** Seed for deterministic tie-breaks / tackle resolution. */
   seed: number;
+  /** True when the selected play is a pass (QB scrambles ignore the dropback route). */
+  isPassPlay?: boolean;
   /**
    * Snap-time line of scrimmage in *offense* coordinates (yards from the
    * offense's own goal line, 0-100). LivePlay `x` is downfield from this LOS,
@@ -194,6 +206,8 @@ export class LivePlay {
 
   private rngState: number;
   private t = 0;
+  /** Downfield yard where the current QB scramble started, if any. */
+  private scrambleStartX: number | null = null;
   private outcome: LivePlayOutcome = { kind: 'RUNNING' };
   private tackler: string | null = null;
   private waypointIndex = 0;
@@ -349,7 +363,14 @@ export class LivePlay {
     const c = this.carrier;
     if (c.downed) return;
 
-    // Dive: commit to a lunge for 0.4 s and gain a burst toward steer/route.
+    // A held downfield stick follows the play lane (or a QB's short scramble
+    // window). Turbo is kept in open field, but withheld in the tackle corridor
+    // and inside the goal-line buffer where a faster lane can finish behind the
+    // idle route. Manual cuts and an untouched stick keep turbo exactly as before.
+    if (this.input.isPassPlay && steeringDownfield(this.steering)) this.scrambleStartX ??= c.x;
+    else this.scrambleStartX = null;
+    // Dive works in any stick direction: a downfield stick used to silently
+    // drop the press, so run forward + dive did nothing.
     if (dive && c.diveTimer <= 0) {
       c.diveTimer = LIVE_TUNING.diveCommitSeconds;
       c.diving = true;
@@ -368,13 +389,16 @@ export class LivePlay {
 
     // Target heading: route waypoint blended with player steer.
     const target = this.carrierHeading();
-    const tx = target.x;
-    const ty = target.y;
 
     // Turbo increases top speed but drains stamina; no stamina = no turbo. The
     // Bat-Wing Jet Boost nasty stacks multiplicatively on top via `this.speedMult`.
-    const canTurbo = turbo && c.stamina > 0;
-    const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult;
+    // A sprint is withheld while a defender shares the tackle corridor, and
+    // inside the goal-line buffer, so a held downfield stick cannot finish
+    // behind an untouched carrier. Other sticks keep normal turbo behavior.
+    const canTurbo = turbo && c.stamina > 0 && canSprint(this.steering);
+    // A pass QB holding forward past the scramble window is throttled so pursuit catches him.
+    const pace = scrambleSpeedMult(this.steering);
+    const speedMult = (canTurbo ? LIVE_TUNING.turboSpeedMult : 1) * this.speedMult * pace;
     if (canTurbo) c.stamina = clamp(c.stamina - LIVE_TUNING.dt / LIVE_TUNING.turboMaxSeconds, 0, 1);
     else if (!turbo)
       // Regen only when the player is not holding turbo at all; holding it with an
@@ -382,8 +406,9 @@ export class LivePlay {
       // forever).
       c.stamina = clamp(c.stamina + LIVE_TUNING.staminaRegenPerSecond * LIVE_TUNING.dt, 0, 1);
 
-    const desiredVx = tx * this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
-    const desiredVy = ty * this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
+    const top = this.input.actors.find((a) => a.id === c.id)!.topSpeed * speedMult;
+    const desiredVx = target.x * top;
+    const desiredVy = target.y * top;
 
     // Acceleration curve: exponential approach to target velocity over accelTime.
     const k = 1 - Math.exp(-LIVE_TUNING.dt / LIVE_TUNING.accelTimeSeconds);
@@ -416,32 +441,27 @@ export class LivePlay {
     c.y += c.vy * LIVE_TUNING.dt;
   }
 
-  /** Heading for the carrier: steer input dominates when present, else route waypoint. */
-  private carrierHeading(): { x: number; y: number } {
-    if (Math.hypot(this.steerX, this.steerY) > 0.1) {
-      const m = Math.hypot(this.steerX, this.steerY);
-      return { x: this.steerX / m, y: this.steerY / m };
-    }
-    const route = this.input.carrierRoute;
-    if (route.length === 0) return { x: 1, y: 0 };
-    if (this.waypointIndex >= route.length) {
-      // Past the final waypoint with no further target: hold a downfield heading
-      // instead of re-entering the last waypoint and recursing forever.
-      return { x: 1, y: 0 };
-    }
-    const wp = route[this.waypointIndex]!;
-    const dx = wp.x - this.carrier.x;
-    const dy = wp.y - this.carrier.y;
-    const m = Math.hypot(dx, dy);
-    if (m < 0.5) {
-      // Reached the waypoint. At the final waypoint the carrier holds its spot
-      // (return neutral instead of recursing, which would overflow the stack),
-      // otherwise advance to the next.
-      if (this.waypointIndex >= route.length - 1) return { x: 0, y: 0 };
-      this.waypointIndex += 1;
-      return this.carrierHeading();
-    }
-    return { x: dx / m, y: dy / m };
+  /** Mutable steering view for the pure carrier-steering policy. */
+  private get steering(): CarrierSteering {
+    return {
+      carrier: this.carrier,
+      actors: this.actors,
+      route: this.input.carrierRoute,
+      waypointIndex: this.waypointIndex,
+      steerX: this.steerX,
+      steerY: this.steerY,
+      isPassPlay: this.input.isPassPlay ?? false,
+      t: this.t,
+      los: this.input.los,
+      scrambleStartX: this.scrambleStartX,
+    };
+  }
+
+  private carrierHeading(): Heading {
+    const s = this.steering;
+    const heading = carrierHeading(s);
+    this.waypointIndex = s.waypointIndex;
+    return heading;
   }
 
   /**
@@ -450,25 +470,9 @@ export class LivePlay {
    * receiver advances independently.
    */
   private routeHeading(actor: LiveActorState, route: LiveWaypoint[]): { x: number; y: number } {
-    let idx = this.routeIndices.get(actor.id) ?? 0;
-    while (idx < route.length - 1) {
-      const wp = route[idx]!;
-      const dx = wp.x - actor.x;
-      const dy = wp.y - actor.y;
-      const m = Math.hypot(dx, dy);
-      if (m < 0.5) {
-        idx += 1;
-        this.routeIndices.set(actor.id, idx);
-        continue;
-      }
-      return { x: dx / m, y: dy / m };
-    }
-    const wp = route[route.length - 1] ?? route[0];
-    if (!wp) return { x: 1, y: 0 };
-    const dx = wp.x - actor.x;
-    const dy = wp.y - actor.y;
-    const m = Math.hypot(dx, dy) || 1;
-    return { x: dx / m, y: dy / m };
+    const step = nextRouteDirection(actor.x, actor.y, route, this.routeIndices.get(actor.id) ?? 0);
+    this.routeIndices.set(actor.id, step.index);
+    return step.heading;
   }
 
   /** Count down knockdowns from missed defender dives; the defender gets back up. */
@@ -576,6 +580,13 @@ export class LivePlay {
     // from the committed negative yardage. Entry into the end zone stays live.
     if (c.x <= -this.input.los - 10) {
       this.end('OUT_OF_BOUNDS', null);
+      return;
+    }
+    // Past the designed route (run) or the scramble gain cap (pass), a held
+    // downfield stick ends in a short bounded tail and is brought down there:
+    // forward control stays usable and the down whistles (no 60-yard breakaway).
+    if (heldStickSpent(this.steering, this.scrambleStartX, c)) {
+      this.end('TACKLE', null);
       return;
     }
 

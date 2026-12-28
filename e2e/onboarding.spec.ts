@@ -42,7 +42,7 @@ test('first run shows the controls card; any key dismisses it; reload remembers'
   const card = page.getByTestId('controls-card');
   await expect(card).toBeVisible();
   await expectInViewport(page, 'controls-card');
-  await expect(card).toContainText('score more than the Deadskins');
+  await expect(card).toContainText('score more than the Stiffs');
   await expect(card).toContainText('forfeit');
   await expect(card).toContainText('right');
   await capture(page, 'ml-pq4-first-run.png');

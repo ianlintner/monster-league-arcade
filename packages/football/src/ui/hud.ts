@@ -103,7 +103,7 @@ function crestMarkup(faction: FactionId, className: string): HTMLElement {
   // The atlas holds a crest keyed by faction id; fall back to a colour swatch when
   // no image asset is available so tests and headless renders stay deterministic.
   // The swatch uses the exact jersey colour from the sprite palette, not the
-  // faction's "primary" (which is skin for Reapers/Deadskins).
+  // faction's "primary" (which is skin for Reapers/Stiffs).
   img.setAttribute('data-crest', f?.id ?? faction);
   img.setAttribute('data-swatch', f?.colors.jersey ?? 'transparent');
   img.style.background = f?.colors.jersey ?? 'transparent';

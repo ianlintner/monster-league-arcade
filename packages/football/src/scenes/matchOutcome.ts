@@ -16,11 +16,19 @@ import {
   buildBroadcastBanner,
   buildPatOverlay,
   buildResultCard,
+  factionName,
 } from '../ui/hud';
 import { claimBowlCompletion } from '../modes/bowlHandoff';
 import { tallySnap } from '../modes/bowlRun';
 import { resolveScrambleOutcome } from '../field/PlayOrchestrator';
 import { CONTROLLERS_1P, isCpuControlled, TEAMS } from './playerControl';
+import type { FactionId } from '@monster-league/shared-core';
+import type { Faction } from '../sim/Roster';
+
+/** The sim enum is an internal id; the player sees the registry's full name. */
+export function displayTeamName(faction: Faction): string {
+  return factionName(faction.toLowerCase() as FactionId);
+}
 
 /** Interactive extra-point decision after a human-scored touchdown. */
 export interface PatChoice {
@@ -392,11 +400,11 @@ function announcePeriodEnd(s: MatchRuntime): boolean {
   const { phase, quarter, score, roster } = s.session;
   if (s.periodAnnounced === quarter) return false;
   s.periodAnnounced = quarter;
-  const line = `${roster.home.faction} ${score.home} — ${score.away} ${roster.away.faction}`;
+  const line = `${displayTeamName(roster.home.faction)} ${score.home} — ${score.away} ${displayTeamName(roster.away.faction)}`;
   showBanner(
     s,
     phase === 'HALFTIME'
-      ? `HALF TIME · ${line} · ${roster[s.session.secondHalfReceiver].faction} get the ball`
+      ? `HALF TIME · ${line} · ${displayTeamName(roster[s.session.secondHalfReceiver].faction)} get the ball`
       : `END OF Q${quarter} · ${line}`,
   );
   s.bannerTimer = PERIOD_BANNER_SECONDS;
@@ -477,8 +485,8 @@ function renderResultCard(s: MatchRuntime): void {
         winner,
         homeScore: score.home,
         awayScore: score.away,
-        homeName: roster.home.faction,
-        awayName: roster.away.faction,
+        homeName: displayTeamName(roster.home.faction),
+        awayName: displayTeamName(roster.away.faction),
         reason: endReason,
         forfeitLoser,
         mode: s.bowl ? 'bowl' : 'exhibition',

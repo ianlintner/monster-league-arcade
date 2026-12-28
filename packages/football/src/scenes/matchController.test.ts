@@ -7,7 +7,7 @@ import {
   resetMatchPresentation,
   type MatchRuntime,
 } from './matchController';
-import { updateBanner } from './matchOutcome';
+import { displayTeamName, updateBanner } from './matchOutcome';
 import { bannerTitle, bannerKindForText } from '../ui/bannerCopy';
 import { INITIAL_SHAKE, kickShake } from './cameraRig';
 import { GameSession } from '../sim/GameSession';
@@ -283,10 +283,14 @@ describe('MatchController CPU offense cycle', () => {
     c.updateMode(0);
     expect(s.mode).toBe('BANNER');
     expect(s.bannerKind).toBe('HALFTIME');
-    // The player is told the score and who has the ball next, not just moved on.
+    // The player is told the score and who has the ball next, by the franchise
+    // name they know — "Fester Valley Stiffs", never the retired name.
     const receiver = s.session.roster[g.secondHalfReceiver].faction;
+    const receiverName = displayTeamName(receiver);
     expect(s.bannerText).toMatch(/^HALF TIME · .*0 — 0/);
-    expect(s.bannerText).toContain(`${receiver} get the ball`);
+    expect(s.bannerText).toContain('BONEYARD REAPERS 0 — 0 FESTER VALLEY STIFFS');
+    expect(s.bannerText).toContain(`${receiverName} get the ball`);
+    expect(s.bannerText).not.toMatch(/deadskin/i);
     c.updateMode(s.bannerTimer);
     expect(g.quarter).toBe(3);
     expect(g.phase).toBe('HUDDLE_PLAYCALL');
