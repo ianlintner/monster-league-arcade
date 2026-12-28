@@ -207,7 +207,7 @@ class Marker:
                     tone = -9
                 else:
                     tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)
-                self.out[y, x] = tones.PIT if tone < 0 else bone[max(tone - dim, 0)]
+                self.out[y, x] = tones.INK if tone < 0 else bone[max(tone - dim, 0)]
 
 
 def draw(slots, facts, meta, settings, joints, direction, size):

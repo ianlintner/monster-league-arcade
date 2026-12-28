@@ -41,7 +41,8 @@
     "jawY": 1.8,
     "jawZ": 0.6,
     "lie": 3.0,
-    "reach": 20
+    "reach": 20,
+    "deep": 8.4
   },
   "look": {
     "head": {
@@ -1020,10 +1021,12 @@
       "push",
       "pushed",
       "pancake",
-      "throw",
       "dive",
       "fall",
+      "trip",
+      "slam",
       "getup",
+      "pushup",
       "celebrate"
     ]
   },
@@ -1033,8 +1036,8 @@
       "000000"
     ],
     [
-      "pit",
-      "240000"
+      "leather",
+      "B64900"
     ],
     [
       "kit0",
@@ -1274,13 +1277,11 @@
     },
     "seam": {
       "ramp": [
-        2,
         1,
         3,
         4
       ],
       "steps": [
-        0.26,
         0.57,
         0.89
       ]
@@ -1316,7 +1317,7 @@
     },
     "sole": {
       "ramp": [
-        2,
+        1,
         3
       ],
       "steps": [
@@ -1337,6 +1338,25 @@
       ],
       "gloss": 0.9,
       "grain": 0.272
+    },
+    "ball": {
+      "ramp": [
+        14,
+        2
+      ],
+      "steps": [
+        0.1
+      ],
+      "line": 1
+    },
+    "lace": {
+      "ramp": [
+        13,
+        8
+      ],
+      "steps": [
+        0.6
+      ]
     }
   },
   "paint": {
@@ -1357,7 +1377,7 @@
         0.88
       ],
       "letters": {
-        "k": "pit",
+        "k": "ink",
         "1": "skin0",
         "2": "skin1",
         "3": "skin2",

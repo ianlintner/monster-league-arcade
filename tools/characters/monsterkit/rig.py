@@ -91,8 +91,12 @@ class Rig:
         pos[2] += b.get("lie", 0) * (1 - rot[2, 2]) if rot[2, 2] < 1 else 0  # a thick body lies higher
         out["pelvis"] = frame(rot, pos)
 
-        waist = pos + rot @ np.array([0, 0, b["waist"]])
         chest = rot @ turn(pose.get("chest", {}))
+        if "meet" in p:  # against another man: the pads come up to the line where both meet, the hips follow
+            front = rot @ [0, 0, b["waist"]] + chest @ [0, b.get("deep", 6), b["shoulderZ"]]
+            pos[1] = b["reach"] + p["meet"] - front[1]
+            out["pelvis"] = frame(rot, pos)
+        waist = pos + rot @ np.array([0, 0, b["waist"]])
         out["chest"] = frame(chest, waist)
         out["belly"] = frame(rot @ turn(_scaled(pose.get("chest", {}), 0.5)), waist)
 
@@ -108,7 +112,26 @@ class Rig:
         for name, s in SIDES:
             self._arm(out, pose, name, s, waist, chest, pos)
             self._leg(out, pose, name, s, pos, rot)
+        if "ball" in pose:
+            out["ball"] = self._ball(out, pose["ball"])
         return out
+
+    def _ball(self, out, how):
+        """A ball in the drawing. Its long axis is its Z.
+
+        ``tuck``: in the crook of the right arm, against the ribs. ``belly``: across the belly, under both arms.
+        ``palm``: in the right hand. ``both``: between two open hands.
+        """
+        if how == "tuck":
+            arm = out["foreR"]
+            return arm @ frame(rx(8), [-3.0, 2.8, -0.60 * self.b["forearm"]])
+        if how == "belly":
+            deep = self.b.get("belly", 7.0)
+            return out["chest"] @ frame(ry(78), [1.0, deep, 3.2])
+        if how == "palm":
+            return out["handR"] @ frame(rx(70), [0, 2.4, -5.0])
+        middle = np.mean([(out["hand" + n] @ [0, 1.6, -5.0, 1])[:3] for n in "RL"], 0)
+        return frame(out["chest"][:3, :3] @ rx(60), middle)
 
     def _arm(self, out, pose, name, s, waist, chest, hips):
         b, a = self.b, pose["arm" + name]

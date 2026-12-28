@@ -67,17 +67,17 @@
   "materials": {
     "dark": {
       "ramp": [
-        2
+        1
       ]
     },
     "sole": {
       "ramp": [
-        2
+        1
       ]
     },
     "hollow": {
       "ramp": [
-        2
+        1
       ]
     },
     "eye": {

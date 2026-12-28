@@ -205,16 +205,21 @@ def stance(style):
 
 MOVES = ["stance", "run", "throw", "dive", "fall", "getup", "celebrate"]
 LOOPS = {"stance", "run", "celebrate"}
-BOOK = {"stance": stance, "run": run}  # moves_action and moves_block add the rest
+STRIDES = {"run"}  # moves that cover ground step by step, all with the legs of the run
+BOOK = {"stance": stance, "run": run}  # the other files with moves add the rest, see ``learn``
 
 
 def names(settings):
     return list(settings["moves"].get("list", MOVES))
 
 
-def loops(move):
-    from . import moves_block  # noqa: F401
+def learn():
+    """Read all files with moves. Each one writes what it knows into ``BOOK``."""
+    from . import moves_action, moves_ball, moves_block, moves_falls  # noqa: F401
 
+
+def loops(move):
+    learn()
     return move in LOOPS
 
 
@@ -230,7 +235,7 @@ def clip(move, settings):
     """Frames of a move for this monster: a list of ``{"pose", "ms", "event", "hands"}``."""
     style = acting(move, settings)
     if move not in BOOK:
-        from . import moves_action, moves_block  # noqa: F401  (they register their moves)
+        learn()
     out = BOOK[move](style)
     for shot in out:  # heavy bodies take longer over everything
         shot["ms"] = round(shot["ms"] * style.get("tempo", 1.0))
@@ -269,7 +274,9 @@ def seen_from(pose, heading):
 
 
 def shows(part, shot):
-    """Fist or open hand: a frame may name the shape per side, fists are the default."""
+    """Fist or open hand: a frame may name the shape per side, fists are the default. A ball only in the hands of who has it."""
+    if part == "ball":
+        return "ball" in shot["pose"]
     hands = shot.get("hands") or {}
     for side in "RL":
         if part.startswith("fist" + side):

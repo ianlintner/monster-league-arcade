@@ -6,8 +6,7 @@ import numpy as np
 
 from .resolve import INDEX
 
-CLEAR, INK, PIT = 0, 1, 2  # clear, the outline, and the black of cavities and deep gaps
-DARKS = (INK, PIT)
+CLEAR, INK = 0, 1  # clear, and the near-black of outlines, cavities and deep gaps
 
 
 def shift(a, dy, dx, fill=0):
@@ -109,7 +108,7 @@ def inner_lines(facts, slots, mask, style):
         gap = np.where(m & mask & (p != part), depth - z, 0)
         deep |= gap > style["lineDeep"]
         soft |= gap > style["lineSoft"]
-    out[deep & ~keep & mask] = PIT
+    out[deep & ~keep & mask] = INK
     line = np.zeros(256, np.uint8)
     for name, mat in style["materials"].items():
         line[INDEX[name]] = mat.get("line", mat["ramp"][0])
@@ -131,7 +130,7 @@ def tidy(slots, facts, mask, style, rounds=2):
         for s in np.unique(out[mask]):
             c = (near == s).sum(0)
             best, votes = np.where(c > votes, s, best), np.maximum(c, votes)
-        lone = mask & ~loud & ~np.isin(out, DARKS) & (side == 0) & (same <= 1) & (votes >= 3)
+        lone = mask & ~loud & (out != INK) & (side == 0) & (same <= 1) & (votes >= 3)
         out[lone] = best[lone]
     return out
 
@@ -140,7 +139,7 @@ def outline(slots, mask):
     """One dark pixel all round, outside the body. A body that already ends in a dark pixel needs no second one."""
     edge = np.zeros(mask.shape, bool)
     for d in CROSS:
-        edge |= shift(mask & ~np.isin(slots, DARKS), *d, fill=False)
+        edge |= shift(mask & (slots != INK), *d, fill=False)
     out = np.where(mask, slots, CLEAR).astype(np.uint8)
     out[edge & ~mask] = INK
     return out

@@ -41,7 +41,8 @@
     "jawY": 1.8,
     "jawZ": 0.8,
     "lie": 0.8,
-    "reach": 18
+    "reach": 18,
+    "deep": 5.6
   },
   "look": {
     "head": {
@@ -611,17 +612,24 @@
     "list": [
       "stance",
       "run",
-      "line",
-      "explode",
+      "carry",
+      "throw",
+      "give",
+      "stiffarm",
       "engage",
       "push",
       "pushed",
-      "pancake",
-      "throw",
       "dive",
       "fall",
+      "trip",
+      "slam",
       "getup",
-      "celebrate"
+      "pushup",
+      "celebrate",
+      "take",
+      "catch",
+      "catchover",
+      "breaktackle"
     ],
     "push": {
       "crouch": 0.07
@@ -645,8 +653,8 @@
       "000024"
     ],
     [
-      "pit",
-      "000000"
+      "leather",
+      "B64924"
     ],
     [
       "kit0",
@@ -854,13 +862,11 @@
     },
     "seam": {
       "ramp": [
-        2,
         1,
         3,
         4
       ],
       "steps": [
-        0.29,
         0.55,
         0.86
       ]
@@ -883,7 +889,7 @@
     },
     "sole": {
       "ramp": [
-        2,
+        1,
         8
       ],
       "steps": [
@@ -908,6 +914,25 @@
       ],
       "gloss": 0.7,
       "grain": 0.272
+    },
+    "ball": {
+      "ramp": [
+        10,
+        2
+      ],
+      "steps": [
+        0.1
+      ],
+      "line": 1
+    },
+    "lace": {
+      "ramp": [
+        13,
+        14
+      ],
+      "steps": [
+        0.5
+      ]
     }
   },
   "paint": {
@@ -955,7 +980,7 @@
         0.88
       ],
       "letters": {
-        "k": "pit",
+        "k": "ink",
         "1": "mud",
         "2": "bone1",
         "3": "bone2",

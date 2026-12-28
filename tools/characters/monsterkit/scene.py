@@ -52,12 +52,17 @@ def held_ball(st, pose, d, one, meta):
     pixel of the ball. It goes in front when nothing but the hand that holds it covers the four pixels at its middle,
     and when that gets more of its pixels right than hiding it. With nothing but the hand behind it, the fingers lie
     over it, so that it looks gripped.
+
+    A frame that shows the ball already, under an arm or between the hands, answers 2: there is nothing left to draw.
     """
     cell, b = meta["cell"], view.basis(d, st["camera"])
     joints = view.placed(Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[d])), b, cell, st)
+    ax, ay = cell["anchor"]
+    if "ball" in pose:
+        x, y, _ = view.to_pixels(joints["ball"][:3, 3], b, cell)[0]
+        return [round(float(x - ax)), round(float(y - ay)), 2]
     hand = joints["handR"]
     x, y, close = view.to_pixels(hand[:3, :3] @ np.array(GRIP) + hand[:3, 3], b, cell)[0]
-    ax, ay = cell["anchor"]
     right, down = round(float(x - ax)), round(float(y - ay))
     col, row = ax + right, ay + down
     h, w = one["part"].shape

@@ -132,8 +132,9 @@ class Camera:
         basis = view.basis(direction, self.st["camera"])
         joints = view.placed(joints, basis, self.cell, self.st)
         for o in self.objs:
-            o.matrix_world = Matrix(joints[o["joint"]].tolist())
             o.hide_render = not moves.shows(o["part"], shot)
+            if not o.hide_render:
+                o.matrix_world = Matrix(joints[o["joint"]].tolist())
         self.cam.matrix_world = Matrix(view.camera_matrix(basis, self.cell).tolist())
         self.sun.matrix_world = Matrix(view.sun_matrix(basis, self.st["camera"]["light"]).tolist())
         self.sc.render.filepath = self.tmp
@@ -189,8 +190,9 @@ def main():
             for shot in clip:
                 row = []
                 for d in dirs:
-                    joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
-                    row.append(resolve.resolve(cam.shoot(joints, d, shot), a.zoom, voice))
+                    side = view.turned(d, shot["pose"])
+                    joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[side]))
+                    row.append(resolve.resolve(cam.shoot(joints, side, shot), a.zoom, voice))
                 frames.append(row)
             meta = {
                 "move": move,

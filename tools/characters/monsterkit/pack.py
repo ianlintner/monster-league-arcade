@@ -8,15 +8,16 @@ Sheets that exist are only replaced once all the new ones are done.
 from __future__ import annotations
 
 import json
+import struct
 import tempfile
+import zlib
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
-from . import facts, moves, preview, scene, view
+from . import facts, moves, moves_block, preview, scene, view
 
-FACINGS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # eighths of a turn, clockwise from up the screen
+FACINGS = view.ROUND
 FRAME = ["x", "y", "width", "height", "footX", "footY", "ballX", "ballY", "ballInFront"]  # numbers per frame
 LEVELS = {0, 36, 73, 109, 146, 182, 219, 255}
 PUBLIC = preview.ROOT.parent.parent / "public" / "assets" / "characters"
@@ -43,15 +44,45 @@ def trim(slots, foot):
 
 
 def shelves(sizes, width):
-    """Places for boxes ``(height, width)``, tallest first, one clear pixel between them."""
-    places, x, y, tall, right = [(0, 0)] * len(sizes), 0, 0, 0, 0
-    for i in sorted(range(len(sizes)), key=lambda i: (-sizes[i][0], -sizes[i][1], i)):
-        h, w = sizes[i]
+    """Places for boxes ``(height, width)``, one clear pixel between them.
+
+    In the order they come, not tallest first: a frame next to the one before it is what the packer finds again.
+    """
+    places, x, y, tall, right = [], 0, 0, 0, 0
+    for h, w in sizes:
         if x + w > width:
             x, y, tall = 0, y + tall + 1, 0
-        places[i] = (x, y)
+        places.append((x, y))
         x, tall, right = x + w + 1, max(tall, h), max(right, x + w)
     return places, (right, y + tall)
+
+
+def png(slots, colours):
+    """A PNG with a palette. Slot 0 is clear.
+
+    Written by hand because picture libraries guess at filters that only hurt drawings in flat colours: this way the
+    file is a fifth smaller.
+    """
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    h, w = slots.shape
+    rows = np.hstack([np.zeros((h, 1), np.uint8), slots.astype(np.uint8)]).tobytes()  # each row starts with "no filter"
+    tries = []
+    for strategy in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED):
+        squeeze = zlib.compressobj(9, zlib.DEFLATED, 15, 9, strategy)
+        tries.append(squeeze.compress(rows) + squeeze.flush())
+    return b"".join(
+        [
+            b"\x89PNG\r\n\x1a\n",
+            chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0)),
+            chunk(b"PLTE", bytes([0, 0, 0]) + b"".join(bytes.fromhex(c) for c in colours)),
+            chunk(b"tRNS", b"\0"),
+            chunk(b"IDAT", min(tries, key=len)),
+            chunk(b"IEND", b""),
+        ]
+    )
 
 
 def write_sheet(path, frames, colours, width=1024):
@@ -68,10 +99,8 @@ def write_sheet(path, frames, colours, width=1024):
     sheet = np.zeros((h, w), np.uint8)
     for box, (x, y) in zip(unique, places):
         sheet[y : y + box.shape[0], x : x + box.shape[1]] = box
-    image = Image.fromarray(sheet, "P")
-    image.putpalette([0, 0, 0] + [int(c[i : i + 2], 16) for c in colours for i in (0, 2, 4)])
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    image.save(path, transparency=0, bits=4, optimize=True)
+    Path(path).write_bytes(png(sheet, colours))
     return [[*places[k], box.shape[1], box.shape[0], *foot] for k, (box, foot) in zip(which, frames)]
 
 
@@ -83,7 +112,7 @@ def about(move, st):
         "ms": [shot["ms"] for shot in clip],
         "events": {str(i): shot["event"] for i, shot in enumerate(clip) if shot.get("event")},
     }
-    if move == "run":
+    if move in moves.STRIDES:
         note["ground"] = round(moves.ground_per_cycle(st))
     return note
 
@@ -111,6 +140,7 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
             "home": palette["home"],
             "away": palette["away"],
         },
+        "block": {"reach": st["body"]["reach"], "aside": moves_block.ASIDE},
         "facings": FACINGS,
         "frame": FRAME,
         "moves": {move: about(move, st) for move in names},
@@ -140,7 +170,8 @@ def write_size(path, cid, st, names, size):
             for f, shot in enumerate(moves.clip(move, st)):
                 flat.append(trim(a[f, d], meta["cell"]["anchor"]))
                 keys.append(move)
-                held.append(scene.held_ball(st, shot["pose"], facing, facts.one(samples, meta, f, facing), meta))
+                one = facts.one(samples, meta, f, facing)
+                held.append(scene.held_ball(st, shot["pose"], view.turned(facing, shot["pose"]), one, meta))
     frames = {move: [] for move in names}
     for move, place, ball in zip(keys, write_sheet(path, flat, st["palette"]["home"]), held):
         frames[move] += [int(v) for v in place + ball]

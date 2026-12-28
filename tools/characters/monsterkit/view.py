@@ -8,6 +8,7 @@ from .rig import rz
 
 # Degrees clockwise on screen from "running up the picture".
 HEADINGS = {"S": 180, "SE": 135, "E": 90, "NE": 45, "N": 0, "NW": -45, "W": -90, "SW": -135}
+ROUND = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # eighths of a turn, clockwise from up the screen
 SIZES = [1, 0.88, 0.76, 0.64]  # drawn sizes for distance, each one sampled on its own
 AWAY = 300  # from the camera to the body's origin
 # Rigid lumps that move by whole pixels only, so their pixels do not boil while they travel.
@@ -19,6 +20,7 @@ SNAP = {
     "padL": ["padL"],
     "handR": ["handR"],
     "handL": ["handL"],
+    "ball": ["ball"],
     "footR": ["footR"],
     "footL": ["footL"],
 }
@@ -39,6 +41,14 @@ def basis(direction, camera):
     return np.stack([right, ahead * np.sin(e) + up * np.cos(e), -(ahead * np.cos(e) - up * np.sin(e))])
 
 
+def turned(direction, pose):
+    """The side a frame is drawn from. ``spin`` turns the whole man to his right, in eighths.
+
+    So the pictures of a man who whirls round are those of his other sides, and the sheet keeps each one only once.
+    """
+    return ROUND[(ROUND.index(direction) + pose.get("spin", 0)) % len(ROUND)]
+
+
 def to_pixels(points, b, cell_):
     """Points in the monster's space to pixel positions (x right, y down) and closeness."""
     p = np.atleast_2d(points) @ b.T * cell_["px"]
@@ -53,6 +63,8 @@ def snap(joints, b, cell_, groups):
     """
     out = {}
     for lead, members in groups.items():
+        if lead.rstrip("~") not in joints:  # no ball in the drawing
+            continue
         half = np.array([0.5 if lead.endswith("~") else 0.0, 0.0])
         p = (b @ joints[lead.rstrip("~")][:3, 3] * cell_["px"])[:2]
         shift = (np.round(p - half) + half - p) / cell_["px"]
