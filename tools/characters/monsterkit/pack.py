@@ -129,6 +129,13 @@ def meeting(st):
     return [[round(float(right), 1), round(float(-up), 1)] for right, up, _ in seen]
 
 
+def blocking(st):
+    """What the file says about blocks, in pixels at full size, as large as this man is drawn (``fit``)."""
+    fit = st.get("fit", 1.0)
+    reach, aside = round(st["body"]["reach"] * fit, 1), round(moves_block.ASIDE * fit, 1)
+    return {"reach": reach, "aside": aside, "meet": meeting(st)}
+
+
 def pack(cid, out=PUBLIC, names=None, sizes=None):
     st = preview.settings(cid)
     palette = st["palette"]
@@ -152,7 +159,7 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
             "home": palette["home"],
             "away": palette["away"],
         },
-        "block": {"reach": st["body"]["reach"], "aside": moves_block.ASIDE, "meet": meeting(st)},
+        "block": blocking(st),
         "facings": FACINGS,
         "frame": FRAME,
         "moves": {move: about(move, st) for move in names},

@@ -37,17 +37,23 @@ class Man:
         clip = moves.clip(move, self.st)
         pose = moves.seen_from(clip[frame % len(clip)]["pose"], view.HEADINGS[facing])
         self.j = Rig(self.st["body"]).solve(pose)
+        self.fit = self.st.get("fit", 1.0)  # his own units, so many pixels each
         self.reach = block(cid)["reach"]
 
     def pads(self):
         """How far ahead his shoulder pads come."""
-        return spot(self.j, "chest", 0, self.st["body"]["deep"], self.st["body"]["shoulderZ"])[1]
+        return self.fit * spot(self.j, "chest", 0, self.st["body"]["deep"], self.st["body"]["shoulderZ"])[1]
 
     def palm(self, side):
-        return spot(self.j, "hand" + side, 0, 0, -0.5 * self.st["look"]["hands"]["palm"][2])
+        return self.fit * spot(self.j, "hand" + side, 0, 0, -0.5 * self.st["look"]["hands"]["palm"][2])
 
     def face(self):
-        return spot(self.j, "head", 0, 3, 4.5)
+        return self.fit * spot(self.j, "head", 0, 3, 4.5)
+
+
+def aside(one, two):
+    """How far to the left the other stands: half of it is each man's own."""
+    return moves_block.ASIDE * (one + two) / 2
 
 
 class Locked(unittest.TestCase):
@@ -65,9 +71,9 @@ class Locked(unittest.TestCase):
                                 yield f"{a} {mine} {b} {yours} {frame + 1} {facing}", facing, one, two
 
     @staticmethod
-    def across(point, apart):
-        """A point of the other man in the space of this one."""
-        return np.array([-point[0] - moves_block.ASIDE, apart - point[1], point[2]])
+    def across(point, apart, left):
+        """A point of the other man in the space of this one, who stands ``left`` of him."""
+        return np.array([-point[0] - left, apart - point[1], point[2]])
 
     def test_pads_and_hands_meet(self):
         for name, _, one, two in self.fights():
@@ -75,10 +81,10 @@ class Locked(unittest.TestCase):
             between = apart - two.pads() - one.pads()
             self.assertTrue(3 < between < 9, f"{name}: {between:.1f} pixels between the pads")
             for man, other in ((one, two), (two, one)):
-                wide = other.st["body"]["padX"] + other.st["look"]["pads"]["size"][0]
-                hand = man.st["look"]["hands"]["palm"][0] / 2
+                wide = other.fit * (other.st["body"]["padX"] + other.st["look"]["pads"]["size"][0])
+                hand = man.fit * man.st["look"]["hands"]["palm"][0] / 2
                 for side in "RL":
-                    x, y, _ = self.across(man.palm(side), apart)
+                    x, y, _ = self.across(man.palm(side), apart, aside(one.fit, two.fit))
                     self.assertLess(y - other.pads(), 3, f"{name}: the {side} hand of {man.st['id']} pushes air")
                     self.assertLess(abs(x), wide + hand, f"{name}: the {side} hand of {man.st['id']} is beside him")
 
@@ -87,24 +93,27 @@ class Locked(unittest.TestCase):
         for name, facing, one, two in self.fights():
             if facing in ("N", "S"):
                 continue
-            theirs = self.across(two.face(), one.reach + two.reach)
+            theirs = self.across(two.face(), one.reach + two.reach, aside(one.fit, two.fit))
             turn = view.rz(-view.HEADINGS[facing])
             right, up, _ = view.basis("N", one.st["camera"]) @ turn @ (theirs - one.face())
             self.assertGreater(np.hypot(right, up), 10, f"{name}: the faces lie on each other")
 
     def test_the_files_say_how_far_apart_they_stand(self):
         for cid in (*REAPERS, *STIFFS):
-            body = preview.settings(cid)["body"]
-            self.assertEqual((block(cid)["reach"], block(cid)["aside"]), (body["reach"], moves_block.ASIDE), cid)
+            st = preview.settings(cid)
+            drawn = [round(v * st.get("fit", 1.0), 1) for v in (st["body"]["reach"], moves_block.ASIDE)]
+            self.assertEqual([block(cid)["reach"], block(cid)["aside"]], drawn, cid)
 
     def test_the_meeting_points_put_the_feet_there(self):
         """The game lays the two points on each other. Then the feet must be where the poses expect them."""
         for a in REAPERS:
             for b in STIFFS:
                 apart = block(a)["reach"] + block(b)["reach"]
+                left = aside(*(preview.settings(c).get("fit", 1.0) for c in (a, b)))
                 for i, facing in enumerate(view.ROUND):
                     told = np.subtract(block(a)["meet"][i], block(b)["meet"][(i + 4) % 8])
-                    right, up, _ = view.basis(facing, preview.settings(a)["camera"]) @ self.across(np.zeros(3), apart)
+                    basis = view.basis(facing, preview.settings(a)["camera"])
+                    right, up, _ = basis @ self.across(np.zeros(3), apart, left)
                     np.testing.assert_allclose(told, [right, -up], atol=0.11, err_msg=f"{a} {facing} {b}")
 
 

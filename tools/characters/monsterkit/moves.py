@@ -121,7 +121,7 @@ def ground_per_cycle(settings):
     """Ground that one run cycle covers, in pixels at full size, so that a planted foot stays where it is."""
     back = (RUN_FOOT[0][0] - RUN_FOOT[3][0]) / 3  # way of a planted foot from frame to frame, in leg lengths
     stride = settings["moves"]["run"].get("stride", 1.0)
-    return back * stride * Rig(settings["body"]).leg * len(RUN_FOOT)
+    return back * stride * Rig(settings["body"]).leg * len(RUN_FOOT) * settings.get("fit", 1.0)
 
 
 PASSER = {  # low and wide, the ball cocked above the shoulder, the other hand ready to fend off
