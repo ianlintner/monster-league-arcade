@@ -39,6 +39,8 @@ export interface HockeyGameOptions {
   readonly audio: HockeyAudioSink | null;
   /** Whether the first player has on-screen buttons, so prompts name those instead of keys. */
   readonly touch: () => boolean;
+  /** The dice of a rematch. The page decides on them, as it did for the first match. */
+  readonly newSeed: () => number;
   /** Called whenever the score, the clock or the phase changes. */
   readonly onScore?: (score: ScoreSnapshot) => void;
   /** Leave the match for the setup screen. Without it nobody is offered to. */
@@ -228,10 +230,10 @@ export class HockeyGame {
     options.input.setTouchStick(0, goal && mine ? stickTo(goal, mine) : null);
   }
 
-  /** The same teams again with new dice, without leaving the ice. */
+  /** The same match again, without leaving the ice. */
   private playAgain(): void {
-    const seed = (this.match.rngState ^ 0x5bd1e995) >>> 0;
-    this.match = createMatch({ ...this.options.config, seed });
+    const { config, newSeed } = this.options;
+    this.match = createMatch({ ...config, seed: newSeed() });
     this.heard = 0;
     this.over = 0;
     this.before.clear();

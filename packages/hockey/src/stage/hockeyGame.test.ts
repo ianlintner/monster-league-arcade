@@ -225,18 +225,15 @@ describe('the end of a hockey match', () => {
     expect(detail).toBe('REAPERS HAD TOO MANY PENALTIES');
   });
 
-  it('starts the same teams again with other dice, or leaves for the setup screen once', () => {
+  it('starts the same match again with the dice of the page, or leaves for the setup once', () => {
     const onChangeTeams = vi.fn();
-    match = startGame({ homeFaction: 'ghouls' }, { onChangeTeams });
+    const newSeed = () => 42;
+    match = startGame({ homeFaction: 'ghouls', humans: ['away'] }, { onChangeTeams, newSeed });
     MOMENTS['the result']!(match);
     match.tap('A');
     const { phase, period, cfg, stats } = match.game.match;
-    expect({ phase, period, home: cfg.homeFaction }).toEqual({
-      phase: 'FACEOFF',
-      period: 1,
-      home: 'ghouls',
-    });
-    expect(cfg.seed).not.toBe(1);
+    expect({ phase, period }).toEqual({ phase: 'FACEOFF', period: 1 });
+    expect(cfg).toMatchObject({ homeFaction: 'ghouls', humans: ['away'], seed: 42 });
     expect(stats.goals).toEqual({ home: 0, away: 0 });
     MOMENTS['the result']!(match);
     match.tap('B');

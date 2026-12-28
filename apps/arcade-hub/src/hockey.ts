@@ -249,6 +249,7 @@ function startOnStage(
         input,
         audio,
         touch: () => pad.offsetHeight > 0,
+        newSeed: () => matchSeed(true),
         onScore: (snap) => renderScorebug(setup, snap),
         onChangeTeams: () => {
           leaveStage?.();

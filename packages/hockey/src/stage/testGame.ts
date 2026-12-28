@@ -108,7 +108,9 @@ export interface PlayedGame {
   end(): void;
 }
 
-export interface Circumstances extends Partial<Pick<HockeyGameOptions, 'onChangeTeams' | 'touch'>> {
+export interface Circumstances extends Partial<
+  Pick<HockeyGameOptions, 'onChangeTeams' | 'touch' | 'newSeed'>
+> {
   readonly window?: TestWindow;
 }
 
@@ -117,7 +119,12 @@ const SMALL: TestWindow = { width: 320, height: 240, cover: NO_COVER };
 /** Start a match nobody paints: everything happens, but many times faster. */
 export function startGame(
   config: Partial<MatchConfig> = {},
-  { window: size = SMALL, touch = () => false, onChangeTeams }: Circumstances = {},
+  {
+    window: size = SMALL,
+    touch = () => false,
+    newSeed = () => 2,
+    onChangeTeams,
+  }: Circumstances = {},
 ): PlayedGame {
   let now = 0;
   let asked = 0;
@@ -152,6 +159,7 @@ export function startGame(
       input,
       audio: null,
       touch,
+      newSeed,
       ...(onChangeTeams ? { onChangeTeams } : {}),
     },
   );
