@@ -133,7 +133,12 @@ export function commitOutcome(s: MatchRuntime): void {
     force: { yards, outOfBounds: r.outOfBounds },
   };
   // Tackle damage: the tackler's rating naively scales a base hit.
-  if (r.tackler) snap.force.tackleDamage = 6 + Math.floor(8 * 0.5);
+  // Carnage balance: a full match has ~30 tackles per side. At the old flat 10
+  // HP each, a four-man bench was wiped out before the final whistle on Normal
+  // (the reported forfeit bug). Easy/Normal keep games playable; nasty stays
+  // genuinely brutal. This is the only tackle-damage source for live play.
+  const baseTackle = s.difficulty === 'easy' ? 5 : s.difficulty === 'normal' ? 6 : 10;
+  if (r.tackler) snap.force.tackleDamage = baseTackle;
 
   // Pass plays that end at the whistle with no ball in flight are a QB scramble:
   // the QB never threw, so the down must be committed as a sack (tackled behind
@@ -435,6 +440,7 @@ function settleToNextHuddle(s: MatchRuntime): void {
   s.cpuHuddleClock = 0;
   s.cpuSnapClock = 0;
   s.cpuPassClock = 0;
+  s.cpuPassAbandoned = false;
   // A terminal game swaps the play banner for the final-result card (inside the
   // viewport) and pins it; a short lockout guards against an accidental restart.
   if (s.gameOver) {

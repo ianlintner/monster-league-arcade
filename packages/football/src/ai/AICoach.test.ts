@@ -30,10 +30,10 @@ describe('AICoach situational playcalling', () => {
     expect(fg).toBe('FIELD_GOAL');
   });
 
-  it('calls a short-yardage run (sneak/plunge) inside the goal line', () => {
+  it('calls a quick slant inside the goal line (short run lanes are capped)', () => {
     const d = decideCoachPlay(sit({ down: 1, yardsToGo: 2, los: 98 }));
-    expect(['SPECTER_SNEAK', 'TOMBSTONE_PLUNGE']).toContain(d.offensePlayId);
-    expect(getKind(d.offensePlayId)).toBe('RUN');
+    expect(d.offensePlayId).toBe('QUICK_SLANTS');
+    expect(getKind(d.offensePlayId)).toBe('PASS');
   });
 
   it('never returns undefined for a real session’s fractional yardage', () => {

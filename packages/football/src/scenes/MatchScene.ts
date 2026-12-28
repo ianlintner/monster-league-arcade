@@ -213,6 +213,8 @@ export class MatchScene extends Phaser.Scene {
   cpuSnapClock = 0;
   /** Elapsed seconds into the CPU's live pass play (open windows → throw). */
   cpuPassClock = 0;
+  /** Latched when the CPU QB crosses the LOS on a pass play. */
+  cpuPassAbandoned = false;
   /** Hold time on C during a kick play → meter sweep position. */
   kickHoldMs = 0;
   /** Locked meter value (0..1) once the kicker taps C. */
@@ -471,6 +473,7 @@ export class MatchScene extends Phaser.Scene {
     this.cpuHuddleClock = 0;
     this.cpuSnapClock = 0;
     this.cpuPassClock = 0;
+    this.cpuPassAbandoned = false;
     this.kickLocked = null;
     this.windowsOpen = false;
     this.ballFlight = null;

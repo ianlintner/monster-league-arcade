@@ -530,17 +530,16 @@ export class GameSession {
       if (this.winner !== null) return this.finishForfeit(res);
     }
 
-    // QB takes the Crypt Blitz hit (+50%) on every pass play; sacks hurt on any blitz.
-    if (off.kind === 'PASS') {
-      const hit =
-        this.rng.int(6, 12) *
-        (raw.kind === 'SACK' ? 1.5 : 1) *
-        (has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1);
-      if (raw.kind === 'SACK' || has('QB_CRYPT_BLITZ')) {
-        this.inflictDamage(offense, 'OFFENSE', 'QB', hit, 'TACKLE');
-        if (this.winner !== null) return this.finishForfeit(res);
-        if (this.carrierFumbled && raw.carrier === 'QB') raw.fumble = true;
-      }
+    // QB takes the Crypt Blitz hit (+50%) on every pass play. A *sack* already
+    // hits the QB through the ball-carrier tackle damage below (the live play
+    // supplies the measured hit); applying both double-charges the QB ~25 HP a
+    // sack, which burns through the four-man bench and forfeits by carnage long
+    // before the final whistle. Only the blitz-specific hit is applied here.
+    if (off.kind === 'PASS' && raw.kind !== 'SACK' && has('QB_CRYPT_BLITZ')) {
+      const hit = this.rng.int(6, 12) * CRYPT_BLITZ_MULT;
+      this.inflictDamage(offense, 'OFFENSE', 'QB', hit, 'TACKLE');
+      if (this.winner !== null) return this.finishForfeit(res);
+      if (this.carrierFumbled && raw.carrier === 'QB') raw.fumble = true;
     }
 
     // A lethal hazard / weapon hit drops the ball at the spot of death: no further

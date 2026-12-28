@@ -64,6 +64,7 @@ export function updateLive(s: MatchRuntime, dt: number): void {
         },
         (target) => commitPass(s, target),
         live,
+        s.difficulty ?? 'normal',
       );
       // Fall through to the fixed-step loop with zero steer (below). A throw that
       // launched sets `ballFlight`, which the in-flight guard eats next frame.
@@ -115,18 +116,23 @@ export function updateLive(s: MatchRuntime, dt: number): void {
     pressedBThisTick = false;
 
     // Hex of Confusion inverts the carrier's steering while its timer is live.
-    let sx = cpuOff ? 0 : offenseInput.x;
+    // CPU carriers get a simple downfield stem instead of an idle stick. With
+    // zero input the designed lane often dies at the line (especially on
+    // short-yardage/goal-line runs), which is why the CPU could never finish a
+    // drive. A held downfield stick follows the play lane via carrierSteering.
+    let sx = cpuOff ? (s.isPassPlay ? 0 : 1) : offenseInput.x;
     let sy = cpuOff ? 0 : offenseInput.y;
     if (s.nastySnap.hexRemaining > 0) {
       sx = -sx;
       sy = -sy;
     }
+    const cpuShortYardage = cpuOff && !s.isPassPlay && s.session.down === 1;
 
     live.command({
       steerX: sx,
       steerY: sy,
-      dive: (cpuOff ? false : offenseInput.pressed.A) && !s.isPassPlay,
-      turbo: turboHeld,
+      dive: cpuOff ? cpuShortYardage : offenseInput.pressed.A && !s.isPassPlay,
+      turbo: cpuOff ? cpuShortYardage : turboHeld,
       defenderSteerX: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.x,
       defenderSteerY: controllers[defenseTeam] === 'CPU' ? 0 : defenseInput.y,
       frictionMult: s.lastFriction,

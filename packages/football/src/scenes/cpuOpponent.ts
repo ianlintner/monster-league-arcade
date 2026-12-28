@@ -143,8 +143,23 @@ export function cpuPlayName(offensePlayId: string): string {
  * Drive the CPU's pass-play beat inside the live fixed-step loop: open the
  * receiving windows on a short beat, then throw to the receiver the existing
  * pass-window logic scores best. Fires `commitPass` (supplied by matchSim, to
- * avoid a cycle) once the throw is ready. Returns true when a throw launched.
+ * The old beat opened windows at 0.5 s and threw at 0.9 s; a QB that drifted
+ * past the LOS before 0.5 s never opened a window and was sacked. The latch
+ * below keeps a scrambled QB from reopening windows repeatedly, and the beat
+ * gives the rush less time to collapse the pocket while keeping a long enough
+ * hold for a productive (bullet) throw. Timing constants live here so tests
+ * and the headless batch share one source of truth.
  */
+export const CPU_PASS_WINDOW_OPEN_S = 0.5;
+export const CPU_PASS_THROW_S = 1;
+
+/** Easy gives the CPU an early, wobblier throw; normal/nasty use the full stem. */
+export const CPU_THROW_BEAT: Record<MatchDifficulty, number> = {
+  easy: CPU_PASS_WINDOW_OPEN_S + 0.28,
+  normal: CPU_PASS_THROW_S,
+  nasty: CPU_PASS_THROW_S,
+};
+
 export function cpuDrivePass(
   s: CpuPassSurface,
   dt: number,
@@ -152,19 +167,24 @@ export function cpuDrivePass(
   targetPos: (a: 'A' | 'B' | 'C') => { id: string; x: number; y: number } | undefined,
   commit: (t: 'A' | 'B' | 'C') => void,
   live: LivePlay,
+  difficulty: MatchDifficulty = 'normal',
 ): void {
   s.cpuPassClock += dt;
-  if (qbX <= 0) {
-    if (!s.windowsOpen && s.cpuPassClock >= 0.5) {
-      s.windowsOpen = true;
-      s.passHoldMs = 0;
-    } else if (s.windowsOpen && s.cpuPassClock >= 0.9) {
-      const target = bestReceiver(live, targetPos);
-      commit(target);
-    }
-  } else if (s.windowsOpen) {
-    // Scrambled past the LOS: abandon the pass (mirrors the human guard).
+  if (qbX > 0) {
+    // Scrambled past the LOS: abandon the pass for good (mirrors the human
+    // guard). Latch it so a QB that drifts back behind the LOS cannot reopen
+    // windows repeatedly and burn the whole play clock without ever throwing.
     s.windowsOpen = false;
+    s.cpuPassAbandoned = true;
+    return;
+  }
+  if (s.cpuPassAbandoned) return;
+  if (!s.windowsOpen && s.cpuPassClock >= CPU_PASS_WINDOW_OPEN_S) {
+    s.windowsOpen = true;
+    s.passHoldMs = 0;
+  } else if (s.windowsOpen && s.cpuPassClock >= CPU_THROW_BEAT[difficulty]) {
+    const target = bestReceiver(live, targetPos);
+    commit(target);
   }
 }
 
@@ -173,4 +193,6 @@ export interface CpuPassSurface {
   windowsOpen: boolean;
   passHoldMs: number;
   cpuPassClock: number;
+  /** Latched once the QB crosses the LOS on a pass play. */
+  cpuPassAbandoned?: boolean;
 }

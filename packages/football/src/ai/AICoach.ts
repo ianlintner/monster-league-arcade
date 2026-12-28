@@ -108,14 +108,19 @@ function chooseOffensePlay(s: CoachSituation): string {
     return los >= FG_LOS_LOW && los <= FG_LOS_HIGH ? FIELD_GOAL : PUNT;
   }
 
-  // Goal line: brute force plunge/sneak.
+  // Goal line: the designed sneak/plunge lanes are capped at ~1 yard past the
+  // last waypoint by carrierSteering, so they routinely get stuffed at the
+  // line. A quick slant off the snap is the only reliable way for the CPU to
+  // finish a goal-line drive without a human holding a steering stick.
   if (los >= GOAL_LINE_LOS) {
-    return pick(SHORT_RUN_PLAYS, down + yardsToGo);
+    return 'QUICK_SLANTS';
   }
 
-  // Short yardage prefers a run unless the AI is trailing late and must air it out.
+  // Short yardage prefers a quick slant. The designed sneak/plunge lanes end a
+  // yard or two past the LOS and are capped by carrierSteering, so an untouched
+  // CPU run lost yardage on 2nd/3rd-and-short and killed every scoring drive.
   if (yardsToGo <= SHORT_YARDS) {
-    return trailingLate(s) ? 'QUICK_SLANTS' : pick(SHORT_RUN_PLAYS, down);
+    return 'QUICK_SLANTS';
   }
 
   // Long yardage pushes the passing game.

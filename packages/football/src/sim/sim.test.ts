@@ -29,6 +29,22 @@ function run(g: GameSession, yards: number, off = 'INSIDE_GORE_RUN') {
   return g.snap({ force: { yards, fumble: false, tackleDamage: 1 } });
 }
 
+describe('sack damage accounting', () => {
+  it('charges the QB once for a live sack (no extra rush hit)', () => {
+    const g = start(11);
+    // Home has the ball and calls a pass; simulate a live sack with a measured hit.
+    setup(g, 'POST_CORNER');
+    const qb = g.roster.home.players[0];
+    const hpBefore = qb?.currentHp ?? 0;
+    const r = g.snap({ force: { yards: -5, sacked: true, tackleDamage: 10 } });
+    expect(r.kind).toBe('SACK');
+    const dealt = hpBefore - (g.roster.home.players[0]?.currentHp ?? 0);
+    // One measured hit (armor may shave 1 HP), not the old 10 + (6..12)*1.5 double charge.
+    expect(dealt).toBeGreaterThan(0);
+    expect(dealt).toBeLessThanOrEqual(10);
+  });
+});
+
 describe('determinism & roster', () => {
   it('same seed gives same rosters and results', () => {
     const a = start(42);
