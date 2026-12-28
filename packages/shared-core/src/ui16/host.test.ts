@@ -88,7 +88,7 @@ describe('on the page', () => {
     if (!own) host.tick(now + 20);
     frame(2);
     frame(3);
-    expect(seen.map((s) => s.y)).toEqual([0, 1, 0]);
+    expect(seen.map((s) => s.y).join('')).toMatch(/^0+10$/);
     host.destroy();
   });
 
@@ -117,13 +117,13 @@ describe('on the page', () => {
     const got = vi.fn();
     const { host, input, now } = setup({ draw: () => [], input: got }, false);
     host.tick(now + 16);
+    expect(got.mock.calls, 'nothing yet').toEqual([[emptySnapshot(), expect.any(Number)]]);
     input.setTouch(0, 'A', true);
     host.tick(now + 32);
-    expect(got).not.toHaveBeenCalled();
     const snap = input.poll(0);
     expect(snap.pressed.A).toBe(true);
     host.feed(snap);
-    expect(got).toHaveBeenCalledExactlyOnceWith(snap, expect.any(Number));
+    expect(got.mock.calls.slice(1)).toEqual([[snap, expect.any(Number)]]);
     host.destroy();
   });
 
@@ -361,7 +361,7 @@ describe('on the page', () => {
       frame(later + 32);
       input.setKey('KeyD', true);
       frame(later + 48);
-      expect(seen.map((s) => s.x)).toEqual([0, 0, 1]);
+      expect(seen.map((s) => s.x).join('')).toMatch(/^0+1$/);
       host.destroy();
     },
   );
@@ -391,7 +391,7 @@ describe('on the page', () => {
       ...(['A', 'B', 'START'] as const).filter((b) => pressed[b]),
       ...(y ? ['down'] : []),
     ]);
-    expect(told).toEqual([[], [], ['B'], [], ['down']]);
+    expect(told.flat()).toEqual(['B', 'down']);
     host.destroy();
   });
 });

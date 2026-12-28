@@ -215,7 +215,9 @@ function anybody(seed: number, tally: Tally): void {
     },
   ];
   /** The game opens another screen. */
+  let opened = 0;
   function next(): void {
+    opened++;
     shown = '';
     down.clear();
     on.hud = undefined;
@@ -305,13 +307,20 @@ function anybody(seed: number, tally: Tally): void {
   next();
   let rest = false;
   for (let f = 0; f < 300; f++) {
-    const before = [shown, tally.done].join();
+    const state = (): string => [shown, tally.done, opened].join();
+    const before = state();
     alone = true;
     let touched: string | null = null;
+    /** A button that is on show and was pressed with a key or on a pad. */
+    let pressed: string | null = null;
     const looks = own ? 0 : f % every ? 0 : of([1, 1, 1, 1, 2, 3]);
     for (let turn = 0; turn < Math.max(1, looks); turn++) {
       if (!roll(6)) push(roll(2) ? of(WAYS) : null);
-      if (!roll(4)) press(of(BUTTONS), who);
+      if (!roll(4)) {
+        const b = of(BUTTONS);
+        press(b, who);
+        if (down.get(b)?.offered) pressed = b;
+      }
       // a finger, when the stick was at rest and no other finger has just been there
       else if (rest && !way && !turn && !roll(2)) touched = touch();
       if (!roll(12)) press(of(BUTTONS), who ? 0 : 1);
@@ -339,8 +348,8 @@ function anybody(seed: number, tally: Tally): void {
     if (first && shown.startsWith('Pick a rival')) home = first;
     if (looks && late) look();
     const prompt = own || (every === 1 && looks === 1 && !late);
-    if (touched && alone && prompt && before === [shown, tally.done].join())
-      fault(`a touch on ${touched} did nothing`);
+    if ((touched ?? pressed) && alone && prompt && before === state())
+      fault(`${touched ? 'a touch' : 'a press'} on ${touched ?? pressed} did nothing`);
     rest = !way && !touched;
     for (const pad of pads) for (const b of pad) b.pressed = false;
     // and it is seen to be up before it can go down again

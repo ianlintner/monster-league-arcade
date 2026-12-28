@@ -196,6 +196,30 @@ it('is not heard for a picture during which the other player took over: it was n
   expect(game.got).toEqual(['B', 'A']);
 });
 
+it.each([
+  ['the other player takes over', 1, 'ArrowRight', (host: UiHost) => host.handTo(1)],
+  ['it is opened again', 0, 'KeyD', (host: UiHost, screen: Screen) => host.show(screen)],
+] as const)(
+  'a push is new to a screen when %s, also when the last one went the same way',
+  (_, player, key, happens) => {
+    game = new Game(art);
+    const { host, input } = game;
+    const screen = listener();
+    host.show(screen);
+    host.tick(16);
+    input.setKey('KeyD', true);
+    host.feed(input.poll(0));
+    // after the look and before the picture of the same frame
+    happens(host, screen);
+    input.setKey('KeyD', false);
+    host.tick(32);
+    input.setKey(key, true);
+    host.feed(input.poll(player));
+    host.feed(input.poll(player));
+    expect(screen.heard).toEqual(['right', 'right']);
+  },
+);
+
 describe('a snapshot', () => {
   it('counts once when it is handed on again, and what is held stays held', () => {
     game = new Game(art);

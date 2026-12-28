@@ -21,7 +21,7 @@ import { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
 export interface Screen {
   /** Draw the picture `t` seconds after the screen opened; return what can be touched. */
   draw(ui: Ui, t: number, dt: number): readonly Hot[];
-  /** Button and stick input, once for every look at it. */
+  /** Button and stick input, once for every look at it; an empty one before the first picture. */
   input?(snap: InputSnapshot, t: number): void;
   /** A touch on something that is not a game button. */
   tap?(id: string): void;
@@ -174,6 +174,8 @@ export class UiHost {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (this.polls) this.give(this.input.poll(this.player), t);
+    // whatever was pushed on another screen, or by the other player, is let go
+    else if (this.since === Infinity) screen.input?.(emptySnapshot(), t);
     // the input may have opened another screen; that one draws from its own start
     if (this.screen !== screen) return;
     const begun = this.win.performance.now();
