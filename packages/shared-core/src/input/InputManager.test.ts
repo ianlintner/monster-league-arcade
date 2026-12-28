@@ -288,6 +288,7 @@ describe('InputManager', () => {
       const im = new InputManager({ 0: { ...none, A: ['KeyF'], SWITCH: ['KeyQ'] }, 1: none });
       im.setKey('KeyJ', true);
       expect(im.poll(0).pressed.A).toBe(false);
+      expect(im.keysOf(0).A, 'for prompts that name them').toEqual(['KeyF']);
       im.setKey('KeyF', true);
       im.setKey('KeyQ', true);
       im.setTouch(0, 'TURBO', true);

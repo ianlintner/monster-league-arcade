@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ui": "./src/ui/index.ts",
+    "./ui16": "./src/ui16/index.ts",
     "./theme": "./src/theme/palette.ts",
     "./factions": "./src/factions/index.ts",
     "./input": "./src/input/InputManager.ts",

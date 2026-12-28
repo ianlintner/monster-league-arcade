@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- without one the browser asks the site for /favicon.ico -->
+    <link rel="icon" href="data:," />
+    <title>Interface workshop - Monster League</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+      }
+      .field {
+        position: fixed;
+        left: 0;
+        top: 0;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="stage" aria-label="Monster League interface workshop"></main>
+    <script type="module" src="../src/lab/ui.ts"></script>
+  </body>
+</html>

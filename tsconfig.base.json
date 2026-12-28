@@ -27,6 +27,7 @@
     "baseUrl": ".",
     "paths": {
       "@monster-league/shared-core": ["packages/shared-core/src/index.ts"],
+      "@monster-league/shared-core/ui16": ["packages/shared-core/src/ui16/index.ts"],
       "@monster-league/shared-core/ui": ["packages/shared-core/src/ui/index.ts"],
       "@monster-league/shared-core/stage": ["packages/shared-core/src/stage/index.ts"],
       "@monster-league/football": ["packages/football/src/index.ts"],

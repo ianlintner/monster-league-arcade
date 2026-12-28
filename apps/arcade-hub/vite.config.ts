@@ -1,8 +1,12 @@
 import { resolve, join, sep, extname } from 'node:path';
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 const root = import.meta.dirname;
+
+/** With `VITE_LAB=1` the workshop pages are built as well, beside the build that is shipped. */
+const lab = process.env.VITE_LAB === '1';
+const outDir = resolve(root, lab ? '../../dist-lab' : '../../dist');
 
 // Repository-root public/assets (written by scripts/generate-art.mjs) lives outside
 // Vite's publicDir (default `apps/arcade-hub/public`), so it is neither served by the
@@ -47,23 +51,32 @@ function serveRepoAssets(): Plugin {
   };
 }
 
-/** Copy repo-root public/assets into dist/assets after the bundle is written. */
+/** Copy repo-root public/assets into <outDir>/assets after the bundle is written. */
 function copyRepoAssets(): Plugin {
   return {
     name: 'copy-repo-assets',
     apply: 'build',
     closeBundle() {
       if (!existsSync(repoAssets)) return;
-      cpSync(repoAssets, resolve(root, '../../dist/assets'), { recursive: true });
+      cpSync(repoAssets, resolve(outDir, 'assets'), { recursive: true });
     },
   };
+}
+
+/** Workshop pages under `lab/`. They are never shipped. */
+function labPages(): Record<string, string> {
+  if (!lab) return {};
+  const pages = readdirSync(resolve(root, 'lab')).filter((name) => name.endsWith('.html'));
+  return Object.fromEntries(
+    pages.map((name) => [`lab-${name.slice(0, -5)}`, resolve(root, 'lab', name)]),
+  );
 }
 
 export default defineConfig({
   root,
   base: '/',
   build: {
-    outDir: resolve(root, '../../dist'),
+    outDir,
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
@@ -71,6 +84,7 @@ export default defineConfig({
         hub: resolve(root, 'index.html'),
         football: resolve(root, 'football/index.html'),
         hockey: resolve(root, 'hockey/index.html'),
+        ...labPages(),
       },
     },
   },
