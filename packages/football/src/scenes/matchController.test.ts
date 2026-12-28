@@ -14,7 +14,7 @@ import { GameSession } from '../sim/GameSession';
 import { getOffensePlay } from '../sim/Playbook';
 import { cpuOnOffense } from './cpuOpponent';
 import { CONTROLLERS_1P, controllersFor, type ControllerMap } from './playerControl';
-import type { TeamId } from '../sim/index';
+import type { Faction, TeamId } from '../sim/index';
 import { NastyFieldEffects } from '../field/NastyFieldEffects';
 
 /**
@@ -804,8 +804,11 @@ describe('extra-point result on the last snap of a period', () => {
 });
 
 describe('banner detail adds to its headline', () => {
-  const HOME = 'BONEYARD REAPERS';
-  const AWAY = 'ROTTING DEADSKINS';
+  // Resolved from the faction registry the same way the banner resolves them,
+  // so a franchise rename never desynchronises this expectation from the copy.
+  const teamName = (faction: Faction) => displayTeamName(faction).toUpperCase();
+  const HOME = teamName('REAPERS' as Faction);
+  const AWAY = teamName('DEADSKINS' as Faction);
 
   /** Real committed snap: coin toss + touchback kickoff, then a selected play. */
   function committed(offense: 'home' | 'away', play = 'INSIDE_GORE_RUN') {
