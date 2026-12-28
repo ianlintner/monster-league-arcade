@@ -20,24 +20,24 @@ PASS = 5.0  # how far to his own right each man carries his face, from the middl
 BEND = 8.0  # how far the neck may bend for that. From the front and from behind it stays above the shoulders.
 NEAR = -3.0  # where the pads stop before the line
 HOLD = (  # where the right and the left hand grip the other man, and which way that elbow points: out, under the pads
-    ((12.0, 2.0, 38.0), (0.9, -0.4, -1.6)),
-    ((17.0, 2.0, 33.0), (0.7, -0.4, -1.9)),
+    ((12.0, 2.0, 41.5), (0.9, -0.4, -1.6)),
+    ((17.0, 2.0, 36.5), (0.7, -0.4, -1.9)),
 )
 # The nearer man is drawn over the other one. Seen from behind he therefore keeps one fist at the outer edge of his own
 # pads, where it shows, and the hands of the man behind him go round the outside of them. One arm of the nearer man is
 # up, the other one tucked in, and who wins has the other one up than who loses, so no two blocks look alike.
 SUNK = 1.0  # how far the skull of the nearer man sinks between his pads, so that the other face is free above it
-SHOWN = {"up": (16.0, 4.0, 36.5), "tucked": (15.0, 3.0, 29.0), "round": (19.5, 3.0, 37.0), "under": (19.5, 2.0, 33.0)}
-WIDE = 0.80  # how far to the side each foot stands, in leg lengths
+SHOWN = {"up": (15.8, 4.0, 40.0), "tucked": (15.6, 3.0, 32.5), "round": (15.6, 3.0, 40.5), "under": (15.6, 2.0, 36.5)}
+WIDE = 0.70  # how far to the side each foot stands, in leg lengths
 PUSH_FOOT = [  # right foot over one cycle of short, hard steps: forward, height, toe lift, heel lift
     (0.16, 0.0, 0, 0),
     (0.03, 0.0, 0, 6),
     (-0.10, 0.0, 0, 16),
     (-0.23, 0.0, 0, 30),
     (-0.36, 0.0, 0, 46),
-    (-0.38, 0.12, -40, 0),
-    (-0.10, 0.18, -16, 0),
-    (0.16, 0.08, 6, 0),
+    (-0.38, 0.07, -34, 0),
+    (-0.10, 0.10, -12, 0),
+    (0.16, 0.04, 6, 0),
 ]
 
 
@@ -106,18 +106,21 @@ def explode(style):
             *grips(-8.0),
             foot(0.54, 0.20), foot(0.48, 0.10, 0.18, toe=-14)
         )), 50, None, OPEN),
-        frame(lock(style, -0.22, 22, 6, -20, (0.04, 0.06), (0.10, 0.36), pads={"lift": 1.4, "flap": 8}), 80, "contact"),
-        frame(lock(style, -0.28, 22, 10, -12, (-0.02, 0.24), (-0.10, 0.10)), 80),
+        frame(lock(style, -0.14, 22, 6, -20, (0.04, 0.06), (0.10, 0.36), pads={"lift": 1.4, "flap": 8}), 80, "contact"),
+        frame(lock(style, -0.19, 22, 10, -12, (-0.02, 0.24), (-0.10, 0.10)), 80),
         frame(locked(style, 0), 80),
     ]
 
 
 def seen(side, high, low, **pole):
-    """Changes to ``HOLD`` for one view: the hand of ``side`` goes where ``high`` is in ``SHOWN``, the other to ``low``."""
+    """Changes to ``HOLD`` for one view: the hand of ``side`` goes where ``high`` is in ``SHOWN``, the other to ``low``.
+
+    ``SHOWN`` counts from the middle of the other man, who stands ``ASIDE`` to the left.
+    """
     out = {}
-    for name, (spot, _) in zip("RL", HOLD):
-        there = SHOWN[high if name == side else low]
-        out["arm" + name] = {"touch": [b - a for a, b in zip(spot, there)], **pole}
+    for name, off, (spot, _) in zip("RL", (-ASIDE, ASIDE), HOLD):
+        x, y, z = SHOWN[high if name == side else low]
+        out["arm" + name] = {"touch": [b - a for a, b in zip(spot, (x + off, y, z))], **pole}
     return out
 
 
@@ -132,8 +135,8 @@ def lock(style, z, lean, chest, head, right, left, pads=None, jaw=26, hands=0.0,
     p = low_front(pose(
         hips, turn(chest, -4, 4),
         turn(head, 14, 0, jaw=jaw, right=2.0, fwd=neck, up=0.4), *grips(up=hands),
-        foot(WIDE, ry, heel=60 * rh, turn=30, knee=18), foot(WIDE, ly, heel=60 * lh, turn=30, knee=18), pads
-    ), 3.0, 0.65)
+        foot(WIDE, ry, heel=60 * rh, turn=30, knee=42), foot(WIDE, ly, heel=60 * lh, turn=30, knee=42), pads
+    ), 1.0, 0.65)
     # On two diagonals his right is where the camera stands. There his head would hide the other face: it goes left.
     return {
         **p,
@@ -157,13 +160,13 @@ def engage(style):
             *grips(-9.0),
             foot(0.52, 0.10, 0.12, toe=-10), foot(0.56, -0.16, heel=20)
         )), 60, None, OPEN),
-        frame(lock(style, -0.22, 18, 4, -22, (0.18, 0.0), (-0.34, 0.6), {"lift": 1.8, "flap": 10}), 60, "contact"),
+        frame(lock(style, -0.14, 18, 4, -22, (0.18, 0.0), (-0.34, 0.6), {"lift": 1.8, "flap": 10}), 60, "contact"),
         frame(
-            lock(style, -0.20, 10, 4, -26, (0.14, 0.0), (-0.38, 0.5), {"lift": 1.0, "flap": 5}, 32, near=NEAR - 1.5), 70
+            lock(style, -0.13, 10, 4, -26, (0.14, 0.0), (-0.38, 0.5), {"lift": 1.0, "flap": 5}, 32, near=NEAR - 1.5), 70
         ),
-        frame(lock(style, -0.30, 18, 8, -16, (0.06, 0.0), (-0.38, 0.5), {"lift": -0.6}), 80),
-        frame(lock(style, -0.34, 20, 8, -14, (-0.06, 0.1), (-0.34, 0.5)), 80),
-        frame(lock(style, -0.30, 20, 9, -14, (0.02, 0.1), (-0.40, 0.7)), 80),
+        frame(lock(style, -0.20, 18, 8, -16, (0.06, 0.0), (-0.38, 0.5), {"lift": -0.6}), 80),
+        frame(lock(style, -0.23, 20, 8, -14, (-0.06, 0.1), (-0.34, 0.5)), 80),
+        frame(lock(style, -0.20, 20, 9, -14, (0.02, 0.1), (-0.40, 0.7)), 80),
         frame(locked(style, 0), 80),
     ]
 
@@ -174,17 +177,19 @@ def locked(style, i, lean=28, chest=10, back=0.0, sign=1, head=-10, neck=-1.5):
     His weight goes from leg to leg: the hips swing over the bent one, the trunk tips the other way and the shoulder
     above the driving leg dips into the other man. So no two frames of it look alike from the front or from behind.
     """
-    p = lock(style, -0.31 - 0.3 * back, lean, chest, head, (0, 0), (0, 0), neck=neck, up="R" if sign > 0 else "L")
+    p = lock(style, -0.22 - 0.3 * back, lean, chest, head, (0, 0), (0, 0), neck=neck, up="R" if sign > 0 else "L")
     for name, k in (("R", i), ("L", i + 4)):
         y, z, toe, heel = PUSH_FOOT[sign * k % 8]
-        p["foot" + name] = foot(WIDE - 0.10 - 0.70 * y, y + back, z, toe, heel, 26, 34)
+        p["foot" + name] = foot(WIDE - 0.06 - 0.50 * y, y + back, z, toe, heel, 26, 56)
     beat = np.cos(4 * np.pi * i / 8)  # he rises with every push of a leg
-    sway = np.cos(2 * np.pi * (i - 0.5) / 8) * sign
+    sway = np.clip(1.6 * np.cos(2 * np.pi * (i - 0.5) / 8), -1, 1) * sign  # he stays on each leg for a while
     p["pelvis"]["z"] += 0.03 * beat
-    p["pelvis"]["x"] = 0.03 - 0.10 * sway
-    p["pelvis"]["roll"] = 3 + 5 * sway
-    p["chest"]["roll"] = 3 - 13 * sway
+    p["pelvis"]["x"] = 0.03 - 0.18 * sway
+    p["pelvis"]["roll"] = 3 + 7 * sway
+    p["chest"]["roll"] = 3 - 15 * sway
     p["chest"]["yaw"] -= 6 * sway
+    for view in ("side", "other"):  # there the two faces stand side by side, and too much sway would bring them together
+        p[view]["pelvis"]["x"] = 0.08 * sway
     p["pads"] = {"lift": 0.5 * beat, "rock": 4 * np.sin(2 * np.pi * i / 8)}
     p["head"]["jaw"] = 24 + 6 * beat
     p["head"]["roll"] = -4 * sway
@@ -205,9 +210,9 @@ def pancake(style):
     """He lifts the other man off his feet, drives him into the ground, lies on him and gets up again."""
     rest = stance_pose(style)
     return [
-        frame(lock(style, -0.42, 34, 8, -10, (0.04, 0.0), (-0.44, 0.7), {"lift": -1.0}), 90),
+        frame(lock(style, -0.34, 34, 8, -10, (0.04, 0.0), (-0.44, 0.7), {"lift": -1.0}), 90),
         frame(
-            lock(style, -0.16, 20, -4, -26, (-0.10, 0.4), (-0.52, 0.9), {"lift": 1.8, "flap": 10}, 34, 3.0, 3.0),
+            lock(style, -0.08, 20, -4, -26, (-0.10, 0.4), (-0.52, 0.9), {"lift": 1.8, "flap": 10}, 34, 3.0, 3.0),
             70, "lift"
         ),
         frame(pose(

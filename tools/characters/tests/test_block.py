@@ -73,10 +73,11 @@ class Locked(unittest.TestCase):
             self.assertTrue(3 < between < 9, f"{name}: {between:.1f} pixels between the pads")
             for man, other in ((one, two), (two, one)):
                 wide = other.st["body"]["padX"] + other.st["look"]["pads"]["size"][0]
+                hand = man.st["look"]["hands"]["palm"][0] / 2
                 for side in "RL":
                     x, y, _ = self.across(man.palm(side), apart)
                     self.assertLess(y - other.pads(), 3, f"{name}: the {side} hand of {man.st['id']} pushes air")
-                    self.assertLess(abs(x), wide + 3, f"{name}: the {side} hand of {man.st['id']} is beside him")
+                    self.assertLess(abs(x), wide + hand, f"{name}: the {side} hand of {man.st['id']} is beside him")
 
     def test_no_head_hides_the_other_face(self):
         """From the side and at an angle, where both heads are on one height. From the front one stands above the other."""

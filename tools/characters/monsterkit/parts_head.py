@@ -11,10 +11,18 @@ from .shapes import block, ellipsoid, loft, spike, tube
 def build_head(look):
     """Parts of the head as ``(joint, name, mesh)``."""
     h = look["head"]
-    parts = helmet(h) if h.get("helmet") else []
+    parts = helmet(h) if h.get("helmet") else crown(h)
     parts += {"skull": skull, "zombie": zombie}[h["face"]](h)
     parts += [("head", "neck", loft([(-3.2, *h["neck"]), (2.2, *h["neck"])], h["neckLabel"], 24, 4))]
     return parts
+
+
+def crown(h):
+    """The dome of a bare head. It carries the name of the face, so no line is drawn where the two meet."""
+    k = h["crown"]
+    name = {"skull": "skull", "zombie": "face"}[h["face"]]
+    dome = ellipsoid(k["size"], k["label"], k["square"], (120, 72)).move(*k["centre"])
+    return [("head", name, dome.cut(lambda x, y, z: z < k["low"]))]
 
 
 def helmet(h):
@@ -66,7 +74,7 @@ def helmet(h):
 def _rim(k, r, c):
     """A thick lip above the eyes, so the brow throws a clear dark line on the face."""
     a = np.linspace(-1, 1, 15)
-    x = a * (k["openX"] + 0.2)
+    x = a * min(k["openX"] + 0.2, 0.86 * r[0])  # never wider than the head itself
     y = c[1] + r[1] * np.sqrt(np.clip(1 - (x / r[0]) ** 2 - (k["brow"] / r[2]) ** 2, 0.02, 1))
     pts = np.stack([x, y - 0.1, np.full_like(x, c[2] + k["brow"])], 1)
     return [tube(pts, k.get("lip", 0.7), k.get("label", "kit"))]
@@ -218,7 +226,7 @@ def zombie(h):
         )
     a = np.linspace(-1, 1, 15)
     brow = np.stack([a * (ex + 1.9), y + 0.5 - 1.4 * a**2, ez + er[1] + 0.5 + 0.35 * np.abs(a)], 1)
-    parts.append(("head", "brow", tube(brow, 0.95, "skin")))
+    parts.append(("head", "brow" if h.get("helmet") else "face", tube(brow, 0.95, "skin")))
     w, d, t = k["jaw"]
     jaw = block((w, d, t), "skin", 3.6, (110, 60))
     jaw.move(0, d / 2 - 0.8, -t * 0.22)
