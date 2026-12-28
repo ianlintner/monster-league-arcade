@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GroundView } from './groundView';
+import { GroundView, viewFrom } from './groundView';
 
 /** The football view at 1920x1080: 12 pixels per yard at the bottom line. */
 const view = new GroundView({
@@ -85,5 +85,69 @@ describe('GroundView', () => {
     const farGoal = rink.project(0, -20, cam);
     expect(farGoal.y).toBeGreaterThan(0);
     expect(rink.unproject(farGoal.x, farGoal.y, cam).w).toBeCloseTo(-20, 0);
+  });
+});
+
+describe('GroundView with a horizon in the picture', () => {
+  /** The football view: side lines as in a steep view, but the far end of the field stays in sight. */
+  const wide = new GroundView({
+    width: 456,
+    height: 256,
+    nearScale: 16,
+    tilt: 1.15,
+    farRatio: 0.069,
+    horizon: 33,
+  });
+  const at = { u: 2, w: 30 };
+
+  it('keeps the side lines straight: the scale still runs evenly over the whole picture', () => {
+    expect(wide.scale[0]).toBeCloseTo(16 * 0.069, 9);
+    expect(wide.scale[255]).toBeCloseTo(16, 9);
+    expect(wide.scale[100]! - wide.scale[99]!).toBeCloseTo(wide.scale[20]! - wide.scale[19]!, 9);
+  });
+
+  it('shows ground only below the horizon, however far away it is', () => {
+    expect(wide.top).toBe(34);
+    expect(wide.ahead[33]).toBe(Infinity);
+    expect(wide.ahead[0]).toBe(Infinity);
+    expect(wide.depthScaleAt(20)).toBe(0);
+    expect(wide.ahead[34]).toBeGreaterThan(1000);
+    // a hundred yards ahead is still below it, and nothing ahead is ever above it
+    expect(wide.rowOf(100)).toBeGreaterThan(50);
+    expect(wide.rowOf(1e9)).toBeGreaterThanOrEqual(33);
+  });
+
+  it('puts far lines ever closer together, near ones as deep as the tilt says', () => {
+    const lines = [0, 5, 10, 20, 40, 80].map((ahead) => wide.rowOf(ahead));
+    expect(lines[0]).toBeCloseTo(255, 9);
+    for (let i = 1; i < lines.length; i++) expect(lines[i]).toBeLessThan(lines[i - 1]!);
+    expect(wide.depthScaleAt(255)).toBeCloseTo(16 * 1.15, 9);
+    expect(wide.depthScaleAt(60)).toBeLessThan(0.4);
+  });
+
+  it('still goes from the world to the screen and back to the same pixel', () => {
+    for (let y = wide.top; y < wide.height; y++) {
+      const ground = wide.unproject(101, y, at);
+      const back = wide.project(ground.u, ground.w, at);
+      expect([back.x, back.y]).toEqual([101, y]);
+    }
+  });
+
+  it('has no horizon in the picture when none is asked for', () => {
+    expect(view.top).toBe(0);
+    expect(view.ahead[0]).toBeLessThan(Infinity);
+  });
+});
+
+describe('viewFrom', () => {
+  it('makes the view that shows what was asked for', () => {
+    const sight = { width: 456, height: 256, rest: 182, scale: 12, meet: -19, horizon: 33 };
+    const seen = viewFrom({ ...sight, distance: 18 });
+    expect(seen.scaleAt(182)).toBeCloseTo(12, 9);
+    expect(seen.scaleAt(-19)).toBeCloseTo(0, 9);
+    const behind = seen.aheadOf(182);
+    // half of the way up to the horizon is as far beyond the action as the eye is behind it
+    expect(seen.rowOf(behind + 18)).toBeCloseTo((182 + 33) / 2, 9);
+    expect(seen.aheadOf(33)).toBe(Infinity);
   });
 });

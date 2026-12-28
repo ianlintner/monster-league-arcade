@@ -64,10 +64,11 @@ export class Floor {
     const line = y * width;
     const level = this.ground.levels[this.lineLevel[y]!]!;
     const row = this.rowOfLine(level, y, camera);
-    if (row < 0 || row >= level.height) {
+    if (!(row >= 0 && row < level.height)) {
       pixels.fill(lut[0]!, line + from, line + to);
       return;
     }
+    level.need?.(row);
     const step = this.step[y]!;
     const start = this.columnStart(level, y, camera);
     // Columns before and after the ground picture show the void.

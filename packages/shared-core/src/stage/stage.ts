@@ -76,7 +76,8 @@ export interface Backdrop {
 }
 
 export interface Arena {
-  readonly ground: GroundPicture;
+  /** The ground, or how to make it for the view it is seen in. */
+  readonly ground: GroundPicture | ((view: GroundView) => GroundPicture);
   readonly light: LightMap;
   readonly bounds: CameraBounds;
   /** Things that stand still. */
@@ -93,12 +94,28 @@ export interface Arena {
   foreground?(scene: Backdrop): void;
 }
 
-/** How a sport is looked at, wide and upright. */
-export interface Lens {
+/** How a sport is looked at: the same for every size of picture, or made to measure. */
+export type Lens = EvenLens | MadeLens;
+
+interface EvenLens {
   readonly nearScale: { readonly landscape: number; readonly portrait: number };
   readonly tilt: { readonly landscape: number; readonly portrait: number };
   readonly farRatio: number;
   readonly follow: FollowSettings;
+}
+
+export interface MadeLens {
+  view(width: number, height: number): GroundView;
+  readonly follow: FollowSettings;
+  /** Shares of the scale where the action rests, below which the next smaller drawing is used. */
+  readonly borders: readonly number[];
+}
+
+function viewOf(lens: Lens, width: number, height: number): GroundView {
+  if ('view' in lens) return lens.view(width, height);
+  const shape = height > width ? 'portrait' : 'landscape';
+  const [nearScale, tilt] = [lens.nearScale[shape], lens.tilt[shape]];
+  return new GroundView({ width, height, nearScale, tilt, farRatio: lens.farRatio });
 }
 
 /** Something else that is drawn into the frame. */
@@ -179,17 +196,14 @@ export class Stage {
 
   /** Use a new picture. `insets` are the parts the interface and touch controls cover. */
   resize(picture: Picture, insets: PictureInsets = NO_INSETS): void {
-    const shape = picture.height > picture.width ? 'portrait' : 'landscape';
+    const before = this.view;
     this.picture = picture;
     this.insets = insets;
-    this.view = new GroundView({
-      width: picture.width,
-      height: picture.height,
-      nearScale: this.lens.nearScale[shape],
-      tilt: this.lens.tilt[shape],
-      farRatio: this.lens.farRatio,
-    });
-    this.floor = new Floor(this.view, this.arena.ground);
+    if (picture.width !== before?.width || picture.height !== before.height) {
+      const { ground } = this.arena;
+      this.view = viewOf(this.lens, picture.width, picture.height);
+      this.floor = new Floor(this.view, typeof ground === 'function' ? ground(this.view) : ground);
+    }
     this.painter = new GroundPainter(this.floor);
     if (this.follow) this.follow.resize(this.view, insets);
     else this.follow = new FollowCamera(this.view, this.arena.bounds, this.lens.follow, insets);
@@ -234,7 +248,7 @@ export class Stage {
     arena.paint(this.painter, floor, camera);
     under?.(picture, camera);
     const action = this.actionScale;
-    const sizeAt = (row: number): number => sizeStepAt(view.scaleAt(row) / action);
+    const sizeAt = (row: number): number => this.sizeOf(view.scaleAt(row) / action);
     const scene: Backdrop = { picture, view, camera, time: this.time, sizeAt };
     arena.backdrop?.(scene);
 
@@ -305,6 +319,10 @@ export class Stage {
     return this.view.scaleAt(top + this.lens.follow.anchor * free);
   }
 
+  private sizeOf(ratio: number, before?: number): number {
+    return sizeStepAt(ratio, before, 'borders' in this.lens ? this.lens.borders : undefined);
+  }
+
   /** Everything in view, far to near. */
   private place(bodies: readonly Upright[], camera: GroundCamera, action: number): Placed[] {
     const { view, floor } = this;
@@ -314,7 +332,7 @@ export class Stage {
       if (foot.y < 0 || foot.y > view.height + BELOW) return;
       if (foot.x < -BESIDE || foot.x > view.width + BESIDE) return;
       const before = item.id === undefined ? undefined : this.seen.get(item.id);
-      const size = sizeStepAt(foot.scale / action, before?.size);
+      const size = this.sizeOf(foot.scale / action, before?.size);
       const band = item.bright ? 2 : this.arena.light.bandAt(item.u, item.w, before?.band);
       if (item.id !== undefined) this.seen.set(item.id, { size, band });
       placed.push({

@@ -4,26 +4,12 @@
  * scales anything: at odd pixel ratios it would round, and one line in the middle of the picture
  * would come out thinner than the others.
  */
-import type { Patch } from './followCamera';
 import { deviceLength, fitDevicePixels, windowToPicture, type PixelGrid } from './pixelGrid';
 import { Picture } from './picture';
 
-/** What touch controls cover at the lower edge of the picture. */
-export interface Cover {
-  /** Height that is covered from side to side. */
-  readonly bottom: number;
-  /** The lower corners, when the room between the thumbs is free. */
-  readonly left?: Patch;
-  readonly right?: Patch;
-}
-
-export const NO_COVER: Cover = { bottom: 0 };
-
-/** What a page tells about the room around the picture. */
+/** Where on a page the picture goes: it fills this element. */
 export interface StagePlace {
   readonly host: HTMLElement;
-  /** What lies over the picture, in CSS pixels. */
-  readonly covered: () => Cover;
 }
 
 /** Start a match whose code and pictures are all there. Returns how to end it. */
@@ -38,24 +24,11 @@ export function onReducedMotion(tell: (reduced: boolean) => void): () => void {
   return () => wish.removeEventListener('change', follow);
 }
 
-/** A question to the page that costs too much for every frame: asked again twice a second. */
-export function seldom<T>(ask: () => T, seconds = 0.5): () => T {
-  let answer: { value: T; until: number } | null = null;
-  return () => {
-    const now = performance.now();
-    if (!answer || now >= answer.until) answer = { value: ask(), until: now + seconds * 1000 };
-    return answer.value;
-  };
-}
-
 /** A window with a side shorter than this, in CSS pixels, has no room for a match. */
 const SMALLEST = 40;
 
-/**
- * Called with the picture right away, and again whenever the window changes or touch controls
- * appear. `covered` is what lies under them, in game pixels.
- */
-export type OnFit = (picture: Picture, covered: Cover, grid: PixelGrid) => void;
+/** Called with the picture right away, and again whenever the window changes. */
+export type OnFit = (picture: Picture, grid: PixelGrid) => void;
 
 export class StageScreen {
   readonly canvas: HTMLCanvasElement;
@@ -67,17 +40,13 @@ export class StageScreen {
   private readonly host: HTMLElement;
   private readonly onFit: OnFit;
   private readonly sizes: ResizeObserver | null;
-  private readonly covered: () => Cover;
-  /** The cover the picture was fitted for, as text. */
-  private fitted = '';
   private image!: ImageData;
   /** Size of the window in device pixels as the browser reports it. */
   private reported: ResizeObserverSize | undefined;
 
-  constructor({ host, covered }: StagePlace, onFit: OnFit) {
+  constructor({ host }: StagePlace, onFit: OnFit) {
     this.host = host;
     this.onFit = onFit;
-    this.covered = seldom(covered);
     const { ownerDocument: page } = host;
     this.canvas = page.createElement('canvas');
     this.canvas.dataset.testid = 'stage';
@@ -103,29 +72,6 @@ export class StageScreen {
     const { small, context, grid } = this;
     small.putImageData(this.image, 0, 0);
     context.drawImage(small.canvas, 0, 0, grid.width * grid.scale, grid.height * grid.scale);
-    if (JSON.stringify(this.coveredPixels()) !== this.fitted) this.tellFit();
-  }
-
-  private tellFit(): void {
-    const covered = this.coveredPixels();
-    this.fitted = JSON.stringify(covered);
-    this.onFit(this.picture, covered, this.grid);
-  }
-
-  /** What lies over the picture, in game pixels. */
-  private coveredPixels(): Cover {
-    const { dpr, scale } = this.grid;
-    const pixels = (css: number): number => Math.ceil((css * dpr) / scale);
-    const patch = ({ width, height }: Patch): Patch => ({
-      width: pixels(width),
-      height: pixels(height),
-    });
-    const { bottom, left, right } = this.covered();
-    return {
-      bottom: pixels(bottom),
-      ...(left ? { left: patch(left) } : {}),
-      ...(right ? { right: patch(right) } : {}),
-    };
   }
 
   /** The game pixel under a pointer event. */
@@ -184,6 +130,6 @@ export class StageScreen {
     this.picture = new Picture(grid.width, grid.height);
     const bytes = new Uint8ClampedArray(this.picture.pixels.buffer);
     this.image = new ImageData(bytes, grid.width, grid.height);
-    this.tellFit();
+    this.onFit(this.picture, grid);
   };
 }

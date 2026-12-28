@@ -33,6 +33,8 @@ function shareOf(name: string): number {
 
 /** Longest head start of an idle move, in seconds. */
 const HEAD_START = 2.4;
+/** A lag so small, in ground units, is none: whoever is held by a hit stands perfectly still. */
+const NOTHING = 0.001;
 
 export class Mover {
   u: number;
@@ -83,7 +85,7 @@ export class Mover {
       this.lagW = this.w - w;
       this.exact = true;
     }
-    const keep = Math.exp(-dt * 14);
+    const keep = Math.hypot(this.lagU, this.lagW) < NOTHING ? 0 : Math.exp(-dt * 14);
     this.lagU *= keep;
     this.lagW *= keep;
     this.go(u + this.lagU, w + this.lagW, dt);
