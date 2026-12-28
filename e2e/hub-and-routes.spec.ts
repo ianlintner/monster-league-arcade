@@ -54,8 +54,22 @@ test('hub labels football and hockey as playable games', async ({ page }) => {
 
 test('hub roster inspector and CRT toggle work', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Rotting Deadskins/ }).click();
+  const zombie = page.getByRole('button', { name: /Fester Valley Stiffs/ });
+  await expect(zombie).toHaveAccessibleName(/Fester Valley Stiffs\s+Zombies/);
+  await zombie.click();
   await expect(page.getByTestId('faction-detail')).toContainText('Zombies');
+  // The renamed star and the renamed coach/crest alt text are what a player sees.
+  const detail = page.getByTestId('faction-detail');
+  await expect(detail).toContainText('Lurch McSlab (DL)');
+  await expect(page.getByTestId('faction-coach-portrait')).toHaveAttribute(
+    'alt',
+    'Fester Valley Stiffs coach',
+  );
+  for (const name of ['Boneyard Reapers', 'Fester Valley Stiffs']) {
+    await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+  }
+  const rosterText = await page.getByTestId('roster').innerText();
+  expect(rosterText).not.toMatch(/deadskin/i);
   const crt = page.getByRole('button', { name: /CRT Scanlines/ });
   await expect(crt).toContainText('CRT Scanlines: OFF');
   await crt.click();

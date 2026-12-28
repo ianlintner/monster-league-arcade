@@ -47,7 +47,7 @@ export const FACTIONS: readonly Faction[] = [
     stars: [
       { name: 'Rib Rodriguez', position: 'QB' },
       { name: 'Skully McBones', position: 'WR' },
-      { name: 'Femur Fitzgerald', position: 'DL' },
+      { name: 'Femur Fracturo', position: 'DL' },
     ],
     homeArena: 'cursed-graveyard',
     deathVfx: 'Explodes into 8 bouncing pixel bones and a chattering skull',
@@ -55,13 +55,13 @@ export const FACTIONS: readonly Faction[] = [
   },
   {
     id: 'deadskins',
-    name: 'Rotting Deadskins',
+    name: 'Fester Valley Stiffs',
     species: 'Zombies',
     colors: { primary: '#6B8E23', secondary: '#8B1E1E', accent: '#39FF14', jersey: '#8B1E1E' },
     stats: { speed: 4, power: 10, passing: 4, defense: 8 },
     stars: [
       { name: 'Brain Bobbitt', position: 'RB' },
-      { name: 'Lurch Lombardi', position: 'DL' },
+      { name: 'Lurch McSlab', position: 'DL' },
       { name: 'Gristle Gunderson', position: 'LB' },
     ],
     homeArena: 'ectoplasm-swamp',

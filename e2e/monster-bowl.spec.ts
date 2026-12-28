@@ -84,6 +84,9 @@ test('Monster Bowl: bracket, semifinal, reload resume, champion and MVP', async 
   await expect(page.getByTestId('bracket-semi-2')).toBeVisible();
   await expect(page.getByTestId('bracket-championship')).toBeVisible();
   await expect(page.getByTestId('bracket-semi-1').locator('[data-you="true"]')).toHaveCount(1);
+  // The bracket names the zombie team Fester Valley Stiffs, never the retired name.
+  await expect(bracket).toContainText('Fester Valley Stiffs');
+  await expect(bracket).not.toContainText(/deadskin/i);
   await expect(page.getByTestId('bracket-primary')).toContainText('PLAY NEXT MATCH');
 
   await tap(page, P1.A);
@@ -129,5 +132,94 @@ test('corrupt bowl save is discarded silently and normal setup shows', async ({ 
   await page.goto('/football/');
   await expect(page.getByTestId('setup-screen')).toBeVisible();
   await expect(page.getByTestId('bracket-screen')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a saved Monster Bowl run from before the rename still loads and shows the new name', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  // A real mid-run save written before the franchise was renamed: the bracket
+  // teams and the MVP tally still carry the retired names.
+  const legacy = {
+    v: 1,
+    seed: 1993,
+    humanFaction: 'reapers',
+    arena: 'home',
+    difficulty: 'normal',
+    stage: 'semi',
+    results: [],
+    mvpTally: {
+      'deadskins:Lurch Lombardi': { name: 'Lurch Lombardi', faction: 'deadskins', td: 2, cas: 1 },
+      'reapers:Femur Fitzgerald': {
+        name: 'Femur Fitzgerald',
+        faction: 'reapers',
+        td: 1,
+        cas: 0,
+      },
+    },
+    bowl: {
+      teams: [
+        {
+          factionId: 'reapers',
+          name: 'Boneyard Reapers',
+          crestColor: '#F4EFE6',
+          seed: 1,
+        },
+        {
+          factionId: 'deadskins',
+          name: 'Rotting Deadskins',
+          crestColor: '#6B8E23',
+          seed: 2,
+        },
+        {
+          factionId: 'nightstalkers',
+          name: 'Transylvania Nightstalkers',
+          crestColor: '#990024',
+          seed: 3,
+        },
+        {
+          factionId: 'ghouls',
+          name: 'Salem Bayou Ghouls',
+          crestColor: '#7B2CBF',
+          seed: 4,
+        },
+      ],
+      semifinals: [
+        [
+          { factionId: 'reapers', name: 'Boneyard Reapers', crestColor: '#F4EFE6', seed: 1 },
+          { factionId: 'ghouls', name: 'Salem Bayou Ghouls', crestColor: '#7B2CBF', seed: 4 },
+        ],
+        [
+          {
+            factionId: 'deadskins',
+            name: 'Rotting Deadskins',
+            crestColor: '#6B8E23',
+            seed: 2,
+          },
+          {
+            factionId: 'nightstalkers',
+            name: 'Transylvania Nightstalkers',
+            crestColor: '#990024',
+            seed: 3,
+          },
+        ],
+      ],
+      winners: {},
+      champion: null,
+      runnerUp: null,
+      mvp: null,
+      ceremonyTriggered: false,
+    },
+  };
+  await page.addInitScript((raw) => {
+    window.localStorage.setItem('monster-league:bowl:v1', raw);
+  }, JSON.stringify(legacy));
+  await page.goto('/football/?mode=bowl');
+  const bracket = page.getByTestId('bracket-screen');
+  await expect(bracket).toBeVisible();
+  await expect(page.getByTestId('bracket-stage')).toContainText('SAVED RUN');
+  await expect(bracket).toContainText('Fester Valley Stiffs');
+  await expect(bracket).not.toContainText(/deadskin/i);
   expect(errors).toEqual([]);
 });

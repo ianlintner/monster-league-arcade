@@ -33,7 +33,7 @@ describe('How to Play card', () => {
   });
 
   it('names the team you are really playing', () => {
-    expect(text()).toContain('score more than the Deadskins');
+    expect(text()).toContain('score more than the Stiffs');
     expect(text({ opponent: 'reapers' })).toContain('score more than the Reapers');
     expect(text({ opponent: 'ghouls' })).toContain('score more than the Ghouls');
   });
