@@ -152,7 +152,7 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
         "team": st["team"],
         "role": st["role"],
         "number": st.get("number"),
-        "tall": st["height"],
+        "tall": round(st["height"] * st.get("fit", 1.0)),
         "colours": {
             "slots": slots,
             "kit": [i + 1 for i, n in enumerate(slots) if n.startswith(("kit", "trim"))],
