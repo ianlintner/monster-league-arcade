@@ -23,9 +23,10 @@ function threeRuns(reducedMotion: boolean) {
   /** The most frames in a row that show all players where they were before. */
   let longest = 0;
   for (let down = 0; down < 3; down++) {
+    match.choose('INSIDE_GORE_RUN');
+    match.until(() => scene.mode === 'PRE_SNAP');
     match.push('up');
-    match.tap('A');
-    match.tap('C');
+    match.snap();
     let [still, before] = [0, ''];
     match.until(
       () => scene.mode === 'BANNER',
@@ -41,6 +42,7 @@ function threeRuns(reducedMotion: boolean) {
     const { session, liveElapsed } = scene;
     // Between two plays the clock adds up the time of the frames, whose last digits differ.
     results.push([session.lastResult, session.los, session.clock.toFixed(6), liveElapsed]);
+    match.push();
     match.until(() => scene.mode === 'PICK');
   }
   match.end();

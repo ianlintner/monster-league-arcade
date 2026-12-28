@@ -6,7 +6,8 @@ import {
 } from '@monster-league/shared-core';
 import { initChrome } from './chrome';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
-import { showOnStage, wantsNewLook } from './newLook';
+import { startVisit } from './footballVisit';
+import { wantsNewLook } from './newLook';
 import {
   bootFootball,
   buildScorebug,
@@ -98,6 +99,13 @@ function closeScreen(): void {
 
 function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   closeScreen();
+  const inPage = (): void => startInPage(setup, bowl);
+  if (!wantsNewLook(window.location.search)) inPage();
+  else leaveStage = startVisit({ setup, title: false, bowl: bowl ?? null, audio }, inPage);
+}
+
+/** A match in the ordinary look, between the bars of the page. */
+function startInPage(setup: MatchSetup, bowl?: BowlHandoff): void {
   document.body.classList.add('gsn-match-live');
   document.getElementById('scorebug')?.replaceChildren(buildScorebug(initialHud(setup)));
   if (!host) return;
@@ -105,26 +113,15 @@ function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   // One manager per page: the scene polls it, the on-screen pad presses it, and
   // the keyboard listener the scene attaches feeds the same instance.
   const input = new InputManager();
-  const pad = mountTouchControls({ input });
-  const options = { production: import.meta.env.PROD, audio, input, setup, bowl: bowl ?? null };
-  const startInPage = (): void => {
-    game = bootFootball(host, options);
-    // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
-    requestAnimationFrame(() => {
-      refitForWindow();
-      window.addEventListener('resize', refitForWindow);
-      stopWatchingHud?.();
-      stopWatchingHud = watchLiveHud();
-    });
-  };
-  if (!wantsNewLook(window.location.search)) return startInPage();
-  leaveStage = showOnStage({
-    pad,
-    load: async () => {
-      const { loadFootballStage } = await import('@monster-league/football/stage');
-      return loadFootballStage(options);
-    },
-    instead: startInPage,
+  mountTouchControls({ input });
+  const production = import.meta.env.PROD;
+  game = bootFootball(host, { production, audio, input, setup, bowl: bowl ?? null });
+  // Phaser mounts the canvas synchronously; defer one frame for the scale pass.
+  requestAnimationFrame(() => {
+    refitForWindow();
+    window.addEventListener('resize', refitForWindow);
+    stopWatchingHud?.();
+    stopWatchingHud = watchLiveHud();
   });
 }
 
@@ -212,14 +209,19 @@ function showBracket(run: BowlRun, resume = false): void {
   });
 }
 
-const savedRun = readBowlRun(storage);
-if (savedRun) {
-  showBracket(savedRun, true);
-} else if (host && shouldShowSetup(window.location.search, storage)) {
-  showSetup();
-} else {
-  startMatch(urlSetup);
+/** A cup that was left, the setup screen, or straight into the match of a link. */
+function begin(): void {
+  const asks = Boolean(host) && shouldShowSetup(window.location.search, storage);
+  // The new look has a title of its own. The cup is still played from the ordinary one.
+  const fresh = wantsNewLook(window.location.search) && !bowlEntry;
+  const savedRun = fresh ? null : readBowlRun(storage);
+  if (savedRun) showBracket(savedRun, true);
+  else if (!asks) startMatch(urlSetup);
+  else if (fresh)
+    leaveStage = startVisit({ setup: urlSetup, title: true, bowl: null, audio }, begin);
+  else showSetup();
 }
+begin();
 
 // Integer-scale the 640×360 backing canvas to the largest nearest-neighbour
 // multiple that fits both viewport and bezel (e.g. 2x at a roomy 1280-wide

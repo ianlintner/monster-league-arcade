@@ -20,8 +20,6 @@ export const wantsNewLook = (search: string): boolean =>
   !failed && new URLSearchParams(search).get('look') === 'new';
 
 export interface StageMatch {
-  /** The touch controls that lie over the picture. */
-  readonly pad: HTMLElement;
   /** Fetch the code and the pictures. */
   readonly load: () => Promise<StartOnStage>;
   /** Start the same match in the ordinary look. */
@@ -42,7 +40,7 @@ export function showOnStage(match: StageMatch): () => void {
   const openPage = async (): Promise<StagePage | null> => {
     const { openStagePage } = await import('./stagePage');
     if (left) return null;
-    const page = openStagePage(match.pad);
+    const page = openStagePage();
     undo.push(page.close);
     return page;
   };

@@ -3,18 +3,22 @@
  *
  * Floodlights light the grass evenly up to the side lines, jack-o'-lanterns and fire bowls warm
  * its edges, monsters stand behind the iron fence, and beyond the far end zone the crypt glows
- * under the moon.
+ * under the moon. The camera looks far enough ahead to have all that in every picture of a match.
  */
 import {
   Crowd,
+  FAR_STEPS,
   LightMap,
   randomSource,
   sinkIntoDark,
   stand,
+  viewFrom,
   type Arena,
   type Backdrop,
+  type GroundPicture,
+  type GroundView,
   type Lamp,
-  type Lens,
+  type MadeLens,
   type PropArt,
   type PropBox,
   type PropName,
@@ -25,7 +29,7 @@ import { backFence, sideFence } from './fence';
 import { drawBeams, drawMasts } from './floodlights';
 import { GROUND, createFieldGround } from './fieldGround';
 import { paintField, type EndZone, type FieldMarks } from './fieldMarks';
-import { goalPost } from './goalPost';
+import { GOAL_W, goalPost } from './goalPost';
 import { Hazards } from './hazards';
 import { NightSky } from './nightSky';
 import { turfTable } from './turf';
@@ -34,23 +38,40 @@ import { turfTable } from './turf';
 const FENCE = 29.6;
 const LANTERNS = 28.4;
 const BACK_FENCE = 124.6;
-const GOAL_POST = 120.9;
 /** Half the width of the gate in the back fence, in front of the crypt. */
-const GATE = 5.2;
-const HORIZON = 130;
-const MASTS = [-1, 1].map((side) => ({ u: side * 19.2, w: HORIZON }));
+const GATE = 4.6;
+const HORIZON = 132;
 
-export const FOOTBALL_LENS: Lens = {
-  nearScale: { landscape: 10, portrait: 8.6 },
-  tilt: { landscape: 0.84, portrait: 1 },
-  farRatio: 0.72,
+/**
+ * The camera of a televised match, a little above the players' heads and close behind them. The
+ * lines are shares of the picture's height, so it frames the same on every screen. Upright pictures
+ * are narrow: there everybody is smaller, and the camera looks down more.
+ */
+export const FOOTBALL_LENS: MadeLens = {
+  view(width, height) {
+    const upright = height > width;
+    const at = upright
+      ? { rest: 0.55, scale: 0.0127, horizon: 0.09, distance: 40 }
+      : { rest: 0.712, scale: 0.0456, horizon: 0.13, distance: 17.7 };
+    return viewFrom({
+      width,
+      height,
+      rest: at.rest * height,
+      scale: at.scale * height,
+      meet: -0.074 * height,
+      horizon: at.horizon * height,
+      distance: at.distance,
+    });
+  },
+  borders: [0.94, 0.82, 0.7, 0.595, 0.51, 0.435, 0.37],
   follow: {
     anchor: 0.68,
-    lookAhead: 0.45,
-    maxLead: { u: 3, w: 5 },
+    lookAhead: 0.4,
+    maxLead: { u: 3, w: 3.2 },
     slack: { u: 0.8, w: 0.6 },
     stiffness: 6.5,
     softness: 4,
+    last: 113,
   },
 };
 
@@ -65,13 +86,16 @@ export interface Fire {
   readonly index: number;
 }
 
-/** Fires along both side lines: a light every seven yards, a fire bowl on every fourth place. */
+/** Fires along both side lines, one every eleven yards; every fourth is a bowl on a pillar. */
 export const FIRES: readonly Fire[] = SIDES.flatMap((side) =>
-  Array.from({ length: 19 }, (_, index) => {
+  Array.from({ length: 12 }, (_, index) => {
     const bowl = index % 4 === 2;
-    return { u: side * (bowl ? FENCE : LANTERNS), w: -3 + index * 7, bowl, index };
+    return { u: side * (bowl ? FENCE : LANTERNS), w: -3 + index * 11, bowl, index };
   }),
 );
+/** Stone monsters on the fence, and torches on the far one. */
+const GARGOYLES = [13, 57, 101];
+const TORCHES = [15.5, 26.5];
 
 function lamps(): Lamp[] {
   const found: Lamp[] = [];
@@ -84,11 +108,32 @@ function lamps(): Lamp[] {
     const reach = bowl ? 3.6 : 2.4;
     found.push({ u, w, reachU: reach, reachW: reach * 0.9, strength: 1.1, warm: true });
   }
+  for (const u of TORCHES) {
+    for (const side of SIDES) {
+      found.push({ u: side * u, w: BACK_FENCE, reachU: 3, reachW: 2.4, strength: 1, warm: true });
+    }
+  }
   found.push({ u: 0, w: 126.5, reachU: 9, reachW: 4, strength: 1.1, warm: true });
   return found;
 }
 
-/** Everything that stands around the field; what is beyond the back fence comes first. */
+/** What stands behind the far fence, on both sides of the crypt. */
+const BEYOND: readonly (readonly [PropName, u: number, w: number])[] = [
+  ['cross', 7.8, 125.6],
+  ['tombstone', 11, 125.2],
+  ['crooked-tree', 12.5, 130.5],
+  ['tombstone', 18.6, 125.4],
+  ['cross', 21.8, 125.2],
+  ['tree', 22.5, 131.5],
+  ['tombstone', 29.6, 125.6],
+  ['crooked-tree', 33, 130],
+  ['cross', 34, 125.4],
+  ['tree', 44, 131],
+  ['crooked-tree', 55, 130],
+  ['tree', 66, 131],
+];
+
+/** Everything that stands around the field; what is beyond the fences comes first. */
 function furniture(art: PropBox): Upright[] {
   const props: Upright[] = [];
   const put = (name: PropName, u: number, w: number, extra?: Parameters<typeof stand>[3]): number =>
@@ -96,40 +141,48 @@ function furniture(art: PropBox): Upright[] {
   put('crypt', 0, 128.6, { bright: true, shadow: 'none' });
   for (const side of SIDES) {
     const flip = side > 0;
-    for (const [name, u, w] of [
-      ['cross', 8.5, 127.4],
-      ['tombstone', 12.2, 126.6],
-      ['tree', 29.5, 128.8],
-      ['stump', 17.5, 126.2],
-      ['tombstone', 21, 127.2],
-      ['crooked-tree', 34, 128],
-      ['cross', 29.6, 126.8],
-      ['tree', 42, 128.6],
-    ] as const) {
-      put(name, side * u, w, { flip });
-    }
+    for (const [name, u, w] of BEYOND) put(name, side * u, w, { flip });
+    for (const u of TORCHES) put('torch', side * u, BACK_FENCE + 0.2, { bright: true, flip });
+    for (const w of GARGOYLES) put('gargoyle', side * FENCE, w, { bright: true, flip });
     put('stump', side * 19, -4.6, { flip });
     put('tombstone', side * 9, -6.4, { flip });
   }
   for (const { u, w, bowl, index } of FIRES) {
     const flip = u > 0;
-    put(bowl ? 'firebowl' : index % 3 === 0 ? 'lantern' : 'pumpkin', u, w, { bright: true, flip });
-    if (index % 4 === 0) put('gargoyle', Math.sign(u) * FENCE, w, { flip });
+    put(bowl ? 'firebowl' : index % 5 === 0 ? 'lantern' : 'pumpkin', u, w, { bright: true, flip });
   }
-  for (const side of SIDES) put('gargoyle', side * (GATE + 1.6), BACK_FENCE - 0.3);
-  props.push(goalPost(GOAL_POST));
+  props.push(goalPost(GOAL_W));
   return props;
 }
 
-/** Five steps of monsters behind each side fence. */
+/** Old trees behind the stands, far to near. */
+function wood(art: PropBox): Upright[] {
+  const random = randomSource(57);
+  const trees: Upright[] = [];
+  for (let w = 126; w > -6; w -= 11) {
+    for (const side of SIDES) {
+      const name = random() < 0.62 ? 'tree' : 'crooked-tree';
+      const [u, along] = [side * (43.5 + random() * 5), w + random() * 6];
+      trees.push(stand(art.get(name), u, along, { flip: random() < 0.5 }));
+    }
+  }
+  return trees;
+}
+
+/** Yards from one monster to the next in a row. */
+const SEAT = 2.6;
+
+/** Two steps of monsters behind each side fence: few enough to know each by his face. */
 function seats(): Seat[] {
   const random = randomSource(31);
   const found: Seat[] = [];
   for (const side of SIDES) {
-    for (let row = 0; row < 5; row++) {
-      for (let w = -9 + row * 0.5; w < 123; w += 1.95) {
-        const u = side * (FENCE + 1.3 + row * 1.75 + random() * 0.5);
-        found.push({ u, w: w + random() * 0.7, lift: row * 0.55, row });
+    for (let row = 0; row < 2; row++) {
+      for (let place = 0; -9 + place * SEAT < 121; place++) {
+        const u = side * (FENCE + 1.8 + row * 3.6 + random() * 0.7);
+        const w = -9 + (place + row * 0.5) * SEAT + random() * 0.8;
+        // the two rows do not thin out at the same places
+        found.push({ u, w, lift: 0.6 + row * 1.6, row, place: place + row * 3 });
       }
     }
   }
@@ -138,7 +191,6 @@ function seats(): Seat[] {
 
 export class Graveyard implements Arena {
   readonly light = new LightMap(0.16, lamps());
-  readonly ground = createFieldGround(this.light);
   readonly bounds = { minU: -39, maxU: 39, minW: -8, maxW: 143 };
   readonly props: readonly Upright[];
   /** What stands beyond the back fence, far to near: drawn before it. */
@@ -156,12 +208,19 @@ export class Graveyard implements Arena {
   constructor(art: PropBox, near: EndZone, far: EndZone) {
     const all = furniture(art);
     this.props = all.filter(({ w }) => w <= BACK_FENCE);
-    this.beyond = all.filter(({ w }) => w > BACK_FENCE).sort((a, b) => b.w - a.w);
+    const behind = all.filter(({ w }) => w > BACK_FENCE).sort((a, b) => b.w - a.w);
+    this.beyond = [...behind, ...wood(art)];
     this.mast = art.get('floodlight');
-    this.crowd = new Crowd(art, seats());
+    this.crowd = new Crowd(art, seats(), 13, {
+      bands: [2],
+      larger: 3,
+      apart: { units: SEAT, pixels: 6 },
+    });
     this.hazards = new Hazards(art);
     this.marks = { scrimmage: null, firstDown: null, near, far };
   }
+
+  readonly ground = (view: GroundView): GroundPicture => createFieldGround(this.light, view);
 
   get groundColours(): Uint32Array {
     const { near, far } = this.marks;
@@ -181,12 +240,12 @@ export class Graveyard implements Arena {
 
   backdrop(scene: Backdrop): void {
     this.sky.draw(scene);
-    drawMasts(scene, this.mast, MASTS);
+    drawMasts(scene, this.mast, HORIZON);
     for (const item of this.beyond) this.drawBeyond(scene, item);
     this.crowd.draw(scene);
     backFence(scene, BACK_FENCE, FENCE, GATE);
     for (const side of SIDES) sideFence(scene, side * FENCE, GROUND.w0, BACK_FENCE);
-    drawBeams(scene, MASTS);
+    drawBeams(scene, HORIZON);
   }
 
   /** Behind the near end zone the light ends. It only shows under the touch controls of a phone. */
@@ -195,10 +254,14 @@ export class Graveyard implements Arena {
     sinkIntoDark(picture, view.rowOf(from - camera.w), view.rowOf(to - camera.w));
   }
 
+  /** The trees beside the stands are giants, and frame the picture; the crypt is a small one. */
   private drawBeyond({ picture, view, camera, sizeAt }: Backdrop, item: Upright): void {
     const foot = view.project(item.u, item.w, camera);
     if (foot.y < 0 || foot.y > view.height + 100) return;
-    const { frame, flip } = item.drawing(sizeAt(foot.y));
+    const larger = item.u === 0 ? -1 : Math.abs(item.u) > 40 ? 3 : 0;
+    const size = Math.max(0, Math.min(FAR_STEPS.length - 1, sizeAt(foot.y) - larger));
+    const { frame, flip } = item.drawing(size);
+    if (Math.abs(foot.x - view.width / 2) > view.width / 2 + frame.width) return;
     const band = item.bright ? 2 : this.light.bandAt(item.u, item.w);
     picture.sprite(frame, foot.x, foot.y, item.kit.bands[band]!, flip);
   }

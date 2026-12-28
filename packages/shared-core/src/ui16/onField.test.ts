@@ -44,7 +44,11 @@ describe.each(WINDOWS)('in a window of %i x %i at %f', (width, height, dpr) => {
 
   it('news stay below the score, and the meter above the prompts', () => {
     const ui = uiFor(size, art);
-    const plate = drawNotice(ui, 'THE DEMON REF CANNOT BE BOUGHT', 1);
+    ui.s.notes = [];
+    const news = 'THE DEMON REF CANNOT BE BOUGHT';
+    const plate = drawNotice(ui, news, 1);
+    const said = ui.s.notes.filter(({ kind }) => kind === 'text').map(({ text }) => text);
+    expect(said.join(' ')).toBe(news);
     expect(plate.x).toBeGreaterThanOrEqual(0);
     expect(plate.x + plate.w).toBeLessThanOrEqual(ui.w);
     expect(plate.y).toBeGreaterThanOrEqual(BAR_H);

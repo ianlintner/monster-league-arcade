@@ -13,6 +13,7 @@ import type { Art } from './art';
 import { DeviceWatch } from './device';
 import { pickGrid, type Grid } from './grid';
 import type { Direction } from './icons';
+import { Echo, type Answer } from './echo';
 import { LiveText } from './live';
 import { heading } from './steps';
 import { Surface, type Rect } from './surface';
@@ -37,6 +38,8 @@ export interface Screen {
   readonly urgent?: boolean;
   /** It lies over a game that goes on: a touch beside its targets is for the game. */
   readonly over?: boolean;
+  /** The buttons belong to the game right now, so none of them is answered with a sound. */
+  readonly quiet?: boolean;
 }
 
 /** Targets with these names press the game button itself. */
@@ -68,6 +71,8 @@ export interface HostOptions {
    * changes it calls `resize`.
    */
   backing?: () => Backing;
+  /** A press did something, or a step went to another choice: the moment for a sound. */
+  onAnswer?: (by: Answer) => void;
   win?: Window;
 }
 
@@ -128,6 +133,8 @@ export class UiHost {
   private readonly polls: boolean;
   private readonly calm: MediaQueryList | null;
   private readonly backing: (() => Backing) | null;
+  private readonly echo = new Echo();
+  private readonly onAnswer: ((by: Answer) => void) | null;
 
   constructor(o: HostOptions) {
     this.win = o.win ?? window;
@@ -136,6 +143,7 @@ export class UiHost {
     this.player = o.player ?? 0;
     this.polls = o.poll ?? true;
     this.backing = o.backing ?? null;
+    this.onAnswer = o.onAnswer ?? null;
     const doc = this.win.document;
     this.canvas = this.backing?.().canvas ?? ownCanvas(doc);
     this.glass = doc.createElement('div');
@@ -232,7 +240,10 @@ export class UiHost {
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
     if (screen.news) this.live.news(screen.news(ui));
-    if (screen.words) this.live.say(screen.words(ui), screen.urgent);
+    const words = screen.words?.(ui) ?? '';
+    if (screen.words) this.live.say(words, screen.urgent);
+    const by = this.echo.hear(words, now / 1000);
+    if (by) this.onAnswer?.(by);
     if (screen.actions) this.live.actions(screen.actions(ui));
   }
 
@@ -263,6 +274,8 @@ export class UiHost {
     this.byHand = snap.polled === undefined ? heading(snap) : null;
     if (snap.polled !== undefined) given.push(polled);
     if (given.length > 4) given.shift();
+    // a press that steers a player is no answer to anything
+    this.echo.press(this.screen?.quiet ? emptySnapshot() : heard, this.last / 1000);
     this.screen?.input?.(heard, t);
     this.settle(polled);
   }

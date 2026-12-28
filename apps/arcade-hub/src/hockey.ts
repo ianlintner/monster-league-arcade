@@ -1,11 +1,5 @@
 import { initChrome } from './chrome';
-import {
-  AudioManager,
-  getFaction,
-  mountTouchControls,
-  unmountTouchControls,
-  type InputManager,
-} from '@monster-league/shared-core';
+import { AudioManager, getFaction, type InputManager } from '@monster-league/shared-core';
 import { unlockOnFirstGesture, wireMuteControls } from './audioControls';
 import { bootHockey } from '@monster-league/hockey';
 import {
@@ -145,14 +139,6 @@ const PROMPTS: Record<HockeySetup['players'], ReadonlyArray<readonly [string, st
   ],
 };
 
-/** What the arcade pad does on the ice, for players who hear the buttons instead of seeing them. */
-const STAGE_PAD = {
-  A: 'A — shoot, or go on',
-  B: 'B — pass, or switch skater',
-  C: 'C — turbo, or body check',
-  START: 'START — pause',
-};
-
 /** The control bar lists only the keys this match listens to. */
 function renderPrompt(players: HockeySetup['players']): void {
   const prompt = document.querySelector('.gsn-control-bar__prompt');
@@ -218,8 +204,6 @@ function startMatch(setup: HockeySetup, playerStarted = true): void {
 }
 
 function startInPage(rink: HTMLElement, { setup, config, input, playerStarted }: Match): void {
-  // This rink has order pads of its own: no room has to stay free for the pad of the new look.
-  document.body.classList.remove('gsn-touch-ready');
   game = bootHockey(rink, {
     config,
     input,
@@ -246,16 +230,14 @@ function startInPage(rink: HTMLElement, { setup, config, input, playerStarted }:
 /** The same match behind `?look=new`, or in the page after all when that cannot be loaded. */
 function startOnStage(rink: HTMLElement, match: Match): void {
   const { setup, config, input } = match;
-  const pad = mountTouchControls({ input, labels: STAGE_PAD });
-  const leave = showOnStage({
-    pad,
+  leaveStage = showOnStage({
     load: async () => {
       const { loadHockeyStage } = await import('@monster-league/hockey/stage');
       return loadHockeyStage({
         config,
         input,
         audio,
-        touch: () => pad.offsetHeight > 0,
+        sound: { on: () => !audio.getSettings().muted, turn: () => void audio.toggleMute() },
         newSeed: () => matchSeed(true),
         onScore: (snap) => renderScorebug(setup, snap),
         onChangeTeams: () => {
@@ -266,15 +248,8 @@ function startOnStage(rink: HTMLElement, match: Match): void {
         },
       });
     },
-    instead: () => {
-      unmountTouchControls(pad);
-      startInPage(rink, match);
-    },
+    instead: () => startInPage(rink, match),
   });
-  leaveStage = () => {
-    leave();
-    unmountTouchControls(pad);
-  };
 }
 
 function resumeMatch(): void {

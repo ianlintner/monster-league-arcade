@@ -11,7 +11,7 @@ import {
   result,
   skater,
   start,
-  then,
+  inTurn,
   wait,
   type Way,
 } from './testWays';
@@ -31,15 +31,15 @@ const MOMENTS: Record<string, Way> = {
   },
   'they have the puck': playing({ carrier: 'away-1' }),
   'nobody has the puck': playing({ carrier: null, x: 60 }),
-  'the break after the first period': then(endOfPeriod(1), wait(2.2)),
-  'the final horn': then(endOfPeriod(3), wait(2.2)),
+  'the break after the first period': inTurn(endOfPeriod(1), wait(2.2)),
+  'the final horn': inTurn(endOfPeriod(3), wait(2.2)),
 };
 
 /** Moments in which a menu has the buttons, and those that it names. */
 const MENUS: Record<string, { way: Way; buttons: readonly ArcadeButton[] }> = {
-  'a pause at a face-off': { way: then(wait(0.4), start), buttons: ['A', 'START'] },
-  'a pause': { way: then(playing({ carrier: 'home-1' }), start), buttons: ['A', 'START'] },
-  'a pause in a break': { way: then(endOfPeriod(1), wait(2.2), start), buttons: ['A', 'START'] },
+  'a pause at a face-off': { way: inTurn(wait(0.4), start), buttons: ['A', 'START'] },
+  'a pause': { way: inTurn(playing({ carrier: 'home-1' }), start), buttons: ['A', 'START'] },
+  'a pause in a break': { way: inTurn(endOfPeriod(1), wait(2.2), start), buttons: ['A', 'START'] },
   'the result': { way: numbers, buttons: ['A', 'B'] },
 };
 

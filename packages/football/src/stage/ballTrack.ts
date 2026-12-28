@@ -39,8 +39,18 @@ export function catchSpot(match: MatchView): { u: number; w: number; left: numbe
 export class BallTrack {
   place: BallPlace = { u: 0, w: 35, lift: 0, how: 'lying' };
 
-  /** `cut`: the picture jumps to another spot, so the ball does too. */
-  update(dt: number, match: MatchView, line: number, holder: Holder | null, cut: boolean): void {
+  /**
+   * `cut`: the picture jumps to another spot, so the ball does too. `middle` is where it lies before
+   * the snap, in yards from the middle of the field.
+   */
+  update(
+    dt: number,
+    match: MatchView,
+    line: number,
+    holder: Holder | null,
+    cut: boolean,
+    middle = 0,
+  ): void {
     const flight = match.ballFlight;
     if (flight) {
       const share = flightShare(flight);
@@ -52,7 +62,7 @@ export class BallTrack {
       };
       return;
     }
-    const goal = this.goal(match, line, holder);
+    const goal = this.goal(match, line, holder, match.mode === 'PRE_SNAP' ? middle : 0);
     const { u, w, lift } = this.place;
     const [du, dw] = [goal.u - u, goal.w - w];
     const glide = cut ? 1 : 1 - Math.exp(-dt * GLIDE);
@@ -65,7 +75,7 @@ export class BallTrack {
     };
   }
 
-  private goal(match: MatchView, line: number, holder: Holder | null): BallPlace {
+  private goal(match: MatchView, line: number, holder: Holder | null, middle: number): BallPlace {
     const over = match.mode === 'BANNER';
     if (match.live && (over || match.mode === 'LIVE') && holder) return inHands(holder);
     if (match.looseBall) {
@@ -73,7 +83,7 @@ export class BallTrack {
       return { u: spot.y - 26.5, w: spot.x, lift: 0, how: 'lying' };
     }
     if (over || match.mode === 'LIVE') return { ...this.place, lift: 0, how: 'lying' };
-    return { u: 0, w: line - 0.2, lift: 0, how: 'lying' };
+    return { u: middle, w: line - 0.2, lift: 0, how: 'lying' };
   }
 }
 

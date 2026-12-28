@@ -79,7 +79,12 @@ export class HockeyGame implements HockeyDesk {
     this.humans = humans.map((team, i) => new Human(team, i === 0 ? 0 : 1));
     this.audio = new HockeyAudio(options.audio);
     this.show = new HockeyStage(art.props, art.teams, humans[0] ?? 'home');
-    this.game = new GameScreen({ place, input: options.input, art: art.interface });
+    this.game = new GameScreen({
+      place,
+      input: options.input,
+      art: art.interface,
+      onAnswer: (by) => options.audio?.playSfx(by === 'button' ? 'bleep-c' : 'bleep-b'),
+    });
     this.ui = new HockeyInterface({
       desk: this,
       game: this.game,
@@ -225,14 +230,8 @@ export class HockeyGame implements HockeyDesk {
       },
       /** What the interface is doing, for tests that play the match like a person. */
       get ui() {
-        const { ui, game: screen } = game();
-        return {
-          takes: ui.takes,
-          paused: ui.paused,
-          covers: ui.covers,
-          hots: screen.host.hots,
-          pad: screen.pad.on ? screen.pad.plan : null,
-        };
+        const { takes, paused, covers } = game().ui;
+        return { takes, paused, covers };
       },
       /** Play on by so many ticks at once, for tests that wait for something late in a match. */
       advance(ticks: number) {

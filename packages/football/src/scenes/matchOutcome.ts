@@ -452,7 +452,7 @@ export function changeTeams(): void {
 }
 
 /** Report the bowl result once, then hand the screen back. */
-function bowlComplete(s: MatchRuntime): void {
+export function bowlComplete(s: MatchRuntime): void {
   const bowl = s.bowl;
   if (!bowl || !claimBowlCompletion(bowl)) return;
   bowl.onComplete({

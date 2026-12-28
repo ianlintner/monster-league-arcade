@@ -5,11 +5,8 @@
 import {
   RINGS,
   RING_EDGE,
+  SIZE_STEPS,
   Stage,
-  drawText,
-  textWidth,
-  toPicture,
-  unprojectOldScreen,
   type FollowTarget,
   type Layer,
   type Picture,
@@ -17,32 +14,35 @@ import {
   type Upright,
   type PropBox,
 } from '@monster-league/shared-core/stage';
-import type { TeamId } from '../sim/index';
+import type { LivePlay } from '../field/LivePlay';
+import type { PlayResult, TeamId } from '../sim/index';
 import { ballAt, gripOf, type BallPlace } from './ball';
 import { BallTrack, catchSpot, type Holder } from './ballTrack';
+import { ExtraPoint, TRY_LINE, type Try } from './extraPoint';
+import { FieldWords, type Label } from './fieldWords';
+import { Formation } from './formation';
+import { postsAt } from './goalPost';
 import { FOOTBALL_LENS, Graveyard } from './graveyard';
 import { hazardPlace } from './hazards';
+import type { Posts } from './kick';
 import type { MatchView, StageTeam } from './matchView';
 import { receiverBadges } from './receivers';
-import { Player, huddleSpots, lineW, spotOf } from './players';
+import { Player, huddleSpots, lineW, spotOf, type Spot } from './players';
+import { SpecialTeams } from './specialTeams';
 import { FieldWeather } from './weather';
 
-const WORD_SHADOW = toPicture(0x240024);
-const CASUALTY_RED = toPicture(0xff2449);
 /** Yards from the middle to the edge of the ring where a throw lands, and how much it closes in. */
 const CATCH_RING = { least: 0.8, more: 1.9 };
+/** Characters are drawn in four sizes; the smallest is easy to read however far away it is. */
+const SMALLEST = SIZE_STEPS.length - 1;
+/** Yards of the field between the deepest player before the snap and the place the camera rests on. */
+const BEHIND = 3.6;
 /** Nobody jogs further than this to the next huddle: the picture cuts to it. */
 const FAR = 30;
-
-/** Something to read over the field, like the damage of a hit. */
-interface Word {
-  readonly text: string;
-  readonly u: number;
-  readonly w: number;
-  /** Pixels above the spot. */
-  readonly above: number;
-  readonly colour: number;
-}
+/** Yards from the near back line to a punt that nobody can bring back. */
+const DEEP = 116;
+/** From the huddle to the line everybody runs: the play is called, and somebody waits for the ball. */
+const BREAK_HASTE = 1.7;
 
 /** Where the match is: who has the ball, and on which line. */
 interface Scene {
@@ -60,11 +60,23 @@ export class FootballStage {
   private scene: Scene | null = null;
   private target: FollowTarget | null = null;
   private mode: MatchView['mode'] | null = null;
+  /** How the play on the field was lined up, and which play that was. */
+  private formation = new Formation({
+    live: null,
+    session: { possession: 'home', los: 0, winner: null },
+  });
+  private lined: MatchView['live'] = null;
+  /** Seconds since the snap in which the match was not held by a tackle. */
+  private sinceSnap = 0;
   private readonly track = new BallTrack();
   /** Casualties whose bones have flown already. */
   private readonly scattered = new WeakSet<object>();
-  /** For the next frame that is drawn. */
-  private words: Word[] = [];
+  private readonly words = new FieldWords();
+  /** What is written over the field in this picture. */
+  labels: readonly Label[] = [];
+  private readonly special = new SpecialTeams();
+  /** Everybody stands where the play begins. */
+  set = false;
 
   constructor(art: PropBox, teams: Readonly<Record<TeamId, StageTeam>>) {
     this.teams = teams;
@@ -80,11 +92,22 @@ export class FootballStage {
   /** Let `dt` seconds pass after the match has moved. */
   update(dt: number, match: MatchView): void {
     const { stage, arena } = this;
+    this.words.update(dt);
+    const tries = this.special.follow(
+      dt,
+      match,
+      () => new ExtraPoint(this.sceneOf(match).offense, this.posts),
+      (cheer, moment) => {
+        arena.crowd.roar(cheer);
+        if (moment === 'stopped') stage.hit('tackle', { ...this.ball, lift: 2 });
+        if (moment === 'goal') this.weather.sparks(this.ball);
+      },
+    );
     const scene = this.sceneOf(match);
     const { offense, los } = scene;
     const line = lineW(los);
     const far = match.mode === 'PICK' && Math.abs(this.ball.w - line) > FAR;
-    const cut = far || offense !== this.scene?.offense;
+    const cut = far || tries || offense !== this.scene?.offense;
     if (cut) this.players.clear();
     this.scene = scene;
     const defense: TeamId = offense === 'home' ? 'away' : 'home';
@@ -98,8 +121,11 @@ export class FootballStage {
 
     this.movePlayers(dt, match, scene);
     const before = this.ball;
-    this.track.update(dt, match, line, this.holder(match), cut);
-    if (match.ballFlight && before.how === 'flying') this.weather.trail(before, this.ball);
+    const loose = this.special.ball;
+    if (loose) this.track.place = loose;
+    else this.track.update(dt, match, line, this.holder(match), cut, this.formation.ball);
+    const flew = before.how === 'flying' && this.ball.how === 'flying';
+    if (flew && (match.ballFlight || loose)) this.weather.trail(before, this.ball);
     const target = this.lookAt(match, line);
     this.target = target;
     if (cut) stage.follow.jumpTo(target, this.ball);
@@ -114,6 +140,8 @@ export class FootballStage {
   /** The place of the match. After the final whistle the last scene stays. */
   private sceneOf({ live, liveLos, session, gameOver }: MatchView): Scene {
     if (gameOver && this.scene) return this.scene;
+    const { extra } = this.special;
+    if (extra) return { offense: extra.offense, los: TRY_LINE - lineW(0) };
     if (live) return { offense: live.carrier.team, los: liveLos };
     return { offense: session.possession, los: session.los };
   }
@@ -135,50 +163,42 @@ export class FootballStage {
     return particles.count;
   }
 
-  /** Words that rise from a spot, like the damage of a hit. Returns those that go on. */
-  popups<T extends { x: number; y: number; text: string; color: number; ttl: number }>(
-    words: readonly T[],
+  /** Damage of hits. Returns what goes on. */
+  popups<T extends Parameters<FieldWords['popups']>[0][number]>(
+    hits: readonly T[],
     dt: number,
   ): T[] {
-    for (const word of words) {
-      const at = unprojectOldScreen(word.x, word.y + 20);
-      const above = 46 + Math.round(12 * (1 - word.ttl));
-      const colour = toPicture(word.color);
-      this.words.push({ text: word.text, u: at.y - 26.5, w: at.x, above, colour });
-      word.ttl -= dt;
-    }
-    return words.filter((word) => word.ttl > 0);
+    return this.words.popups(hits, dt);
   }
 
   /** Players who came apart: their bones fly, their name stays a while. Returns those that go on. */
-  casualties<T extends { x: number; y: number; ttl: number; label?: string }>(
+  casualties<T extends Parameters<FieldWords['casualties']>[0][number]>(
     fallen: readonly T[],
     dt: number,
   ): T[] {
-    for (const victim of fallen) {
-      const at = unprojectOldScreen(victim.x, victim.y);
-      const spot = { u: at.y - 26.5, w: at.x };
-      if (!this.scattered.has(victim)) this.weather.scatter(spot);
+    return this.words.casualties(fallen, dt, (victim, at) => {
+      if (!this.scattered.has(victim)) this.weather.scatter(at);
       this.scattered.add(victim);
-      if (victim.label) {
-        this.words.push({ text: victim.label, ...spot, above: 62, colour: CASUALTY_RED });
-      }
-      victim.ttl -= dt;
-    }
-    return fallen.filter((victim) => victim.ttl > 0);
+    });
   }
 
-  /** Write all words, each as a whole inside the picture. */
-  private write(): void {
-    const { picture, floor, camera } = this.stage;
-    for (const { text, u, w, above, colour } of this.words) {
-      const foot = floor.stand(u, w, camera);
-      const wide = textWidth(text);
-      const x = Math.max(3, Math.min(picture.width - wide - 4, foot.x - (wide >> 1)));
-      const y = Math.max(16, Math.min(picture.height - 24, foot.y - above));
-      drawText(picture, text, x, y, colour, WORD_SHADOW);
-    }
-    this.words = [];
+  /** The ball is dead. Returns for how many seconds a kick is still in the air. */
+  whistle(result: PlayResult, word: string, { session }: MatchView): number {
+    this.words.ended(word, this.ball);
+    // the other team counts from its own goal line, which is the far one
+    const landing = result.touchback ? DEEP : lineW(100 - session.los);
+    const wait = this.special.whistle(result, this.ball, landing, this.posts);
+    if (wait > 0) this.weather.tackle(this.ball);
+    return wait;
+  }
+
+  /** The try after a touchdown begins. Returns the seconds until everybody knows how it ends. */
+  tryExtra(kind: Try, good: boolean): number {
+    return this.special.attempt(kind, good, this.scene!.offense, this.posts);
+  }
+
+  private get posts(): Posts {
+    return postsAt(this.stage.actionScale);
   }
 
   /** Draw the picture. `words` writes the interface, which must not hide the ball. */
@@ -194,7 +214,7 @@ export class FootballStage {
       picture.ring(x, y, reach, RINGS.carrier, RING_EDGE);
     };
     stage.draw(bodies, landing, (picture, camera) => {
-      this.write();
+      this.labels = this.words.take(stage);
       words?.(picture, camera);
     });
   }
@@ -217,8 +237,19 @@ export class FootballStage {
       hazards.explode(at, stage.particles);
       arena.crowd.roar(0.7);
     }
-    const far = stage.camera.w + stage.view.ahead[0]! + 2;
+    const far = stage.camera.w + Math.min(stage.view.ahead[0]!, 60) + 2;
     hazards.blow(dt, stage.particles, stage.camera, far);
+  }
+
+  /** Where all players of a running play are, or stand before the snap. */
+  private lineUp({ actors, carrier }: LivePlay, los: number): Spot[] {
+    return actors.map((actor) => {
+      const gap = Math.hypot(actor.x - carrier.x, actor.y - carrier.y);
+      const { du, dw } = this.formation.shift(actor.id, this.sinceSnap, gap);
+      // whoever kicks takes a step through the ball
+      const step = actor === carrier ? this.special.step : 0;
+      return spotOf(actor, los, { du, dw: dw + step });
+    });
   }
 
   private movePlayers(dt: number, match: MatchView, { offense, los }: Scene): void {
@@ -230,19 +261,34 @@ export class FootballStage {
       }
       return;
     }
+    const { extra } = this.special;
+    if (extra) {
+      this.act(dt, extra);
+      return;
+    }
     // Between two plays the match has no players. They wait in the huddle, whatever comes next.
     const live = match.mode === 'PICK' ? null : match.live;
-    const spots = live ? live.actors.map((actor) => spotOf(actor, los)) : huddleSpots(offense, los);
+    if (live && live !== this.lined) {
+      this.lined = live;
+      this.formation = new Formation(match);
+    }
+    if (match.mode === 'PRE_SNAP') this.sinceSnap = 0;
+    // while a tackle holds the match nobody moves, nor slips into his lane
+    else if (!live?.isHitStopActive()) this.sinceSnap = match.liveElapsed;
+    const spots = live ? this.lineUp(live, los) : huddleSpots(offense, los);
     const known = new Set(spots.map((spot) => spot.id));
     for (const id of this.players.keys()) if (!known.has(id)) this.players.delete(id);
+    const breaking = match.mode === 'PRE_SNAP';
+    let set = breaking;
     spots.forEach((spot, i) => {
       let player = this.players.get(spot.id);
       if (!player) {
         player = new Player(spot);
         this.players.set(spot.id, player);
       }
-      if (!live || match.mode === 'PRE_SNAP') {
-        player.jog(spot, dt);
+      if (!live || breaking) {
+        const there = player.jog(spot, dt, breaking ? BREAK_HASTE : 1);
+        set &&= there;
         return;
       }
       const state = live.actors[i]!;
@@ -250,6 +296,17 @@ export class FootballStage {
       const passing = spot.id === live.carrier.id ? this.throwing(match) : null;
       player.track(spot, dt, { state, passing, ...(told ? { told } : {}) });
     });
+    this.set = set;
+  }
+
+  /** Everybody does what the try for the extra point asks of him. */
+  private act(dt: number, extra: ExtraPoint): void {
+    for (const spot of extra.spots) {
+      const player = this.players.get(spot.id) ?? new Player(spot);
+      this.players.set(spot.id, player);
+      const told = extra.toldOf(spot.id);
+      player.track(spot, dt, told ? { told } : {});
+    }
   }
 
   private throwing(match: MatchView): 'aim' | 'throw' | null {
@@ -260,9 +317,12 @@ export class FootballStage {
 
   /** The player with the ball, and his hand if his drawing knows it. */
   private holder(match: MatchView): Holder | null {
-    const player = match.ballHolderId ? this.players.get(match.ballHolderId) : undefined;
+    const { extra } = this.special;
+    const id = extra ? extra.carrier : match.ballHolderId;
+    const player = id ? this.players.get(id) : undefined;
     if (!player) return null;
-    const { hold } = this.teams[player.team].book.drawing(player.pose, 0);
+    const { book } = this.teams[player.team].dressed(player.position);
+    const { hold } = book.drawing(player.pose, 0);
     if (!hold) return { player, hand: null };
     const pixels = this.stage.actionScale;
     const upright = player.move === 'aim' || player.move === 'throw';
@@ -273,22 +333,26 @@ export class FootballStage {
   /** Where the camera looks: the ball, and downfield of a passer who is still waiting. */
   private lookAt(match: MatchView, line: number): FollowTarget {
     if (match.gameOver && this.target) return { ...this.target, vu: 0, vw: 0 };
-    if (match.mode === 'PICK' || !match.live) return { u: 0, w: line - 3.6, vu: 0, vw: 0 };
-    // Close to the goal line the camera leans forward to frame the end zone and the goalpost.
-    const lean = 3 * Math.max(0, Math.min(1, (line - 92) / 10));
-    if (match.mode === 'PRE_SNAP') return { u: 0, w: line - 0.5 + lean, vu: 0, vw: 0 };
+    const { extra } = this.special;
+    if (extra) return extra.target(this.ball);
+    if (match.mode === 'PICK' || !match.live) return { u: 0, w: line, vu: 0, vw: 0 };
+    if (match.mode === 'PRE_SNAP') {
+      // Everybody is in the picture, also a kicker who stands far behind the line.
+      const back = Math.min(...match.live.actors.map((actor) => actor.x));
+      return { u: 0, w: line + Math.min(-2.2, back + BEHIND), vu: 0, vw: 0 };
+    }
     if (match.ballFlight) {
       const { fromX, fromY, toX, toY, dur } = match.ballFlight;
       const [vu, vw] = [(toY - fromY) / dur, (toX - fromX) / dur];
       return { u: this.ball.u, w: this.ball.w, vu, vw };
     }
-    const runner = match.live ? this.players.get(match.live.carrier.id) : undefined;
+    const runner = this.players.get(match.live.carrier.id);
     if (!runner || match.mode === 'BANNER') {
       return { u: this.ball.u, w: this.ball.w, vu: 0, vw: 0 };
     }
     const waiting = match.isPassPlay && runner.w < line;
-    if (waiting) return { u: runner.u * 0.7, w: runner.w + 5 + lean, vu: 0, vw: 0 };
-    return { u: runner.u, w: runner.w + lean, vu: runner.vu, vw: runner.vw };
+    if (waiting) return { u: runner.u * 0.7, w: runner.w + BEHIND, vu: 0, vw: 0 };
+    return { u: runner.u, w: runner.w, vu: runner.vu, vw: runner.vw };
   }
 
   private *bodies(match: MatchView): Generator<Upright> {
@@ -302,7 +366,7 @@ export class FootballStage {
     const shrouded = (match.nastySnap?.shroudRemaining ?? 0) > 0;
     const badges = receiverBadges(match);
     for (const player of this.players.values()) {
-      const { book, kit } = this.teams[player.team];
+      const { book, kit } = this.teams[player.team].dressed(player.position);
       const pose = player.pose;
       const badge = badges.get(player.id);
       yield {
@@ -311,7 +375,7 @@ export class FootballStage {
         w: player.w,
         kit,
         shadow: 'body',
-        drawing: (size) => book.drawing(pose, size),
+        drawing: (size) => book.drawing(pose, Math.min(size, SMALLEST)),
         ghost: shrouded && player.side === 'DEFENSE',
         ...(inPlay && player.id === steered ? { ring: RINGS.you, ringShare: stamina } : {}),
         ...(player.id === hunted ? { ring: RINGS.carrier } : {}),

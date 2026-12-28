@@ -14,6 +14,9 @@ export interface MatchView {
     readonly los: number;
     /** Known after the end, and null after a tie. */
     readonly winner: TeamId | null;
+    /** The two plays that were called, from the line-up on. */
+    readonly selectedOffensePlayId?: string | null;
+    readonly selectedDefensePlayId?: string | null;
   };
   /** The match is over and shows its result. */
   readonly gameOver: boolean;
@@ -42,6 +45,8 @@ export interface MatchView {
     readonly dur: number;
     readonly style: 'LOB' | 'BULLET';
   } | null;
+  /** Somebody chooses between one point and two after a touchdown. */
+  readonly patChoice?: object | null;
   readonly looseBall: { readonly x: number; readonly y: number } | null;
   readonly hazardManager: { readonly hazards: readonly HazardSpot[] } | null;
   readonly gasCloud: { readonly x: number; readonly y: number; readonly until: number } | null;
@@ -49,7 +54,7 @@ export interface MatchView {
 }
 
 export interface StageTeam {
-  readonly book: SpriteBook;
-  readonly kit: Kit;
   readonly zone: EndZone;
+  /** What the player in a position looks like, by the name of the position (`QB`, `DL1`). */
+  dressed(position: string): { readonly book: SpriteBook; readonly kit: Kit };
 }

@@ -10,7 +10,7 @@ import { Surface } from '../ui16/surface';
 import { layoutPad, padCover, type PadCover } from '../ui16/touchPad';
 import { makeUi } from '../ui16/ui';
 import type { PictureInsets } from './followCamera';
-import { GameScreen, insetsOf } from './gameScreen';
+import { GameScreen, insetsOf, type GameScreenOptions } from './gameScreen';
 import type { Picture } from './picture';
 import { fitDevicePixels } from './pixelGrid';
 
@@ -79,8 +79,11 @@ export function openWindow(size: TestWindow, now: () => number, calm = false): H
   return host;
 }
 
-export const testScreen = (host: HTMLElement, input: InputManager): GameScreen =>
-  new GameScreen({ place: { host }, input, art: noArt() });
+export const testScreen = (
+  host: HTMLElement,
+  input: InputManager,
+  onAnswer?: GameScreenOptions['onAnswer'],
+): GameScreen => new GameScreen({ place: { host }, input, art: noArt(), onAnswer });
 
 /** As much as the interface ever writes over a running play. */
 export function writeAll(

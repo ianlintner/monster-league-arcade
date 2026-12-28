@@ -6,7 +6,7 @@ body.stage-live {
 }
 
 /* On a phone with a notch the picture keeps clear of it, and of the bar at the lower edge. It lies
-   over the page, which darkens itself behind its result card, and under the touch controls. */
+   over the page, which darkens itself behind its own cards. */
 .stage-host {
   position: fixed;
   z-index: 60;
@@ -36,29 +36,7 @@ body.stage-live {
   }
 }
 
-/* The page's own score, result and play cards stay in the document for screen readers. */
+/* Everything there is to see or to hear is in the picture and the text that goes with it. */
 body.stage-live .gsn-chrome {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Nobody should get the focus onto something that cannot be seen. */
-body.stage-live .gsn-chrome :is(a, button, [tabindex]) {
-  visibility: hidden;
-}
-
-body.stage-live .gsn-touch-controls {
-  background: none;
-  border: 0;
-  box-shadow: none;
-}
-
-/* The page hides the touch pad under a result card, whose buttons do its work. On the stage the
-   card is out of sight and the picture names the pad's buttons, so here the pad has to stay. */
-body.stage-live.gsn-touch-ready:has(.gsn-result) .gsn-touch-controls {
-  display: flex !important;
+  display: none;
 }

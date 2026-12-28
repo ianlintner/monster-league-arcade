@@ -58,4 +58,4 @@ export {
   type PadPlan,
 } from './touchPad';
 export type { TrickFace, TrickState } from './trickCard';
-export { makeUi, pick, type Hot, type Insets, type Ui } from './ui';
+export { anywhere, makeUi, pick, type Hot, type Insets, type Ui } from './ui';

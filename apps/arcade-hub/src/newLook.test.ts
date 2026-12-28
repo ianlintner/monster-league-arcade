@@ -24,7 +24,6 @@ function begin(start: () => void = vi.fn()) {
   const files = later<void>();
   const [stop, instead] = [vi.fn(), vi.fn()];
   const leave = showOnStage({
-    pad: document.createElement('div'),
     load: async () => {
       await files.promise;
       return () => {

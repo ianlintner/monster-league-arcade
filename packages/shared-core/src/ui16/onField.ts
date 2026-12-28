@@ -69,16 +69,22 @@ export function drawHints(ui: Ui, prompts: readonly Prompt[], above = 0): void {
   }
 }
 
-/** One line of news on a small plate below the score, `t` seconds after it came up. */
+/** A line of news on a small plate below the score, `t` seconds after it came up. */
 export function drawNotice(ui: Ui, text: string, t: number, style: StyleName = 'gold'): Rect {
   const { mid, w: free } = across(ui);
-  const fit = fitText(text, free - 48, [ui.plain, ui.fine], 1);
-  const h = capHeight(fit.font) + 10;
+  const room = free - 48;
+  const one = fitText(text, room, [ui.plain, ui.fine], 1);
+  // a narrow picture needs two
+  const fit = one.width <= room ? one : fitText(text, room, [ui.fine], 2);
+  const pitch = capHeight(fit.font) + 4;
+  const h = fit.lines.length * pitch + 6;
   const w = fit.width + 26;
   const drop = ui.calm ? 0 : Math.round(h * Math.max(0, 1 - t / 0.12));
   const y = ui.safe.top + BAR_H + 5 - drop;
   drawPlaque(ui.s, mid - (w >> 1), y, w, h);
-  drawText(ui.s, fit.lines[0]!, mid, y + 5, { font: fit.font, align: 'center', style });
+  fit.lines.forEach((line, i) => {
+    drawText(ui.s, line, mid, y + 5 + i * pitch, { font: fit.font, align: 'center', style });
+  });
   return { x: mid - (w >> 1), y, w, h };
 }
 

@@ -48,7 +48,8 @@ export const numbers = (match: PlayedGame): void => {
 };
 
 export type Way = (match: PlayedGame) => void;
-export const then =
+/** One way after the other. (An export called `then` would make a promise of this file.) */
+export const inTurn =
   (...ways: Way[]): Way =>
   (match) =>
     ways.forEach((way) => way(match));

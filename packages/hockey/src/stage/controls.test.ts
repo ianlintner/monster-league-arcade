@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WINDOWS } from '../../../shared-core/src/stage/testWindows';
 import { startGame, type PlayedGame } from './testGame';
-import { playing, skater, start, wait } from './testWays';
+import { endOfPeriod, playing, result, skater, start, wait } from './testWays';
 
 let match: PlayedGame;
 afterEach(() => match.end());
@@ -147,5 +147,30 @@ describe('a window that is folded away for a moment', () => {
       expect(y).toBeGreaterThan(13);
       expect(y).toBeLessThan(270);
     }
+  });
+});
+
+describe('a finger anywhere on the ice', () => {
+  const target = (id: string) => match.game.game.host.hots.find((hot) => hot.id === id)?.seen;
+
+  it('ends a break as soon as it may be skipped', () => {
+    match = startGame({}, { window: WINDOWS['on an upright phone']! });
+    endOfPeriod(1)(match);
+    match.frame();
+    expect(target('A')).toBeUndefined();
+    wait(2.2)(match);
+    const { w, h } = match.game.game.host.grid;
+    const [ice, score] = [target('A')!, target('START')!];
+    expect(ice).toMatchObject({ x: 0, w, y: score.y + score.h, h: h - score.y - score.h });
+  });
+
+  it('brings the final numbers, and is no button at all while they play', () => {
+    match = startGame({}, { window: WINDOWS['on a sideways phone']! });
+    playing({ carrier: 'home-1' })(match);
+    match.frame();
+    expect(target('A')).toBeUndefined();
+    result(match);
+    match.frame();
+    expect(target('A')!.w).toBe(match.game.game.host.grid.w);
   });
 });

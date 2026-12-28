@@ -8,6 +8,7 @@ import {
   Lessons,
   MatchHud,
   ResultScreen,
+  anywhere,
   bannerTime,
   clockText,
   drawHints,
@@ -101,6 +102,10 @@ export class HockeyInterface implements Screen {
   /** The buttons are for the interface now and not for the skaters. */
   get takes(): boolean {
     return this.covers || this.paused;
+  }
+
+  get quiet(): boolean {
+    return !this.takes;
   }
 
   get urgent(): boolean {
@@ -239,8 +244,10 @@ export class HockeyInterface implements Screen {
       pad.labels = Object.fromEntries(mine.map(({ button, label }) => [button, label]));
       pad.draw(ui.s);
     }
-    const hots = this.hud.draw(ui, t, dt);
-    if (this.hud.paused || this.hud.busy) return hots;
+    const targets = this.hud.draw(ui, t, dt);
+    if (this.hud.paused) return targets;
+    const hots = this.waits ? anywhere(ui, targets) : targets;
+    if (this.hud.busy) return hots;
     // on the ice the prompts are for those who need them, in a break for everybody
     const taught = this.lessons.shows('puck', dt, this.pushed) || desk.match.phase !== 'PLAY';
     const shown = pad.on ? prompts.filter(({ hands }) => hands !== undefined) : prompts;
@@ -248,6 +255,12 @@ export class HockeyInterface implements Screen {
     const notice = countdown(desk.match);
     if (notice) drawNotice(ui, notice, this.clock - this.since);
     return hots;
+  }
+
+  /** A break that can be skipped, or the last banner. */
+  private get waits(): boolean {
+    const { match } = this.o.desk;
+    return match.phase === 'MATCH_END' || canSkipBreak(match);
   }
 
   input(snap: InputSnapshot): void {

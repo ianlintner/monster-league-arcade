@@ -225,8 +225,10 @@ function updateKick(
   controllers: ControllerMap,
   offenseInput: InputSnapshot,
 ): void {
-  const play = s.cpuPlayId
-    ? { id: s.cpuPlayId, kind: getOffensePlay(s.cpuPlayId).kind }
+  // The same play `prepareLivePlay` has lined up: also one that an audible or a play card called.
+  const calledId = s.cpuPlayId ?? s.audiblePlayId;
+  const play = calledId
+    ? { id: calledId, kind: getOffensePlay(calledId).kind }
     : catalogForDown(s.session.down)[s.selectedPlayIndex]!;
   const cpuOff = cpuOnOffense(s.session, controllers);
   const cHeld = cpuOff ? true : offenseInput.buttons.C;

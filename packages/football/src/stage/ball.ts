@@ -162,7 +162,12 @@ export interface BallPlace {
   /** Height above the grass in yards. */
   readonly lift: number;
   readonly how: keyof typeof frames;
+  /** Drawn large however far away it is: everybody looks after a kick. */
+  readonly large?: boolean;
 }
+
+/** The size of a ball that must not get lost in front of the graveyard. */
+const LARGE = 1;
 
 /** Pixels from the lowest row of the largest ball to its middle, where a hand holds it. */
 export const gripOf = (how: BallPlace['how']): number => frames[how][0]![0]!.height >> 1;
@@ -182,7 +187,7 @@ export function ballAt(place: BallPlace, time: number): Upright {
     // In the air the shadow tells where the ball is over the field.
     spotReach: place.how === 'flying' ? 0.6 : 0.42,
     drawing: (size) => {
-      const turns = set[size]!;
+      const turns = set[Math.min(size, place.large ? LARGE : set.length - 1)]!;
       return { frame: turns[Math.floor(time * 16) % turns.length]!, flip: false };
     },
   };

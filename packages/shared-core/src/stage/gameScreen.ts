@@ -5,10 +5,11 @@
  */
 import type { InputManager } from '../input/InputManager';
 import type { Art } from '../ui16/art';
-import { UiHost, type Backing, type Screen } from '../ui16/host';
+import { UiHost, type Backing, type HostOptions, type Screen } from '../ui16/host';
 import { BAR_H } from '../ui16/scorebar';
 import { Surface } from '../ui16/surface';
-import { TouchPad, padCover, type PadCover } from '../ui16/touchPad';
+import { TouchPad, padCover, type PadCover, type PadPlan } from '../ui16/touchPad';
+import type { Hot } from '../ui16/ui';
 import { toPicture } from './colour9';
 import type { PictureInsets } from './followCamera';
 import type { PixelGrid } from './pixelGrid';
@@ -28,11 +29,26 @@ export function insetsOf({ bottom, left, right }: PadCover): PictureInsets {
   return { top: BAR_H, right: 0, bottom, left: 0, ...corners };
 }
 
+/**
+ * What somebody can see and press right now, as `window.__screen`. For tests that play like a person:
+ * a finger goes where a button is drawn, in a menu as in a match.
+ */
+export interface ScreenHandle {
+  readonly grid: PixelGrid;
+  readonly picture: Picture;
+  /** What can be touched, in pixels of the picture. */
+  readonly hots: readonly Hot[];
+  /** Stick and buttons, while they are there. */
+  readonly pad: PadPlan | null;
+}
+
 export interface GameScreenOptions {
   readonly place: StagePlace;
   /** Everything reads the same input, so a press is never lost between a menu and the match. */
   readonly input: InputManager;
   readonly art: Art;
+  /** A press did something, or a step went to another choice. */
+  readonly onAnswer?: HostOptions['onAnswer'];
 }
 
 export class GameScreen {
@@ -48,13 +64,33 @@ export class GameScreen {
   /** Whether the picture is laid out for thumbs. */
   private thumbs = false;
 
-  constructor({ place, input, art }: GameScreenOptions) {
+  constructor({ place, input, art, onAnswer }: GameScreenOptions) {
     this.input = input;
     this.screen = new StageScreen(place, () => this.refit());
     const backing = (): Backing => this.behind();
-    this.host = new UiHost({ parent: place.host, input, art, poll: false, backing });
+    this.host = new UiHost({ parent: place.host, input, art, poll: false, backing, onAnswer });
     this.pad = new TouchPad(place.host.ownerDocument, input, this.host.grid);
     place.host.insertBefore(this.pad.pane, this.host.glass);
+    this.expose();
+  }
+
+  private expose(): void {
+    const { screen, host, pad } = this;
+    const handle: ScreenHandle = {
+      get grid() {
+        return screen.grid;
+      },
+      get picture() {
+        return screen.picture;
+      },
+      get hots() {
+        return host.hots;
+      },
+      get pad() {
+        return pad.on ? pad.plan : null;
+      },
+    };
+    (window as unknown as { __screen?: ScreenHandle }).__screen = handle;
   }
 
   /** What the thumbs cover when they play; nothing for keys and controllers. */
