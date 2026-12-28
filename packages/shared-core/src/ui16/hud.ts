@@ -6,7 +6,10 @@ import type { InputSnapshot } from '../input/InputManager';
 import { bannerTime, drawBanner, type Banner } from './banner';
 import type { Choice } from './cards';
 import type { Screen } from './host';
-import { PAUSE_PROMPTS, drawPause, type PauseState } from './pause';
+import { Meaning } from './meaning';
+import { Offer, READY, type Slot } from './offer';
+import { PAUSE_PROMPTS, drawPause } from './pause';
+import { PauseMenu, type PauseItem } from './pauseMenu';
 import { drawPlayCall, type PlayCallState } from './playcall';
 import type { Prompt } from './prompt';
 import { drawScoreBar, type BarState } from './scorebar';
@@ -22,13 +25,18 @@ import {
 import { Steps, turn } from './steps';
 import { hot, type Hot, type Ui } from './ui';
 
+export type { PauseItem } from './pauseMenu';
+
 /** Pictures the match needs before kick-off. */
 export const HUD_ART: readonly string[] = ['crests-32', 'signs', 'tricks'];
 
 export interface PlayCall {
   /** Shown three to a page; any number, none too. */
   plays: readonly Choice[];
-  /** Asked again every frame, so a trick shows as set or used at once. Empty hides the way there. */
+  /**
+   * Asked again every frame, so a trick shows as set or used at once. It may change at any time: a
+   * press is for the trick that was on show when it came, or for nothing. Empty hides the way there.
+   */
   tricks: () => readonly Choice[];
   /** Id of the play the coach would call. */
   coach?: string | null;
@@ -41,11 +49,6 @@ export interface PlayCall {
    * will not have it, return why, in a few capitals for the card (THE DEMON REF CANNOT BE BOUGHT).
    */
   onTrick: (id: string) => true | string;
-}
-
-export interface PauseItem {
-  label: string;
-  run: () => void;
 }
 
 export interface MatchHudOptions {
@@ -61,7 +64,6 @@ export interface MatchHudOptions {
   onPause?: (paused: boolean) => void;
 }
 
-const SLOTS = ['A', 'B', 'C'] as const;
 /** Cards are out of the picture this long after a call. */
 const GONE = 0.42;
 /** A trick stays in gold this long before the plays come back. */
@@ -70,8 +72,6 @@ const TRICK_SHOWN = 0.45;
 const REFUSED_SHOWN = 2;
 /** New cards are on their way in the very frame after the push. */
 const SOON = 0.08;
-/** Cards that come up by themselves take no press for this long: it was meant for what was there. */
-const READY = 0.3;
 
 interface Open {
   call: PlayCall;
@@ -81,14 +81,15 @@ interface Open {
   /** When the strip came up, and when the cards on show did. */
   at: number;
   since: number;
-  /** False until a picture has shown this page. */
-  shown: boolean;
+  /** What the pictures have shown of this page. */
+  offer: Offer;
   /** From here on a press counts for a card. */
   ready: number;
   /** When the cards made room for a banner; they come up again after it. */
   away: number | null;
-  called: { slot: 0 | 1 | 2; at: number } | null;
-  trick: { slot: 0 | 1 | 2; at: number } | null;
+  /** The card that was chosen. From then on the page stays as it was. */
+  called: { slot: Slot; at: number } | null;
+  trick: { slot: Slot; at: number } | null;
   refused: { id: string; why: string; at: number } | null;
 }
 
@@ -99,8 +100,9 @@ export class MatchHud implements Screen {
   private open: Open | null = null;
   private up: { banner: Banner; at: number; done?: () => void } | null = null;
   private readonly waiting: { banner: Banner; done?: () => void }[] = [];
-  /** `shown` is false from a change until a picture has shown it. */
-  private menu: { picked: number; shown: boolean } | null = null;
+  private menu: PauseMenu | null = null;
+  /** START opens the menu once a picture has shown the match without it. */
+  private readonly start = new Meaning({ START: 'pause' });
 
   constructor(o: MatchHudOptions) {
     this.o = o;
@@ -121,9 +123,12 @@ export class MatchHud implements Screen {
    * the pause menu or a dirty trick.
    */
   get choosing(): boolean {
+    return this.live && this.open!.offer.shown;
+  }
+
+  private get live(): boolean {
     const { open } = this;
-    if (!open || !this.calling || open.trick) return false;
-    return open.shown && this.clock >= open.ready;
+    return open !== null && this.calling && !open.trick && this.clock >= open.ready;
   }
 
   private get busy(): boolean {
@@ -139,8 +144,8 @@ export class MatchHud implements Screen {
     const tip = Math.max(0, Math.floor(call.plays.findIndex((p) => p.id === call.coach) / 3));
     const page = { plays: tip, tricks: 0 };
     const [at, away] = [this.clock, this.busy ? -Infinity : null];
-    const fresh = { shown: false, ready: at + READY, called: null, trick: null, refused: null };
-    this.open = { call, showing: 'plays', page, at, since: at, away, ...fresh };
+    const fresh = { offer: new Offer(), called: null, trick: null, refused: null };
+    this.open = { call, showing: 'plays', page, at, since: at, ready: at + READY, away, ...fresh };
     this.steps.rest();
   }
 
@@ -156,7 +161,7 @@ export class MatchHud implements Screen {
 
   pause(on: boolean): void {
     if (on === this.paused) return;
-    this.menu = on ? { picked: 0, shown: false } : null;
+    this.menu = on ? new PauseMenu(() => this.o.pauseItems ?? []) : null;
     // whoever pauses in the middle of a run still pushes the stick
     this.steps.rest();
     if (this.open) this.open.ready = this.clock + READY;
@@ -171,20 +176,21 @@ export class MatchHud implements Screen {
     const hots: Hot[] = hot(ui, 'START', bar);
     const open = this.open;
     if (open) {
-      const cards = drawPlayCall(ui, this.cards(open));
-      open.shown = true;
+      // asked once, so that what is drawn is what a press is for
+      const page = this.page(open);
+      const cards = drawPlayCall(ui, this.cards(open, page));
+      open.offer.show(page, this.clock, this.live, ui.moment);
       // a target only where a touch does something: the strip at once, a card a moment later, and
       // neither of them while the trick that was just set stands in gold
-      if (!open.trick)
-        hots.push(...cards.filter((h) => this.choosing || !SLOTS.some((b) => b === h.id)));
+      if (!open.trick) hots.push(...cards.filter((h) => open.offer.takes(h.id)));
     }
     if (this.up) drawBanner(ui, this.up.banner, this.clock - this.up.at);
+    this.start.show(this.menu ? {} : { START: 'pause' }, ui.moment);
     if (!this.menu) return hots;
-    this.menu.shown = true;
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
     drawScoreBar(ui, line);
-    return drawPause(ui, this.pauseState(), t);
+    return drawPause(ui, { ...this.menu.show(ui.moment), hints: this.hints }, t);
   }
 
   private advance(dt: number): void {
@@ -221,18 +227,18 @@ export class MatchHud implements Screen {
   input(snap: InputSnapshot): void {
     const dir = this.steps.next(snap, performance.now() / 1000);
     if (this.menu) {
-      this.menuInput(snap, dir);
+      this.run(this.menu.input(snap, dir));
       return;
     }
-    if (snap.pressed.START) {
+    if (this.start.meant(snap, 'START')) {
       this.pause(true);
       return;
     }
     const { open } = this;
     if (!open || !this.calling || open.trick) return;
-    const slot = SLOTS.findIndex((b) => snap.pressed[b]);
     // the button comes first: a push in the same moment must not change what it is for
-    if (slot >= 0 && this.choosing) this.choose(open, slot as 0 | 1 | 2);
+    const pressed = this.live ? open.offer.pressed(snap, this.list(open)) : null;
+    if (pressed) this.choose(open, pressed.slot, pressed.choice);
     else if (dir === 'right') this.turnPage(open, 1);
     else if (dir === 'left') this.turnPage(open, -1);
     else if (dir === 'down' && open.showing === 'plays' && open.call.tricks().length)
@@ -241,14 +247,12 @@ export class MatchHud implements Screen {
   }
 
   tap(id: string): void {
-    const n = Number(id.replace('item:', ''));
-    if (!this.menu || !id.startsWith('item:') || n >= this.items.length) return;
-    this.menu.picked = n;
-    this.run();
+    const row = /^item:(\d+)$/.exec(id)?.[1];
+    if (this.menu && row) this.run(this.menu.tap(Number(row)));
   }
 
   words(ui: Ui): string {
-    if (this.menu) return pauseWords(this.pauseState());
+    if (this.menu) return pauseWords({ ...this.menu.state, hints: this.hints });
     if (this.up) return bannerWords(this.up.banner);
     return this.open && this.calling ? playCallWords(this.cards(this.open), ui.hands) : '';
   }
@@ -264,7 +268,8 @@ export class MatchHud implements Screen {
   }
 
   actions(ui: Ui): string {
-    return this.menu ? pauseActions(this.pauseState(), PAUSE_PROMPTS, ui.hands) : '';
+    if (!this.menu) return '';
+    return pauseActions({ ...this.menu.state, hints: this.hints }, PAUSE_PROMPTS, ui.hands);
   }
 
   facts(): string {
@@ -277,24 +282,25 @@ export class MatchHud implements Screen {
     return open.showing === 'plays' ? open.call.plays : open.call.tricks();
   }
 
-  private pages(open: Open): number {
-    return Math.ceil(this.list(open).length / 3);
+  private pages(open: Open, list = this.list(open)): number {
+    return Math.ceil(list.length / 3);
   }
 
   /** The cards on show; the last page may have fewer than three, and a list may shrink. */
   private page(open: Open): readonly Choice[] {
-    const at = Math.max(0, Math.min(open.page[open.showing], this.pages(open) - 1)) * 3;
-    return this.list(open).slice(at, at + 3);
+    const list = this.list(open);
+    const chosen = open.called ?? open.trick;
+    if (chosen) return open.offer.kept(list, chosen.slot);
+    const at = Math.max(0, Math.min(open.page[open.showing], this.pages(open, list) - 1)) * 3;
+    return list.slice(at, at + 3);
   }
 
-  private cards(open: Open): PlayCallState {
-    const page = this.page(open);
+  private cards(open: Open, page = this.page(open)): PlayCallState {
     const { call, showing, refused } = open;
     const tricks = call.tricks();
     const coach =
       showing === 'plays' && call.coach ? page.findIndex((c) => c.id === call.coach) : -1;
-    const slot =
-      open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as 0 | 1 | 2) : null);
+    const slot = open.called?.slot ?? open.trick?.slot ?? (coach >= 0 ? (coach as Slot) : null);
     const left = open.called?.at ?? open.away;
     return {
       cards: page.map(({ id, card }) =>
@@ -303,7 +309,7 @@ export class MatchHud implements Screen {
           : card,
       ),
       gold: slot,
-      coach: coach >= 0 ? (coach as 0 | 1 | 2) : null,
+      coach: coach >= 0 ? (coach as Slot) : null,
       showing,
       more: this.pages(open) > 1,
       tricksLeft: tricks.length ? call.tricksLeft() : null,
@@ -331,51 +337,29 @@ export class MatchHud implements Screen {
   /** Other cards come up. */
   private renew(open: Open): void {
     open.since = this.clock - SOON;
-    open.shown = false;
+    open.offer = new Offer();
     open.refused = null;
   }
 
-  private choose(open: Open, slot: 0 | 1 | 2): void {
-    const choice = this.page(open)[slot];
-    if (!choice) return;
+  private choose(open: Open, slot: Slot, choice: Choice): void {
+    const at = this.clock;
     if (open.showing === 'plays') {
-      open.called = { slot, at: this.clock };
+      open.called = { slot, at };
       open.call.onPlay(choice.id);
-    } else if (choice.card.trick?.state !== 'used') {
-      const answer = open.call.onTrick(choice.id);
-      const at = this.clock;
-      open.refused = answer === true ? null : { id: choice.id, why: answer, at };
-      if (answer === true) open.trick = { slot, at };
+      return;
     }
+    const answer = open.call.onTrick(choice.id);
+    open.refused = answer === true ? null : { id: choice.id, why: answer, at };
+    if (answer === true) open.trick = { slot, at };
   }
 
-  private get items(): PauseItem[] {
-    return [{ label: 'RESUME', run: () => undefined }, ...(this.o.pauseItems ?? [])];
+  private get hints(): readonly Prompt[] {
+    return this.o.hints?.() ?? [];
   }
 
-  private pauseState(): PauseState {
-    return {
-      items: this.items.map((i) => i.label),
-      picked: this.menu?.picked ?? 0,
-      hints: this.o.hints?.() ?? [],
-    };
-  }
-
-  private menuInput(snap: InputSnapshot, dir: string | null): void {
-    const menu = this.menu!;
-    const { A, B, START } = snap.pressed;
-    // a button is for the line that is lit, also when the stick is pushed in the same moment
-    if (menu.shown && (START || B)) this.pause(false);
-    else if (menu.shown && A) this.run();
-    else if (dir === 'down' || dir === 'up') {
-      const rows = this.items.map((_, i) => i);
-      menu.picked = turn(rows, menu.picked, dir === 'down' ? 1 : -1);
-      menu.shown = false;
-    }
-  }
-
-  private run(): void {
-    const item = this.items[this.menu!.picked]!;
+  /** The menu closes first, so a line may open what it likes. */
+  private run(item: PauseItem | null): void {
+    if (!item) return;
     this.pause(false);
     item.run();
   }

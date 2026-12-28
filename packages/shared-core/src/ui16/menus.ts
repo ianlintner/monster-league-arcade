@@ -1,9 +1,10 @@
 /** The menu screens with their input: pick two teams, pick the arena, match-up, result. */
 import { ARENAS, type ArenaId, type FactionId } from '../factions/index';
-import type { InputSnapshot } from '../input/InputManager';
+import type { ArcadeButton, InputSnapshot } from '../input/InputManager';
 import type { Screen } from './host';
 import { ARENA_PROMPTS, drawArenaSelect } from './arenaSelect';
 import { MATCHUP_PROMPTS, drawMatchUp } from './matchup';
+import { Meaning, type Meanings } from './meaning';
 import type { Prompt } from './prompt';
 import { RESULT_PROMPTS, drawResult, type ResultState } from './result';
 import { TEAM_PROMPTS, drawTeamSelect, type TeamSelectState } from './teamSelect';
@@ -49,14 +50,14 @@ export class TeamSelectScreen implements Screen {
   private away: FactionId;
   private moved = 0;
   private now = 0;
-  /** False from a change until a picture has shown it: nobody can mean what he has not seen. */
-  private shown = true;
+  private readonly buttons: Meaning;
   private readonly o: TeamSelectOptions;
 
   constructor(o: TeamSelectOptions) {
     this.o = o;
     this.home = o.home ?? TEAM_IDS[0]!;
     this.away = o.away ?? TEAM_IDS[1]!;
+    this.buttons = new Meaning(this.means);
   }
 
   get state(): TeamSelectState {
@@ -71,17 +72,19 @@ export class TeamSelectScreen implements Screen {
 
   draw(ui: Ui, t: number): readonly Hot[] {
     this.now = t;
-    this.shown = true;
+    this.buttons.show(this.means, ui.moment);
     return drawTeamSelect(ui, this.state, t, this.prompts);
   }
 
   input(snap: InputSnapshot, t: number): void {
     this.now = t;
     const dir = this.steps.next(snap, t);
-    const { A, B, START } = snap.pressed;
+    // nobody can mean what no picture has shown him yet
+    const { A, B } = this.means;
+    const meant = (b: ArcadeButton): string | null => this.buttons.meant(snap, b);
     // a button is for the team on show, also when the stick is pushed in the same moment
-    if (this.shown && (A || START)) this.choose();
-    else if (this.shown && B) this.back();
+    if (meant('A') === A || meant('START') === A) this.choose();
+    else if (meant('B') === B) this.back();
     else if (dir === 'left' || dir === 'right') this.move(dir === 'right' ? 1 : -1);
   }
 
@@ -89,7 +92,7 @@ export class TeamSelectScreen implements Screen {
     const team = TEAM_IDS.find((x) => id === `team:${x}`);
     if (!team || team === this.state.taken) return;
     // the first touch shows a team, the second one takes it
-    if (team === this.state.team && this.shown) this.choose();
+    if (team === this.state.team && this.buttons.of('A') === this.means.A) this.choose();
     else this.show(team);
   }
 
@@ -105,15 +108,16 @@ export class TeamSelectScreen implements Screen {
     return offered(TEAM_PROMPTS, this.step === 'away' || this.o.onBack);
   }
 
+  /** The team that is lit in this step, and the way back from it. */
+  private get means(): Meanings {
+    const { team } = this.state;
+    return { A: team, START: team, B: this.step };
+  }
+
   private show(team: FactionId): void {
     if (this.step === 'home') this.home = team;
     else this.away = team;
-    this.changed();
-  }
-
-  private changed(): void {
     this.moved = this.now;
-    this.shown = false;
   }
 
   private move(by: number): void {
@@ -129,7 +133,7 @@ export class TeamSelectScreen implements Screen {
     }
     this.step = 'away';
     if (this.away === this.home) this.away = turn(TEAM_IDS, this.home, 1);
-    this.changed();
+    this.moved = this.now;
   }
 
   private back(): void {
@@ -138,7 +142,7 @@ export class TeamSelectScreen implements Screen {
       return;
     }
     this.step = 'home';
-    this.changed();
+    this.moved = this.now;
   }
 }
 
@@ -151,42 +155,42 @@ export interface ArenaSelectOptions {
 export class ArenaSelectScreen implements Screen {
   private readonly steps = new Steps();
   private arena: ArenaId;
-  /** False from a change until a picture has shown it. */
-  private shown = true;
+  private readonly buttons: Meaning;
   private readonly o: ArenaSelectOptions;
 
   constructor(o: ArenaSelectOptions) {
     this.o = o;
     this.arena = o.arena ?? ARENAS[0]!.id;
+    this.buttons = new Meaning(this.means);
   }
 
   draw(ui: Ui): readonly Hot[] {
-    this.shown = true;
+    this.buttons.show(this.means, ui.moment);
     return drawArenaSelect(ui, this.arena, offered(ARENA_PROMPTS, this.o.onBack));
   }
 
   input(snap: InputSnapshot, t: number): void {
     const dir = this.steps.next(snap, t);
-    const { A, B, START } = snap.pressed;
-    if (this.shown && (A || START)) this.o.onDone(this.arena);
-    else if (B) this.o.onBack?.();
+    const { buttons, arena } = this;
+    if (buttons.meant(snap, 'A') === arena || buttons.meant(snap, 'START') === arena)
+      this.o.onDone(arena);
+    else if (snap.pressed.B) this.o.onBack?.();
     // cards stand side by side or one above the other, so both ways work
     else if (dir) {
       const ids = ARENAS.map((a) => a.id);
-      this.light(turn(ids, this.arena, dir === 'right' || dir === 'down' ? 1 : -1));
+      this.arena = turn(ids, arena, dir === 'right' || dir === 'down' ? 1 : -1);
     }
   }
 
   tap(id: string): void {
     const arena = ARENAS.find((a) => id === `arena:${a.id}`);
     if (!arena) return;
-    if (arena.id === this.arena && this.shown) this.o.onDone(arena.id);
-    else this.light(arena.id);
+    if (arena.id === this.arena && this.buttons.of('A') === arena.id) this.o.onDone(arena.id);
+    else this.arena = arena.id;
   }
 
-  private light(arena: ArenaId): void {
-    this.arena = arena;
-    this.shown = false;
+  private get means(): Meanings {
+    return { A: this.arena, START: this.arena };
   }
 
   words(): string {

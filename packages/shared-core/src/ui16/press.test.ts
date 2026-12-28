@@ -101,9 +101,11 @@ describe('a button and a push in the same moment', () => {
     run(1);
     // two steps of the game in one picture
     hud.input(snap(1, 0));
+    expect(hud.choosing).toBe(false);
     hud.input(snap(1, 0, 'A'));
     expect(onPlay).not.toHaveBeenCalled();
     run(1 / 60);
+    expect(hud.choosing).toBe(true);
     hud.input(snap(0, 0, 'A'));
     expect(onPlay.mock.calls).toEqual([['Play 3']]);
   });
@@ -189,6 +191,17 @@ describe('what no picture has shown yet', () => {
     run(1 / 60);
     hud.input(snap(0, 0, 'A'));
     expect([hud.paused, restart.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  it('is no match to pause: START twice in one picture does not open the menu again', () => {
+    hud.pause(true);
+    run(1 / 60);
+    hud.input(snap(0, 0, 'START'));
+    hud.input(snap(0, 0, 'START'));
+    expect(hud.paused).toBe(false);
+    run(1 / 60);
+    hud.input(snap(0, 0, 'START'));
+    expect(hud.paused).toBe(true);
   });
 });
 
