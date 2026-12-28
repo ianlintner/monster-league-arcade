@@ -153,9 +153,10 @@ function ballOf({ name, move, number, facing, u, w }) {
 
 const passer = man(us.passer, 'stance', 0, 0, -0.6, LINE - 7.6, { ring: game.RINGS.you });
 stage.draw([
-  ...block([us.line, 'push', 1], [them.line, 'pushed', 3], -9.4, LINE),
-  ...block([us.second, 'pushed', 6], [them.second, 'push', 2], 0, LINE),
-  ...block([us.line, 'push', 5], [them.line, 'push', 7], 9.4, LINE),
+  // Three different moments, so that the line does not look stamped out.
+  ...block([us.line, 'push', 1], [them.line, 'engage', 5], -9.4, LINE),
+  ...block([us.line, 'push', 0], [them.second, 'pushed', 4], 0, LINE, 7),
+  ...block([us.line, 'push', 5], [them.line, 'push', 7], 9.4, LINE, 1),
   passer,
   ballOf(passer),
   man(us.runner, 'run', 1, 1, 13.4, LINE - 7),
