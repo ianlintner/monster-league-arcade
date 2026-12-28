@@ -23,8 +23,12 @@ export interface StageMatch {
 /** Whoever has waited this long for the new look gets the ordinary one, which is there already. */
 const PATIENCE_SECONDS = 30;
 
+const NOTICE = 'look-notice';
+
 /** Show a match on the new stage. Returns how to leave it, which works at any moment. */
 export function showOnStage(match: StageMatch): () => void {
+  // A line about the match before may not be true of this one.
+  document.querySelector(`[data-testid="${NOTICE}"]`)?.remove();
   let left = false;
   const undo: (() => void)[] = [];
   const leave = (): void => {
@@ -64,13 +68,12 @@ const NOTICE_SECONDS = 8;
 
 /** The style is here and not in the new look's own sheet, which may be what is missing. */
 function tellWhy(): void {
-  document.querySelector('[data-testid="look-notice"]')?.remove();
   const notice = el(
     'p',
     undefined,
     'The new look could not be loaded, so this match is in the ordinary one. Reload to try again.',
   );
-  notice.dataset.testid = 'look-notice';
+  notice.dataset.testid = NOTICE;
   notice.setAttribute('role', 'status');
   notice.style.cssText =
     'position:fixed;top:0;left:0;right:0;z-index:990;margin:0;padding:10px 16px;' +

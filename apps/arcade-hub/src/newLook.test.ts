@@ -93,6 +93,16 @@ describe('a match in the new look', () => {
     expect(start).toHaveBeenCalledTimes(0);
   });
 
+  it('takes back the line about the match before it', async () => {
+    const { files } = begin();
+    files.reject(new Error('HTTP 503'));
+    await settled();
+    expect(count(NOTICE)).toBe(1);
+    // This one may well come out in the new look.
+    begin().leave();
+    expect(count(NOTICE)).toBe(0);
+  });
+
   it('is the ordinary one when it cannot start', async () => {
     const { files, instead } = begin(() => {
       throw new Error('no canvas');
