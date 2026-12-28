@@ -126,7 +126,7 @@ export function updateLive(s: MatchRuntime, dt: number): void {
       sx = -sx;
       sy = -sy;
     }
-    const cpuShortYardage = cpuOff && !s.isPassPlay && s.session.down === 1;
+    const cpuShortYardage = cpuOff && !s.isPassPlay && s.session.yardsToGo <= 2;
 
     live.command({
       steerX: sx,

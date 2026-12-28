@@ -530,11 +530,11 @@ export class GameSession {
       if (this.winner !== null) return this.finishForfeit(res);
     }
 
-    // QB takes the Crypt Blitz hit (+50%) on every pass play. A *sack* already
-    // hits the QB through the ball-carrier tackle damage below (the live play
-    // supplies the measured hit); applying both double-charges the QB ~25 HP a
-    // sack, which burns through the four-man bench and forfeits by carnage long
-    // before the final whistle. Only the blitz-specific hit is applied here.
+    // The Crypt Blitz (+50% QB hit) is folded into the sack's single tackle
+    // damage below instead of being a second hit on top of it. Dropping it on
+    // sacks would remove the blitz's only payoff; stacking it would burn a
+    // four-man bench before the final whistle. Non-sack pass plays keep their
+    // dedicated rush hit.
     if (off.kind === 'PASS' && raw.kind !== 'SACK' && has('QB_CRYPT_BLITZ')) {
       const hit = this.rng.int(6, 12) * CRYPT_BLITZ_MULT;
       this.inflictDamage(offense, 'OFFENSE', 'QB', hit, 'TACKLE');
@@ -612,7 +612,9 @@ export class GameSession {
       ) {
         const base =
           force.tackleDamage ?? this.rng.int(6, 14) * (1 + this.avgTackle(defense) / 200);
-        const mult = has('BAT_WING_JET_BOOST') && raw.kind !== 'SACK' ? fx.carrierDamageMult : 1;
+        const mult =
+          (has('BAT_WING_JET_BOOST') && raw.kind !== 'SACK' ? fx.carrierDamageMult : 1) *
+          (raw.kind === 'SACK' && has('QB_CRYPT_BLITZ') ? CRYPT_BLITZ_MULT : 1);
         this.inflictDamage(offense, 'OFFENSE', raw.carrier, base * mult, 'TACKLE');
         if (this.winner !== null) return this.finishForfeit(res);
         if (this.carrierFumbled) raw.fumble = true;

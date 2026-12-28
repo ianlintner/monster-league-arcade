@@ -113,6 +113,9 @@ describe('CPU pass driver beat', () => {
     expect(s.windowsOpen).toBe(true);
     step(CPU_PASS_THROW_S - CPU_PASS_WINDOW_OPEN_S + 0.05);
     expect(throws).toBe(1);
+    // Hold time must accumulate while the windows are open, matching
+    // humanPassInput, or commitPass would launch a zero-hold LOB every time.
+    expect(s.passHoldMs).toBeGreaterThan(0);
   });
 
   it('latches off a scramble instead of reopening windows forever', () => {

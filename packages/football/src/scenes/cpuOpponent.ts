@@ -142,13 +142,14 @@ export function cpuPlayName(offensePlayId: string): string {
 /**
  * Drive the CPU's pass-play beat inside the live fixed-step loop: open the
  * receiving windows on a short beat, then throw to the receiver the existing
- * pass-window logic scores best. Fires `commitPass` (supplied by matchSim, to
- * The old beat opened windows at 0.5 s and threw at 0.9 s; a QB that drifted
- * past the LOS before 0.5 s never opened a window and was sacked. The latch
- * below keeps a scrambled QB from reopening windows repeatedly, and the beat
- * gives the rush less time to collapse the pocket while keeping a long enough
- * hold for a productive (bullet) throw. Timing constants live here so tests
- * and the headless batch share one source of truth.
+ * pass-window logic scores best. `commitPass` is supplied by matchSim, so this
+ * adapter does not import the sim layer. The old beat opened windows at 0.5 s
+ * and threw at 0.9 s; a QB past the LOS before 0.5 s never opened a window and
+ * was sacked. The scramble latch below stops a QB that drifts back behind the
+ * LOS from reopening windows repeatedly. While the windows are open the hold
+ * time accumulates (like `humanPassInput`) so `commitPass` launches a real
+ * BULLET/LOB pass instead of a zero-hold LOB. Timing constants live here so
+ * tests and the headless batch share one source of truth.
  */
 export const CPU_PASS_WINDOW_OPEN_S = 0.5;
 export const CPU_PASS_THROW_S = 1;
@@ -182,7 +183,11 @@ export function cpuDrivePass(
   if (!s.windowsOpen && s.cpuPassClock >= CPU_PASS_WINDOW_OPEN_S) {
     s.windowsOpen = true;
     s.passHoldMs = 0;
-  } else if (s.windowsOpen && s.cpuPassClock >= CPU_THROW_BEAT[difficulty]) {
+  }
+  // Accumulate hold time by elapsed time (seconds -> ms), mirroring
+  // humanPassInput. Without this every CPU throw would be a zero-hold LOB.
+  if (s.windowsOpen) s.passHoldMs += dt * 1000;
+  if (s.windowsOpen && s.cpuPassClock >= CPU_THROW_BEAT[difficulty]) {
     const target = bestReceiver(live, targetPos);
     commit(target);
   }

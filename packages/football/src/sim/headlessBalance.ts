@@ -37,10 +37,12 @@ export interface DifficultyResult {
   cpuScoredGames: number;
   /** Committed sacks / CPU offensive snaps. */
   sackRate: number;
-  /** Matches ended by Forfeit by Carnage (either side). */
+  /** Matches ended by Forfeit by Carnage (either side), observed from the session. */
   forfeitRate: number;
-  /** Matches that reached the final whistle. */
+  /** Matches that reached GAME_OVER without a forfeit, observed from the session. */
   finalWhistleRate: number;
+  /** Downs whose live loop never reached a whistle — must stay at zero. */
+  abortedDowns: number;
   cpuSnaps: number;
   cpuSacks: number;
 }
@@ -71,6 +73,8 @@ export function playHeadlessMatch(
   cpuSacks: number;
   forfeit: boolean;
   cpuForfeit: boolean;
+  finalWhistle: boolean;
+  abortedDowns: number;
 } {
   const g = new GameSession({
     seed,
@@ -83,6 +87,7 @@ export function playHeadlessMatch(
   const cpu: TeamId = 'away';
   let cpuSnaps = 0;
   let cpuSacks = 0;
+  let abortedDowns = 0;
   let plays = 0;
   let guard = 0;
 
@@ -149,6 +154,49 @@ export function playHeadlessMatch(
     let landing: SnapOptions | null = null;
     let abandoned = false;
 
+    // A down that never whistles must never be silently skipped: that would
+    // leave GameSession stuck in HUDDLE_PLAYCALL and make every downstream
+    // metric (sacks, forfeits, final whistle) meaningless. `commitDown` is
+    // called on a whistle/landing, or with `aborted=true` if the step budget
+    // expires; aborted downs are counted so the regression test fails loudly.
+    let committed = false;
+    const commitDown = (aborted: boolean): void => {
+      let res: ReturnType<GameSession['snap']>;
+      if (landing && !aborted) {
+        res = g.snap(landing);
+      } else {
+        const r = live.result();
+        const force: Record<string, unknown> = {
+          yards: aborted ? 0 : r.finalX,
+          outOfBounds: aborted ? true : r.outOfBounds,
+        };
+        if (r.tackler && !aborted)
+          force.tackleDamage = difficulty === 'easy' ? 5 : difficulty === 'normal' ? 6 : 10;
+        if (isPass && !aborted) {
+          const scramble = resolveScrambleOutcome({
+            finalX: r.finalX,
+            outOfBounds: r.outOfBounds,
+            outcome: r.outcome as Parameters<typeof resolveScrambleOutcome>[0]['outcome'],
+          });
+          if (scramble.sacked) force.sacked = true;
+          if (scramble.qbRun) force.qbRun = true;
+          force.yards = scramble.yards;
+        }
+        res = g.snap({ force } as Parameters<GameSession['snap']>[0]);
+      }
+      committed = true;
+      if (aborted) abortedDowns++;
+      if (cpuOff && res.kind === 'SACK') cpuSacks++;
+      onPlay?.({
+        play: offensePlayId,
+        cpuOff,
+        kind: res.kind,
+        yards: res.yards,
+        firstDown: res.firstDown,
+        touchdown: res.touchdown,
+      });
+    };
+
     for (let step = 0; step < 900; step++) {
       const qb = live.snapshot().actors.find((a) => a.id === live.carrier.id);
       if (isPass && !thrown && qb) {
@@ -161,8 +209,10 @@ export function playHeadlessMatch(
           if (!windowsOpen && passClock >= CPU_PASS_WINDOW_OPEN_S) {
             windowsOpen = true;
             holdMs = 0;
-          } else if (windowsOpen && passClock >= throwBeat) {
-            holdMs = Math.round(passClock * HOLD_MS_PER_SECOND);
+          }
+          // Same hold-time accumulation as cpuDrivePass / humanPassInput.
+          if (windowsOpen) holdMs = Math.round(passClock * HOLD_MS_PER_SECOND);
+          if (windowsOpen && passClock >= throwBeat) {
             const target = cpuOff ? bestReceiver(live) : 'C';
             const receiver = receiverFor(live, target);
             if (qb && receiver) {
@@ -186,52 +236,22 @@ export function playHeadlessMatch(
           }
         }
       }
-      const shortYardage = cpuOff && !isPass && g.down === 1;
+      const shortYardage = cpuOff && !isPass && g.yardsToGo <= 2;
       live.command({
         steerX: cpuOff && !isPass ? 1 : !cpuOff && !isPass ? 1 : 0,
         steerY: 0,
-        dive: shortYardage || (!cpuOff && !isPass && g.down === 1),
+        dive: shortYardage || (!cpuOff && !isPass && g.yardsToGo <= 2),
         turbo: shortYardage || (!cpuOff && !isPass),
         defenderSteerX: 0,
         defenderSteerY: 0,
       });
       const outcome = live.advance();
       if (outcome.kind === 'WHISTLE' || (thrown && landing)) {
-        let res: ReturnType<GameSession['snap']>;
-        if (landing) {
-          res = g.snap(landing);
-        } else {
-          const r = live.result();
-          const force: Record<string, unknown> = {
-            yards: r.finalX,
-            outOfBounds: r.outOfBounds,
-          };
-          if (r.tackler)
-            force.tackleDamage = difficulty === 'easy' ? 5 : difficulty === 'normal' ? 6 : 10;
-          if (isPass) {
-            const scramble = resolveScrambleOutcome({
-              finalX: r.finalX,
-              outOfBounds: r.outOfBounds,
-              outcome: r.outcome as Parameters<typeof resolveScrambleOutcome>[0]['outcome'],
-            });
-            if (scramble.sacked) force.sacked = true;
-            if (scramble.qbRun) force.qbRun = true;
-            force.yards = scramble.yards;
-          }
-          res = g.snap({ force } as Parameters<GameSession['snap']>[0]);
-        }
-        if (cpuOff && res.kind === 'SACK') cpuSacks++;
-        onPlay?.({
-          play: offensePlayId,
-          cpuOff,
-          kind: res.kind,
-          yards: res.yards,
-          firstDown: res.firstDown,
-          touchdown: res.touchdown,
-        });
+        commitDown(false);
         break;
       }
     }
+    if (!committed) commitDown(true);
   }
 
   return {
@@ -241,6 +261,8 @@ export function playHeadlessMatch(
     cpuSacks,
     forfeit: g.endReason === 'FORFEIT_BY_CARNAGE',
     cpuForfeit: g.forfeitLoser === cpu,
+    finalWhistle: g.phase === 'GAME_OVER' && g.endReason !== 'FORFEIT_BY_CARNAGE',
+    abortedDowns,
   };
 }
 
@@ -273,6 +295,8 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
     let sacks = 0;
     let snaps = 0;
     let forfeits = 0;
+    let finalWhistles = 0;
+    let abortedDowns = 0;
     for (const seed of seeds) {
       const r = playHeadlessMatch(seed, difficulty, quarterSeconds);
       cpuPts += r.cpuScore;
@@ -281,6 +305,8 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
       sacks += r.cpuSacks;
       snaps += r.cpuSnaps;
       if (r.forfeit) forfeits++;
+      if (r.finalWhistle) finalWhistles++;
+      abortedDowns += r.abortedDowns;
     }
     out[difficulty] = {
       difficulty,
@@ -290,7 +316,8 @@ export function balanceBatch({ seeds, quarterSeconds = 90 }: BatchArgs): Balance
       cpuScoredGames: scored,
       sackRate: snaps ? round(sacks / snaps) : 0,
       forfeitRate: round(forfeits / seeds.length),
-      finalWhistleRate: round(1 - forfeits / seeds.length),
+      finalWhistleRate: round(finalWhistles / seeds.length),
+      abortedDowns,
       cpuSnaps: snaps,
       cpuSacks: sacks,
     };

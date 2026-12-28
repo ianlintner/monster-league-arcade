@@ -110,7 +110,7 @@ export interface MatchRuntime extends PreSnapRuntime {
   cpuHuddleClock: number;
   /** When the CPU snaps (scene-elapsed wall-clock reference), set at CPU pick time. */
   cpuSnapClock: number;
-  /** CPU pass beat counter: open windows ~0.28 s, throw ~0.55 s after the snap. */
+  /** CPU pass beat counter: open windows ~0.5 s, throw on CPU_THROW_BEAT (~1 s). */
   cpuPassClock: number;
   /** Latched when the CPU QB scrambles past the LOS on a pass play. */
   cpuPassAbandoned?: boolean;
