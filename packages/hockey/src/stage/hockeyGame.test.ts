@@ -162,6 +162,22 @@ describe('the prompts of a hockey match', () => {
     expect(match.heard()).toMatch(/K key: new teams\./);
   });
 
+  it('are said in the hidden text for as long as they work, written on the picture or not', () => {
+    match = startGame();
+    playing({ carrier: 'home-1' })(match);
+    expect(match.heard()).toContain('J key: shoot. K key: pass. L key: turbo.');
+    playing({ carrier: 'away-1' })(match);
+    expect(match.heard()).toContain('K key: switch. L key: check.');
+    // long after the picture has stopped naming them
+    for (let i = 0; i < 40; i++) match.until(() => match.game.match.phase === 'PLAY');
+    playing({ carrier: 'home-1' })(match);
+    expect(match.heard()).toContain('J key: shoot.');
+    match.end();
+    match = startGame({ humans: ['home', 'away'] });
+    playing({ carrier: 'home-1' })(match);
+    expect(match.heard()).toContain('X key: switch. C key: check.');
+  });
+
   it('name the keys of both players when two play, and pads only for the first', () => {
     const both = ['home', 'away'] as const;
     const youHaveIt = playing({ carrier: 'home-1' });

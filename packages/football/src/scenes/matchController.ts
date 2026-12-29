@@ -303,6 +303,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   /** Interactive extra-point choice pending after a human-scored touchdown.
    *  Null on CPU-scored TDs (auto kick) and once the choice has resolved. */
   patChoice?: PatChoice | null;
+  /** The computer's kick after its touchdown is played out before the picture, not just counted. */
+  readonly showsTries?: boolean;
   highlightDefender: number;
 
   runDist: Map<string, number>;

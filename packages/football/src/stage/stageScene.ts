@@ -67,6 +67,8 @@ export class StageScene extends MatchScene implements MatchDesk {
   override audio = new PatientAudio(MatchScene.audioSink);
   /** Seconds until everybody knows how the kick ends that has just begun. */
   private suspense = 0;
+  /** The computer's try for the extra point is kicked before the player's eyes. */
+  readonly showsTries = true;
   /** Less motion: no hit holds the match, neither the stage's hold nor the freeze of a tackle. */
   skipFreeze = false;
 

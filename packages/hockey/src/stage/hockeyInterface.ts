@@ -14,6 +14,7 @@ import {
   drawHints,
   drawNotice,
   periodName,
+  promptWords,
   teamLook,
   type Banner,
   type BarState,
@@ -288,8 +289,9 @@ export class HockeyInterface implements Screen {
     return this.hud.words(ui) || countdown(this.o.desk.match, false);
   }
 
+  /** The menu names its own buttons; on the ice and in a break they are named here. */
   actions(ui: Ui): string {
-    return this.hud.actions(ui);
+    return this.hud.actions(ui) || promptWords(this.prompts, ui.hands);
   }
 
   facts(): string {

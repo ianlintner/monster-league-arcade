@@ -42,6 +42,7 @@ export {
   TeamSelectScreen,
 } from './menus';
 export { drawPlayCall, layoutPlayCall, type PlayCallState, type PlayCard } from './playcall';
+export { promptWords } from './speak';
 export { drawHints, drawKickMeter, drawNotice, hintsHeight, type KickMeter } from './onField';
 export type { Prompt } from './prompt';
 export type { ResultState, StatRow } from './result';

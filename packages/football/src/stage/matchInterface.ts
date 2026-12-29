@@ -9,13 +9,11 @@ import { emptySnapshot, type InputSnapshot } from '@monster-league/shared-core';
 import type { GameScreen, Raised } from '@monster-league/shared-core/stage';
 import {
   MatchHud,
-  ResultScreen,
   anywhere,
   bannerTime,
   periodName,
   type Banner,
   type Hot,
-  type ResultState,
   type Screen,
   type Ui,
 } from '@monster-league/shared-core/ui16';
@@ -28,14 +26,21 @@ import {
   extraPointNews,
   offenseCards,
   playWord,
-  resultOf,
   topNews,
 } from '../broadcast/index';
-import { activeTeamFor } from '../scenes/playerControl';
-import { getOffensePlay, type GameSession, type NastyKind, type PlayResult } from '../sim/index';
+import { activeTeamFor, isCpuControlled } from '../scenes/playerControl';
+import {
+  getOffensePlay,
+  type GameSession,
+  type NastyKind,
+  type PlayResult,
+  type TeamId,
+} from '../sim/index';
+import { Breaks } from './breaks';
+import { Lull } from './lull';
 import type { MatchInterfaceOptions } from './matchDesk';
 import { PlayWords } from './playWords';
-import { BUSY, LAST_CALL, LAST_PLAY, SMALL, TRY_HOLD, paced } from './rhythm';
+import { LAST_CALL, LAST_PLAY, SMALL, TRY_HOLD, paced } from './rhythm';
 import { Scoreboard } from './scoreboard';
 import { SideNews } from './sideNews';
 
@@ -64,12 +69,12 @@ export class MatchInterface implements Screen {
   private ended = 0;
   /** The countdown of the match when we last looked: it only rises when there is something new. */
   private timer = 0;
-  private whistle = 0;
+  private readonly lull = new Lull();
   private later: { at: number; news: Banner } | null = null;
   /** Dirty tricks that have been told. */
   private logged = 0;
-  /** A screen of its own over the whole picture: half time or the final score. */
-  private full: Screen | null = null;
+  /** Half time and the final score. */
+  private readonly breaks: Breaks;
 
   constructor(o: MatchInterfaceOptions) {
     this.o = o;
@@ -77,6 +82,7 @@ export class MatchInterface implements Screen {
     this.board = new Scoreboard(o.desk, o.teams);
     this.side = new SideNews(o.desk, o.teams);
     this.field = new PlayWords(o.desk, o.game);
+    this.breaks = new Breaks(o, this);
     this.hud = new MatchHud({
       bar: () => this.board.bar,
       pauseItems: o.pauseItems,
@@ -96,7 +102,7 @@ export class MatchInterface implements Screen {
 
   /** Nothing of the field can be seen. */
   get covers(): boolean {
-    return this.full !== null;
+    return this.breaks.screen !== null;
   }
 
   get paused(): boolean {
@@ -144,12 +150,13 @@ export class MatchInterface implements Screen {
     this.clock += dt;
     this.side.follow(dt);
     if (desk.mode !== 'BANNER') this.timer = 0;
-    if (desk.gameOver) this.finish();
-    else if (desk.patChoice) this.askForExtra();
+    if (desk.gameOver) this.breaks.finish(this.stats);
+    else if (desk.patChoice) this.askForExtra(desk.patChoice.team);
     else if (desk.mode === 'PICK') this.ask();
     else if (desk.mode === 'BANNER') this.tell();
     else this.lineUp();
     this.board.follow(dt);
+    this.goOn();
     if (this.later && this.clock >= this.later.at) {
       this.hud.announce(this.later.news);
       this.later = null;
@@ -216,9 +223,10 @@ export class MatchInterface implements Screen {
     this.o.desk.callDefense(id);
   }
 
-  private askForExtra(): void {
+  /** The try after a touchdown, if it is somebody's to choose. The computer just kicks. */
+  private askForExtra(team: TeamId): void {
     const { desk } = this.o;
-    if (this.asked) return;
+    if (this.asked || isCpuControlled(desk.controllers, team)) return;
     this.asked = 'extra';
     this.hud.callPlay({
       plays: extraPointCards(),
@@ -246,10 +254,10 @@ export class MatchInterface implements Screen {
   private tell(): void {
     const { desk } = this.o;
     if (desk.bannerTimer > this.timer) {
-      this.whistle = this.clock;
+      this.lull.begin(this.clock);
       if (this.asked) this.hud.clear();
       this.asked = null;
-      if (desk.bannerKind === 'HALFTIME') this.rest();
+      if (desk.bannerKind === 'HALFTIME') this.breaks.halfTime(this.stats);
       else desk.bannerTimer = this.report();
     }
     this.timer = desk.bannerTimer;
@@ -276,7 +284,7 @@ export class MatchInterface implements Screen {
       const news = topNews(result, session, teams, session.nastyLog.slice(this.logged));
       this.logged = session.nastyLog.length;
       const told = news?.kind === 'firstDown';
-      const wait = onWhistle(result, told ? '' : playWord(result), told);
+      const wait = this.lull.kick(onWhistle(result, told ? '' : playWord(result), told));
       this.board.hold(wait);
       const last = session.clock <= 0;
       if (last && news) this.ended = session.quarter;
@@ -287,7 +295,7 @@ export class MatchInterface implements Screen {
     const news = extraPointNews(good, by, session.score, teams);
     if (two) news.words = good ? 'TWO POINTS!' : 'STOPPED!';
     else if (good) news.words = "IT'S GOOD!";
-    const wait = onExtraPoint(two ? 'CONVERSION' : 'KICK', good);
+    const wait = this.lull.kick(onExtraPoint(two ? 'CONVERSION' : 'KICK', good));
     this.board.hold(wait);
     return this.announce({ ...news, hold: TRY_HOLD }, wait);
   }
@@ -296,34 +304,6 @@ export class MatchInterface implements Screen {
     const banner = paced(news);
     this.later = { at: this.clock + wait, news: banner };
     return wait + bannerTime(banner.kind, banner.hold);
-  }
-
-  private rest(): void {
-    const { desk } = this.o;
-    const state = resultOf(desk.session, this.o.teams, this.stats, 'HALF TIME', 'IN FRONT');
-    desk.bannerTimer = Infinity;
-    this.fill({ ...state, prompts: [{ button: 'A', label: 'SECOND HALF' }] }, () => {
-      desk.bannerTimer = 0;
-    });
-  }
-
-  private finish(): void {
-    if (this.full) return;
-    const { desk, teams, onEnd, onNewTeams } = this.o;
-    const state = resultOf(desk.session, teams, this.stats, 'FINAL SCORE', 'WINNER');
-    if (onEnd) this.fill({ ...state, prompts: [{ button: 'A', label: onEnd.label }] }, onEnd.run);
-    else this.fill(state, () => desk.restartMatch(), onNewTeams);
-  }
-
-  /** Half time and the end have the whole picture for themselves. */
-  private fill(state: ResultState, onDone: () => void, onOther?: () => void): void {
-    const back = (): void => {
-      this.full = null;
-      this.o.game.host.show(this);
-      onDone();
-    };
-    this.full = new ResultScreen({ state, onDone: back, onOther });
-    this.o.game.host.show(this.full);
   }
 
   // ------------------------------------------------------------- the picture and the buttons
@@ -344,7 +324,8 @@ export class MatchInterface implements Screen {
     this.field.busy = snap.x !== 0 || snap.y !== 0 || Object.values(snap.buttons).some(Boolean);
     const { A, B, C, START } = snap.pressed;
     if (this.waits && !this.hud.paused && (A || B || C)) {
-      this.skip();
+      this.lull.cut(this.clock);
+      this.goOn();
       return;
     }
     // while the players run only the pause is ours
@@ -357,12 +338,14 @@ export class MatchInterface implements Screen {
     return this.o.desk.mode === 'BANNER' && !this.asked && !this.covers;
   }
 
-  /** Straight on to the next play call. */
-  private skip(): void {
+  /** Straight on to the next play call, if somebody wants to and nothing is left to see. */
+  private goOn(): void {
     const { desk } = this.o;
-    if (this.clock - this.whistle < BUSY) return;
+    if (!this.lull.ends(this.clock)) return;
     this.later = null;
     this.hud.hurry();
+    // the computer's kicker does not stand about either
+    if (desk.patChoice) desk.patChoice.remaining = 0;
     desk.bannerTimer = Math.min(desk.bannerTimer, 0);
     this.timer = desk.bannerTimer;
   }
@@ -379,8 +362,9 @@ export class MatchInterface implements Screen {
     return this.hud.news() || this.side.line;
   }
 
+  /** Cards and the menu name their own buttons; on the field they are named here. */
   actions(ui: Ui): string {
-    return this.hud.actions(ui);
+    return this.hud.actions(ui) || this.field.spoken(ui.hands);
   }
 
   facts(): string {

@@ -10,6 +10,8 @@ export const SMALL = 0.95;
 export const LAST_PLAY = 0.5;
 /** Nothing is skipped by a thumb that is still busy with the play. */
 export const BUSY = 0.3;
+/** A kick that somebody wants to hurry past is still seen for so long once it is down. */
+export const SEEN = 0.35;
 /** Our coach decides for us when so many seconds are left: the other team must not be fined for it. */
 export const LAST_CALL = 3;
 

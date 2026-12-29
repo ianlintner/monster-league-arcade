@@ -11,7 +11,9 @@ import {
   drawKickMeter,
   drawText,
   hintsHeight,
+  promptWords,
   textWidth,
+  type Hands,
   type Prompt,
   type Ui,
 } from '@monster-league/shared-core/ui16';
@@ -32,6 +34,9 @@ const ATTACKING: readonly Prompt[] = [
   { button: 'A', label: 'DIVE' },
   { button: 'C', label: 'HIKE, TURBO' },
 ];
+
+/** The letters over the receivers need no word on the picture; off the picture they do. */
+const worded = (prompt: Prompt): Prompt => ({ ...prompt, label: prompt.label || 'THROW' });
 
 /** A word over the field, as a whole inside the picture and below the score. */
 function write(ui: Ui, { text, x, y, style, large }: Label): void {
@@ -70,7 +75,9 @@ export class PlayWords {
     this.words = free ? this.taught(dt) : [];
     this.rows = pad.on ? 0 : hintsHeight(ui);
     if (pad.on) {
-      const labels = prompts(desk).map(({ button, label }) => [button, label || 'THROW']);
+      const labels = prompts(desk)
+        .map(worded)
+        .map(({ button, label }) => [button, label]);
       pad.labels = Object.fromEntries(labels);
       pad.draw(ui.s);
     }
@@ -79,6 +86,11 @@ export class PlayWords {
     const at = desk.kickLocked ?? meterValue(desk.kickHoldMs / 1000);
     const { sweetBandMin: from, sweetBandMax: to } = KICK_METER;
     drawKickMeter(ui, { at, from, to, locked: desk.kickLocked !== null }, cover.bottom);
+  }
+
+  /** What the buttons do on the field now, for the hidden text: written on the picture or not. */
+  spoken(hands: Hands): string {
+    return promptWords(prompts(this.desk).map(worded), hands);
   }
 
   /** The pad has the same words on its buttons. */

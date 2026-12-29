@@ -70,19 +70,23 @@ function push(dir: Direction, hands: Hands): string {
   return arrows[label] ?? `${label} key`;
 }
 
-/** "A key, D key: move. J key: choose. K key: back." Touch has no directions: you tap there. */
+/**
+ * "A key, D key: move. J key: choose. K key: back." Touch has no directions: you tap there. A prompt
+ * may be for other hands than those of the screen, those of a second player.
+ */
 export function promptWords(prompts: readonly Prompt[], hands: Hands): string {
-  const steer = (dirs: readonly Direction[]): string =>
-    hands.device !== 'pad'
-      ? dirs.map((d) => push(d, hands)).join(', ')
+  const steer = (dirs: readonly Direction[], own: Hands): string =>
+    own.device !== 'pad'
+      ? dirs.map((d) => push(d, own)).join(', ')
       : dirs.length > 2
         ? 'Pad'
         : `Pad ${dirs.join(' or ')}`;
   return prompts
-    .filter((p) => p.button || hands.device !== 'touch')
-    .map((p) => {
-      const how = p.button ? buttonName(p.button, hands) : steer(p.dirs ?? []);
-      return `${how}: ${p.label.toLowerCase()}.`;
+    .flatMap((p) => {
+      const own = p.hands ?? hands;
+      if (!p.button && own.device === 'touch') return [];
+      const how = p.button ? buttonName(p.button, own) : steer(p.dirs ?? [], own);
+      return [`${how}: ${p.label.toLowerCase()}.`];
     })
     .join(' ');
 }
