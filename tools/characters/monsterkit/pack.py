@@ -63,18 +63,16 @@ def png(slots, colours):
     """A PNG with a palette. Slot 0 is clear.
 
     Written by hand because picture libraries guess at filters that only hurt drawings in flat colours: this way the
-    file is a fifth smaller, and Zopfli, which searches longer than they do, takes off another twelfth.
+    file is a fifth smaller, and Zopfli, which searches longer than they do, takes off another twelfth. The sheets
+    only stay under their size limit with both, so there is no quiet second way.
     """
+    from zopfli.zlib import compress  # here, so that looking and filming do without it
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
     h, w = slots.shape
     rows = np.hstack([np.zeros((h, 1), np.uint8), slots.astype(np.uint8)]).tobytes()  # each row starts with "no filter"
-    try:
-        from zopfli.zlib import compress
-    except ImportError:
-        compress = lambda data: zlib.compress(data, 9)
     return b"".join(
         [
             b"\x89PNG\r\n\x1a\n",

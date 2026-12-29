@@ -121,7 +121,7 @@ look, acting, camera, and the code that shapes them. When one of those has chang
 `film`, `repaint` and `pack` name the files and stop, and no sheet is touched.
 
 Colours, materials, marks, the number and the names are added after sampling. Change them and run
-`pack` again, that takes about ten seconds.
+`pack` again, that takes less than a minute.
 
 What a settings file holds:
 
