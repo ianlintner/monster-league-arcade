@@ -185,8 +185,6 @@ export class MatchInterface implements Screen {
     }
     const team = activeTeamFor(desk.controllers, session.possession);
     const attack = team === session.possession;
-    if (desk.controllers[team] === 'P2') game.host.handTo(1);
-    else game.host.handTo(0);
     if (team !== 'home' || desk.controllers.away !== 'CPU')
       this.tricks = new TrickBox(session, team);
     this.asked = attack ? 'attack' : 'defence';

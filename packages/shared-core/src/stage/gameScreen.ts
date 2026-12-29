@@ -3,7 +3,7 @@
  * over the match, up to the final score and the next kick-off. The page around it never changes, so
  * nothing on it can jump, and what lies over the field is shown in the same moment as the field.
  */
-import type { InputManager } from '../input/InputManager';
+import type { InputManager, PlayerIndex } from '../input/InputManager';
 import type { Art } from '../ui16/art';
 import { UiHost, type Backing, type HostOptions, type Screen } from '../ui16/host';
 import { BAR_H } from '../ui16/scorebar';
@@ -137,6 +137,12 @@ export class GameScreen {
     this.screen.present();
     const thumbs = this.host.devices.hands.device === 'touch';
     if (thumbs !== this.thumbs) this.refit();
+  }
+
+  /** Two players take turns on one screen: buttons, stick and badges are this one's from now on. */
+  handTo(player: PlayerIndex): void {
+    this.host.handTo(player);
+    this.pad.handTo(player);
   }
 
   /** The players can be steered now: whoever holds a phone gets stick and buttons for it. */

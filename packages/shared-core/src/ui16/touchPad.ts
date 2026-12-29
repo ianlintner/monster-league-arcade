@@ -95,7 +95,7 @@ export class TouchPad {
   /** What each button does at the moment. One without a word does nothing and stands back. */
   labels: Partial<Record<PadButton, string>> = {};
   private readonly input: InputManager;
-  private readonly player: PlayerIndex;
+  private player: PlayerIndex;
   private grid: Grid;
   private readonly fingers = new Map<number, PadButton | 'stick'>();
   private steering: Steering | null = null;
@@ -126,6 +126,13 @@ export class TouchPad {
     this.letGo();
     this.grid = grid;
     this.plan = layoutPad(grid);
+  }
+
+  /** Two players take turns: from now on the thumbs steer this one. */
+  handTo(player: PlayerIndex): void {
+    if (player === this.player) return;
+    this.letGo();
+    this.player = player;
   }
 
   /** Bring it up for a play, or take it away with everything it holds. */

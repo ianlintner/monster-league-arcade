@@ -174,8 +174,11 @@ export class StageScene extends MatchScene implements MatchDesk {
   protected override sampleInput(dt: number): void {
     super.sampleInput(dt);
     const before = this.ui.takes;
+    // Two players take turns, and what concerns both, like the final score, is the first one's.
     const two = this.controllers.away === 'P2' && !this.ui.covers;
-    this.picture.host.feed(this.inputs[two ? this.session.possession : 'home']);
+    const turn = two ? this.session.possession : 'home';
+    this.picture.handTo(turn === 'away' ? 1 : 0);
+    this.picture.host.feed(this.inputs[turn]);
     // a press that has called a play must not snap the ball as well
     this.asking = before || this.ui.takes;
   }
