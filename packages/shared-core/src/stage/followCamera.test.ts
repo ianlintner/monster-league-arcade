@@ -229,6 +229,20 @@ describe('FollowCamera', () => {
       expect(lifted).toBeGreaterThan(3);
     });
 
+    it('above words that lie over the lower edge, and frames the picture as before', () => {
+      const [free, camera] = [make(), make()];
+      camera.keepAbove(25);
+      expect(camera.jumpTo(still(0, 50))).toEqual(free.jumpTo(still(0, 50)));
+      // somebody who drops far back while the camera looks downfield of him
+      const passer = { u: 0, w: 50 };
+      for (let frame = 0; frame < 120; frame++) {
+        passer.w -= 8 / 60;
+        camera.update(still(0, passer.w + 10), 1 / 60, passer);
+        const { y } = view.project(passer.u, passer.w, camera.camera);
+        expect(y, `frame ${frame}`).toBeLessThanOrEqual(269 - 25 - 8 + 1);
+      }
+    });
+
     it('also right after a cut', () => {
       const camera = make();
       const ball = { u: 20, w: 40 };

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FollowCamera } from '@monster-league/shared-core/stage';
 import { receiverBadges } from './receivers';
 import { startMatch, type PlayedMatch } from './testScene';
 
@@ -138,6 +139,16 @@ describe('a pass on the stage', () => {
     const waiting = stage.players.find((player) => player.id === id)!;
     expect(Math.hypot(last.u - waiting.u, last.w - waiting.w)).toBeLessThan(1.5);
     expect(scene.session.lastResult!.kind).toMatch(/^(PASS_|INTERCEPTION)/);
+  });
+});
+
+describe('the words beside the keys', () => {
+  it('are known to the camera, so that nobody who drops back to throw stands behind them', () => {
+    const kept = vi.spyOn(FollowCamera.prototype, 'keepAbove');
+    match = startMatch();
+    match.choose('QUICK_SLANTS');
+    match.snap();
+    expect(kept.mock.lastCall![0]).toBeGreaterThanOrEqual(20);
   });
 });
 

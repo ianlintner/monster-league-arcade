@@ -10,6 +10,7 @@ import {
   drawHints,
   drawKickMeter,
   drawText,
+  hintsHeight,
   textWidth,
   type Prompt,
   type Ui,
@@ -48,6 +49,8 @@ export class PlayWords {
   private readonly game: GameScreen;
   private readonly lessons = new Lessons();
   private words: readonly Prompt[] = [];
+  /** Rows at the lower edge that the words beside the keys may take. Thumbs have their pad. */
+  rows = 0;
 
   constructor(desk: MatchRuntime, game: GameScreen) {
     this.desk = desk;
@@ -65,6 +68,7 @@ export class PlayWords {
     for (const label of labels) write(ui, label);
     const { pad, cover } = this.game;
     this.words = free ? this.taught(dt) : [];
+    this.rows = pad.on ? 0 : hintsHeight(ui);
     if (pad.on) {
       const labels = prompts(desk).map(({ button, label }) => [button, label || 'THROW']);
       pad.labels = Object.fromEntries(labels);

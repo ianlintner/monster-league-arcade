@@ -267,6 +267,7 @@ export class StageScene extends MatchScene implements MatchDesk {
       return;
     }
     show.stage.follow.raise(ui.raised(show.stage.view.height));
+    show.stage.follow.keepAbove(ui.wordRows);
     show.update(dt, this);
     this.damagePopups = show.popups(this.damagePopups, dt);
     this.casualties = show.casualties(this.casualties, dt);

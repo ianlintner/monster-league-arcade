@@ -167,6 +167,8 @@ export class FollowCamera {
   private readonly line = new Glide();
   private readonly covered = new Glide();
   private raised: Raised | null = null;
+  /** Lines at the bottom that something lies over without the picture being framed around it. */
+  private low = 0;
   private current: GroundCamera = { u: 0, w: 0 };
 
   constructor(
@@ -208,6 +210,14 @@ export class FollowCamera {
   /** Back away until the action rests on a line above what covers the picture; null comes back. */
   raise(raised: Raised | null): void {
     this.raised = raised;
+  }
+
+  /**
+   * Words over the lower edge, like those beside the keys: the picture stays as it is, but the ball
+   * is not let down behind them.
+   */
+  keepAbove(lines: number): void {
+    this.low = lines;
   }
 
   /** Cut to the target without a move. */
@@ -253,7 +263,7 @@ export class FollowCamera {
     const taller = (view.scaleAt(1) - view.scaleAt(0)) * lift;
     const highest = (insets.top + ROOM.above + tall) / (1 - taller);
     if (line < highest) toLine(highest);
-    const lowest = this.lastFreeLine - ROOM.below;
+    const lowest = this.floor;
     if (line > lowest) {
       toLine(lowest);
       this.w.value = Math.max(this.w.value, this.nearLimit(behind));
@@ -272,10 +282,15 @@ export class FollowCamera {
 
   /** The last line that is free, `gap` pixels from the side where a thumb covers the corner. */
   private lineBeside(thumb: Patch | undefined, gap: number): number {
-    const free = this.lastFreeLine - ROOM.below;
+    const free = this.floor;
     if (!thumb) return free;
     const above = this.view.height - 1 - thumb.height - ROOM.below;
     return above + (free - above) * clamp((gap - thumb.width - ROOM.side) / SLOPE, 0, 1);
+  }
+
+  /** The lowest line the ball may be on. */
+  private get floor(): number {
+    return Math.min(this.lastFreeLine, this.view.height - 1 - this.low) - ROOM.below;
   }
 
   /** Take the part of the picture that is free now, without a move. */

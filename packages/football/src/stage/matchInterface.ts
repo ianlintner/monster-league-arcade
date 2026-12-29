@@ -127,6 +127,11 @@ export class MatchInterface implements Screen {
     return { line: top - ABOVE_CARDS, covered: height - top };
   }
 
+  /** Rows at the lower edge that the words beside the keys may take. */
+  get wordRows(): number {
+    return this.field.rows;
+  }
+
   /** Cards are up and a press on one of them counts. */
   get choosing(): boolean {
     return this.hud.choosing;
