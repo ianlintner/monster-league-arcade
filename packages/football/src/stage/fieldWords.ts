@@ -50,6 +50,12 @@ export class FieldWords {
     this.play = text || told ? { text, at: { u: at.u, w: at.w }, age: 0 } : null;
   }
 
+  /** Take everything down: the match starts over. */
+  clear(): void {
+    this.play = null;
+    this.words = [];
+  }
+
   update(dt: number): void {
     if (!this.play) return;
     this.play.age += dt;

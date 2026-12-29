@@ -80,6 +80,12 @@ export class FootballStage {
     this.weather = new FieldWeather(this.stage.particles);
   }
 
+  /** The match starts over: nothing that was written about the old one stays. */
+  forget(): void {
+    this.words.clear();
+    this.labels = [];
+  }
+
   resize(picture: Picture, insets?: PictureInsets): void {
     this.stage.resize(picture, insets);
   }

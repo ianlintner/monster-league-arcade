@@ -27,6 +27,12 @@ export class PatientAudio extends MatchAudio {
     while (this.later.length > 0 && this.later[0]!.left <= 0) super.play(this.later.shift()!.cue);
   }
 
+  /** The match it belongs to is gone: what was still to be said stays unsaid. */
+  drop(): void {
+    this.fresh = [];
+    this.later.length = 0;
+  }
+
   /** Nobody waits any longer. */
   hurry(): void {
     for (const one of this.later) one.left = 0;

@@ -174,6 +174,8 @@ export class MatchInterface implements Screen {
     this.stats = new MatchStats();
     this.asked = this.told = this.later = null;
     this.logged = this.ended = 0;
+    // a wish to get on was about the old match
+    this.lull.begin(this.clock);
     this.board.begin();
     this.side.begin();
     this.hud.reset();

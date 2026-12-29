@@ -51,4 +51,60 @@ describe('a restarted match', () => {
     );
     expect(said).not.toMatch(/touchdown/i);
   });
+
+  /** A field goal is on its way. */
+  function kicking(options: Parameters<typeof startMatch>[0] = {}): void {
+    match = startMatch(options);
+    match.asked();
+    Object.assign(match.scene.session, { down: 4, los: 88, yardsToGo: 5 });
+    match.scene.live = null;
+    match.choose('FIELD_GOAL');
+    match.snap();
+    match.hold('C');
+    match.hold('C', false);
+    match.until(() => match.scene.mode === 'BANNER');
+    for (let i = 0; i < 24; i++) match.frame();
+  }
+
+  it('does not cheer for a kick of the old one', () => {
+    const heard: string[] = [];
+    const write = (id: string): void => void heard.push(id);
+    kicking({ audio: { playBgm: () => {}, playSfx: write, playVoice: write } });
+    restart();
+    match.until(() => match.ui.choosing);
+    expect(heard.join(' ')).not.toMatch(/crowd|whistle|its-good/);
+  });
+
+  it('gives its own kick-off the whole banner, whatever was pressed to get on before', () => {
+    const framesToTheCards = (hurried: boolean): number => {
+      kicking();
+      if (hurried) match.tap('A');
+      restart();
+      let frames = 0;
+      match.until(
+        () => match.ui.choosing,
+        () => frames++,
+      );
+      return frames;
+    };
+    const patient = framesToTheCards(false);
+    match.end();
+    expect(framesToTheCards(true)).toBe(patient);
+  });
+
+  it('writes nothing over the field that belongs to the old one', () => {
+    match = startMatch();
+    match.choose('INSIDE_GORE_RUN');
+    match.snap();
+    match.until(() => match.scene.mode === 'BANNER');
+    match.frame();
+    const { show } = match.scene as unknown as { show: { labels: readonly { text: string }[] } };
+    const written = (): string => show.labels.map(({ text }) => text).join(' ');
+    const old = written();
+    expect(old).not.toBe('');
+    restart();
+    match.frame();
+    match.frame();
+    expect(written()).not.toContain(old);
+  });
 });

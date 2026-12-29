@@ -234,6 +234,15 @@ export class StageScene extends MatchScene implements MatchDesk {
     this.paint(0);
   }
 
+  override restartMatch(): void {
+    super.restartMatch();
+    // the old match has nothing left to say or to write
+    this.audio.drop();
+    this.show.forget();
+    this.suspense = 0;
+    this.eager = false;
+  }
+
   /** The ball is dead. Returns for how many seconds a kick is still in the air. */
   private whistled(result: PlayResult, word: string, told: boolean): number {
     this.suspense = this.show.whistle(result, word, this, told);
