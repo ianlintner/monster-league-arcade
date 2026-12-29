@@ -257,8 +257,6 @@ export function buildHuddleOverlay(opts: {
   if (opts.player) {
     const head = el('div', 'gsn-huddle__player', opts.player);
     head.setAttribute('data-testid', 'huddle-player');
-    head.style.cssText =
-      'position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#fff;font:700 16px monospace;white-space:nowrap;text-shadow:0 1px 2px #000';
     overlay.append(head);
   }
 
