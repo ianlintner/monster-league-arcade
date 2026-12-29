@@ -138,6 +138,24 @@ describe('the picture of a visit', () => {
     expect(fitted).toBe(before);
   });
 
+  it('gives the menus back to the first player, whoever had the match', () => {
+    let pressed = 0;
+    const box = { x: 0, y: 0, w: 60, h: 60 };
+    game.hand(screen(1), () => {});
+    game.handTo(1);
+    game.open({
+      draw: () => [{ id: 'A', seen: box, box }],
+      input: (snap) => void (snap.pressed.A && pressed++),
+    });
+    frame();
+    frame();
+    const thumb = { clientX: 60, clientY: 60, pointerId: 1, button: 0 };
+    game.host.glass.dispatchEvent(Object.assign(new Event('pointerdown'), thumb));
+    frame();
+    frame();
+    expect(pressed).toBe(1);
+  });
+
   it('keeps room for thumbs as soon as there are any, and only then', () => {
     const covers: PictureInsets[] = [];
     game.hand(screen(1), (_, insets) => void covers.push(insets));

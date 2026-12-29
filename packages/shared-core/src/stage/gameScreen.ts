@@ -107,6 +107,8 @@ export class GameScreen {
   open(screen: Screen): void {
     this.match = null;
     this.pad.show(false);
+    // menus are the first player's
+    this.handTo(0);
     this.host.show(screen);
     if (this.loop === 0) this.loop = requestAnimationFrame(this.turn);
   }
