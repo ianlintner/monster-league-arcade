@@ -109,8 +109,7 @@ test('football: the teams chosen since are the ones that go on', async ({ page }
   }).toPass();
   await hands.press('A');
   await expect.poll(() => heard(page)).toMatch(/^Pick your team: Boneyard Reapers/);
-  await hands.press('A');
-  await expect.poll(() => heard(page)).toMatch(/^Pick a rival: Fester Valley Stiffs/);
+  // only two teams have characters: the other one is the rival, and their kit is fetched now
   await hands.press('A');
   await ordinaryLook(page);
   const match = () => page.evaluate(() => (window as FootballWindow).__mlf?.setup());
