@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import sharp from 'sharp';
+import { ballInHand, ballPlace } from './ball-in-hand.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const assets = join(root, 'public', 'assets');
@@ -94,10 +95,9 @@ async function character(name) {
     const count = note.moves[move].ms.length;
     const at = (facing * count + (number % count)) * NUMBERS;
     const row = note.sizes[game.SIZE_STEPS[size]].frames[move].slice(at, at + NUMBERS);
-    const [left, top, width, height, footX, footY, ballX, ballY, ballInFront] = row;
+    const [left, top, width, height, footX, footY] = row;
     const foot = { x: footX, y: footY };
-    const cut = game.cutFrame(numbered[size], left, top, { width, height }, foot);
-    return { cut, ball: { x: ballX, y: ballY, how: ballInFront } };
+    return game.cutFrame(numbered[size], left, top, { width, height }, foot);
   };
   const kit = game.makeKit(note.colours.home.map((rgb) => parseInt(rgb, 16)));
   return { name, note, frame, kit };
@@ -122,7 +122,7 @@ stage.follow.jumpTo({ u: 0, w: LINE - 0.5, vu: 0, vw: 0 });
 /** One body. `facing` counts eighths of a turn from up the screen. */
 function man(name, move, number, facing, u, w, more = {}) {
   const { frame, kit } = cast.get(name);
-  const drawing = (size) => ({ frame: frame(move, facing, number, size).cut, flip: false });
+  const drawing = (size) => ({ frame: frame(move, facing, number, size), flip: false });
   return { name, move, number, facing, u, w, kit, shadow: 'body', drawing, ...more };
 }
 
@@ -143,12 +143,14 @@ function block(one, two, u, w, facing = 0) {
   });
 }
 
-/** The ball in somebody's right hand, where his file has it. */
+/** The ball in somebody's right hand, if his picture does not have it: none or one body to draw. */
 function ballOf({ name, move, number, facing, u, w }) {
-  const { ball } = cast.get(name).frame(move, facing, number, 0);
-  const pixels = stage.actionScale;
-  const lift = (-ball.y - game.gripOf('lying')) / pixels;
-  return game.ballAt({ u: u + ball.x / pixels, w: w - 0.01, lift, how: 'lying' }, 0);
+  const { scale } = stage.view.project(u, w, stage.camera);
+  const sizeStep = game.SIZE_STEPS[game.sizeStepAt(scale / stage.actionScale)];
+  const hand = ballInHand(cast.get(name).note, { move, facing, number, sizeStep });
+  if (!hand) return [];
+  const { onTop, ...place } = ballPlace(hand, { u, w }, scale, game.gripOf('lying'));
+  return [{ ...game.ballAt(place, 0), onTop }];
 }
 
 const passer = man(us.passer, 'stance', 0, 0, -0.6, LINE - 7.6, { ring: game.RINGS.you });
@@ -158,7 +160,7 @@ stage.draw([
   ...block([us.line, 'push', 0], [them.second, 'pushed', 4], 0, LINE, 7),
   ...block([us.line, 'push', 5], [them.line, 'push', 7], 9.4, LINE, 1),
   passer,
-  ballOf(passer),
+  ...ballOf(passer),
   man(us.runner, 'run', 1, 1, 13.4, LINE - 7),
   man(us.runner, 'run', 5, 0, -14.5, LINE + 9.5),
   man(them.runner, 'run', 1, 5, -11, LINE + 12),
