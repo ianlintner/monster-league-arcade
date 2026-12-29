@@ -1,6 +1,7 @@
 /** What the stage reads from a football match. The match scene has all of it. */
 import type { Kit, SpriteBook } from '@monster-league/shared-core/stage';
 import type { LivePlay } from '../field/LivePlay';
+import type { ControllerMap } from '../scenes/playerControl';
 import type { ActorPresentationState } from '../scenes/spriteRenderer';
 import type { TeamId } from '../sim/index';
 import type { BannerKind } from '../ui/hud';
@@ -47,6 +48,8 @@ export interface MatchView {
   } | null;
   /** Somebody chooses between one point and two after a touchdown. */
   readonly patChoice?: object | null;
+  /** Who plays which team; without it the second one is the computer's. */
+  readonly controllers?: ControllerMap;
   readonly looseBall: { readonly x: number; readonly y: number } | null;
   readonly hazardManager: { readonly hazards: readonly HazardSpot[] } | null;
   readonly gasCloud: { readonly x: number; readonly y: number; readonly until: number } | null;

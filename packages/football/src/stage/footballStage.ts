@@ -16,6 +16,7 @@ import {
   type Upright,
   type PropBox,
 } from '@monster-league/shared-core/stage';
+import { CONTROLLERS_1P, isCpuControlled } from '../scenes/playerControl';
 import type { PlayResult, TeamId } from '../sim/index';
 import { Airborne } from './airborne';
 import { ballAt, gripOf, type BallPlace } from './ball';
@@ -90,7 +91,11 @@ export class FootballStage {
     const tries = this.special.follow(
       dt,
       match,
-      () => new ExtraPoint(this.sceneOf(match).offense, this.posts),
+      () => {
+        const { offense } = this.sceneOf(match);
+        const computer = isCpuControlled(match.controllers ?? CONTROLLERS_1P, offense);
+        return new ExtraPoint(offense, this.posts, computer);
+      },
       (cheer, moment) => {
         arena.crowd.roar(cheer);
         if (moment === 'stopped') stage.hit('tackle', { ...this.ball, lift: 2 });

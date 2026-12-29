@@ -14,6 +14,11 @@ export const TRY_LINE = 107;
 const GOAL_LINE = 110;
 /** Yards behind the line where somebody holds the ball for the kicker. */
 const TEE = 6.4;
+/**
+ * Yards the camera looks short of the line. Where cards raise the picture for the choice that is
+ * enough; without them the kicker would wait below its edge.
+ */
+const SHORT = { chosen: 3, shown: 5 };
 /** Seconds of the run-up, and of the run for two points. */
 const RUN_UP = 0.42;
 const RUN = 1.05;
@@ -53,14 +58,17 @@ const between = (from: number, to: number, share: number): number => from + (to 
 export class ExtraPoint {
   readonly offense: TeamId;
   private readonly posts: Posts;
+  private readonly short: number;
   private act: { readonly kind: Try; readonly good: boolean } | null = null;
   /** Seconds since somebody has chosen. */
   private clock = 0;
   private kick: Kick | null = null;
 
-  constructor(offense: TeamId, posts: Posts) {
+  /** `unasked`: the computer's try, which is shown without cards to choose from. */
+  constructor(offense: TeamId, posts: Posts, unasked = false) {
     this.offense = offense;
     this.posts = posts;
+    this.short = unasked ? SHORT.shown : SHORT.chosen;
   }
 
   /** It begins. Returns the seconds until everybody knows how it ends. */
@@ -140,7 +148,7 @@ export class ExtraPoint {
 
   /** Where the camera looks: at the line, then after the ball as far as the goal. */
   target({ u, w }: BallPlace): FollowTarget {
-    const line = TRY_LINE - 3;
+    const line = TRY_LINE - this.short;
     return { u: u * 0.4, w: this.act ? Math.max(line, Math.min(w - 3, 113)) : line, vu: 0, vw: 0 };
   }
 

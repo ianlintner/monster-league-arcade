@@ -55,6 +55,23 @@ describe('FootballStage', () => {
     },
   );
 
+  it.each(Object.entries(WINDOWS))(
+    'has the kicker of a try whole in the picture while he waits %s',
+    (_, window) => {
+      // nobody chooses cards for the computer, so nothing raises the picture
+      const quiet = quietMatch({ los: 40, possession: 'away' });
+      const match = { ...quiet, mode: 'BANNER' as const, patChoice: {} };
+      const { width, height, insets } = roomIn(window);
+      const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
+      show.resize(new Picture(width, height), insets);
+      for (let frame = 0; frame < 90; frame++) show.update(1 / 60, match);
+      const kicker = show.cast.find(({ id }) => id === 'away-RB1')!;
+      const { floor, view, camera } = show.stage;
+      const feet = floor.stand(kicker.u, kicker.w, camera);
+      expect(view.height - feet.y, 'rows under his feet').toBeGreaterThan(2);
+    },
+  );
+
   it('cuts to the new spot when the ball changes hands instead of flying over the field', () => {
     const show = open(quietMatch({ los: 80, possession: 'home' }));
     const before = show.stage.camera.w;
