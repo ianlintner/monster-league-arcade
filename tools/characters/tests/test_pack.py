@@ -108,6 +108,12 @@ class DrawnSmaller(unittest.TestCase):
         self.assertAlmostEqual(moves.ground_per_cycle(small), moves.ground_per_cycle(full) / 2)
 
 
+class Unfinished(unittest.TestCase):
+    def test_a_man_who_does_not_block_needs_no_reach(self):
+        """The ghoul, whom the read-me tells to sample and pack, has none."""
+        self.assertIsNone(pack.blocking(preview.settings("ghoul-runner")))
+
+
 class Description(unittest.TestCase):
     def test_a_line_for_each_name_and_lists_on_one(self):
         note = {"a": ["N", "NE"], "b": {"c": list(range(500)), "d": {}}, "e": None}

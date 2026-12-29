@@ -128,7 +128,12 @@ def meeting(st):
 
 
 def blocking(st):
-    """What the file says about blocks, in pixels at full size, as large as this man is drawn (``fit``)."""
+    """What the file says about blocks, in pixels at full size, as large as this man is drawn (``fit``).
+
+    Nothing for a man who has no ``reach``: he does not block.
+    """
+    if "reach" not in st["body"]:
+        return None
     fit = st.get("fit", 1.0)
     reach, aside = round(st["body"]["reach"] * fit, 1), round(moves_block.ASIDE * fit, 1)
     return {"reach": reach, "aside": aside, "meet": meeting(st)}
@@ -157,7 +162,7 @@ def pack(cid, out=PUBLIC, names=None, sizes=None):
             "home": palette["home"],
             "away": palette["away"],
         },
-        "block": blocking(st),
+        **({"block": block} if (block := blocking(st)) else {}),
         "facings": FACINGS,
         "frame": FRAME,
         "moves": {move: about(move, st) for move in names},
