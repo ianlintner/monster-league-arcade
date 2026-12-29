@@ -169,7 +169,7 @@ export class MatchInterface implements Screen {
     this.logged = this.ended = 0;
     this.board.begin();
     this.side.begin();
-    this.hud.clear();
+    this.hud.reset();
     this.hud.announce({ kind: 'kickoff', team: teams.home, line: place, hold: 0.9 });
   }
 

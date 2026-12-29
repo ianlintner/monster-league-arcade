@@ -469,6 +469,7 @@ export class MatchScene extends Phaser.Scene {
     this.live = null;
     this.liveResult = null;
     this.gameOver = false;
+    this.patChoice = null;
     this.selectedPlayIndex = 0;
     this.bannerText = '';
     this.bannerKind = 'NEUTRAL';

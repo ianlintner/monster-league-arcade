@@ -172,6 +172,12 @@ export class MatchHud implements Screen {
     this.open = null;
   }
 
+  /** A new match: the cards and banners of the last one are gone, those still unseen too. */
+  reset(): void {
+    this.open = this.up = null;
+    this.waiting.length = 0;
+  }
+
   /** Show a banner; more than one queue up. `done` runs when it has left. */
   announce(banner: Banner, done?: () => void): void {
     this.waiting.push({ banner, done });
