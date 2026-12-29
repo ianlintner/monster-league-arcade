@@ -59,6 +59,14 @@ html,
 body {
   margin: 0;
   padding: 0;
+  /* A transformed full-width banner (e.g. the play-result slam) must never
+     widen the document or flash a horizontal scrollbar / phone zoom-out.
+     `clip` removes scrollable overflow without creating a scroll container.
+     This is intentionally global: styles.css is shared by every route, and
+     the primary fix is the banner animation itself (see gsn-banner-slam);
+     this backstop only ensures no other transformed element can widen the
+     document either. */
+  overflow-x: clip;
 }
 
 body.gsn-app {
@@ -1067,10 +1075,13 @@ body.gsn-game-over::after {
 
 .gsn-banner--kinetic {
   font-family: var(--gsn-font-display);
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .gsn-banner--enter {
-  animation: gsn-banner-slam 240ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: gsn-banner-slam 240ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transform-origin: center;
 }
 
 .gsn-banner__head {
@@ -1087,13 +1098,25 @@ body.gsn-game-over::after {
 }
 
 @keyframes gsn-banner-slam {
+  /* Never scale above 1: a scale(1.6) from centre on a full-width / fixed
+     banner grows the scrollable overflow area past the viewport, so the
+     document widens (phone zoom-out, desktop h-scrollbar) for the whole
+     animation. Pop in from just under 1 instead — same slam, no overflow.
+     The timing function must also keep y <= 1: a y2 of 1.2 overshoots to
+     ~1.059 progress, which would push even a 0.92 start above scale 1. */
   from {
-    transform: scale(1.6);
+    transform: scale(0.92);
     opacity: 0;
   }
   to {
     transform: scale(1);
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsn-banner--enter {
+    animation: none;
   }
 }
 
