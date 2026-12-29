@@ -3246,17 +3246,29 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
 }
-/* Desktop (fine pointer): the panel is placed by `fitNastyDrawer` (football.ts)
+/* Desktop (fine pointer): the panel is placed by `positionNastyDrawer` (football.ts)
    into the gap between the scorebug above and the control bar below, so it covers
-   canvas only and never text. With `top: auto` the element offsets set in JS pin
-   it; a CSS height cap remains and the drawer collapses (`hidden`) when the gap
-   is too small to hold even one row. No `body.gsn-match-live` descendant rules:
-   the new look has no page DOM and still needs a valid drawer. */
+   canvas only and never text. The inline `top`/`max-height` set by JS pin it
+   (CSS height cap remains as a fallback). No `body.gsn-match-live` descendant
+   rules: the new look has no page DOM and still needs a valid drawer. */
 @media (min-width: 641px) and (pointer: fine) {
   .gsn-nasty-presnap {
     top: auto;
     bottom: auto;
     max-height: 240px;
+  }
+}
+/* Short desktop windows pin the drawer into a ~100px band (750x260); tighten
+   its chrome so every row fits inside the cap instead of clipping the last. */
+@media (min-width: 641px) and (pointer: fine) and (max-height: 360px) {
+  .gsn-nasty-presnap {
+    padding: 4px 8px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer {
+    gap: 2px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-list {
+    gap: 1px;
   }
 }
 @media (pointer: coarse) {

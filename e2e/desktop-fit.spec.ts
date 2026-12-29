@@ -283,10 +283,65 @@ for (const size of [
     ).toHaveLength(2);
     expect(
       fit.statusEls.filter((s) => s.cls.indexOf('gsn-control-bar__prompt') >= 0),
-      'control prompt is a live status region',
-    ).toHaveLength(1);
+      'visible control prompt is not itself a live region',
+    ).toHaveLength(0);
+    const liveStatus = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid="control-bar-status"]');
+      if (!el) return null;
+      return {
+        role: el.getAttribute('role'),
+        live: el.getAttribute('aria-live'),
+        visuallyHidden: el.classList.contains('gsn-visually-hidden'),
+        text: el.textContent ?? '',
+      };
+    });
+    expect(liveStatus, 'hidden clock-free status region exists').not.toBeNull();
+    expect(liveStatus!.role).toBe('status');
+    expect(liveStatus!.live).toBe('polite');
+    expect(liveStatus!.visuallyHidden).toBe(true);
+    expect(liveStatus!.text, 'announced instruction has no clock').not.toMatch(/\b\d{2}:\d{2}\b/);
+    expect(liveStatus!.text, 'announced instruction names the hike').toContain('[C=L] Hike');
+    // Every drawer row fully inside the drawer's box (no clipped last row).
+    const rowsFit = await page.evaluate(() => {
+      const drawer = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]')!;
+      const db = drawer.getBoundingClientRect();
+      const items = [...drawer.querySelectorAll<HTMLElement>('.gsn-huddle__drawer-item')].map(
+        (el) => {
+          const b = el.getBoundingClientRect();
+          return b.top >= db.top - 1 && b.bottom <= db.bottom + 1;
+        },
+      );
+      return { scrollHeight: drawer.scrollHeight, clientHeight: drawer.clientHeight, items };
+    });
+    expect(rowsFit.scrollHeight, 'drawer content fits its capped box').toBeLessThanOrEqual(
+      rowsFit.clientHeight + 1,
+    );
+    expect(rowsFit.items, 'every drawer row is fully inside the box').toEqual(
+      rowsFit.items.map(() => true),
+    );
     await page.screenshot({
       path: `test-results/desktop-presnap-${size.width}x${size.height}.png`,
     });
   });
 }
+
+test('the live status does not mutate while the instruction is unchanged', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await toPreSnap(page);
+  const mutations = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const el = document.querySelector<HTMLElement>('[data-testid="control-bar-status"]')!;
+        let count = 0;
+        const observer = new MutationObserver(() => {
+          count += 1;
+        });
+        observer.observe(el, { characterData: true, childList: true, subtree: true });
+        window.setTimeout(() => {
+          observer.disconnect();
+          resolve(count);
+        }, 2000);
+      }),
+  );
+  expect(mutations, 'no re-announcement while instruction is unchanged').toBe(0);
+});
