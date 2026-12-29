@@ -1050,6 +1050,19 @@ body.gsn-game-over::after {
   color: var(--gsn-hex-purple);
 }
 
+/* The 2P "whose turn" hint is its own full-width row, in flow. It used to be
+   absolutely positioned at top:8px, which pinned it over the first play card
+   as soon as a frame-anchored (fixed) #huddle became its containing block. */
+.gsn-huddle__player {
+  order: -1;
+  flex: 1 1 100%;
+  text-align: center;
+  color: #fff;
+  font: 700 16px monospace;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+
 /* ── Kinematic broadcast banner ──────────────────────────────────────────── */
 
 .gsn-banner--kinetic {
@@ -3112,10 +3125,13 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   }
 }
 
-/* Mouse/keyboard desktop: no pad to clear, so anchor the huddle just above the
-   pinned prompt (fixed at bottom: 8px, ~32px tall) and cap it to the room above
-   that anchor. An explicit `bottom` is the whole fix — a fixed host that only
-   sets `top` would keep its static offset below the fold. */
+/* Mouse/keyboard desktop: anchor the huddle from the bottom of the frame
+   instead of leaving it in flow below the fold. The bottom offset clears a
+   wrapped pinned prompt (bottom:8px in flow, several lines at narrow widths),
+   and the max-height reserves a 56px band above for the toolbar/scorebug so a
+   tall huddle can never grow into the chrome. An explicit `bottom` is the
+   whole fix — a fixed host that only sets `top` would keep its static offset
+   below the fold. */
 @media (min-width: 641px) and (pointer: fine) {
   #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     position: fixed;
@@ -3125,13 +3141,48 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     z-index: 900;
     box-sizing: border-box;
     width: min(720px, calc(100vw - 16px));
-    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100dvh - 56px - env(safe-area-inset-bottom, 0px));
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 128px - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     margin: 0;
     padding: 4px;
     pointer-events: auto;
+  }
+  /* In a short desktop window (750x260) the band between the toolbar/scorebug
+     (~72px) and the prompt (~56px) is all the room there is: pin both edges
+     and compact the huddle into a single row so nothing escapes it. */
+  @media (max-height: 360px) {
+    #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+      top: 72px;
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+      max-height: none;
+    }
+    #huddle > .gsn-huddle {
+      gap: 4px;
+      padding: 4px 6px;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+    }
+    #huddle .gsn-huddle__player {
+      font-size: 12px;
+      padding: 2px 0;
+    }
+    #huddle .gsn-huddle__cards {
+      flex-direction: row;
+      gap: 4px;
+      align-items: flex-start;
+    }
+    #huddle .gsn-huddle__card {
+      padding: 2px 6px;
+      gap: 4px;
+      align-self: flex-start;
+    }
+    #huddle .gsn-huddle__drawer {
+      max-height: 56px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
   }
 }
 

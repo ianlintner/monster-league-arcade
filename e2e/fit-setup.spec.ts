@@ -546,12 +546,39 @@ test.describe('desktop mouse/keyboard frames', () => {
       const fit = await page.evaluate(() => {
         const host = document.querySelector<HTMLElement>('#huddle')!;
         const box = host.getBoundingClientRect();
+        const visible = (sel: string) => {
+          const el = document.querySelector<HTMLElement>(sel);
+          if (!el || el.getBoundingClientRect().height === 0) return null;
+          const b = el.getBoundingClientRect();
+          return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+        };
         const cards = [...document.querySelectorAll<HTMLElement>('#huddle .gsn-huddle__card')]
           .filter((el) => el.getBoundingClientRect().height > 0)
           .map((el) => {
             const b = el.getBoundingClientRect();
             return { top: b.top, bottom: b.bottom };
           });
+        // The 2P hint must be its own row: it may not overlap any card,
+        // formation, or drawer row (the old absolute-positioned hint did).
+        const hint = visible('[data-testid="huddle-player"]');
+        const overlaps = hint
+          ? [
+              ...document.querySelectorAll<HTMLElement>(
+                '#huddle .gsn-huddle__card, #huddle .gsn-huddle__formations, #huddle .gsn-huddle__drawer',
+              ),
+            ]
+              .filter((el) => el.getBoundingClientRect().height > 0)
+              .filter((el) => {
+                const b = el.getBoundingClientRect();
+                return (
+                  b.top < hint.bottom &&
+                  b.bottom > hint.top &&
+                  b.left < hint.right &&
+                  b.right > hint.left
+                );
+              })
+              .map((el) => el.className)
+          : [];
         return {
           scrollY,
           position: getComputedStyle(host).position,
@@ -561,8 +588,28 @@ test.describe('desktop mouse/keyboard frames', () => {
           clientHeight: host.clientHeight,
           height: document.documentElement.clientHeight,
           cards,
+          hint,
+          overlaps,
+          prompt: visible('.gsn-control-bar__prompt'),
+          toolbar: visible('.gsn-toolbar'),
         };
       });
+      expect(
+        fit.overlaps,
+        `2P hint must not overlap huddle contents at ${size.width}x${size.height}`,
+      ).toEqual([]);
+      if (fit.prompt) {
+        expect(
+          fit.bottom,
+          `huddle clears the pinned prompt at ${size.width}x${size.height}`,
+        ).toBeLessThanOrEqual(fit.prompt.top + 1);
+      }
+      if (fit.toolbar) {
+        expect(
+          fit.top,
+          `huddle clears the toolbar at ${size.width}x${size.height}`,
+        ).toBeGreaterThanOrEqual(fit.toolbar.bottom - 1);
+      }
       expect(fit.scrollY, `no page scroll needed at ${size.width}x${size.height}`).toBe(0);
       expect(
         fit.position,
@@ -598,6 +645,49 @@ test.describe('desktop mouse/keyboard frames', () => {
       await page.keyboard.press('KeyJ');
       await expect.poll(() => mode(page)).toBe('PRE_SNAP');
       await expect(page.getByTestId('huddle')).toBeHidden();
+    });
+  }
+});
+
+test.describe('desktop 2P huddle hint', () => {
+  test.use({ hasTouch: false });
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+  ]) {
+    test(`2P P1 hint does not cover play cards at ${size.width}x${size.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await page.goto('/football/?home=ghouls&away=reapers&quarter=10&players=2');
+      await expect(page.getByTestId('controls-close')).toBeVisible();
+      await page.getByTestId('controls-close').click();
+      await expect.poll(() => mode(page)).toBe('PICK');
+      await expect(page.getByTestId('huddle-player')).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const hint = document.querySelector<HTMLElement>('[data-testid="huddle-player"]')!;
+        const h = hint.getBoundingClientRect();
+        const overlaps = [
+          ...document.querySelectorAll<HTMLElement>(
+            '#huddle .gsn-huddle__card, #huddle .gsn-huddle__formations, #huddle .gsn-huddle__drawer',
+          ),
+        ]
+          .filter((el) => el.getBoundingClientRect().height > 0)
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            return b.top < h.bottom && b.bottom > h.top && b.left < h.right && b.right > h.left;
+          })
+          .map((el) => el.className);
+        // The hint must be hit-testable as itself, not covered by a card.
+        const centre = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+        return { scrollY, overlaps, hitIsHint: centre === hint || hint.contains(centre) };
+      });
+      expect(fit.scrollY).toBe(0);
+      expect(fit.overlaps, `hint overlaps huddle contents at ${size.width}x${size.height}`).toEqual(
+        [],
+      );
+      expect(fit.hitIsHint, `hint is not covered at ${size.width}x${size.height}`).toBe(true);
     });
   }
 });
