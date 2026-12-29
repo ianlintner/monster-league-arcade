@@ -20,9 +20,12 @@ test.beforeEach(async ({ page }) => {
 const mode = (page: Page): Promise<string> =>
   page.evaluate(() => (window as unknown as { __mlf: { mode: string } }).__mlf.mode);
 
-async function expectInViewport(page: Page, testId: string): Promise<void> {
-  const box = await page.getByTestId(testId).boundingBox();
-  expect(box, `${testId} has a box`).not.toBeNull();
+async function expectInViewport(page: Page, idOrSelector: string): Promise<void> {
+  const locator = idOrSelector.startsWith('.')
+    ? page.locator(idOrSelector)
+    : page.getByTestId(idOrSelector);
+  const box = await locator.boundingBox();
+  expect(box, `${idOrSelector} has a box`).not.toBeNull();
   const vp = page.viewportSize()!;
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -54,7 +57,7 @@ test('first run shows the controls card; any key dismisses it; reload remembers'
 
   await page.reload();
   await expect(page.locator('#game canvas')).toBeVisible();
-  await expect(page.getByTestId('onboard-prompt')).toBeVisible();
+  await expect(page.locator('.gsn-control-bar__prompt')).toBeVisible();
   await expect(page.getByTestId('controls-card')).toHaveCount(0);
 
   // `?` (Shift+/) and H reopen it.
@@ -76,20 +79,20 @@ test('prompt stays inside the 1280x720 viewport in PICK, PRE_SNAP and LIVE', asy
   await expect(page.getByTestId('controls-card')).toBeHidden();
   await expect.poll(() => mode(page)).toBe('PICK');
 
-  const prompt = page.getByTestId('onboard-prompt');
-  await expectInViewport(page, 'onboard-prompt');
+  const prompt = page.locator('.gsn-control-bar__prompt');
+  await expectInViewport(page, '.gsn-control-bar__prompt');
   await expect(prompt).toContainText('Call the play');
   await capture(page, 'ml-pq4-pick-prompt.png');
 
   await tap(page, P1.A);
   await expect.poll(() => mode(page)).toBe('PRE_SNAP');
-  await expectInViewport(page, 'onboard-prompt');
+  await expectInViewport(page, '.gsn-control-bar__prompt');
   await expect(prompt).toContainText('[C=L] Hike');
   await expect(prompt).toContainText('[A=J] Audible');
 
   await tap(page, P1.C);
   await expect.poll(() => mode(page)).toBe('LIVE');
-  await expectInViewport(page, 'onboard-prompt');
+  await expectInViewport(page, '.gsn-control-bar__prompt');
   await expect(prompt).toContainText('WASD run');
   await page.keyboard.down(P1.right);
   await page.waitForTimeout(300);
@@ -106,7 +109,6 @@ test('control-bar and prompt text list no input the scene does not handle', asyn
   const states: { label: string; text: string }[] = [];
   const grab = async (label: string): Promise<void> => {
     states.push({ label, text: await page.locator('.gsn-control-bar__prompt').innerText() });
-    states.push({ label, text: await page.getByTestId('onboard-prompt').innerText() });
   };
   await grab('PICK');
   await tap(page, P1.A);

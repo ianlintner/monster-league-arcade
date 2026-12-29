@@ -23,7 +23,9 @@ const frame = (page: Page) =>
       screen: innerHeight,
       scorebug: box('#scorebug'),
       field: box('#game canvas'),
-      prompt: box('[data-testid="onboard-prompt"]'),
+      // The in-flow control bar is the single prompt on desktop (the pinned
+      // onboard strip is hidden there); it carries the down-and-distance line.
+      prompt: box('.gsn-control-bar__prompt'),
       banner: box('#banner > .gsn-banner--kinetic'),
       smallText: [...document.querySelectorAll<HTMLElement>('#scorebug *')]
         .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
@@ -158,7 +160,7 @@ for (const { touch, ...size } of [
     }) => {
       await page.goto('/football/?home=ghouls&away=reapers');
       await expect.poll(() => mode(page)).toBe('PICK');
-      await expect(page.getByTestId('onboard-prompt')).toBeAttached();
+      await expect(page.getByTestId('control-bar')).toBeAttached();
       await page.waitForTimeout(200); // the prompt strip has been measured
       await page.evaluate(() => {
         const sizes = new Set<string>();
@@ -179,6 +181,66 @@ for (const { touch, ...size } of [
         ...(window as unknown as { __fieldSizes: Set<string> }).__fieldSizes,
       ]);
       expect(sizes, 'the field did not pump between plays').toHaveLength(1);
+    });
+  });
+}
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+]) {
+  test(`pre-snap Dirty Tricks panel covers no text and controls appear once at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await toPreSnap(page);
+    const fit = await page.evaluate(() => {
+      const box = (sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || el.getBoundingClientRect().height === 0) return null;
+        const b = el.getBoundingClientRect();
+        return {
+          top: b.top,
+          bottom: b.bottom,
+          left: b.left,
+          right: b.right,
+          text: el.textContent ?? '',
+        };
+      };
+      const drawer = box('[data-testid="nasty-presnap-drawer"]');
+      const overlapArea = (a: typeof drawer, b: ReturnType<typeof box>) =>
+        !a || !b
+          ? -1
+          : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+            Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const prompt = box('.gsn-control-bar__prompt');
+      const scorebug = box('#scorebug');
+      return {
+        drawer,
+        prompt,
+        scorebug,
+        onboard: box('.gsn-onboard-prompt'),
+        promptOverlap: overlapArea(drawer, prompt),
+        scorebugOverlap: overlapArea(drawer, scorebug),
+      };
+    });
+    expect(fit.drawer, 'dirty-tricks drawer visible in PRE_SNAP').not.toBeNull();
+    expect(fit.drawer!.bottom, 'drawer inside frame').toBeLessThanOrEqual(size.height);
+    expect(fit.drawer!.top, 'drawer inside frame').toBeGreaterThanOrEqual(0);
+    expect(fit.prompt, 'control-bar prompt visible').not.toBeNull();
+    expect(fit.promptOverlap, 'drawer covers the down-and-distance line').toBe(0);
+    expect(fit.scorebugOverlap, 'drawer covers the scorebug').toBe(0);
+    expect(fit.onboard, 'pinned prompt must not duplicate the control bar').toBeNull();
+    expect(fit.prompt!.text, 'whole down-and-distance line readable').toContain(
+      'DOWN 1 · 10 TO GO',
+    );
+    expect(
+      fit.prompt!.text.split('DOWN 1 · 10 TO GO'),
+      'down-and-distance stated once',
+    ).toHaveLength(2);
+    await page.screenshot({
+      path: `test-results/desktop-presnap-${size.width}x${size.height}.png`,
     });
   });
 }

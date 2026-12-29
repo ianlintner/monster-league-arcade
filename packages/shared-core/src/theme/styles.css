@@ -2137,6 +2137,13 @@ body.gsn-touch-ready .gsn-nasty-presnap {
    of chrome, so the whole field, the play result and the pinned prompt share the screen.
    `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
 @media (min-width: 641px) and (pointer: fine) {
+  /* One prompt only on desktop too: the pinned onboard strip duplicates the
+     in-flow control bar (same line, two copies at the bottom). The control bar
+     is the copy kept — it sits in flow under the field, and `keepFieldOnScreen`
+     reserves the footer for it. */
+  body.gsn-match-live .gsn-onboard-prompt {
+    display: none;
+  }
   body.gsn-match-live .gsn-scorebug__meta,
   body.gsn-match-live .gsn-scorebug__playclock,
   body.gsn-match-live .gsn-scorebug__los,
@@ -3227,6 +3234,25 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
 .gsn-nasty-presnap {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
+}
+/* Desktop (fine pointer): the in-flow control bar sits ~55–99px above the
+   bottom edge (banner + footer reserve), so the default `bottom: 48px` panel
+   covered the start of its down-and-distance line. Lift it clear of the whole
+   footer reserve; it then only ever covers canvas, never text. In a short
+   desktop window there is no footer-sized gap, so hang it from just below the
+   scorebug instead and cap it to the band above the control bar. */
+@media (min-width: 641px) and (pointer: fine) {
+  body.gsn-match-live .gsn-nasty-presnap {
+    bottom: 112px;
+    max-height: calc(100dvh - 120px);
+  }
+  @media (max-height: 360px) {
+    body.gsn-match-live .gsn-nasty-presnap {
+      top: 88px;
+      bottom: auto;
+      max-height: calc(100dvh - 88px - 56px);
+    }
+  }
 }
 @media (pointer: coarse) {
   .gsn-nasty-presnap {
