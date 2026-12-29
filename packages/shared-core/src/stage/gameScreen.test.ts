@@ -103,6 +103,41 @@ describe('the picture of a visit', () => {
     expect(pixels[0]).toBe(2);
   });
 
+  /** The window changes, in a way that leaves the picture as many game pixels as before. */
+  function change(width: number, height: number, ratio: number): void {
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width, height }) as DOMRect;
+    vi.stubGlobal('devicePixelRatio', ratio);
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  it.each([
+    ['is twice as large', 2732, 1536, 1, 6],
+    ['shows twice as many pixels', 683, 384, 2, 1.5],
+  ])('knows where a thumb is after the window %s', (_, width, height, ratio, css) => {
+    game.hand(screen(1), () => {});
+    window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+    game.paint(() => {}, true);
+    game.steerable(true);
+    const size = (): string => `${game.screen.picture.width}x${game.screen.picture.height}`;
+    expect([size(), game.host.grid.css]).toEqual(['456x256', 3]);
+    change(width, height, ratio);
+    expect(size(), 'the same picture').toBe('456x256');
+    expect(game.host.grid.css, 'menus and cards').toBe(css);
+    // a thumb on the button where it is drawn now
+    const { x, y } = game.pad.plan.buttons.C;
+    const thumb = { clientX: x * css, clientY: y * css, pointerId: 1, button: 0 };
+    game.pad.pane.dispatchEvent(Object.assign(new Event('pointerdown'), thumb));
+    expect(input.poll(0).buttons.C, 'stick and buttons').toBe(true);
+  });
+
+  it('leaves the thumbs alone when a window changes by a hair', () => {
+    let fitted = 0;
+    game.hand(screen(1), () => void fitted++);
+    const before = fitted;
+    change(1367, 768, 1);
+    expect(fitted).toBe(before);
+  });
+
   it('keeps room for thumbs as soon as there are any, and only then', () => {
     const covers: PictureInsets[] = [];
     game.hand(screen(1), (_, insets) => void covers.push(insets));

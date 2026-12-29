@@ -186,10 +186,11 @@ export class GameScreen {
   private behind(): Backing {
     const { canvas, grid, picture } = this.screen;
     const { width: w, height: h, scale: zoom, dpr } = grid;
-    if (this.backing?.surface.data !== picture.pixels || this.backing.grid.zoom !== zoom) {
+    const [css, held] = [zoom / dpr, this.backing];
+    if (held?.surface.data !== picture.pixels || held.grid.zoom !== zoom || held.grid.css !== css) {
       const surface = new Surface(w, h, picture.pixels);
-      this.backing = { canvas, surface, grid: { w, h, zoom, css: zoom / dpr } };
+      this.backing = { canvas, surface, grid: { w, h, zoom, css } };
     }
-    return this.backing;
+    return this.backing!;
   }
 }

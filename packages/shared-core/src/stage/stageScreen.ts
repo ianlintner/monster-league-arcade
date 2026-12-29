@@ -118,18 +118,20 @@ export class StageScreen {
     canvas.style.width = `${width / ratio}px`;
     canvas.style.height = `${height / ratio}px`;
     this.context.imageSmoothingEnabled = false;
+    const before = this.grid;
     const grid = fitDevicePixels(width, height, ratio);
-    const same = this.grid?.width === grid.width && this.grid.height === grid.height;
     this.grid = grid;
-    if (same) {
+    if (before?.width === grid.width && before.height === grid.height) {
       this.present();
-      return;
+      // Whoever maps fingers to the picture has to hear of a game pixel with another size.
+      if (before.scale === grid.scale && before.dpr === grid.dpr) return;
+    } else {
+      this.small.canvas.width = grid.width;
+      this.small.canvas.height = grid.height;
+      this.picture = new Picture(grid.width, grid.height);
+      const bytes = new Uint8ClampedArray(this.picture.pixels.buffer);
+      this.image = new ImageData(bytes, grid.width, grid.height);
     }
-    this.small.canvas.width = grid.width;
-    this.small.canvas.height = grid.height;
-    this.picture = new Picture(grid.width, grid.height);
-    const bytes = new Uint8ClampedArray(this.picture.pixels.buffer);
-    this.image = new ImageData(bytes, grid.width, grid.height);
     this.onFit(this.picture, grid);
   };
 }
