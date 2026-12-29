@@ -20,14 +20,14 @@ PASS = 5.0  # how far to his own right each man carries his face, from the middl
 BEND = 8.0  # how far the neck may bend for that. From the front and from behind it stays above the shoulders.
 NEAR = -3.0  # where the pads stop before the line
 HOLD = (  # where the right and the left hand grip the other man, and which way that elbow points: out, under the pads
-    ((12.0, 2.0, 41.5), (0.9, -0.4, -1.6)),
-    ((17.0, 2.0, 36.5), (0.7, -0.4, -1.9)),
+    ((11.2, 2.0, 41.5), (0.9, -0.4, -1.6)),
+    ((16.2, 2.0, 36.5), (0.7, -0.4, -1.9)),
 )
 # The nearer man is drawn over the other one. Seen from behind he therefore keeps one fist at the outer edge of his own
 # pads, where it shows, and the hands of the man behind him go round the outside of them. One arm of the nearer man is
 # up, the other one tucked in, and who wins has the other one up than who loses, so no two blocks look alike.
 SUNK = 1.0  # how far the skull of the nearer man sinks between his pads, so that the other face is free above it
-SHOWN = {"up": (15.8, 4.0, 40.0), "tucked": (15.6, 3.0, 32.5), "round": (15.6, 3.0, 40.5), "under": (15.6, 2.0, 36.5)}
+SHOWN = {"up": (15.0, 4.0, 40.0), "tucked": (14.8, 3.0, 32.5), "round": (14.8, 3.0, 40.5), "under": (14.8, 2.0, 36.5)}
 WIDE = 0.70  # how far to the side each foot stands, in leg lengths
 PUSH_FOOT = [  # right foot over one cycle of short, hard steps: forward, height, toe lift, heel lift
     (0.16, 0.0, 0, 0),

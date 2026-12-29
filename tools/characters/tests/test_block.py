@@ -96,7 +96,8 @@ class Locked(unittest.TestCase):
             theirs = self.across(two.face(), one.reach + two.reach, aside(one.fit, two.fit))
             turn = view.rz(-view.HEADINGS[facing])
             right, up, _ = view.basis("N", one.st["camera"]) @ turn @ (theirs - one.face())
-            self.assertGreater(np.hypot(right, up), 10, f"{name}: the faces lie on each other")
+            clear = 10 * (one.fit + two.fit) / 2  # heads are as much smaller as their owners are drawn
+            self.assertGreater(np.hypot(right, up), clear, f"{name}: the faces lie on each other")
 
     def test_the_files_say_how_far_apart_they_stand(self):
         for cid in (*REAPERS, *STIFFS):
