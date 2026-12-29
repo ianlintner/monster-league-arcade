@@ -4,7 +4,7 @@
   "team": "Fester Valley Stiffs",
   "role": "defender",
   "height": 61,
-  "fit": 1.0,
+  "fit": 0.935,
   "number": "54",
   "camera": {
     "tilt": 25,
@@ -417,12 +417,14 @@
     "list": [
       "stance",
       "run",
+      "carry",
       "line",
       "explode",
       "engage",
       "push",
       "pushed",
       "pancake",
+      "catch",
       "dive",
       "fall",
       "trip",

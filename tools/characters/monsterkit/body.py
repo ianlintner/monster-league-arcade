@@ -23,8 +23,12 @@ def merge(base, extra):
 
 
 def scaled_look(settings, size):
-    """The look for one sprite size. Small sizes thicken thin parts or drop detail; a ball shrinks less than a man."""
-    return merge({**settings["look"], "ball": size**-0.6}, settings.get("sizes", {}).get(f"{size:g}"))
+    """The look for one sprite size. Small sizes thicken thin parts or drop detail; a ball shrinks less than a man.
+
+    A man drawn smaller than he is built (``fit``) holds the same ball as everybody else.
+    """
+    ball = size**-0.6 / settings.get("fit", 1.0)
+    return merge({**settings["look"], "ball": ball}, settings.get("sizes", {}).get(f"{size:g}"))
 
 
 def build(look):

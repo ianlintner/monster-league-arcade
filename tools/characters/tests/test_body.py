@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from monsterkit import moves, parts_limbs, preview, resolve, view  # noqa: E402
+from monsterkit import body, moves, parts_limbs, preview, resolve, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
 CAST = ("skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender")
@@ -65,6 +65,15 @@ class Cloth(unittest.TestCase):
         )
 
 
+class Football(unittest.TestCase):
+    def test_it_is_the_same_ball_in_the_hand_of_a_man_drawn_smaller(self):
+        """The game throws one ball, whoever had it: ``fit`` shrinks the man and not the football."""
+        st = preview.settings("skeleton-qb")
+        for size in view.SIZES:
+            full, small = (body.scaled_look({**st, "fit": fit}, size)["ball"] * size * fit for fit in (1.0, 0.8))
+            self.assertAlmostEqual(small, full, msg=f"at {size:g}")
+
+
 class Clips(unittest.TestCase):
     def test_strides_have_eight_frames_and_nothing_is_longer_than_twelve(self):
         for cid in CAST:
@@ -82,13 +91,13 @@ class Clips(unittest.TestCase):
             "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
             "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
             "lineman": {"line", "explode", "engage", "push", "pushed", "pancake"},
-            "defender": {"line", "explode", "engage", "push", "pushed", "pancake"},
+            "defender": {"line", "explode", "engage", "push", "pushed", "pancake", "catch"},
         }
         for cid in CAST:
             st = preview.settings(cid)
             has = set(moves.names(st))
-            heavy = st["role"] in ("lineman", "defender")  # they leave the ball to others
-            self.assertLessEqual(everyone - ({"carry"} if heavy else set()), has, cid)
+            without = {"carry"} if st["role"] == "lineman" else set()  # he leaves the ball to others
+            self.assertLessEqual(everyone - without, has, cid)
             self.assertLessEqual(jobs[st["role"]], has, cid)
 
     def test_a_run_with_the_ball_keeps_the_legs_of_the_run(self):

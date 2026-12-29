@@ -4,7 +4,7 @@
   "team": "Boneyard Reapers",
   "role": "defender",
   "height": 70,
-  "fit": 0.92,
+  "fit": 0.81,
   "number": "90",
   "camera": {
     "tilt": 25,
@@ -291,12 +291,14 @@
     "list": [
       "stance",
       "run",
+      "carry",
       "line",
       "explode",
       "engage",
       "push",
       "pushed",
       "pancake",
+      "catch",
       "dive",
       "fall",
       "trip",
@@ -305,7 +307,15 @@
       "pushup",
       "celebrate"
     ],
-    "tempo": 1.0
+    "tempo": 1.0,
+    "carry": {
+      "show": {
+        "side": {
+          "swing": 8,
+          "elbow": -30
+        }
+      }
+    }
   },
   "palette": [
     ["ink", "000024"],

@@ -27,7 +27,7 @@ The scarf and the mohawk belong to the two runners alone. They are the stars.
 | `stance`, `run`, `celebrate`   | all             | loops                                                                        |
 | `throw`                        | passer, runners | `release`                                                                    |
 | `give`, `take`                 | passer, runners | the two sides of a hand-off: `give`, `take`                                  |
-| `carry`                        | passer, runners | the run with the ball tucked away, frame for frame the same legs             |
+| `carry`                        | all but lineman | the run with the ball tucked away, frame for frame the same legs             |
 | `catch`, `catchover`           | who catches     | standing with a jump, and over the shoulder at full speed: `catch`           |
 | `stiffarm`, `breaktackle`      | ball carriers   | a hand in the other man's face (`contact`); hit, whirl, gone (`hit`, `free`) |
 | `line`, `explode`              | the heavy ones  | three-point stance, a hand on the grass, and out of it into the block (`go`) |
@@ -125,15 +125,15 @@ Colours, materials, marks, the number and the names are added after sampling. Ch
 
 What a settings file holds:
 
-| Block       | What it decides                                                                   |
-| ----------- | --------------------------------------------------------------------------------- |
-| `body`      | Bone lengths and joints, in pixels at full size                                   |
-| `look`      | Shapes: head and helmet, trunk, pads, arms, hands, hips, legs, boots              |
-| `moves`     | Acting: stance, stride, lean, arm swing, tempo; `carry.show` shifts the ball arm  |
-| `palette`   | 15 colours: name, home, and away where it differs                                 |
-| `materials` | Which colours a material uses, dark to light, and where one tone turns to another |
-| `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                      |
-| `fit`       | Draws the whole man smaller or larger; block and stride in the file follow        |
+| Block       | What it decides                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `body`      | Bone lengths and joints, in pixels at full size                                             |
+| `look`      | Shapes: head and helmet, trunk, pads, arms, hands, hips, legs, boots                        |
+| `moves`     | Acting: stance, stride, lean, arm swing, tempo; `carry.show` shifts the ball arm everywhere |
+| `palette`   | 15 colours: name, home, and away where it differs                                           |
+| `materials` | Which colours a material uses, dark to light, and where one tone turns to another           |
+| `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                                |
+| `fit`       | Draws the man smaller or larger; block and stride follow, the ball does not                 |
 
 ## What the game gets
 
