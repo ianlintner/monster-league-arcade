@@ -20,8 +20,8 @@ export const wantsNewLook = (search: string): boolean =>
   !failed && new URLSearchParams(search).get('look') === 'new';
 
 export interface StageMatch {
-  /** Fetch the code and the pictures. */
-  readonly load: () => Promise<StartOnStage>;
+  /** Fetch the code and the pictures. `fail` is for a picture that is needed later and does not come. */
+  readonly load: (fail: (error: unknown) => void) => Promise<StartOnStage>;
   /** Start the same match in the ordinary look. */
   readonly instead: () => void;
 }
@@ -44,26 +44,27 @@ export function showOnStage(match: StageMatch): () => void {
     undo.push(page.close);
     return page;
   };
-  const open = async (): Promise<void> => {
-    const [page, start] = await Promise.all([openPage(), match.load()]);
-    // Left or given up on in the meantime. Even a start that is stopped at once would do harm: it
-    // takes the controls from the match that runs by now.
-    if (left || !page) return;
-    undo.push(start(page));
-    page.ready();
-  };
-  const tooLate = new Promise<never>((_, giveUp) => {
-    const error = new Error(`nothing after ${PATIENCE_SECONDS} seconds`);
-    setTimeout(() => giveUp(error), PATIENCE_SECONDS * 1000);
-  });
-  Promise.race([open(), tooLate]).catch((error: unknown) => {
+  const giveUp = (error: unknown): void => {
     failed = true;
     if (left) return;
     console.warn('The new look could not be loaded:', error);
     leave();
     tellWhy();
     match.instead();
+  };
+  const open = async (): Promise<void> => {
+    const [page, start] = await Promise.all([openPage(), match.load(giveUp)]);
+    // Left or given up on in the meantime. Even a start that is stopped at once would do harm: it
+    // takes the controls from the match that runs by now.
+    if (left || !page) return;
+    undo.push(start(page));
+    page.ready();
+  };
+  const tooLate = new Promise<never>((_, reject) => {
+    const error = new Error(`nothing after ${PATIENCE_SECONDS} seconds`);
+    setTimeout(() => reject(error), PATIENCE_SECONDS * 1000);
   });
+  Promise.race([open(), tooLate]).catch(giveUp);
   return leave;
 }
 

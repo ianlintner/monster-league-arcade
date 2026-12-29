@@ -5,11 +5,15 @@ import { noArt, openWindow, type TestWindow } from '../../../shared-core/src/sta
 import { DEFAULT_SETUP } from '../scenes/matchSetup';
 import type { StageScene } from './stageScene';
 import { anyProp, blockTeam } from './testMatch';
+import { loadTeams, type FootballArt } from './loadArt';
 import { Game } from './testPhaser';
 import { Visit, firstSetup, type VisitOptions } from './visit';
 
 vi.mock('phaser', () => import('./testPhaser'));
-vi.mock('./loadArt', () => ({ loadFootballArt: () => Promise.resolve(matchArt()) }));
+vi.mock('./loadArt', () => ({
+  loadFootballArt: () => Promise.resolve(matchArt()),
+  loadTeams: vi.fn(() => Promise.resolve(matchArt().teams)),
+}));
 
 const matchArt = () => ({
   props: anyProp(),
@@ -162,6 +166,27 @@ describe('a visit', () => {
     await frames(20);
     expect(Game.running).toBeNull();
     expect(heard()).toMatch(/Reapers|Stiffs/);
+  });
+
+  it('gives up when the teams it shows next cannot be fetched', async () => {
+    vi.mocked(loadTeams).mockImplementationOnce(() => Promise.reject(new Error('HTTP 503')));
+    const fail = vi.fn();
+    open({ fail });
+    await play();
+    expect(fail).toHaveBeenCalledWith(new Error('HTTP 503'));
+    expect(Game.running).toBeNull();
+  });
+
+  it('starts no match after it has ended, however late the teams arrive', async () => {
+    let arrive!: (teams: FootballArt['teams']) => void;
+    vi.mocked(loadTeams).mockImplementationOnce(() => new Promise((done) => (arrive = done)));
+    open();
+    await play();
+    expect(Game.running).toBeNull();
+    visit.end();
+    arrive(matchArt().teams);
+    await frames(10);
+    expect(Game.running).toBeNull();
   });
 
   it('takes its picture and its keys away when it ends', async () => {

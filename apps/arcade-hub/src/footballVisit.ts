@@ -16,10 +16,11 @@ export interface FootballVisit {
 export function startVisit(visit: FootballVisit, instead: () => void): () => void {
   const { audio } = visit;
   return showOnStage({
-    load: async () => {
+    load: async (fail) => {
       const { loadFootballStage } = await import('@monster-league/football/stage');
       return loadFootballStage({
         ...visit,
+        fail,
         production: import.meta.env.PROD,
         sound: { on: () => !audio.getSettings().muted, turn: () => void audio.toggleMute() },
       });

@@ -19,7 +19,7 @@ import type { AudioSink } from '../scenes/matchAudio';
 import { prepareMatch, type MatchOptions } from '../scenes/matchBoot';
 import { isFactionId, type MatchSetup } from '../scenes/matchSetup';
 import { OFFERED } from './casting';
-import { loadFootballArt, type FootballArt } from './loadArt';
+import { loadFootballArt, loadTeams, type FootballArt } from './loadArt';
 import { StageScene, type Ways } from './stageScene';
 
 export interface VisitOptions extends MatchOptions {
@@ -27,10 +27,23 @@ export interface VisitOptions extends MatchOptions {
   /** Begin at the title. Otherwise the match of `setup` starts at once, as a link to it promises. */
   readonly title: boolean;
   readonly sound?: Ways['sound'];
+  /** A picture that is needed later did not arrive: this visit cannot go on. */
+  readonly fail?: (error: unknown) => void;
 }
 
 /** Every picture of the interface together is smaller than one of the characters. */
 const ALL_ART: readonly string[] = [...new Set([...TITLE_ART, ...MENU_ART, ...HUD_ART])];
+
+/** Nobody waits longer than this for the pictures of his next match. */
+const PATIENCE_SECONDS = 30;
+
+function inTime<T>(pictures: Promise<T>): Promise<T> {
+  const tooLate = new Promise<never>((_, giveUp) => {
+    const error = new Error(`nothing after ${PATIENCE_SECONDS} seconds`);
+    setTimeout(() => giveUp(error), PATIENCE_SECONDS * 1000);
+  });
+  return Promise.race([pictures, tooLate]);
+}
 
 /** The field is a graveyard in every match until the other places are built. */
 const PLACE = 'cursed-graveyard';
@@ -128,11 +141,18 @@ export class Visit {
   private matchUp(home: FactionId, away: FactionId): void {
     this.setup = { ...this.setup, home, away };
     safeStorage.setItem(LAST_TEAMS, `${home} ${away}`);
-    // the kits change sides with the teams; the pictures themselves are here already
-    const ready = loadFootballArt(this.setup);
+    // the kits change sides with the teams; the ball and the fences are here already
+    const { props } = this.art.match;
+    const ready = inTime(loadTeams(this.setup)).then((teams) => ({ props, teams }));
     let gone = false;
+    ready.catch((error: unknown) => {
+      if (!gone && !this.ended) this.options.fail?.(error);
+    });
     const onDone = (): void => {
-      void ready.then((match) => gone || this.kickOff(this.setup, match));
+      void ready.then(
+        (match) => gone || this.ended || this.kickOff(this.setup, match),
+        () => {},
+      );
     };
     const onBack = (): void => {
       gone = true;
