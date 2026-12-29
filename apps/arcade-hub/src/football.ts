@@ -332,6 +332,43 @@ let bannerRoom = RESULT_BANNER_PX;
 function fitField(): void {
   applyIntegerScale();
   keepFieldOnScreen();
+  positionNastyDrawer();
+}
+
+/**
+ * Desktop (fine pointer, not a hybrid that took a real touch): pin the pre-snap
+ * Dirty Tricks panel into the gap between the scorebug above and the control bar
+ * below. CSS alone cannot know where either sits, and fixed `bottom`/`top` values
+ * covered text at narrow or short sizes. Inline offsets are cleared off-desktop so
+ * the coarse/touch rules own the panel there. Guarded against re-entrancy by only
+ * writing changed values.
+ */
+function positionNastyDrawer(): void {
+  const drawer = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]');
+  if (!drawer) return;
+  const desktop =
+    !document.body.classList.contains('gsn-touch-ready') &&
+    window.matchMedia('(min-width: 641px) and (pointer: fine)').matches;
+  if (!desktop || drawer.hidden || drawer.getBoundingClientRect().height === 0) {
+    if (drawer.style.top || drawer.style.maxHeight) {
+      drawer.style.top = '';
+      drawer.style.bottom = '';
+      drawer.style.maxHeight = '';
+    }
+    return;
+  }
+  const scorebug = document.getElementById('scorebug')?.getBoundingClientRect();
+  const controlBar = document
+    .querySelector<HTMLElement>('.gsn-control-bar')
+    ?.getBoundingClientRect();
+  if (!scorebug || !controlBar) return;
+  const top = Math.round(scorebug.bottom + 8);
+  // Cap to both the control bar and the viewport: at very short heights the
+  // page scrolls and the bar sits below the fold, but the panel must stay in it.
+  const maxHeight = `${Math.max(0, Math.min(Math.round(controlBar.top - top - 8), window.innerHeight - top - 8))}px`;
+  if (drawer.style.top !== `${top}px`) drawer.style.top = `${top}px`;
+  if (drawer.style.bottom !== 'auto') drawer.style.bottom = 'auto';
+  if (drawer.style.maxHeight !== maxHeight) drawer.style.maxHeight = maxHeight;
 }
 
 /** A new window size wraps the text differently: measure the footer from scratch. */
@@ -352,6 +389,10 @@ function watchLiveHud(): () => void {
     const row = document.getElementById(id);
     if (row) rows.observe(row);
   }
+  const controlBar = document.querySelector('.gsn-control-bar');
+  if (controlBar) rows.observe(controlBar);
+  const drawer = document.querySelector('[data-testid="nasty-presnap-drawer"]');
+  if (drawer) rows.observe(drawer);
   let prompt: Element | null = null;
   const findPrompt = (): void => {
     const current = document.querySelector('.gsn-onboard-prompt');
@@ -371,9 +412,12 @@ function watchLiveHud(): () => void {
 
 /** Room the desktop layout keeps free under the bezel for the result and the prompt. */
 function desktopFooterReserve(): number {
-  const prompt = document.querySelector<HTMLElement>('.gsn-onboard-prompt');
-  if (prompt && prompt.offsetHeight > 0) {
-    promptRoom = Math.max(promptRoom, window.innerHeight - prompt.getBoundingClientRect().top);
+  // The pinned onboard strip is display:none on desktop, so its height is always
+  // 0 there; measure the surviving in-flow control bar instead (it wraps taller
+  // on narrow windows, and the field must shrink to keep it in view).
+  const controlBar = document.querySelector<HTMLElement>('.gsn-control-bar');
+  if (controlBar && controlBar.offsetHeight > 0) {
+    promptRoom = Math.max(promptRoom, controlBar.offsetHeight);
   }
   const banner = document.querySelector<HTMLElement>('#banner > .gsn-banner--kinetic');
   if (banner) bannerRoom = Math.max(bannerRoom, banner.offsetHeight);

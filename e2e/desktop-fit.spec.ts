@@ -189,6 +189,10 @@ for (const size of [
   { width: 1280, height: 720 },
   { width: 1366, height: 768 },
   { width: 1920, height: 1080 },
+  { width: 641, height: 720 },
+  { width: 750, height: 360 },
+  { width: 750, height: 361 },
+  { width: 750, height: 260 },
 ]) {
   test(`pre-snap Dirty Tricks panel covers no text and controls appear once at ${size.width}x${size.height}`, async ({
     page,
@@ -196,41 +200,79 @@ for (const size of [
     await page.setViewportSize(size);
     await toPreSnap(page);
     const fit = await page.evaluate(() => {
+      const rect = (el: HTMLElement) => {
+        const b = el.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      };
+      const visible = (el: HTMLElement) =>
+        el.getBoundingClientRect().height > 0 &&
+        getComputedStyle(el).visibility !== 'hidden' &&
+        !el.closest('.gsn-visually-hidden') &&
+        !el.closest('[hidden]');
       const box = (sel: string) => {
         const el = document.querySelector<HTMLElement>(sel);
-        if (!el || el.getBoundingClientRect().height === 0) return null;
-        const b = el.getBoundingClientRect();
+        if (!el || !visible(el)) return null;
         return {
-          top: b.top,
-          bottom: b.bottom,
-          left: b.left,
-          right: b.right,
+          ...rect(el),
           text: el.textContent ?? '',
+          inner: el.innerText ?? '',
         };
       };
-      const drawer = box('[data-testid="nasty-presnap-drawer"]');
-      const overlapArea = (a: typeof drawer, b: ReturnType<typeof box>) =>
+      const overlapArea = (
+        a: { top: number; bottom: number; left: number; right: number } | null,
+        b: { top: number; bottom: number; left: number; right: number } | null,
+      ) =>
         !a || !b
-          ? -1
+          ? 0
           : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
             Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const drawerEl = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]');
+      const drawer = drawerEl && visible(drawerEl) ? rect(drawerEl) : null;
+
+      // Every visible text line: smallest elements carrying non-empty text, real box.
+      const textEls = [...document.querySelectorAll<HTMLElement>('body *')].filter((el) => {
+        if (drawerEl && el.closest('[data-testid="nasty-presnap-drawer"]')) return false;
+        if (!visible(el)) return false;
+        const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
+        if (!hasText) return false;
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0;
+      });
+      const textLines = textEls.map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        cls: el.className || '',
+        text: (el.innerText ?? el.textContent ?? '').trim(),
+        ...rect(el),
+      }));
+      const covered = drawer
+        ? textLines
+            .filter((t) => overlapArea(drawer, t) > 0)
+            .map((t) => `${t.tag}.${t.cls}: ${t.text}`)
+        : [];
+
       const prompt = box('.gsn-control-bar__prompt');
       const scorebug = box('#scorebug');
+      const statusEls = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="status"], [aria-live="polite"], [aria-live="assertive"]',
+        ),
+      ]
+        .filter((el) => visible(el))
+        .map((el) => ({ cls: el.className || '', text: (el.textContent ?? '').trim() }));
       return {
         drawer,
         prompt,
         scorebug,
         onboard: box('.gsn-onboard-prompt'),
-        promptOverlap: overlapArea(drawer, prompt),
-        scorebugOverlap: overlapArea(drawer, scorebug),
+        covered,
+        statusEls,
       };
     });
     expect(fit.drawer, 'dirty-tricks drawer visible in PRE_SNAP').not.toBeNull();
     expect(fit.drawer!.bottom, 'drawer inside frame').toBeLessThanOrEqual(size.height);
     expect(fit.drawer!.top, 'drawer inside frame').toBeGreaterThanOrEqual(0);
+    expect(fit.covered, 'drawer covers no visible text line').toEqual([]);
     expect(fit.prompt, 'control-bar prompt visible').not.toBeNull();
-    expect(fit.promptOverlap, 'drawer covers the down-and-distance line').toBe(0);
-    expect(fit.scorebugOverlap, 'drawer covers the scorebug').toBe(0);
     expect(fit.onboard, 'pinned prompt must not duplicate the control bar').toBeNull();
     expect(fit.prompt!.text, 'whole down-and-distance line readable').toContain(
       'DOWN 1 · 10 TO GO',
@@ -239,6 +281,10 @@ for (const size of [
       fit.prompt!.text.split('DOWN 1 · 10 TO GO'),
       'down-and-distance stated once',
     ).toHaveLength(2);
+    expect(
+      fit.statusEls.filter((s) => s.cls.indexOf('gsn-control-bar__prompt') >= 0),
+      'control prompt is a live status region',
+    ).toHaveLength(1);
     await page.screenshot({
       path: `test-results/desktop-presnap-${size.width}x${size.height}.png`,
     });

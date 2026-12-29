@@ -1709,6 +1709,9 @@ article[data-status='preview'] .gsn-cabinet__badge {
   font-size: 11px;
   color: var(--gsn-aged-parchment);
   pointer-events: none;
+  /* The border+padding count against any cap (JS sets max-height in px), so the
+     box never exceeds the band it was pinned into. */
+  box-sizing: border-box;
 }
 
 .gsn-nasty-presnap .gsn-huddle__drawer {
@@ -2137,12 +2140,20 @@ body.gsn-touch-ready .gsn-nasty-presnap {
    of chrome, so the whole field, the play result and the pinned prompt share the screen.
    `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
 @media (min-width: 641px) and (pointer: fine) {
-  /* One prompt only on desktop too: the pinned onboard strip duplicates the
-     in-flow control bar (same line, two copies at the bottom). The control bar
-     is the copy kept — it sits in flow under the field, and `keepFieldOnScreen`
-     reserves the footer for it. */
+  /* The in-flow control bar is the copy kept on desktop and it carries
+     `role="status"` (football/index.html), so hiding the pinned strip keeps
+     live announcements. Only a same-text duplicate is dropped. */
   body.gsn-match-live .gsn-onboard-prompt {
     display: none;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    padding: 0 8px;
+    box-sizing: border-box;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: calc(100vw - 16px);
   }
   body.gsn-match-live .gsn-scorebug__meta,
   body.gsn-match-live .gsn-scorebug__playclock,
@@ -3235,23 +3246,17 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
 }
-/* Desktop (fine pointer): the in-flow control bar sits ~55–99px above the
-   bottom edge (banner + footer reserve), so the default `bottom: 48px` panel
-   covered the start of its down-and-distance line. Lift it clear of the whole
-   footer reserve; it then only ever covers canvas, never text. In a short
-   desktop window there is no footer-sized gap, so hang it from just below the
-   scorebug instead and cap it to the band above the control bar. */
+/* Desktop (fine pointer): the panel is placed by `fitNastyDrawer` (football.ts)
+   into the gap between the scorebug above and the control bar below, so it covers
+   canvas only and never text. With `top: auto` the element offsets set in JS pin
+   it; a CSS height cap remains and the drawer collapses (`hidden`) when the gap
+   is too small to hold even one row. No `body.gsn-match-live` descendant rules:
+   the new look has no page DOM and still needs a valid drawer. */
 @media (min-width: 641px) and (pointer: fine) {
-  body.gsn-match-live .gsn-nasty-presnap {
-    bottom: 112px;
-    max-height: calc(100dvh - 120px);
-  }
-  @media (max-height: 360px) {
-    body.gsn-match-live .gsn-nasty-presnap {
-      top: 88px;
-      bottom: auto;
-      max-height: calc(100dvh - 88px - 56px);
-    }
+  .gsn-nasty-presnap {
+    top: auto;
+    bottom: auto;
+    max-height: 240px;
   }
 }
 @media (pointer: coarse) {
