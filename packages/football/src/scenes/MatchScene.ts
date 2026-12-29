@@ -726,10 +726,10 @@ export class MatchScene extends Phaser.Scene {
     this.huddleFingerprint = hudState.huddleFingerprint;
     this.readyText?.setText(readyText);
     this.onboarding?.setPrompt(promptLine);
-    this.updateDom(controlLine);
+    this.updateDom(controlLine, promptLine);
   }
 
-  private updateDom(line: string): void {
+  private updateDom(line: string, promptLine?: string): void {
     const hudState = {
       session: this.session,
       mode: this.mode,
@@ -751,7 +751,14 @@ export class MatchScene extends Phaser.Scene {
     syncHuddle(document, hudState); // mutates hudState.huddleFingerprint in place
     this.huddleFingerprint = hudState.huddleFingerprint;
     const prompt = document.querySelector('.gsn-control-bar__prompt');
-    if (prompt) prompt.textContent = line;
+    if (prompt && prompt.textContent !== line) prompt.textContent = line;
+    // Announce only the clock-free instruction, and only when it changes —
+    // writing the clock-carrying `line` here (or rewriting identical text)
+    // would queue a fresh announcement every frame / every clock tick.
+    if (promptLine !== undefined) {
+      const status = document.querySelector('[data-testid="control-bar-status"]');
+      if (status && status.textContent !== promptLine) status.textContent = promptLine;
+    }
     clearBannerIfNotActive(document, this.mode);
   }
 

@@ -104,8 +104,12 @@ export function composeReadyLine(s: HudState): ReadyLine {
   const down = `DOWN ${s.session.down} · ${formatYards(s.session.yardsToGo)} TO GO`;
 
   const prompt = composePrompt(s, down);
-  const line = `${down}  ${clock}\n${prompt}`;
-  return { readyText: line, controlLine: line, promptLine: prompt };
+  // The header line above already carries the down-and-distance, so drop the
+  // trailing ` · DOWN …` some prompts append: the line used to read
+  // "DOWN 1 · 10 TO GO … Pre-Snap: … · DOWN 1 · 10 TO GO".
+  const instruction = prompt.endsWith(` · ${down}`) ? prompt.slice(0, -(down.length + 3)) : prompt;
+  const line = `${down}  ${clock}\n${instruction}`;
+  return { readyText: line, controlLine: line, promptLine: instruction };
 }
 
 /** What A/B/C really call on this down: 4th down swaps in the punt and field goal. */

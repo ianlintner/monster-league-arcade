@@ -1709,6 +1709,9 @@ article[data-status='preview'] .gsn-cabinet__badge {
   font-size: 11px;
   color: var(--gsn-aged-parchment);
   pointer-events: none;
+  /* The border+padding count against any cap (JS sets max-height in px), so the
+     box never exceeds the band it was pinned into. */
+  box-sizing: border-box;
 }
 
 .gsn-nasty-presnap .gsn-huddle__drawer {
@@ -2137,6 +2140,21 @@ body.gsn-touch-ready .gsn-nasty-presnap {
    of chrome, so the whole field, the play result and the pinned prompt share the screen.
    `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
 @media (min-width: 641px) and (pointer: fine) {
+  /* The in-flow control bar is the copy kept on desktop and it carries
+     `role="status"` (football/index.html), so hiding the pinned strip keeps
+     live announcements. Only a same-text duplicate is dropped. */
+  body.gsn-match-live .gsn-onboard-prompt {
+    display: none;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    padding: 0 8px;
+    box-sizing: border-box;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: calc(100vw - 16px);
+  }
   body.gsn-match-live .gsn-scorebug__meta,
   body.gsn-match-live .gsn-scorebug__playclock,
   body.gsn-match-live .gsn-scorebug__los,
@@ -3227,6 +3245,31 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
 .gsn-nasty-presnap {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
+}
+/* Desktop (fine pointer): the panel is placed by `positionNastyDrawer` (football.ts)
+   into the gap between the scorebug above and the control bar below, so it covers
+   canvas only and never text. The inline `top`/`max-height` set by JS pin it
+   (CSS height cap remains as a fallback). No `body.gsn-match-live` descendant
+   rules: the new look has no page DOM and still needs a valid drawer. */
+@media (min-width: 641px) and (pointer: fine) {
+  .gsn-nasty-presnap {
+    top: auto;
+    bottom: auto;
+    max-height: 240px;
+  }
+}
+/* Short desktop windows pin the drawer into a ~100px band (750x260); tighten
+   its chrome so every row fits inside the cap instead of clipping the last. */
+@media (min-width: 641px) and (pointer: fine) and (max-height: 360px) {
+  .gsn-nasty-presnap {
+    padding: 4px 8px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer {
+    gap: 2px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-list {
+    gap: 1px;
+  }
 }
 @media (pointer: coarse) {
   .gsn-nasty-presnap {

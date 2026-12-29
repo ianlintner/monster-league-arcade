@@ -81,6 +81,15 @@ describe('composeReadyLine', () => {
     expect(composeReadyLine(hudState(0.4)).readyText).toContain('DOWN 4 · INCHES TO GO');
   });
 
+  it('states the down-and-distance once, in the header line only', () => {
+    const s = hudState(10);
+    s.mode = 'PRE_SNAP';
+    const line = composeReadyLine(s);
+    expect(line.controlLine.split('DOWN 4 · 10 TO GO')).toHaveLength(2);
+    expect(line.promptLine).toContain('[C=L] Hike');
+    expect(line.promptLine).not.toContain('DOWN');
+  });
+
   it('names P2 and arrow/ZXC binds when the away team has the ball in 2P', () => {
     const s = hudState(10);
     s.session = { ...s.session, possession: 'away' } as unknown as GameSession;

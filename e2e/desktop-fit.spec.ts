@@ -23,7 +23,9 @@ const frame = (page: Page) =>
       screen: innerHeight,
       scorebug: box('#scorebug'),
       field: box('#game canvas'),
-      prompt: box('[data-testid="onboard-prompt"]'),
+      // The in-flow control bar is the single prompt on desktop (the pinned
+      // onboard strip is hidden there); it carries the down-and-distance line.
+      prompt: box('.gsn-control-bar__prompt'),
       banner: box('#banner > .gsn-banner--kinetic'),
       smallText: [...document.querySelectorAll<HTMLElement>('#scorebug *')]
         .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
@@ -158,7 +160,7 @@ for (const { touch, ...size } of [
     }) => {
       await page.goto('/football/?home=ghouls&away=reapers');
       await expect.poll(() => mode(page)).toBe('PICK');
-      await expect(page.getByTestId('onboard-prompt')).toBeAttached();
+      await expect(page.getByTestId('control-bar')).toBeAttached();
       await page.waitForTimeout(200); // the prompt strip has been measured
       await page.evaluate(() => {
         const sizes = new Set<string>();
@@ -182,3 +184,164 @@ for (const { touch, ...size } of [
     });
   });
 }
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+  { width: 641, height: 720 },
+  { width: 750, height: 360 },
+  { width: 750, height: 361 },
+  { width: 750, height: 260 },
+]) {
+  test(`pre-snap Dirty Tricks panel covers no text and controls appear once at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await toPreSnap(page);
+    const fit = await page.evaluate(() => {
+      const rect = (el: HTMLElement) => {
+        const b = el.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      };
+      const visible = (el: HTMLElement) =>
+        el.getBoundingClientRect().height > 0 &&
+        getComputedStyle(el).visibility !== 'hidden' &&
+        !el.closest('.gsn-visually-hidden') &&
+        !el.closest('[hidden]');
+      const box = (sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || !visible(el)) return null;
+        return {
+          ...rect(el),
+          text: el.textContent ?? '',
+          inner: el.innerText ?? '',
+        };
+      };
+      const overlapArea = (
+        a: { top: number; bottom: number; left: number; right: number } | null,
+        b: { top: number; bottom: number; left: number; right: number } | null,
+      ) =>
+        !a || !b
+          ? 0
+          : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+            Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const drawerEl = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]');
+      const drawer = drawerEl && visible(drawerEl) ? rect(drawerEl) : null;
+
+      // Every visible text line: smallest elements carrying non-empty text, real box.
+      const textEls = [...document.querySelectorAll<HTMLElement>('body *')].filter((el) => {
+        if (drawerEl && el.closest('[data-testid="nasty-presnap-drawer"]')) return false;
+        if (!visible(el)) return false;
+        const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
+        if (!hasText) return false;
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0;
+      });
+      const textLines = textEls.map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        cls: el.className || '',
+        text: (el.innerText ?? el.textContent ?? '').trim(),
+        ...rect(el),
+      }));
+      const covered = drawer
+        ? textLines
+            .filter((t) => overlapArea(drawer, t) > 0)
+            .map((t) => `${t.tag}.${t.cls}: ${t.text}`)
+        : [];
+
+      const prompt = box('.gsn-control-bar__prompt');
+      const scorebug = box('#scorebug');
+      const statusEls = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="status"], [aria-live="polite"], [aria-live="assertive"]',
+        ),
+      ]
+        .filter((el) => visible(el))
+        .map((el) => ({ cls: el.className || '', text: (el.textContent ?? '').trim() }));
+      return {
+        drawer,
+        prompt,
+        scorebug,
+        onboard: box('.gsn-onboard-prompt'),
+        covered,
+        statusEls,
+      };
+    });
+    expect(fit.drawer, 'dirty-tricks drawer visible in PRE_SNAP').not.toBeNull();
+    expect(fit.drawer!.bottom, 'drawer inside frame').toBeLessThanOrEqual(size.height);
+    expect(fit.drawer!.top, 'drawer inside frame').toBeGreaterThanOrEqual(0);
+    expect(fit.covered, 'drawer covers no visible text line').toEqual([]);
+    expect(fit.prompt, 'control-bar prompt visible').not.toBeNull();
+    expect(fit.onboard, 'pinned prompt must not duplicate the control bar').toBeNull();
+    expect(fit.prompt!.text, 'whole down-and-distance line readable').toContain(
+      'DOWN 1 · 10 TO GO',
+    );
+    expect(
+      fit.prompt!.text.split('DOWN 1 · 10 TO GO'),
+      'down-and-distance stated once',
+    ).toHaveLength(2);
+    expect(
+      fit.statusEls.filter((s) => s.cls.indexOf('gsn-control-bar__prompt') >= 0),
+      'visible control prompt is not itself a live region',
+    ).toHaveLength(0);
+    const liveStatus = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid="control-bar-status"]');
+      if (!el) return null;
+      return {
+        role: el.getAttribute('role'),
+        live: el.getAttribute('aria-live'),
+        visuallyHidden: el.classList.contains('gsn-visually-hidden'),
+        text: el.textContent ?? '',
+      };
+    });
+    expect(liveStatus, 'hidden clock-free status region exists').not.toBeNull();
+    expect(liveStatus!.role).toBe('status');
+    expect(liveStatus!.live).toBe('polite');
+    expect(liveStatus!.visuallyHidden).toBe(true);
+    expect(liveStatus!.text, 'announced instruction has no clock').not.toMatch(/\b\d{2}:\d{2}\b/);
+    expect(liveStatus!.text, 'announced instruction names the hike').toContain('[C=L] Hike');
+    // Every drawer row fully inside the drawer's box (no clipped last row).
+    const rowsFit = await page.evaluate(() => {
+      const drawer = document.querySelector<HTMLElement>('[data-testid="nasty-presnap-drawer"]')!;
+      const db = drawer.getBoundingClientRect();
+      const items = [...drawer.querySelectorAll<HTMLElement>('.gsn-huddle__drawer-item')].map(
+        (el) => {
+          const b = el.getBoundingClientRect();
+          return b.top >= db.top - 1 && b.bottom <= db.bottom + 1;
+        },
+      );
+      return { scrollHeight: drawer.scrollHeight, clientHeight: drawer.clientHeight, items };
+    });
+    expect(rowsFit.scrollHeight, 'drawer content fits its capped box').toBeLessThanOrEqual(
+      rowsFit.clientHeight + 1,
+    );
+    expect(rowsFit.items, 'every drawer row is fully inside the box').toEqual(
+      rowsFit.items.map(() => true),
+    );
+    await page.screenshot({
+      path: `test-results/desktop-presnap-${size.width}x${size.height}.png`,
+    });
+  });
+}
+
+test('the live status does not mutate while the instruction is unchanged', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await toPreSnap(page);
+  const mutations = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const el = document.querySelector<HTMLElement>('[data-testid="control-bar-status"]')!;
+        let count = 0;
+        const observer = new MutationObserver(() => {
+          count += 1;
+        });
+        observer.observe(el, { characterData: true, childList: true, subtree: true });
+        window.setTimeout(() => {
+          observer.disconnect();
+          resolve(count);
+        }, 2000);
+      }),
+  );
+  expect(mutations, 'no re-announcement while instruction is unchanged').toBe(0);
+});
