@@ -15,7 +15,7 @@ colours each. One settings file per monster, no drawing by hand.
 | `skeleton-runner`   | Skip Femur      | Boneyard Reapers     | 31     | light  | a long torn scarf, a sprinter's crouch    |
 | `skeleton-defender` | Coffin Kowalski | Boneyard Reapers     | 90     | heavy  | spikes on the helmet, horns on the pads   |
 | `zombie-lineman`    | Lurch McSlab    | Fester Valley Stiffs | 66     | heavy  | the widest of all, no neck, one torn pad  |
-| `zombie-runner`     | Rotgut Riley    | Fester Valley Stiffs | 28     | light  | a tall mohawk, low and wide, on his knees |
+| `zombie-runner`     | Rotgut Riley    | Fester Valley Stiffs | 28     | light  | a tall mohawk, deep wide crouch, arms low |
 | `zombie-defender`   | Hatchet Hoskins | Fester Valley Stiffs | 54     | normal | a hatchet stuck in his helmet, long arms  |
 
 The scarf and the mohawk belong to the two runners alone. They are the stars.
@@ -129,7 +129,7 @@ What a settings file holds:
 | ----------- | --------------------------------------------------------------------------------- |
 | `body`      | Bone lengths and joints, in pixels at full size                                   |
 | `look`      | Shapes: head and helmet, trunk, pads, arms, hands, hips, legs, boots              |
-| `moves`     | Acting: stance, stride, lean, arm swing, tempo of each move                       |
+| `moves`     | Acting: stance, stride, lean, arm swing, tempo; `carry.show` shifts the ball arm  |
 | `palette`   | 15 colours: name, home, and away where it differs                                 |
 | `materials` | Which colours a material uses, dark to light, and where one tone turns to another |
 | `marks`     | Eyes, teeth, stitches, ribs, rivets, numbers                                      |
