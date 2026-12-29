@@ -4,6 +4,7 @@ import type { Art } from './art';
 import { HUD_ART, MatchHud } from './hud';
 import { MENU_ART } from './menus';
 import { drawPlayCall, type PlayCallState } from './playcall';
+import { BAR_H } from './scorebar';
 import type { Rect } from './surface';
 import {
   KEYS,
@@ -141,6 +142,24 @@ describe('the play call under a finger', () => {
     },
     SWEEP_TIME,
   );
+
+  it('lets the play clock come out from under the score bar while the cards move', () => {
+    const over: string[] = [];
+    const moving = FRAMES.flatMap((t) => [
+      { since: t, open: t },
+      { open: 5, called: t },
+    ]);
+    for (const size of WINDOWS)
+      for (const at of [{}, ...moving]) {
+        const ui = uiFor(size, art, TOUCH);
+        const hung = (ui.safe.top + BAR_H - 1) * ui.w;
+        ui.s.data.fill(1);
+        drawPlayCall(ui, { ...CALL, ...at, playClock: 12 });
+        if (ui.s.data.subarray(0, hung).some((pixel) => pixel !== 1))
+          over.push(`${sizeName(size)} ${JSON.stringify(at)}`);
+      }
+    expect(over.slice(0, 5)).toEqual([]);
+  });
 
   it('keeps the strip under the thumb: it answers in every frame of a page turn', () => {
     for (const size of WINDOWS) {

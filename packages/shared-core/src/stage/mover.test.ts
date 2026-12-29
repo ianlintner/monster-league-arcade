@@ -69,6 +69,16 @@ describe('Mover', () => {
     expect(body.u).toBeCloseTo(0, 2);
   });
 
+  it('takes no steps while somebody else pushes it', () => {
+    const body = mover();
+    body.follow(0, 0, 1 / 60);
+    const { strides, facing } = body;
+    for (let i = 1; i <= 30; i++) body.follow(i * 0.1, 0, 1 / 60, { u: 0.1, w: 0 });
+    expect(body.u).toBeCloseTo(3);
+    expect(body).toMatchObject({ strides, facing });
+    expect(body.speed).toBeCloseTo(0);
+  });
+
   it('takes one run cycle per stride, so feet do not slide', () => {
     const body = mover();
     for (let i = 1; i <= 100; i++) body.follow(0, i * 0.13, 1 / 60);

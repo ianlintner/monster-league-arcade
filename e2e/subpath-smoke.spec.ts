@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
+import { onKeys, toTheCards } from './stage-hands';
 
 // This smoke test covers asset paths, not the pre-match setup screen.
 test.beforeEach(async ({ page }) => {
@@ -59,18 +60,23 @@ test('football boots and loads atlas, sprites and arenas from the base path', as
   expect(errors).toEqual([]);
 });
 
-for (const [sport, players] of [
-  ['football', 14],
-  ['hockey', 8],
+for (const [sport, players, cast] of [
+  ['football', 14, 'characters'],
+  ['hockey', 8, 'sprites'],
 ] as const) {
   test(`the new look of ${sport} finds its code and pictures under the base path`, async ({
     page,
   }) => {
-    await page.addInitScript(() => localStorage.setItem('mla.hockey.skipSetup', '1'));
+    await page.addInitScript(() => {
+      localStorage.setItem('mla.hockey.skipSetup', '1');
+      localStorage.removeItem('mla.football.skipSetup');
+    });
     const errors = trackErrors(page);
     const { outside, own } = trackRequests(page);
     await page.goto(`${sport}/?look=new`);
     await expect(page.getByTestId('stage')).toBeVisible();
+    // football starts at its title and goes on over the teams to the match
+    if (sport === 'football') await toTheCards(page, onKeys(page));
     const seen = await page.evaluate(() => {
       const { players, picture } = (
         window as unknown as {
@@ -85,7 +91,9 @@ for (const [sport, players] of [
     expect(outside).toEqual([]);
     expect(own).toContain(`${BASE}assets/stage/props.png`);
     expect(own).toContain(`${BASE}assets/stage/props.json`);
-    expect(own.some((path) => path.startsWith(`${BASE}assets/sprites/`))).toBe(true);
+    for (const folder of [cast, 'ui16']) {
+      expect(own.some((path) => path.startsWith(`${BASE}assets/${folder}/`))).toBe(true);
+    }
     // It did not fall back to the ordinary look.
     await expect(page.getByTestId('look-notice')).toHaveCount(0);
     await expect(page.locator('#game canvas')).toHaveCount(0);

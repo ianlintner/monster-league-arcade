@@ -160,6 +160,11 @@ export class DeviceWatch {
     return this.both[this.player];
   }
 
+  /** What one of the players holds, whoever's screen it is. */
+  handsOf(player: PlayerIndex): Hands {
+    return this.both[player];
+  }
+
   /** Say what somebody holds before he has pressed anything. */
   set hands(hands: Hands) {
     this.both[hands.player] = hands;

@@ -186,17 +186,21 @@ function playClock(ui: Ui, seconds: number, dy: number): void {
   const text = `:${String(Math.max(0, Math.ceil(seconds))).padStart(2, '0')}`;
   const w = ledWidth(text) + 16;
   const x = Math.floor((ui.w + ui.safe.left - ui.safe.right - w) / 2);
-  const y = ui.safe.top + BAR_H - 1 - dy;
-  drawPlaque(ui.s, x, y, w, clockHeight(ui));
-  drawLed(ui.s, text, x + 8, y + 4, seconds <= 5 ? LED_RED : undefined, ui.led);
+  const hung = ui.safe.top + BAR_H - 1;
+  // while the cards move, the plate comes and goes from under the bar, not over it
+  ui.s.clip({ x: 0, y: hung, w: ui.w, h: ui.h - hung }, () => {
+    drawPlaque(ui.s, x, hung - dy, w, clockHeight(ui));
+    drawLed(ui.s, text, x + 8, hung - dy + 4, seconds <= 5 ? LED_RED : undefined, ui.led);
+  });
 }
 
 /**
  * Draw everything; returns what can be touched. The strip lies over the cards, so a thumb on it
  * never meets a card that is passing by.
  */
-export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
-  const plan = layoutPlayCall(
+/** Where these cards go. */
+export const planPlayCall = (ui: Ui, st: PlayCallState): PlayCallLayout =>
+  layoutPlayCall(
     ui,
     st.cards.map((c) => ({
       title: c.title.toUpperCase(),
@@ -204,6 +208,8 @@ export function drawPlayCall(ui: Ui, st: PlayCallState): Hot[] {
       blurb: c.trick && tellOf(c.trick),
     })),
   );
+
+export function drawPlayCall(ui: Ui, st: PlayCallState, plan = planPlayCall(ui, st)): Hot[] {
   const hots: Hot[] = [];
   const low = stripDrop(ui, plan, st);
   // without a strip the cards come up from the edge of the window

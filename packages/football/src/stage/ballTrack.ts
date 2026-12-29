@@ -1,5 +1,6 @@
 /** Where the ball of the match is seen: in a hand, in the air, or loose on the grass. */
 import { unprojectOldScreen } from '@monster-league/shared-core/stage';
+import { THROWN, type Airborne } from './airborne';
 import type { BallPlace } from './ball';
 import type { MatchView } from './matchView';
 import { lineW, type Player } from './players';
@@ -39,20 +40,34 @@ export function catchSpot(match: MatchView): { u: number; w: number; left: numbe
 export class BallTrack {
   place: BallPlace = { u: 0, w: 35, lift: 0, how: 'lying' };
 
-  /** `cut`: the picture jumps to another spot, so the ball does too. */
-  update(dt: number, match: MatchView, line: number, holder: Holder | null, cut: boolean): void {
-    const flight = match.ballFlight;
+  /**
+   * `cut`: the picture jumps to another spot, so the ball does too. `middle` is where it lies before
+   * the snap, in yards from the middle of the field. `air` knows what becomes of a throw.
+   */
+  update(
+    dt: number,
+    match: MatchView,
+    line: number,
+    holder: Holder | null,
+    cut: boolean,
+    middle = 0,
+    air: Pick<Airborne, 'arc' | 'touched'> | null = null,
+  ): void {
+    const flight = air?.touched ? null : match.ballFlight;
     if (flight) {
       const share = flightShare(flight);
-      this.place = {
+      const arc = air?.arc(ARC[flight.style]) ?? ARC[flight.style];
+      const before = this.place;
+      const now = {
         u: flight.fromY + (flight.toY - flight.fromY) * share,
         w: line + flight.fromX + (flight.toX - flight.fromX) * share,
-        lift: HAND + 0.4 + ARC[flight.style] * 4 * share * (1 - share),
-        how: 'flying',
+        lift: THROWN + arc * 4 * share * (1 - share),
+        how: 'flying' as const,
       };
+      this.place = { ...now, turn: before.how === 'flying' ? wayOf(before, now) : undefined };
       return;
     }
-    const goal = this.goal(match, line, holder);
+    const goal = this.goal(match, line, holder, match.mode === 'PRE_SNAP' ? middle : 0);
     const { u, w, lift } = this.place;
     const [du, dw] = [goal.u - u, goal.w - w];
     const glide = cut ? 1 : 1 - Math.exp(-dt * GLIDE);
@@ -65,7 +80,7 @@ export class BallTrack {
     };
   }
 
-  private goal(match: MatchView, line: number, holder: Holder | null): BallPlace {
+  private goal(match: MatchView, line: number, holder: Holder | null, middle: number): BallPlace {
     const over = match.mode === 'BANNER';
     if (match.live && (over || match.mode === 'LIVE') && holder) return inHands(holder);
     if (match.looseBall) {
@@ -73,8 +88,18 @@ export class BallTrack {
       return { u: spot.y - 26.5, w: spot.x, lift: 0, how: 'lying' };
     }
     if (over || match.mode === 'LIVE') return { ...this.place, lift: 0, how: 'lying' };
-    return { u: 0, w: line - 0.2, lift: 0, how: 'lying' };
+    return { u: middle, w: line - 0.2, lift: 0, how: 'lying' };
   }
+}
+
+/** A yard down the field is so many yards up the picture. */
+const FLAT = 0.62;
+
+/** Which way a ball points that has come from one place to another: along its way in the picture. */
+function wayOf(from: BallPlace, to: BallPlace): number | undefined {
+  const across = to.u - from.u;
+  const up = (to.w - from.w) * FLAT + to.lift - from.lift;
+  return Math.hypot(across, up) < 0.01 ? from.turn : Math.atan2(-up, across);
 }
 
 function inHands({ player, hand }: Holder): BallPlace {

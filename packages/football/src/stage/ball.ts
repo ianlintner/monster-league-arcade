@@ -10,9 +10,8 @@ import {
   type SpriteFrame,
   type Upright,
 } from '@monster-league/shared-core/stage';
+import { LEATHER, spindle } from './spindle';
 
-/** o outline, d dark leather, b leather, h lit leather, w stripes, laces and rim. */
-const LETTERS = { o: 1, d: 2, b: 3, h: 4, w: 5 };
 const KIT = makeKit([0x240000, 0x6d2400, 0xb64924, 0xff9249, 0xffffdb]);
 
 const LYING = [
@@ -80,96 +79,40 @@ const UPRIGHT = [
   ],
   ['..oo..', '.ohbo.', '.owwo.', 'ohwbbo', 'ohwwdo', '.owwo.', '.obdo.', '..oo..'],
 ];
-/** Nose first, away from the camera: a round end with the laces turning around it. */
-const FLYING = [
-  [
-    [
-      '...oooo...',
-      '..ohwwbo..',
-      '.ohhwwbbo.',
-      'ohhhwwbbbo',
-      'ohhbbbbbdo',
-      'ohbbbbbbdo',
-      '.obbbbbdo.',
-      '..obbddo..',
-      '...oooo...',
-    ],
-    [
-      '...oooo...',
-      '..ohhbbo..',
-      '.ohhbbbbo.',
-      'ohhbbwwwwo',
-      'ohbbbwwwwo',
-      'ohbbbbbbdo',
-      '.obbbbbdo.',
-      '..obbddo..',
-      '...oooo...',
-    ],
-    [
-      '...oooo...',
-      '..ohhhbo..',
-      '.ohhhbbbo.',
-      'ohhhbbbbbo',
-      'ohhbbbbbdo',
-      'ohbbwwbbdo',
-      '.obbwwbdo.',
-      '..obwwdo..',
-      '...oooo...',
-    ],
-    [
-      '...oooo...',
-      '..ohhhbo..',
-      '.ohhhbbbo.',
-      'owwwwbbbbo',
-      'owwwwbbbdo',
-      'ohbbbbbbdo',
-      '.obbbbbdo.',
-      '..obbddo..',
-      '...oooo...',
-    ],
-  ],
-  [
-    ['..oooo..', '.ohwwbo.', 'ohhwwbbo', 'ohbwwbdo', 'obbbbbdo', '.obbddo.', '..oooo..'],
-    ['..oooo..', '.ohhhbo.', 'ohhbbwwo', 'ohbbbwwo', 'obbbbbdo', '.obbddo.', '..oooo..'],
-    ['..oooo..', '.ohhhbo.', 'ohhhbbbo', 'ohbbbbdo', 'obbwwbdo', '.obwwdo.', '..oooo..'],
-    ['..oooo..', '.ohhhbo.', 'owwhbbbo', 'owwbbbdo', 'obbbbbdo', '.obbddo.', '..oooo..'],
-  ],
-  [
-    ['..ooo..', '.owwbo.', 'ohwwbbo', 'ohbbbdo', '.obddo.', '..ooo..'],
-    ['..ooo..', '.ohhbo.', 'ohhbwwo', 'ohbbbdo', '.obddo.', '..ooo..'],
-    ['..ooo..', '.ohhbo.', 'ohhbbbo', 'ohbwwdo', '.obwwo.', '..ooo..'],
-    ['..ooo..', '.ohhbo.', 'owwbbbo', 'ohbbbdo', '.obddo.', '..ooo..'],
-  ],
-  [
-    ['.oooo.', 'ohwwbo', 'ohbbbo', 'obbddo', '.oooo.'],
-    ['.oooo.', 'ohhbbo', 'ohbwwo', 'obbddo', '.oooo.'],
-    ['.oooo.', 'ohhbbo', 'ohbbbo', 'obwwdo', '.oooo.'],
-    ['.oooo.', 'ohhbbo', 'owwbbo', 'obbddo', '.oooo.'],
-  ],
-];
-
-const draw = (art: readonly string[]): SpriteFrame => rimmed(drawnFrame(art, LETTERS), LETTERS.w);
-/** For every way to see it and every size, its frames. */
-const frames = {
-  lying: LYING.map((art) => [draw(art)]),
-  upright: UPRIGHT.map((art) => [draw(art)]),
-  flying: FLYING.map((turns) => turns.map(draw)),
-} as const satisfies Record<string, SpriteFrame[][]>;
+const draw = (art: readonly string[]): SpriteFrame => rimmed(drawnFrame(art, LEATHER), LEATHER.w);
+/** On the grass or under an arm, and in a raised hand, for every size. */
+const frames = { lying: LYING.map(draw), upright: UPRIGHT.map(draw) } as const;
 
 export interface BallPlace {
   readonly u: number;
   readonly w: number;
   /** Height above the grass in yards. */
   readonly lift: number;
-  readonly how: keyof typeof frames;
+  readonly how: keyof typeof frames | 'flying';
+  /** Which way it points while it flies, in radians clockwise from the right of the picture. */
+  readonly turn?: number;
+  /** Drawn large however far away it is: everybody looks after a kick. */
+  readonly large?: boolean;
+  /** Beyond the goal, whose posts are before it. */
+  readonly beyond?: boolean;
 }
 
+/** The size of a ball that must not get lost in front of the graveyard. */
+const LARGE = 1;
+/** A ball in the air points up and to the right, unless somebody knows better. */
+const UP = -1.1;
+
 /** Pixels from the lowest row of the largest ball to its middle, where a hand holds it. */
-export const gripOf = (how: BallPlace['how']): number => frames[how][0]![0]!.height >> 1;
+export const gripOf = (how: keyof typeof frames): number => frames[how][0]!.height >> 1;
 
 /** The ball where it is now. `time` turns it while it flies. */
 export function ballAt(place: BallPlace, time: number): Upright {
-  const set = frames[place.how];
+  const { how, turn = UP, large } = place;
+  const drawn = (size: number): SpriteFrame => {
+    const step = Math.min(size, large ? LARGE : frames.lying.length - 1);
+    // in the air it is one size larger than whoever throws it
+    return how === 'flying' ? spindle(step - 1, turn, time) : frames[how][step]!;
+  };
   return {
     id: 'ball',
     u: place.u,
@@ -177,13 +120,10 @@ export function ballAt(place: BallPlace, time: number): Upright {
     lift: place.lift,
     kit: KIT,
     bright: true,
-    onTop: true,
+    onTop: !place.beyond,
     shadow: 'spot',
     // In the air the shadow tells where the ball is over the field.
     spotReach: place.how === 'flying' ? 0.6 : 0.42,
-    drawing: (size) => {
-      const turns = set[size]!;
-      return { frame: turns[Math.floor(time * 16) % turns.length]!, flip: false };
-    },
+    drawing: (size) => ({ frame: drawn(size), flip: false }),
   };
 }

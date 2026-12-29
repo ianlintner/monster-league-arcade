@@ -14,6 +14,8 @@ export interface PauseState {
   picked: number;
   /** What the buttons do right now; shown beside or below the list. */
   hints: readonly Prompt[];
+  /** Lines at the top that the menu leaves free; they keep the score readable. */
+  clear?: number;
 }
 
 export const PAUSE_PROMPTS: readonly Prompt[] = [
@@ -45,7 +47,8 @@ const FRAME = RAIL * 2 + 4;
 export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
   const { mid, w: free } = across(ui);
   const footer = ui.h - ui.safe.bottom - stripHeight(ui) - 10;
-  let top = ui.safe.top + 2;
+  const ceiling = Math.max(ui.safe.top, st.clear ?? 0);
+  let top = ceiling + 2;
   const count = Math.max(1, st.items.length);
   const finger = Math.max(22, ui.touch > 24 ? ui.touch : 0);
   const listH = (columns: number): number => snapUp(Math.ceil(count / columns) * finger + FRAME);
@@ -56,7 +59,7 @@ export function layoutPause(ui: Ui, st: PauseState): PauseLayout {
   const high = top + TITLE_H + listH(1) <= footer;
   const titleH = high || listW(2, false) <= free - 8 ? TITLE_H : 0;
   // the joints of the list stand out higher than those of the title
-  if (!titleH) top = ui.safe.top + KNOB + 1;
+  if (!titleH) top = ceiling + KNOB + 1;
   const columns = high || !titleH ? 1 : 2;
   const lines = Math.ceil(count / columns);
   const menuH = Math.min(listH(columns), snap(footer - top - titleH));

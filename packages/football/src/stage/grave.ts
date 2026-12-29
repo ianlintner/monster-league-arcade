@@ -3,7 +3,7 @@
  * ankles. Whoever steps into it is gone, so the pit is drawn exactly as wide as it is deadly.
  */
 import {
-  SIZE_STEPS,
+  FAR_STEPS,
   makeKit,
   randomSource,
   type Kit,
@@ -177,6 +177,8 @@ function drawHand(
   size: number,
   closed: boolean,
 ): void {
+  // far away a hand would be a few loose dots
+  if (size < 0.6) return;
   const hand = size > 0.8 ? LARGE_HAND : SMALL_HAND;
   const drawing = hand.filter((_, row) => !closed || !BENT.includes(row));
   const left = footX - Math.round(reachX * 0.58);
@@ -191,5 +193,5 @@ function drawHand(
 
 /** The drawings: first with the hand open, then closed, each for every size. */
 export const GRAVES: readonly (readonly SpriteFrame[])[] = [false, true].map((closed) =>
-  SIZE_STEPS.map((size) => drawGrave(size, closed)),
+  FAR_STEPS.map((size) => drawGrave(size, closed)),
 );

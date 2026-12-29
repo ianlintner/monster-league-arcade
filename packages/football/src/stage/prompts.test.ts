@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArcadeButton } from '@monster-league/shared-core';
+import { badgeFor } from '@monster-league/shared-core/ui16';
 import type { MatchOptions } from '../scenes/matchBoot';
 import { DEFAULT_SETUP } from '../scenes/matchSetup';
 import { setupAddress } from '../scenes/matchOutcome';
+import { activeTeamFor } from '../scenes/playerControl';
 import { prompts } from './prompts';
 import { startRules, type Play } from './testScene';
 
@@ -24,10 +26,6 @@ const MODES: Record<string, () => Options> = {
 
 /** The way to each state in which the buttons mean something of their own. */
 const STATES: Record<string, (match: Play) => void> = {
-  'your play call': () => {},
-  'your fourth down': ({ scene }) => {
-    scene.session.down = 4;
-  },
   'before your run': ({ tap }) => tap('A'),
   'before your run, choosing an audible': ({ tap }) => {
     tap('A');
@@ -100,16 +98,6 @@ const STATES: Record<string, (match: Play) => void> = {
     match.tap('C');
   },
   'their play': (match) => theySnap(match, 'LIVE'),
-  'after your touchdown': (match) => {
-    match.tap('A');
-    match.tap('C');
-    Object.assign(match.scene.live!.carrier, { x: 200, y: 0 });
-    match.until(() => Boolean(match.scene.patChoice));
-  },
-  'the final result': ({ scene, until }) => {
-    Object.assign(scene.session, { quarter: 4, clock: 0.1, clockRunning: true });
-    until(() => scene.gameOver && scene.bannerTimer <= 0);
-  },
 };
 
 /** States in which nothing can be done, and the prompts say so. */
@@ -130,10 +118,6 @@ const QUIET: Record<string, (match: Play) => void> = {
     match.tap('A');
     match.tap('C');
     expect(match.scene.kickLocked).not.toBeNull();
-  },
-  'the first moment of the result': ({ scene, until }) => {
-    Object.assign(scene.session, { quarter: 4, clock: 0.1, clockRunning: true });
-    until(() => scene.gameOver);
   },
 };
 
@@ -182,22 +166,32 @@ function outcome(
   return seen;
 }
 
+/** Whose turn it is. */
+function playerOf({ scene: { controllers, session } }: Play): 0 | 1 {
+  return controllers[activeTeamFor(controllers, session.possession)] === 'P2' ? 1 : 0;
+}
+
+/** The key that the picture names for a button of the player whose turn it is. */
+const keyOf = (match: Play, button: ArcadeButton): string =>
+  badgeFor(button, { device: 'keys', brand: 'other', player: playerOf(match) }).label;
+
 /** Press everything the prompts of a state name, on the pad and on the keyboard: all of it works. */
 function pressAll(options: () => Options, way: (match: Play) => void): string[] {
   match = startRules(options());
   way(match);
-  const [pad, keys] = [true, false].map((touch) =>
-    prompts(match.scene, touch).flatMap(({ button }) => button || []),
-  ) as [string[], string[]];
+  const named = prompts(match.scene).map(({ button }) => button!);
+  const keys = named.map((button) => keyOf(match, button));
+  const second = playerOf(match) === 1;
   match.end();
+  // Three letters over three receivers are one word for all of them, and three buttons.
   expect(new Set(keys).size).toBe(keys.length);
   const without = outcome(options, way);
   // The same way leads to the same place, so a difference comes from the button.
   expect(outcome(options, way)).toBe(without);
-  for (const button of pad) {
+  for (const button of named) {
     // The pad belongs to the first player; the second one has keys only.
-    if (!'ABC'.includes(button) || keys.includes(button)) continue;
-    const tapped = outcome(options, way, ({ tap }) => tap(button as ArcadeButton));
+    if (second) continue;
+    const tapped = outcome(options, way, ({ tap }) => tap(button));
     expect(tapped, `button ${button}`).not.toBe(without);
   }
   for (const key of keys) {
@@ -219,7 +213,7 @@ describe('the prompts of a football match', () => {
   it.each(Object.entries(QUIET))('name no button when none works: %s', (_, way) => {
     match = startRules();
     way(match);
-    expect(prompts(match.scene, false).filter(({ button }) => button)).toEqual([]);
+    expect(prompts(match.scene)).toEqual([]);
     match.end();
     const without = outcome(MODES.exhibition!, way);
     for (const button of ['A', 'B', 'C'] as const) {
@@ -230,31 +224,15 @@ describe('the prompts of a football match', () => {
     }
   });
 
-  it('call the way out of a result by its name in each mode', () => {
-    const words = (options: Options): string[] => {
-      match = startRules(options);
-      STATES['the final result']!(match);
-      const lines = prompts(match.scene, false);
-      match.end();
-      return lines.map(({ button, text }) => `${button} ${text}`);
-    };
-    expect(words({})).toEqual(['L PLAY AGAIN', 'K CHANGE TEAMS']);
-    expect(words(bowlMatch())).toEqual(['J BACK TO THE BRACKET']);
-  });
-
-  it('name the keys of the player whose turn it is', () => {
+  it('are those of the player whose turn it is', () => {
     const two = (): Options => ({ setup: { ...DEFAULT_SETUP, players: 2 } });
-    expect(pressAll(two, () => {})).toEqual(['J', 'K', 'L']);
-    const theirs = ({ scene, frame }: Play): void => {
-      scene.session.possession = 'away';
-      frame();
+    const lineUp = (key: string, possession: 'home' | 'away') => (match: Play) => {
+      match.scene.session.possession = possession;
+      match.frame();
+      match.type(key);
     };
-    expect(pressAll(two, theirs)).toEqual(['Z', 'X', 'C']);
-    const lineUp = (match: Play): void => {
-      theirs(match);
-      match.type('Z');
-    };
-    expect(pressAll(two, lineUp)).toEqual(['C', 'Z', 'X']);
+    expect(pressAll(two, lineUp('J', 'home'))).toEqual(['L', 'J']);
+    expect(pressAll(two, lineUp('Z', 'away'))).toEqual(['C', 'Z']);
   });
 });
 

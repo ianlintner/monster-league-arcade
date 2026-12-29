@@ -129,6 +129,15 @@ export function hot(ui: Ui, id: string, pic: Rect, view: Rect = pic): Hot[] {
   return [{ id, seen, box: { x, y, w, h } }];
 }
 
+/**
+ * Button A wherever a finger comes down, for moments in which there is only one thing to do. What is
+ * drawn at the top, like the score that pauses the match, stays a target of its own.
+ */
+export function anywhere(ui: Ui, hots: readonly Hot[]): Hot[] {
+  const y = Math.max(0, ...hots.map(({ seen }) => seen.y + seen.h));
+  return [...hots, ...hot(ui, 'A', { x: 0, y, w: ui.w, h: ui.h - y })];
+}
+
 const inside = (b: Rect, x: number, y: number): boolean =>
   x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
 

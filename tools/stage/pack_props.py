@@ -3,7 +3,7 @@
 
   python3 tools/stage/pack_props.py SOURCES_FOLDER
 
-Every object is reduced from the painting to each of the four sizes on its own; nothing is scaled
+Every object is reduced from the painting to each of the eight sizes on its own; nothing is scaled
 twice. A game pixel takes the colour that covers most of it, so clusters stay crisp. Colours sit on
 the console's 9-bit grid, at most 15 per object. Writes public/assets/stage/props.png and .json.
 """
@@ -16,8 +16,10 @@ from PIL import Image
 
 OUT = Path(__file__).resolve().parents[2] / "public/assets/stage"
 LEVELS = np.array([0, 36, 73, 109, 146, 182, 219, 255])
-SIZE_STEPS = (1, 0.88, 0.76, 0.64)
+SIZE_STEPS = (1, 0.88, 0.76, 0.64, 0.55, 0.47, 0.4, 0.34)
 MAX_COLOURS = 15
+# A game pixel is drawn when so much of it is covered. Far away twigs would vanish with a half.
+COVERED = {"tree": (0.5, 0.34), "crooked-tree": (0.5, 0.34), "firebowl": (0.5, 0.42)}
 ATLAS_WIDTH = 512
 GAP = 1
 
@@ -54,7 +56,7 @@ def limit_colours(levels, solid):
     return distance.argmin(-1), palette
 
 
-def reduce(index, solid, palette, height):
+def reduce(index, solid, palette, height, covered=0.5):
     """Majority vote per game pixel. The darkest colour wins close calls, so outlines stay closed."""
     h, w = index.shape
     width = max(1, round(w * height / h))
@@ -67,7 +69,7 @@ def reduce(index, solid, palette, height):
     np.add.at(area, (yy, xx), 1)
     votes[..., palette.sum(1).argmin()] *= 1.25
     rgb = LEVELS[palette[votes.argmax(-1)]].astype(np.uint8)
-    alpha = np.where(votes.sum(-1) > area * 0.5, 255, 0).astype(np.uint8)
+    alpha = np.where(votes.sum(-1) > area * covered, 255, 0).astype(np.uint8)
     return np.dstack([rgb, alpha])
 
 
@@ -93,13 +95,16 @@ def main():
             name, height = prop
             solid = cell[..., 3] > 127
             index, palette = limit_colours(on_grid(cell[..., :3]), solid)
+            near, far = COVERED.get(name, (0.5, 0.5))
             drawn[name] = [
-                reduce(index, solid, palette, max(1, round(height * step))) for step in SIZE_STEPS
+                reduce(index, solid, palette, max(1, round(height * step)), near if step > 0.6 else far)
+                for step in SIZE_STEPS
             ]
     # Tallest first, in rows: small and simple.
-    order = sorted(((n, s) for n in drawn for s in range(4)), key=lambda k: -drawn[k[0]][k[1]].shape[0])
+    sizes = range(len(SIZE_STEPS))
+    order = sorted(((n, s) for n in drawn for s in sizes), key=lambda k: -drawn[k[0]][k[1]].shape[0])
     x = y = line = 0
-    places = {name: [None] * 4 for name in drawn}
+    places = {name: [None] * len(SIZE_STEPS) for name in drawn}
     for name, size in order:
         h, w = drawn[name][size].shape[:2]
         if x + w > ATLAS_WIDTH:
@@ -112,7 +117,9 @@ def main():
             atlas[y:y + h, x:x + w] = pixels
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray(atlas).save(OUT / "props.png", optimize=True)
-    rows = ",\n".join(f'  "{name}": {json.dumps(boxes)}' for name, boxes in sorted(places.items()))
+    # one box to a line, as the format check of the repository wants it
+    lists = {name: ",\n".join(f"    {json.dumps(box)}" for box in boxes) for name, boxes in places.items()}
+    rows = ",\n".join(f'  "{name}": [\n{boxes}\n  ]' for name, boxes in sorted(lists.items()))
     (OUT / "props.json").write_text("{\n" + rows + "\n}\n")
     print(f"{len(drawn)} props, atlas {atlas.shape[1]}x{atlas.shape[0]}, "
           f"{(OUT / 'props.png').stat().st_size // 1024} KB")

@@ -4,7 +4,7 @@
  * glow under a mine are painted on the ground; stones, pumpkins and lava stand on it.
  */
 import {
-  SIZE_STEPS,
+  FAR_STEPS,
   makeKit,
   randomSource,
   stand,
@@ -90,7 +90,7 @@ function plume(size: number, turn: number): SpriteFrame {
   return { width, height, footX: width >> 1, footY: height - 2, pixels };
 }
 const PLUME_KIT = makeKit([0x490000, 0xdb2400, 0xff6d00, 0xffb624, 0xffffb6]);
-const PLUMES = [0, 1, 2].map((turn) => SIZE_STEPS.map((size) => plume(size, turn)));
+const PLUMES = [0, 1, 2].map((turn) => FAR_STEPS.map((size) => plume(size, turn)));
 
 /** Where a trap is on the field. The engine counts from the goal line of the team with the ball. */
 export const hazardPlace = ({ x, y }: { x: number; y: number }): { u: number; w: number } => ({

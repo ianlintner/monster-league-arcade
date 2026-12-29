@@ -13,6 +13,8 @@ import type { Art } from './art';
 import { DeviceWatch } from './device';
 import { pickGrid, type Grid } from './grid';
 import type { Direction } from './icons';
+import { Echo, type Answer } from './echo';
+import { swallowPress } from './lastPress';
 import { LiveText } from './live';
 import { heading } from './steps';
 import { Surface, type Rect } from './surface';
@@ -37,10 +39,23 @@ export interface Screen {
   readonly urgent?: boolean;
   /** It lies over a game that goes on: a touch beside its targets is for the game. */
   readonly over?: boolean;
+  /** The buttons belong to the game right now, so none of them is answered with a sound. */
+  readonly quiet?: boolean;
 }
 
 /** Targets with these names press the game button itself. */
 const BUTTONS = new Set(['A', 'B', 'C', 'START', 'up', 'down', 'left', 'right']);
+
+/**
+ * A picture that somebody else shows, for example the one of a running match. Whoever shows it
+ * paints first, then ticks the host, then puts both on the screen at once.
+ */
+export interface Backing {
+  readonly canvas: HTMLCanvasElement;
+  readonly grid: Grid;
+  /** The memory of the picture. What the interface does not touch stays as it is. */
+  readonly surface: Surface;
+}
 
 export interface HostOptions {
   parent: HTMLElement;
@@ -52,7 +67,29 @@ export interface HostOptions {
    * hands every snapshot on with `feed`, and the interface takes none of its presses.
    */
   poll?: boolean;
+  /**
+   * Draw into this picture instead of a canvas of its own. It lies clear of notches, and whoever
+   * changes it calls `resize`.
+   */
+  backing?: () => Backing;
+  /** A press did something, or a step went to another choice: the moment for a sound. */
+  onAnswer?: (by: Answer) => void;
   win?: Window;
+}
+
+function ownCanvas(doc: Document): HTMLCanvasElement {
+  const canvas = doc.createElement('canvas');
+  canvas.dataset.testid = 'ui16';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText =
+    'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none';
+  return canvas;
+}
+
+/** Make something on the page as large as the picture. */
+function fill({ style }: HTMLElement, { w, h, css }: Grid): void {
+  style.width = `${w * css}px`;
+  style.height = `${h * css}px`;
 }
 
 export class UiHost {
@@ -75,6 +112,8 @@ export class UiHost {
   private image: ImageData | null = null;
   /** Game button under each finger. */
   private readonly held = new Map<number, string>();
+  /** Every finger that is down, also when it holds nothing any more. */
+  private readonly fingers = new Set<number>();
   /**
    * The moment of the first picture of this screen for this player, on the clock of the input. What
    * was pressed before it was meant for something else. Infinity as long as there is none.
@@ -96,6 +135,9 @@ export class UiHost {
   private player: PlayerIndex;
   private readonly polls: boolean;
   private readonly calm: MediaQueryList | null;
+  private readonly backing: (() => Backing) | null;
+  private readonly echo = new Echo();
+  private readonly onAnswer: ((by: Answer) => void) | null;
 
   constructor(o: HostOptions) {
     this.win = o.win ?? window;
@@ -103,22 +145,20 @@ export class UiHost {
     this.art = o.art;
     this.player = o.player ?? 0;
     this.polls = o.poll ?? true;
+    this.backing = o.backing ?? null;
+    this.onAnswer = o.onAnswer ?? null;
     const doc = this.win.document;
-    this.canvas = doc.createElement('canvas');
-    this.canvas.dataset.testid = 'ui16';
-    this.canvas.setAttribute('aria-hidden', 'true');
-    this.canvas.style.cssText =
-      'position:fixed;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none';
+    this.canvas = this.backing?.().canvas ?? ownCanvas(doc);
     this.glass = doc.createElement('div');
     this.glass.dataset.testid = 'ui16-glass';
     this.glass.setAttribute('aria-hidden', 'true');
-    this.glass.style.cssText =
-      'position:fixed;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none';
+    this.glass.style.cssText = `position:${this.backing ? 'absolute' : 'fixed'};left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none`;
     this.probe = doc.createElement('div');
     this.probe.style.cssText =
       'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     this.live = new LiveText(doc);
-    o.parent.append(this.canvas, this.glass, this.live.root, this.probe);
+    if (!this.backing) o.parent.append(this.canvas);
+    o.parent.append(this.glass, this.live.root, this.probe);
     this.calm =
       typeof this.win.matchMedia === 'function'
         ? this.win.matchMedia('(prefers-reduced-motion: reduce)')
@@ -156,10 +196,11 @@ export class UiHost {
 
   destroy(): void {
     this.releaseAll();
+    if (this.fingers.size > 0) swallowPress(this.win);
     this.devices.detach();
     this.win.removeEventListener('blur', this.releaseAll);
     this.win.removeEventListener('resize', this.resize);
-    this.canvas.remove();
+    if (!this.backing) this.canvas.remove();
     this.glass.remove();
     this.live.root.remove();
     this.probe.remove();
@@ -189,7 +230,7 @@ export class UiHost {
       calm: this.calm?.matches ?? false,
       moment,
     });
-    this.surface.clear();
+    if (!this.backing) this.surface.clear();
     const hots = screen.draw(ui, t, dt);
     // a banner that ends may have opened another screen; then nothing of this one is written back
     if (this.screen !== screen) return;
@@ -203,7 +244,10 @@ export class UiHost {
     this.cost += (this.win.performance.now() - begun - this.cost) * 0.05;
     if (screen.facts) this.live.facts(screen.facts());
     if (screen.news) this.live.news(screen.news(ui));
-    if (screen.words) this.live.say(screen.words(ui), screen.urgent);
+    const words = screen.words?.(ui) ?? '';
+    if (screen.words) this.live.say(words, screen.urgent);
+    const by = this.echo.hear(words, now / 1000);
+    if (by) this.onAnswer?.(by);
     if (screen.actions) this.live.actions(screen.actions(ui));
   }
 
@@ -234,6 +278,8 @@ export class UiHost {
     this.byHand = snap.polled === undefined ? heading(snap) : null;
     if (snap.polled !== undefined) given.push(polled);
     if (given.length > 4) given.shift();
+    // a press that steers a player is no answer to anything
+    this.echo.press(this.screen?.quiet ? emptySnapshot() : heard, this.last / 1000);
     this.screen?.input?.(heard, t);
     this.settle(polled);
   }
@@ -255,13 +301,18 @@ export class UiHost {
 
   readonly resize = (): void => {
     const { win, canvas, glass } = this;
+    this.hots = [];
+    if (this.backing) {
+      const { grid, surface } = this.backing();
+      this.grid = grid;
+      this.surface = surface;
+      fill(glass, grid);
+      return;
+    }
     const grid = pickGrid(win.innerWidth, win.innerHeight, win.devicePixelRatio || 1);
     this.grid = grid;
-    this.hots = [];
-    for (const { style } of [canvas, glass]) {
-      style.width = `${grid.w * grid.css}px`;
-      style.height = `${grid.h * grid.css}px`;
-    }
+    fill(canvas, grid);
+    fill(glass, grid);
     if (canvas.width !== grid.w || canvas.height !== grid.h || !this.image) {
       canvas.width = grid.w;
       canvas.height = grid.h;
@@ -290,6 +341,7 @@ export class UiHost {
     if (!id) return;
     // keep keyboard focus where it is, so keys still reach the game
     e.preventDefault();
+    this.fingers.add(e.pointerId);
     if (!BUTTONS.has(id)) {
       this.screen?.tap?.(id);
       return;
@@ -301,6 +353,7 @@ export class UiHost {
   };
 
   private readonly onUp = (e: PointerEvent): void => {
+    this.fingers.delete(e.pointerId);
     const id = this.held.get(e.pointerId);
     if (id === undefined) return;
     this.held.delete(e.pointerId);

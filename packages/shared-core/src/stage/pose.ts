@@ -4,7 +4,24 @@ import type { Kit, SpriteFrame } from './sprites';
 /** Ways to face, clockwise from up the screen: 0 is away from the camera, 4 is toward it. */
 export type Facing = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export type Move = 'stand' | 'run' | 'aim' | 'throw' | 'dive' | 'fall' | 'die' | 'cheer';
+/**
+ * What a body can do. `set` is the stance of a line before the snap, `carry` runs with the ball under
+ * an arm, `push` blocks, and `rise` gets up again. A sheet that has no such move shows the plain one.
+ */
+export type Move =
+  | 'stand'
+  | 'set'
+  | 'run'
+  | 'carry'
+  | 'push'
+  | 'aim'
+  | 'throw'
+  | 'catch'
+  | 'dive'
+  | 'fall'
+  | 'rise'
+  | 'die'
+  | 'cheer';
 
 /** What a body does right now. */
 export interface Pose {

@@ -250,13 +250,7 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // A human-scored touchdown leaves the session in EXTRA_POINT after the TD
   // banner is dismissed. Offer the A (kick) / B (go for 2) choice instead of
   // silently kicking; CPU-scored TDs still auto-resolve in settleToNextHuddle.
-  if (s.session.phase === 'EXTRA_POINT') {
-    const scorer = s.session.possession;
-    if (!isCpuControlled(s.controllers ?? CONTROLLERS_1P, scorer)) {
-      startPatChoice(s, scorer);
-      return;
-    }
-  }
+  if (offerTry(s)) return;
 
   // A carnage forfeit (or a final-play snap) may already have left the session in
   // GAME_OVER; `dismissBanner()` throws outside PLAY_OVER_BANNER, so only dismiss
@@ -265,14 +259,22 @@ export function updateBanner(s: MatchRuntime, dt: number): void {
   // Dismissing the TD banner is what actually moves the session into
   // EXTRA_POINT. Check again here so a human-scored TD gets the A/B choice
   // instead of falling through to the auto-kick loop in settleToNextHuddle.
-  if (!s.gameOver && s.session.phase === 'EXTRA_POINT') {
-    const scorer = s.session.possession;
-    if (!isCpuControlled(s.controllers ?? CONTROLLERS_1P, scorer)) {
-      startPatChoice(s, scorer);
-      return;
-    }
-  }
+  if (!s.gameOver && offerTry(s)) return;
   settleToNextHuddle(s);
+}
+
+/** Seconds the computer's kicker stands ready, where the picture shows his try. */
+const CPU_TRY_SECONDS = 0.7;
+
+/** A try is a choice for whoever plays the team that scored. The computer's is a kick. */
+function offerTry(s: MatchRuntime): boolean {
+  if (s.session.phase !== 'EXTRA_POINT') return false;
+  const scorer = s.session.possession;
+  const cpu = isCpuControlled(s.controllers ?? CONTROLLERS_1P, scorer);
+  if (cpu && !s.showsTries) return false;
+  startPatChoice(s, scorer);
+  if (cpu && s.patChoice) s.patChoice.remaining = CPU_TRY_SECONDS;
+  return true;
 }
 
 /** Key caps advertised by the PAT overlay for the scoring team's player. */
@@ -310,8 +312,9 @@ export function updatePatChoice(s: MatchRuntime, dt: number): void {
   if (countdown) countdown.textContent = `AUTO-KICK IN ${seconds}…`;
 
   let kind: 'KICK' | 'CONVERSION' | null = null;
-  if (s.pressedBtn('A', choice.team)) kind = 'KICK';
-  else if (s.pressedBtn('B', choice.team)) kind = 'CONVERSION';
+  const theirs = isCpuControlled(s.controllers ?? CONTROLLERS_1P, choice.team);
+  if (!theirs && s.pressedBtn('A', choice.team)) kind = 'KICK';
+  else if (!theirs && s.pressedBtn('B', choice.team)) kind = 'CONVERSION';
   if (kind === null) {
     choice.remaining -= dt;
     if (choice.remaining <= 0) kind = 'KICK';
@@ -452,7 +455,7 @@ export function changeTeams(): void {
 }
 
 /** Report the bowl result once, then hand the screen back. */
-function bowlComplete(s: MatchRuntime): void {
+export function bowlComplete(s: MatchRuntime): void {
   const bowl = s.bowl;
   if (!bowl || !claimBowlCompletion(bowl)) return;
   bowl.onComplete({

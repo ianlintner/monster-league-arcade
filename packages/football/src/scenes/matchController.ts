@@ -285,6 +285,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   cpuPlayId: string | null;
   /** The nasty the coach armed alongside `cpuPlayId` (spent via `callNasty` at confirm). */
   cpuNasty: NastyKind | null;
+  /** How the human lines up against the CPU this down; `DEFAULT_DEFENSE` when nobody called it. */
+  defensePlayId?: string | null;
   /** When the CPU finishes its huddle and selects the play (wall-clock reference),
    *  set at CPU pick time while the "CPU OFFENSE" overlay is showing. */
   cpuHuddleClock: number;
@@ -301,6 +303,8 @@ export interface MatchRuntime extends PreSnapRuntime {
   /** Interactive extra-point choice pending after a human-scored touchdown.
    *  Null on CPU-scored TDs (auto kick) and once the choice has resolved. */
   patChoice?: PatChoice | null;
+  /** The computer's kick after its touchdown is played out before the picture, not just counted. */
+  readonly showsTries?: boolean;
   highlightDefender: number;
 
   runDist: Map<string, number>;
@@ -415,8 +419,23 @@ export class MatchController {
   }
 
   /**
+   * Call any play of the book by its id, as the play cards of the new look do. The three-play
+   * catalog of `confirmPlay` stays as it is; the id takes the same way as an audible.
+   */
+  callPlay(id: string): void {
+    this.s.cpuPlayId = null;
+    this.s.cpuNasty = null;
+    this.s.defensePlayId = null;
+    this.s.audiblePlayId = id;
+    resetRouter(this.s);
+    this.s.session.selectPlays(id, DEFAULT_DEFENSE);
+    this.s.mode = 'PRE_SNAP';
+    this.prepareLivePlay();
+  }
+
+  /**
    * CPU offense call: ask the AI coach for the away team's play and feed it to
-   * `selectPlays` (defense stays `DEFAULT_DEFENSE` for the human side). No human
+   * `selectPlays` (against `defensePlayId`, or `DEFAULT_DEFENSE` when nobody called one). No human
    * A/B/C enters this path — the CPU plays itself. Called after the CPU-huddle
    * overlay has shown the play name for a readable beat.
    */
@@ -424,7 +443,7 @@ export class MatchController {
     if (this.s.gameOver) return;
     if (!this.s.cpuPlayId) return;
     const playId = this.s.cpuPlayId;
-    this.s.session.selectPlays(playId, DEFAULT_DEFENSE);
+    this.s.session.selectPlays(playId, this.s.defensePlayId ?? DEFAULT_DEFENSE);
     // The cheating coach spends the same once-per-half charge as the human, through
     // the same `callNasty` path, before the field effects are primed below.
     if (this.s.cpuNasty) cpuCallNasty(this.s, this.s.session.possession, this.s.cpuNasty);
@@ -514,7 +533,7 @@ export class MatchController {
     const input = buildLivePlayInput(
       this.s.session,
       play.id,
-      DEFAULT_DEFENSE,
+      (this.s.cpuPlayId && this.s.defensePlayId) || DEFAULT_DEFENSE,
       0x9e3779b9,
       cpuPursuitMult,
     );

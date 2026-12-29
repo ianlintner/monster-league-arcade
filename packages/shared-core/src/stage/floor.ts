@@ -18,6 +18,8 @@ export class Floor {
   private readonly lineLevel: Uint8Array;
   /** Fixed-point ground pixels per screen pixel, for each line. */
   private readonly step: Int32Array;
+  /** The highest line that shows a level, or -1. */
+  private readonly highest: readonly number[];
 
   constructor(view: GroundView, ground: GroundPicture) {
     this.view = view;
@@ -32,6 +34,27 @@ export class Floor {
       const level = fine < 0 ? last : fine;
       this.lineLevel[y] = level;
       this.step[y] = Math.round((ground.levels[level]!.perU / view.scale[y]!) * FIXED);
+    }
+    this.highest = ground.levels.map((_, level) => this.lineLevel.indexOf(level, view.top));
+  }
+
+  /**
+   * Draw ground before it comes into view, for a camera that moves on by up to `beyond` units, the
+   * nearest first. A frame that has time to spare does this for the ones that will not.
+   */
+  prepare(camera: GroundCamera, beyond: number, spare: () => boolean): void {
+    if (!spare()) return;
+    const { levels } = this.ground;
+    for (let unit = 0; unit < beyond; unit++) {
+      for (let i = 0; i < levels.length; i++) {
+        const level = levels[i]!;
+        if (!level.need || this.highest[i]! < 0) continue;
+        const last = this.rowOfLine(level, this.highest[i]!, camera);
+        const [from, to] = [Math.floor(unit * level.perW), Math.floor((unit + 1) * level.perW)];
+        for (let row = last + from + 1; row <= Math.min(last + to, level.height - 1); row++) {
+          if (row >= 0 && level.need(row) && !spare()) return;
+        }
+      }
     }
   }
 
@@ -64,10 +87,11 @@ export class Floor {
     const line = y * width;
     const level = this.ground.levels[this.lineLevel[y]!]!;
     const row = this.rowOfLine(level, y, camera);
-    if (row < 0 || row >= level.height) {
+    if (!(row >= 0 && row < level.height)) {
       pixels.fill(lut[0]!, line + from, line + to);
       return;
     }
+    level.need?.(row);
     const step = this.step[y]!;
     const start = this.columnStart(level, y, camera);
     // Columns before and after the ground picture show the void.

@@ -32,6 +32,12 @@ const BORDER = 1.2;
 const NUMBER_SIZE = { width: 2.1, height: 2.3 };
 const letterPots = new Map<number, Uint32Array>();
 
+/**
+ * Picture lines that a yard of the field must fill before its ticks are drawn, a line of the
+ * yard-line pattern and a number: whatever lies closer together would only be a grey haze.
+ */
+const ROOM = { ticks: 1.7, fives: 0.95, tens: 0.42, numbers: 2.4, name: 0.9 };
+
 /** Paint everything that lies on the grass. `floor` must show the frame's camera. */
 export function paintField(
   painter: GroundPainter,
@@ -39,24 +45,40 @@ export function paintField(
   camera: GroundCamera,
   marks: FieldMarks,
 ): void {
+  const { view } = floor;
+  /** Lines of the picture per yard at a distance. */
+  const depth = (w: number): number => view.depthScaleAt(view.rowOf(w - camera.w));
   // Only what can be on screen, with a yard to spare at both ends.
   const from = Math.max(0, Math.floor(camera.w) - 1);
-  const to = Math.min(length, Math.ceil(camera.w + floor.view.ahead[0]!) + 1);
+  const to = Math.min(length, Math.ceil(camera.w + view.ahead[view.top]!) + 1);
 
-  writeName(painter, marks.near, endZone / 2);
-  writeName(painter, marks.far, length - endZone / 2);
+  for (const [zone, w] of [
+    [marks.near, endZone / 2],
+    [marks.far, length - endZone / 2],
+  ] as const) {
+    // from far away a name is only a tint: it comes up in two steps, not all at once
+    const room = depth(w);
+    if (room > ROOM.name * 0.6) writeName(painter, zone, w, room > ROOM.name);
+  }
 
   for (let w = Math.max(from, endZone + 1); w <= Math.min(to, length - endZone - 1); w++) {
     if (w % 5 === 0) continue;
+    if (depth(w) < ROOM.ticks) break;
     for (const u of [-hash, hash]) painter.tick(u, w, 0.66, 0.2, WHITE_PAINT);
     for (const u of [-halfWidth + 0.55, halfWidth - 0.55])
       painter.tick(u, w, 0.7, 0.2, WHITE_PAINT);
   }
   for (let w = Math.max(5 * Math.ceil(from / 5), endZone + 5); w <= to && w < 110; w += 5) {
-    painter.across(w, LINE, -halfWidth, halfWidth, WHITE_PAINT);
+    const room = depth(w);
+    if (room < ROOM.tens) break;
+    if (w % 10 !== 0 && room < ROOM.fives) continue;
+    // far lines are quieter, so that they do not add up to a white wall
+    const pot = room < ROOM.ticks ? NUMBER_PAINT : WHITE_PAINT;
+    painter.across(w, LINE, -halfWidth, halfWidth, pot);
   }
   for (let w = 20; w <= length - 20; w += 10) {
     if (w < from - 4 || w > to) continue;
+    if (depth(w) < ROOM.numbers) break;
     const yards = String(w <= 60 ? w - 10 : 110 - w);
     for (const u of [-numbers, numbers]) {
       painter.text(yards, u, w + 0.75, NUMBER_SIZE, NUMBER_PAINT);
@@ -81,11 +103,15 @@ export function paintField(
   }
 }
 
-function writeName(painter: GroundPainter, zone: EndZone, w: number): void {
-  let pot = letterPots.get(zone.letters);
+/** Half-way from one colour to another. */
+const halfway = (a: number, b: number): number => ((a & 0xfefefe) >> 1) + ((b & 0xfefefe) >> 1);
+
+function writeName(painter: GroundPainter, zone: EndZone, w: number, full: boolean): void {
+  const letters = full ? zone.letters : halfway(zone.field, zone.letters);
+  let pot = letterPots.get(letters);
   if (!pot) {
-    pot = letterTable(zone);
-    letterPots.set(zone.letters, pot);
+    pot = letterTable({ ...zone, letters });
+    letterPots.set(letters, pot);
   }
   const width = Math.min(5, 44 / (zone.name.length * 1.2));
   painter.text(zone.name, 0, w - 2.6, { width, height: 5.2 }, pot);

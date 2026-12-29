@@ -252,6 +252,34 @@ describe('on the page', () => {
     Object.assign(window, { innerWidth });
   });
 
+  it('leaves no press on the page behind it when the finger that has closed it lifts', () => {
+    const behind = document.createElement('button');
+    const pressed = vi.fn();
+    behind.addEventListener('click', pressed);
+    document.body.append(behind);
+    const close = (lift: boolean): void => {
+      const { host, now } = setup({ draw: () => [spot('A')] }, false);
+      host.tick(now + 16);
+      host.glass.dispatchEvent(point('pointerdown', 20, 20));
+      host.show({ draw: () => [] });
+      if (lift) host.glass.dispatchEvent(point('pointerup', 20, 20));
+      host.destroy();
+    };
+    close(false);
+    behind.click();
+    expect(pressed, 'the finger was still down').not.toHaveBeenCalled();
+    behind.click();
+    expect(pressed, 'the next one is meant').toHaveBeenCalledTimes(1);
+    close(false);
+    window.dispatchEvent(new Event('pointerdown'));
+    behind.click();
+    expect(pressed, 'a new finger').toHaveBeenCalledTimes(2);
+    close(true);
+    behind.click();
+    expect(pressed, 'nothing was down').toHaveBeenCalledTimes(3);
+    behind.remove();
+  });
+
   it('does not draw a screen whose input has just opened another one', () => {
     const [old, next] = [vi.fn(() => []), vi.fn(() => [])];
     const { host, now } = setup({ draw: old, input: () => host.show({ draw: next }) });

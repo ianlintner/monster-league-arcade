@@ -23,3 +23,37 @@ class Events {
 export class Scene {
   readonly events = new Events();
 }
+
+export const CANVAS = 1;
+export const Scale = { NONE: 0 };
+export const Core = { Events: { DESTROY: 'destroy' } };
+
+interface Running extends Scene {
+  create(): void;
+  update(time: number, delta: number): void;
+}
+
+/** Runs one scene. The test lets its frames pass, and like Phaser it needs one to get going. */
+export class Game {
+  /** The one that was started last, until it is destroyed. */
+  static running: Game | null = null;
+  readonly events = new Events();
+  scene: Running | null = null;
+  private readonly make: new () => Running;
+
+  constructor({ scene }: { scene: new () => Running }) {
+    this.make = scene;
+    Game.running = this;
+  }
+
+  step(time: number, delta: number): void {
+    if (this.scene) this.scene.update(time, delta);
+    else (this.scene = new this.make()).create();
+  }
+
+  destroy(): void {
+    if (Game.running === this) Game.running = null;
+    this.scene?.events.emit('shutdown');
+    this.events.emit('destroy');
+  }
+}

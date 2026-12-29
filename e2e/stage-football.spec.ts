@@ -6,7 +6,8 @@ import type { Page } from '@playwright/test';
 import { trackErrors } from './errors';
 import { expect, test } from './fixtures';
 import { P1, tap } from './keys';
-import { WINDOWS, measureGrid, stageCodeOf, type Grid } from './stage-grid';
+import { stageCodeOf, type Grid } from './stage-grid';
+import { glance } from './stage-hands';
 
 interface Seen {
   mode: string;
@@ -41,7 +42,12 @@ async function open(page: Page): Promise<void> {
   await page.goto('/football/?look=new');
   await expect(page.getByTestId('stage')).toBeVisible();
   await expect.poll(async () => (await see(page)).players.length).toBe(14);
+  await cards(page);
 }
+
+/** The kick-off or a whistle is over, and the next play can be called. */
+const cards = (page: Page): Promise<void> =>
+  expect.poll(async () => (await glance(page))?.choosing, { timeout: 15_000 }).toBe(true);
 
 /** Call the play on a button and snap the ball. */
 async function snap(page: Page, button: string): Promise<void> {
@@ -50,28 +56,6 @@ async function snap(page: Page, button: string): Promise<void> {
   await page.waitForTimeout(700);
   await tap(page, P1.C);
   await expect.poll(async () => (await see(page)).mode).toBe('LIVE');
-}
-
-for (const { name, dpr, ...viewport } of WINDOWS) {
-  test.describe(`on ${name}`, () => {
-    test.use({ viewport, deviceScaleFactor: dpr });
-
-    test('one game pixel has one size across the whole picture', async ({ page }) => {
-      await open(page);
-      const { grid } = await see(page);
-      expect(Number.isInteger(grid.scale)).toBe(true);
-      const short = Math.min(grid.width, grid.height);
-      expect(short).toBeGreaterThanOrEqual(240);
-      expect(short).toBeLessThanOrEqual(320);
-      // The picture covers the window, with nothing of the page around it.
-      expect(grid.width * grid.scale).toBeGreaterThanOrEqual(Math.floor(viewport.width * dpr));
-      expect(grid.height * grid.scale).toBeGreaterThanOrEqual(Math.floor(viewport.height * dpr));
-
-      const { broken, steps } = await measureGrid(page, grid.scale);
-      expect(broken).toBe(0);
-      expect(steps).toBeGreaterThan(grid.width * grid.height * 0.1);
-    });
-  });
 }
 
 test('a run: huddle, snap, up runs up the screen, tackle, next down', async ({ page }) => {
@@ -97,7 +81,7 @@ test('a run: huddle, snap, up runs up the screen, tackle, next down', async ({ p
   await page.keyboard.up(P1.up);
 
   await expect.poll(() => lastPlay(page), { timeout: 15_000 }).toBe('RUN');
-  await expect.poll(async () => (await see(page)).mode).toMatch(/^(PICK|PRE_SNAP)$/);
+  await cards(page);
   expect(errors).toEqual([]);
 });
 

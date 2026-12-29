@@ -56,6 +56,7 @@ import {
 import { ActorPresenter, type PresentScene, type BallMarker } from './actorPresenter';
 import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
+import type { PatChoice } from './matchOutcome';
 import { cpuOnOffense } from './cpuOpponent';
 import {
   CONTROLLERS_1P,
@@ -107,7 +108,7 @@ export class MatchScene extends Phaser.Scene {
   /** The live-play mode state machine + sim loop, extracted to `matchController`.
    *  It owns no state: it reads/writes this scene through the `MatchRuntime`
    *  surface. Constructed lazily because it holds a back-reference to `this`. */
-  private match!: MatchController;
+  protected match!: MatchController;
 
   session!: GameSession;
   live: LivePlay | null = null;
@@ -129,6 +130,8 @@ export class MatchScene extends Phaser.Scene {
   nastyNoticeTimer = 0;
   /** Set once the session reaches GAME_OVER; disables play selection + dismiss. */
   gameOver = false;
+  /** The try after a touchdown that is still to be chosen or kicked. */
+  patChoice: PatChoice | null = null;
   highlightDefender = -1;
   private inputPollTimer = 0;
   /** Fingerprint of the last huddle overlay build; skips redundant DOM rebuilds. */
@@ -207,6 +210,8 @@ export class MatchScene extends Phaser.Scene {
   cpuPlayId: string | null = null;
   /** The nasty the CPU coach armed with `cpuPlayId` (null = none). */
   cpuNasty: NastyKind | null = null;
+  /** Defence the human called for this down (null = the default one). */
+  defensePlayId: string | null = null;
   /** Wall-clock reference for when the CPU finishes its huddle and selects the play. */
   cpuHuddleClock = 0;
   /** Wall-clock reference for when the CPU snaps after its PRE_SNAP beat. */
@@ -467,6 +472,7 @@ export class MatchScene extends Phaser.Scene {
     this.live = null;
     this.liveResult = null;
     this.gameOver = false;
+    this.patChoice = null;
     this.selectedPlayIndex = 0;
     this.bannerText = '';
     this.bannerKind = 'NEUTRAL';
@@ -479,6 +485,7 @@ export class MatchScene extends Phaser.Scene {
     this.isKickPlay = false;
     this.cpuPlayId = null;
     this.cpuNasty = null;
+    this.defensePlayId = null;
     this.cpuHuddleClock = 0;
     this.cpuSnapClock = 0;
     this.cpuPassClock = 0;
@@ -581,7 +588,7 @@ export class MatchScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- inputs
 
-  private sampleInput(dt: number): void {
+  protected sampleInput(dt: number): void {
     // Poll at a fixed 60 Hz so edge presses and holds land on the same cadence
     // regardless of render refresh rate. `InputManager.poll` accumulates
     // keydown/touch/gamepad edges between polls, so a fast sub-frame tap is still
@@ -697,7 +704,8 @@ export class MatchScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- HUD / dom
 
-  private refreshUi(): void {
+  /** Everything on the page around the picture. The stage look has no page and replaces this. */
+  protected refreshUi(): void {
     const hudState = {
       session: this.session,
       mode: this.mode,

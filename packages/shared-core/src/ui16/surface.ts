@@ -72,12 +72,13 @@ export class Surface implements Bitmap {
   notes: Note[] | null = null;
   private clipBox: Rect;
 
-  constructor(w: number, h: number) {
+  /** `data` is a picture that exists already, to draw over it. */
+  constructor(w: number, h: number, data = new Uint32Array(w * h)) {
+    if (data.length !== w * h) throw new Error(`No picture of ${w}x${h}: ${data.length} pixels`);
     this.w = w;
     this.h = h;
-    const buffer = new ArrayBuffer(w * h * 4);
-    this.data = new Uint32Array(buffer);
-    this.bytes = new Uint8ClampedArray(buffer);
+    this.data = data;
+    this.bytes = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
     this.clipBox = { x: 0, y: 0, w, h };
   }
 
@@ -127,9 +128,10 @@ export class Surface implements Bitmap {
   }
 
   rect(x: number, y: number, w: number, h: number, c: Ink): void {
-    this.each(x, y, w, h, (i) => {
-      this.data[i] = c;
-    });
+    const { data } = this;
+    const { x0, x1, y0, y1 } = this.within(x, y, w, h);
+    for (let row = y0 * this.w; row < y1 * this.w; row += this.w)
+      for (let i = row + x0; i < row + x1; i++) data[i] = c;
   }
 
   /**
@@ -137,16 +139,7 @@ export class Surface implements Bitmap {
    * is drawn yet, a see-through black does the same to the match that lies under this picture.
    */
   shade(x: number, y: number, w: number, h: number, levels = 2): void {
-    let last = -1;
-    let lastOut = 0;
-    this.each(x, y, w, h, (i) => {
-      const c = this.data[i]!;
-      if (c !== last) {
-        last = c;
-        lastOut = isVeil(c) ? veil(c, levels) : shift(c, -levels);
-      }
-      this.data[i] = lastOut;
-    });
+    this.repaint(x, y, w, h, (c) => (isVeil(c) ? veil(c, levels) : shift(c, -levels)));
   }
 
   /** Add coloured light: raise red, green and blue by whole levels (the console's highlight mode). */
@@ -158,24 +151,34 @@ export class Surface implements Bitmap {
         (level(add[1] / most) << 8) |
         level(add[0] / most)) >>>
       0;
-    this.each(x, y, w, h, (i) => {
-      const c = this.data[i]!;
-      this.data[i] = isVeil(c) ? glow : tinted(c, add);
-    });
+    this.repaint(x, y, w, h, (c) => (isVeil(c) ? glow : tinted(c, add)));
   }
 
-  private each(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    fn: (index: number, px: number, py: number) => void,
-  ): void {
+  /** Give every pixel of a box a new colour that depends on its old one. */
+  private repaint(x: number, y: number, w: number, h: number, to: (c: Ink) => Ink): void {
+    const { data } = this;
+    const { x0, x1, y0, y1 } = this.within(x, y, w, h);
+    // neighbours often have the same colour
+    let last = -1;
+    let out = 0;
+    for (let row = y0 * this.w; row < y1 * this.w; row += this.w) {
+      for (let i = row + x0; i < row + x1; i++) {
+        const c = data[i]!;
+        if (c !== last) [last, out] = [c, to(c)];
+        data[i] = out;
+      }
+    }
+  }
+
+  /** The part of a box that may be drawn on. */
+  private within(x: number, y: number, w: number, h: number) {
     const c = this.clipBox;
-    const x1 = Math.min(x + w, c.x + c.w);
-    const y1 = Math.min(y + h, c.y + c.h);
-    for (let py = Math.max(y, c.y); py < y1; py++)
-      for (let px = Math.max(x, c.x); px < x1; px++) fn(py * this.w + px, px, py);
+    return {
+      x0: Math.max(x, c.x),
+      x1: Math.min(x + w, c.x + c.w),
+      y0: Math.max(y, c.y),
+      y1: Math.min(y + h, c.y + c.h),
+    };
   }
 
   blit(src: Bitmap, x: number, y: number, o: BlitOptions = {}): void {
@@ -184,13 +187,19 @@ export class Surface implements Bitmap {
     const p = o.part ?? { x: 0, y: 0, w: src.w, h: src.h };
     if (this.notes)
       for (const n of src.notes ?? []) this.notes.push({ ...n, x: n.x + x, y: n.y + y });
-    this.each(x, y, p.w, p.h, (i, px, py) => {
-      const sx = p.x + (o.flipX ? p.w - 1 - (px - x) : px - x);
-      const sy = p.y + (o.flipY ? p.h - 1 - (py - y) : py - y);
-      const c = src.data[sy * src.w + sx]!;
-      if (c === 0) return;
-      this.data[i] = o.flat ?? c;
-    });
+    const { data } = this;
+    const { flipX = false, flipY = false, flat } = o;
+    const { x0, x1, y0, y1 } = this.within(x, y, p.w, p.h);
+    const step = flipX ? -1 : 1;
+    const column = p.x + (flipX ? p.w - 1 - (x0 - x) : x0 - x);
+    for (let py = y0; py < y1; py++) {
+      let from = (p.y + (flipY ? p.h - 1 - (py - y) : py - y)) * src.w + column;
+      let to = py * this.w + x0;
+      for (let px = x0; px < x1; px++, from += step, to++) {
+        const c = src.data[from]!;
+        if (c !== 0) data[to] = flat ?? c;
+      }
+    }
   }
 
   line(x0: number, y0: number, x1: number, y1: number, c: Ink, thick = 1): void {
