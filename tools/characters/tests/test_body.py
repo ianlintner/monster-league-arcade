@@ -71,7 +71,8 @@ class Clips(unittest.TestCase):
             st = preview.settings(cid)
             for move in moves.names(st):
                 count = len(moves.clip(move, st))
-                self.assertIn(count, range(4, 13), f"{cid} {move}")
+                fewest = 8 if move in moves.MOVES else 4  # the first seven keep their old smoothness
+                self.assertIn(count, range(fewest, 13), f"{cid} {move}")
                 if move in moves.STRIDES:
                     self.assertEqual(count, 8, f"{cid} {move}: he would fall out of step with the run")
 
@@ -148,9 +149,10 @@ class Clips(unittest.TestCase):
 
     def test_side_view_changes_fade_out_from_behind(self):
         pose = moves.stance_pose({"stance": "passer"})
-        behind = moves.seen_from(pose, 0)
-        for part in ("footR", "footL", "armR", "armL", "pelvis", "chest"):
-            self.assertEqual(behind[part], pose[part])
+        plain = {k: v for k, v in pose.items() if k != "back"}  # what shows from behind alone is its own matter
+        self.assertEqual(
+            moves.seen_from(plain, 0), {k: v for k, v in plain.items() if k not in ("side", "front", "other")}
+        )
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
 
     def test_boots_stay_apart_when_running_at_us_at_an_angle(self):

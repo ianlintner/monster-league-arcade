@@ -58,7 +58,7 @@ class Shipped(unittest.TestCase):
             self.assertEqual([float(s) for s in note["sizes"]], [float(s) for s in view.SIZES])
             self.assertLessEqual({"stance", "run", "dive", "fall"}, set(note["moves"]))
             for move, about in note["moves"].items():
-                self.assertIn(len(about["ms"]), range(4, 13))
+                self.assertIn(len(about["ms"]), range(8 if move in moves.MOVES else 4, 13), f"{note['id']} {move}")
                 for size in note["sizes"].values():
                     self.assertEqual(len(size["frames"][move]), len(about["ms"]) * 8 * len(note["frame"]))
 
