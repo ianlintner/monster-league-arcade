@@ -181,7 +181,7 @@ export class MatchInterface implements Screen {
   }
 
   private ask(): void {
-    const { desk, game } = this.o;
+    const { desk } = this.o;
     const { session } = desk;
     if (this.asked) {
       if (this.asked !== 'defence') return;

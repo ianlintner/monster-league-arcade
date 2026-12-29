@@ -56,6 +56,7 @@ import {
 import { ActorPresenter, type PresentScene, type BallMarker } from './actorPresenter';
 import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
+import type { PatChoice } from './matchOutcome';
 import { cpuOnOffense } from './cpuOpponent';
 import {
   CONTROLLERS_1P,
@@ -129,6 +130,8 @@ export class MatchScene extends Phaser.Scene {
   nastyNoticeTimer = 0;
   /** Set once the session reaches GAME_OVER; disables play selection + dismiss. */
   gameOver = false;
+  /** The try after a touchdown that is still to be chosen or kicked. */
+  patChoice: PatChoice | null = null;
   highlightDefender = -1;
   private inputPollTimer = 0;
   /** Fingerprint of the last huddle overlay build; skips redundant DOM rebuilds. */
