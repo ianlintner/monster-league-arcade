@@ -3,7 +3,7 @@
   "name": "Skip Femur",
   "team": "Boneyard Reapers",
   "role": "runner",
-  "height": 44,
+  "height": 46,
   "fit": 1.0,
   "number": "31",
   "camera": {
@@ -260,15 +260,15 @@
       },
       "stancePose": {
         "pelvis": {
-          "z": -0.45,
-          "lean": 38
+          "z": -0.4,
+          "lean": 34
         },
         "chest": {
-          "lean": 30
+          "lean": 27
         },
         "head": {
-          "lean": -24,
-          "fwd": 1.4
+          "lean": -20,
+          "fwd": 1.3
         }
       }
     },
