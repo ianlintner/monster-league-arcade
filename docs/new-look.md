@@ -39,7 +39,9 @@ match that a link asks for both teams wear the old ones, so the two never stand 
 
 `packages/football/src/stage/rhythm.ts` holds the times. A small play is over a second after the whistle.
 A big one gets a banner, a held picture, a shake and the crowd. The next play call is never more than two
-seconds away, and any button skips the wait. Only a kick may take longer: the ball has to come down.
+seconds away, and any button skips the wait. Only a kick may take longer: the ball has to come down, and a
+button pressed while it is in the air counts once it has been seen there (`lull.ts`). The computer's try
+after its touchdown is kicked before your eyes like your own.
 
 ## What the rules do not say
 
