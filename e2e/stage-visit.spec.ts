@@ -116,7 +116,7 @@ for (const { name, dpr, ...viewport } of WINDOWS) {
       test.setTimeout(120_000);
       await page.goto('/football/?look=new');
       const hands = onKeys(page);
-      const look = async (screen: string): Promise<void> => {
+      const look = async (screen: string, least = 0.05): Promise<void> => {
         const grid = await readGrid(page);
         expect(Number.isInteger(grid.scale)).toBe(true);
         const short = Math.min(grid.width, grid.height);
@@ -127,13 +127,13 @@ for (const { name, dpr, ...viewport } of WINDOWS) {
         expect(grid.height * grid.scale).toBeGreaterThanOrEqual(Math.floor(viewport.height * dpr));
         const { broken, steps } = await measureGrid(page, grid.scale);
         expect(broken, screen).toBe(0);
-        // and it is not really a coarser one
-        expect(steps, screen).toBeGreaterThan(grid.width * grid.height * 0.05);
+        // and it is not really a coarser one; the field has more to show than a menu
+        expect(steps, screen).toBeGreaterThan(grid.width * grid.height * least);
       };
       await toTheCards(page, hands, look);
       await hands.press('A');
       await expect.poll(async () => (await glance(page))?.mode).toBe('PRE_SNAP');
-      await look('line-up');
+      await look('line-up', 0.1);
       await hands.press('START');
       await expect.poll(() => heard(page)).toMatch(/Time out/);
       await look('pause');
