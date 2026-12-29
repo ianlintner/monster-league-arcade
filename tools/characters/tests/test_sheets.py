@@ -4,7 +4,7 @@ import json
 import sys
 import unittest
 from collections import Counter
-from itertools import combinations
+from itertools import combinations, product
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +46,31 @@ class Shipped(unittest.TestCase):
         self.assertEqual(CAST, {n["id"] for n, _ in self.cast})
         self.assertEqual(sorted(Counter(n["team"] for n, _ in self.cast).values()), [3, 3])
         self.assertEqual(len({n["number"] for n, _ in self.cast}), len(CAST))
+
+    def test_the_passer_and_the_lineman_stay_within_the_sizes_asked_for(self):
+        """Standing and running, seen from any side: 52 pixels for the quarterback, 58 for the lineman."""
+        limits = {"skeleton-qb": 52, "zombie-lineman": 58}
+        for note, sheets in (one for one in self.cast if one[0]["id"] in limits):
+            above = [
+                self.frame(note, sheets, "1", move, facing, f)[1][5]  # the foot point, counted from the top
+                for move in ("stance", "run")
+                for facing in note["facings"]
+                for f in range(len(note["moves"][move]["ms"]))
+            ]
+            self.assertLessEqual(max(*above, note["tall"]), limits[note["id"]], note["id"])
+
+    def test_moves_that_run_into_each_other_show_the_same_picture(self):
+        """No jump where the game goes from one move straight into the next: same drawing, foot and ball."""
+        joins = [("fall", -1, "getup", 0), ("slam", -1, "getup", 0), ("stiffarm", 0, "carry", 0)]
+        joins += [(move, 7, "carry", 7) for move in ("take", "catchover", "breaktackle")]
+        for note, sheets in self.cast:
+            here = [join for join in joins if {join[0], join[2]} <= set(note["moves"])]
+            for size, (one, f, two, g), facing in product(note["sizes"], here, note["facings"]):
+                a, m = self.frame(note, sheets, size, one, facing, f % len(note["moves"][one]["ms"]))
+                b, n = self.frame(note, sheets, size, two, facing, g)
+                why = f"{note['id']} at {size}, {facing}: {one} into {two}"
+                self.assertEqual(m[4:], n[4:], why)
+                self.assertTrue(np.array_equal(a, b), why)
 
     def test_one_character_stays_under_900_kilobytes(self):
         for note, _ in self.cast:

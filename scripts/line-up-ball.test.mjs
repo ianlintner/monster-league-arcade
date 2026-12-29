@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ballInHand, ballPlace } from '../tools/stage/ball-in-hand.mjs';
 
@@ -52,6 +53,32 @@ describe('the ball in a hand, for the line-up picture', () => {
       expect(place.lift * scale).toBeCloseTo(44 - grip);
       expect(place.onTop).toBe(!behind);
       expect(place.w > 40).toBe(behind);
+    }
+  });
+});
+
+describe('the ball in the shipped sheets', () => {
+  const passer = JSON.parse(
+    readFileSync(new URL('../public/assets/characters/skeleton-qb.json', import.meta.url)),
+  );
+  const sizes = Object.keys(passer.sizes).map(Number);
+  const ball = (move, facing, sizeStep) =>
+    ballInHand(passer, { move, facing, number: 0, sizeStep });
+
+  it('is in the picture of a man who carries it, so none is added', () => {
+    for (const size of sizes) {
+      for (let facing = 0; facing < 8; facing++) expect(ball('carry', facing, size)).toBeNull();
+    }
+  });
+
+  it('shrinks with the drawn size', () => {
+    for (let facing = 0; facing < 8; facing++) {
+      const full = ball('stance', facing, 1);
+      for (const size of sizes) {
+        const small = ball('stance', facing, size);
+        expect(Math.abs(small.x - full.x * size)).toBeLessThanOrEqual(2);
+        expect(Math.abs(small.y - full.y * size)).toBeLessThanOrEqual(2);
+      }
     }
   });
 });
