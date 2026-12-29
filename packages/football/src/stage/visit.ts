@@ -27,8 +27,8 @@ export interface VisitOptions extends MatchOptions {
   /** Begin at the title. Otherwise the match of `setup` starts at once, as a link to it promises. */
   readonly title: boolean;
   readonly sound?: Ways['sound'];
-  /** A picture that is needed later did not arrive: this visit cannot go on. */
-  readonly fail?: (error: unknown) => void;
+  /** A picture that is needed later did not arrive: this visit cannot go on with `match`. */
+  readonly fail?: (error: unknown, match: MatchSetup) => void;
 }
 
 /** Every picture of the interface together is smaller than one of the characters. */
@@ -139,18 +139,18 @@ export class Visit {
   }
 
   private matchUp(home: FactionId, away: FactionId): void {
-    this.setup = { ...this.setup, home, away };
+    const setup = (this.setup = { ...this.setup, home, away });
     safeStorage.setItem(LAST_TEAMS, `${home} ${away}`);
     // the kits change sides with the teams; the ball and the fences are here already
     const { props } = this.art.match;
-    const ready = inTime(loadTeams(this.setup)).then((teams) => ({ props, teams }));
+    const ready = inTime(loadTeams(setup)).then((teams) => ({ props, teams }));
     let gone = false;
     ready.catch((error: unknown) => {
-      if (!gone && !this.ended) this.options.fail?.(error);
+      if (!gone && !this.ended) this.options.fail?.(error, setup);
     });
     const onDone = (): void => {
       void ready.then(
-        (match) => gone || this.ended || this.kickOff(this.setup, match),
+        (match) => gone || this.ended || this.kickOff(setup, match),
         () => {},
       );
     };

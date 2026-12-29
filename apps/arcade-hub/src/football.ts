@@ -99,7 +99,8 @@ function closeScreen(): void {
 
 function startMatch(setup: MatchSetup, bowl?: BowlHandoff): void {
   closeScreen();
-  const inPage = (): void => startInPage(setup, bowl);
+  // the new look may have other teams by the time it gives up
+  const inPage = (chosen = setup): void => startInPage(chosen, bowl);
   if (!wantsNewLook(window.location.search)) inPage();
   else leaveStage = startVisit({ setup, title: false, bowl: bowl ?? null, audio }, inPage);
 }
@@ -218,7 +219,9 @@ function begin(): void {
   if (savedRun) showBracket(savedRun, true);
   else if (!asks) startMatch(urlSetup);
   else if (fresh)
-    leaveStage = startVisit({ setup: urlSetup, title: true, bowl: null, audio }, begin);
+    leaveStage = startVisit({ setup: urlSetup, title: true, bowl: null, audio }, (chosen) =>
+      chosen ? startMatch(chosen) : begin(),
+    );
   else showSetup();
 }
 begin();

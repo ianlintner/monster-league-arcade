@@ -12,19 +12,29 @@ export interface FootballVisit {
   readonly audio: AudioManager;
 }
 
-/** Give the new look the whole window. Returns how to leave it. `instead` is the ordinary one. */
-export function startVisit(visit: FootballVisit, instead: () => void): () => void {
+/**
+ * Give the new look the whole window. Returns how to leave it. `instead` is the ordinary one; it
+ * gets the match that could not be shown when that is another than the visit began with.
+ */
+export function startVisit(
+  visit: FootballVisit,
+  instead: (chosen?: MatchSetup) => void,
+): () => void {
   const { audio } = visit;
+  let chosen: MatchSetup | undefined;
   return showOnStage({
     load: async (fail) => {
       const { loadFootballStage } = await import('@monster-league/football/stage');
       return loadFootballStage({
         ...visit,
-        fail,
+        fail: (error, match) => {
+          chosen = match;
+          fail(error);
+        },
         production: import.meta.env.PROD,
         sound: { on: () => !audio.getSettings().muted, turn: () => void audio.toggleMute() },
       });
     },
-    instead,
+    instead: () => instead(chosen),
   });
 }

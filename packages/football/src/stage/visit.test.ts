@@ -173,8 +173,27 @@ describe('a visit', () => {
     const fail = vi.fn();
     open({ fail });
     await play();
-    expect(fail).toHaveBeenCalledWith(new Error('HTTP 503'));
+    expect(fail).toHaveBeenCalledWith(new Error('HTTP 503'), expect.anything());
     expect(Game.running).toBeNull();
+  });
+
+  it('says which match it was, the one of the teams chosen since', async () => {
+    const fail = vi.fn();
+    open({ title: false, setup: { ...DEFAULT_SETUP, away: 'ghouls' }, fail });
+    await frames(100);
+    await press('START');
+    const { items } = scene().ui.hud.menuState!;
+    for (let i = 0; i < items.indexOf('NEW TEAMS'); i++) await press('down');
+    await press('A');
+    await frames(30);
+    vi.mocked(loadTeams).mockImplementationOnce(() => Promise.reject(new Error('HTTP 503')));
+    await press('right');
+    await press('A');
+    await frames(20);
+    await press('A');
+    await frames(20);
+    const chosen = { home: 'deadskins', away: 'reapers', arena: DEFAULT_SETUP.arena };
+    expect(fail).toHaveBeenCalledWith(new Error('HTTP 503'), expect.objectContaining(chosen));
   });
 
   it('starts no match after it has ended, however late the teams arrive', async () => {
