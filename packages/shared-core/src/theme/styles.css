@@ -59,6 +59,10 @@ html,
 body {
   margin: 0;
   padding: 0;
+  /* A transformed full-width banner (e.g. the play-result slam) must never
+     widen the document or flash a horizontal scrollbar / phone zoom-out.
+     `clip` removes scrollable overflow without creating a scroll container. */
+  overflow-x: clip;
 }
 
 body.gsn-app {
@@ -1067,10 +1071,13 @@ body.gsn-game-over::after {
 
 .gsn-banner--kinetic {
   font-family: var(--gsn-font-display);
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .gsn-banner--enter {
   animation: gsn-banner-slam 240ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  transform-origin: center;
 }
 
 .gsn-banner__head {
@@ -1087,13 +1094,23 @@ body.gsn-game-over::after {
 }
 
 @keyframes gsn-banner-slam {
+  /* Never scale above 1: a scale(1.6) from centre on a full-width / fixed
+     banner grows the scrollable overflow area past the viewport, so the
+     document widens (phone zoom-out, desktop h-scrollbar) for the whole
+     animation. Pop in from just under 1 instead — same slam, no overflow. */
   from {
-    transform: scale(1.6);
+    transform: scale(0.92);
     opacity: 0;
   }
   to {
     transform: scale(1);
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsn-banner--enter {
+    animation: none;
   }
 }
 
