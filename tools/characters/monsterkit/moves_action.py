@@ -7,7 +7,7 @@ begins. How to read a pose: see ``poses``.
 from __future__ import annotations
 
 from .body import merge
-from .moves import BOOK, FLAT, stance_pose
+from .moves import BOOK, FLAT, stance_pose, waving
 from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, turn
 
 
@@ -169,12 +169,9 @@ def getup(style):
     """Sit up, tuck the feet, rise over one knee, stand, shake it off."""
     rest = stance_pose(style)
     up = {"poleZ": 1.6}
+    lay = waving(fall(style))[-1]["pose"]  # exactly as the fall left him, so that one runs into the other
     return [
-        frame(lying(pose(
-            body(-0.89, -80), turn(12), turn(-58, 14),
-            plant(1.24, -0.66), plant(1.20, -0.80),
-            foot(0.42, 1.10, turn=10, **up), foot(0.42, 0.86, turn=10, **up)
-        )), 110, None, OPEN),
+        frame(lay, 110, None, OPEN),
         frame(lying(pose(
             body(-0.86, -40, y=-0.10), turn(28), turn(-8, 6),
             plant(0.98, -0.66), arm(-20, 34, 40),

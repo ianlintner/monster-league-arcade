@@ -78,7 +78,7 @@ def stiffarm(style):
 def breaktackle(style):
     """Hit at the waist: he buckles, drops a shoulder, whirls once round to his right and is gone."""
     run = strides(style)
-    held = lambda p: {**shown(p), "tail": [78, 12, 0]}  # the scarf flies the same way in every frame
+    held = lambda p: {**shown(p, style.get("show")), "tail": [78, 12, 0]}  # the scarf flies one way throughout
     tight = {**TUCK, "out": 6, "elbow": 118, "twist": 40}
     whirl = held(pose(
         body(-0.16, 14, 0, 6), turn(16, 0, -6), turn(4, 26, jaw=30),
@@ -188,11 +188,11 @@ def catch(style):
         frame(shown(pose(
             body(-0.32, 24, -8), turn(24, -6), turn(8, jaw=14),
             TUCK, {"swing": 26, "out": 24, "elbow": 112, "twist": 64}, r, l, {"lift": -1.0}
-        )), 90, "land", OPEN),
+        ), style.get("show")), 90, "land", OPEN),
         frame(shown(pose(
             body(-0.26, 24, 6), turn(16, 4), turn(-6, jaw=18),
             TUCK, arm(-20, 34, 80), foot(0.40, -0.40, heel=34, turn=12), foot(0.44, 0.30, turn=12)
-        )), 80, None, HOLD),
+        ), style.get("show")), 80, None, HOLD),
     ]
 
 

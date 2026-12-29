@@ -316,14 +316,16 @@ def loops(move):
 def acting(move, settings):
     """What the settings say about one move: what all moves share, the stance they end in, and its own numbers.
 
-    Whoever has the ball under his arm runs the way he always runs.
+    Whoever has the ball under his arm runs the way he always runs, and in every move he shows it the way he
+    does when he runs with it (``carry.show``).
     """
     learn()
     book = settings["moves"]
     shared = {k: v for k, v in book.items() if not isinstance(v, dict) and k != "list"}
     stance = {k: v for k, v in book.get("stance", {}).items() if k in ("stance", "stancePose")}
     way = book.get("run") if move in STRIDES | FROM_RUN else None
-    return merge(merge({**shared, **stance}, way), book.get(move))
+    own = book.get("carry", {}).get("show")
+    return merge(merge({**shared, **stance, **({"show": own} if own else {})}, way), book.get(move))
 
 
 def waving(shots):

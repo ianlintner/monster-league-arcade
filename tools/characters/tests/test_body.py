@@ -103,6 +103,35 @@ class Clips(unittest.TestCase):
                             shot["pose"].get(part), run[i]["pose"].get(part), f"{cid} {move} frame {i + 1}"
                         )
 
+    def test_he_gets_up_from_exactly_where_he_lay(self):
+        """The game plays the one straight after the other, so the last picture and the next first match."""
+        for cid in CAST:
+            st = preview.settings(cid)
+            for down, up in (("fall", "getup"), ("slam", "getup"), ("trip", "pushup")):
+                first, last = moves.clip(up, st)[0]["pose"], moves.clip(down, st)[-1]["pose"]
+                self.assertEqual(first, last, f"{cid}: {up} does not start where {down} ends")
+
+    def test_a_man_who_shows_the_ball_his_own_way_does_so_in_every_move(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            own = st["moves"].get("carry", {}).get("show", {})
+            for move in moves.names(st) if own else ():
+                for i, shot in enumerate(moves.clip(move, st)):
+                    for side, more in own.items() if shot["pose"].get("ball") == "tuck" else ():
+                        arm = shot["pose"].get(side, {}).get("armR", {})
+                        self.assertEqual({k: arm.get(k) for k in more}, more, f"{cid} {move} frame {i + 1}")
+
+    def test_the_run_with_the_ball_goes_on_unchanged_in_the_moves_that_end_in_it(self):
+        """The game changes into carry in the middle of a stride: the arm and the ball must not jump."""
+        joins = {"take": (5, 6, 7), "catchover": (6, 7), "breaktackle": (6, 7), "stiffarm": (0, 7)}
+        for cid in CAST:
+            st = preview.settings(cid)
+            has = set(moves.names(st))
+            for move in joins.keys() & has if "carry" in has else ():
+                clip, carry = moves.clip(move, st), moves.clip("carry", st)
+                for i in joins[move]:
+                    self.assertEqual(clip[i]["pose"], carry[i]["pose"], f"{cid} {move} frame {i + 1}")
+
     def test_run_is_the_same_step_on_the_other_foot(self):
         clip = moves.clip("run", preview.settings("skeleton-qb"))
         for i in range(4):
