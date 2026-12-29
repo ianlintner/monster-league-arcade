@@ -27,7 +27,7 @@ The scarf and the mohawk belong to the two runners alone. They are the stars.
 | `stance`, `run`, `celebrate`   | all             | loops                                                                        |
 | `throw`                        | passer, runners | `release`                                                                    |
 | `give`, `take`                 | passer, runners | the two sides of a hand-off: `give`, `take`                                  |
-| `carry`                        | all but lineman | the run with the ball tucked away, frame for frame the same legs             |
+| `carry`                        | all but heavy   | the run with the ball tucked away, frame for frame the same legs             |
 | `catch`, `catchover`           | who catches     | standing with a jump, and over the shoulder at full speed: `catch`           |
 | `stiffarm`, `breaktackle`      | ball carriers   | a hand in the other man's face (`contact`); hit, whirl, gone (`hit`, `free`) |
 | `line`, `explode`              | the heavy ones  | three-point stance, a hand on the grass, and out of it into the block (`go`) |
@@ -172,10 +172,12 @@ python -m unittest discover -s tests
 ```
 
 They check that limbs keep their length, that hands and boots stay above the ground, that thin lines
-never break, that numbers are never mirrored, that no two of the six can be confused in black, that the lineman
-shows a third more of himself than the quarterback, that a
-block closes at the distance the files give, whoever fights whom, that the ball lies in the hand, and
-that every packed frame comes back pixel for pixel.
+never break, that numbers are never mirrored, that no two of the six can be confused in black, that
+the lineman shows a third more of himself than the quarterback, that those two stay within the sizes
+asked for (52 and 58 pixels, standing and running), that a move which runs into another ends in the
+picture the other starts with, that a block closes at the distance the files give, whoever fights
+whom, that the ball lies in the hand and can be seen, and that every packed frame comes back pixel for
+pixel. The one test that needs the render samples skips without them.
 
 `node tools/stage/lineup.mjs line.png` draws a whole line of scrimmage with these files and the stage of
 the game, without a browser. That is the quickest way to see whether new sheets fit.

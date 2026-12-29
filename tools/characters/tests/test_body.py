@@ -91,13 +91,13 @@ class Clips(unittest.TestCase):
             "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
             "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
             "lineman": {"line", "explode", "engage", "push", "pushed", "pancake"},
-            "defender": {"line", "explode", "engage", "push", "pushed", "pancake", "catch"},
+            "defender": {"line", "explode", "engage", "push", "pushed", "pancake"},
         }
         for cid in CAST:
             st = preview.settings(cid)
             has = set(moves.names(st))
-            without = {"carry"} if st["role"] == "lineman" else set()  # he leaves the ball to others
-            self.assertLessEqual(everyone - without, has, cid)
+            heavy = st["role"] in ("lineman", "defender")  # their sheets need not hold the ball moves
+            self.assertLessEqual(everyone - ({"carry"} if heavy else set()), has, cid)
             self.assertLessEqual(jobs[st["role"]], has, cid)
 
     def test_a_run_with_the_ball_keeps_the_legs_of_the_run(self):
