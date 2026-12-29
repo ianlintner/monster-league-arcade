@@ -3012,13 +3012,14 @@ body.gsn-touch-ready .gsn-result__change {
    pointer, or the `gsn-touch-ready` class the first real touch adds — the same
    condition that shows the pad), promote the host to a frame-anchored scroller.
 
-   A mouse/keyboard desktop must NOT be promoted: it has no pad to clear, and a
-   fixed host with `top: auto` keeps its static offset, which page scrolling
-   cannot move into view (measured in PICK at 1280x720: y=930-1186, fully
-   off-screen). The PAT overlay also carries `.gsn-huddle`, but it is already
-   `position: fixed` with its own `top: 50%`; promoting `#banner` for it would
-   create a containing block and clip its buttons (the GO FOR 2 tap then
-   misses). Exclude it. */
+   A mouse/keyboard desktop also promotes the host: it has no pad, but the field
+   fills the window and in flow the huddle sits below the fold (measured in PICK
+   at 1280x720: y=930-1186, fully off-screen). A fixed host with only `top` would
+   keep its static offset and page scrolling could not bring it into view, so the
+   desktop rule anchors it from the bottom of the frame instead. The PAT overlay
+   also carries `.gsn-huddle`, but it is already `position: fixed` with its own
+   `top: 50%`; promoting `#banner` for it would create a containing block and clip
+   its buttons (the GO FOR 2 tap then misses). Exclude it. */
 @media (pointer: coarse) {
   #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     position: fixed;
@@ -3107,6 +3108,29 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     max-height: 64px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    pointer-events: auto;
+  }
+}
+
+/* Mouse/keyboard desktop: no pad to clear, so anchor the huddle just above the
+   pinned prompt (fixed at bottom: 8px, ~32px tall) and cap it to the room above
+   that anchor. An explicit `bottom` is the whole fix — a fixed host that only
+   sets `top` would keep its static offset below the fold. */
+@media (min-width: 641px) and (pointer: fine) {
+  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+    position: fixed;
+    top: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    box-sizing: border-box;
+    width: min(720px, calc(100vw - 16px));
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 56px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px;
     pointer-events: auto;
   }
 }

@@ -539,23 +539,35 @@ test.describe('desktop mouse/keyboard frames', () => {
       await expect(page.getByTestId('controls-close')).toBeVisible();
       await page.getByTestId('controls-close').click();
       await expect.poll(() => mode(page)).toBe('PICK');
-      // A desktop has no pad, so the huddle must stay in the document flow
-      // (not a fixed host parked at its static offset, which no scroll can
-      // bring into view). Scrolling to the page bottom must reveal it whole.
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // A desktop has no pad to clear, but the field fills the window, so the
+      // huddle must be frame-anchored: fully inside the window at scrollY = 0,
+      // with every play card visible and no internal scroll. No page scroll
+      // may be needed to reach it.
       const fit = await page.evaluate(() => {
         const host = document.querySelector<HTMLElement>('#huddle')!;
         const box = host.getBoundingClientRect();
+        const cards = [...document.querySelectorAll<HTMLElement>('#huddle .gsn-huddle__card')]
+          .filter((el) => el.getBoundingClientRect().height > 0)
+          .map((el) => {
+            const b = el.getBoundingClientRect();
+            return { top: b.top, bottom: b.bottom };
+          });
         return {
+          scrollY,
           position: getComputedStyle(host).position,
           top: box.top,
           bottom: box.bottom,
+          scrollHeight: host.scrollHeight,
+          clientHeight: host.clientHeight,
           height: document.documentElement.clientHeight,
+          cards,
         };
       });
-      expect(fit.position, `huddle not promoted on desktop at ${size.width}x${size.height}`).toBe(
-        'static',
-      );
+      expect(fit.scrollY, `no page scroll needed at ${size.width}x${size.height}`).toBe(0);
+      expect(
+        fit.position,
+        `huddle is frame-anchored on desktop at ${size.width}x${size.height}`,
+      ).toBe('fixed');
       expect(
         fit.top,
         `huddle top on screen at ${size.width}x${size.height}`,
@@ -564,6 +576,28 @@ test.describe('desktop mouse/keyboard frames', () => {
         fit.bottom,
         `huddle bottom on screen at ${size.width}x${size.height}`,
       ).toBeLessThanOrEqual(fit.height);
+      expect(
+        fit.scrollHeight,
+        `huddle needs no internal scroll at ${size.width}x${size.height}`,
+      ).toBeLessThanOrEqual(fit.clientHeight + 1);
+      expect(
+        fit.cards.length,
+        `play cards are rendered at ${size.width}x${size.height}`,
+      ).toBeGreaterThan(0);
+      for (const card of fit.cards) {
+        expect(
+          card.top,
+          `play card starts inside the frame at ${size.width}x${size.height}`,
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          card.bottom,
+          `play card ends inside the frame at ${size.width}x${size.height}`,
+        ).toBeLessThanOrEqual(fit.height);
+      }
+      // Calling a play leaves PICK: the cards go away with the snap.
+      await page.keyboard.press('KeyJ');
+      await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+      await expect(page.getByTestId('huddle')).toBeHidden();
     });
   }
 });
