@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { drawKickMeter } from '@monster-league/shared-core/ui16';
+import type * as Kit from '@monster-league/shared-core/ui16';
 import { startMatch, type PlayedMatch } from './testScene';
 
 vi.mock('phaser', () => import('./testPhaser'));
 // The meter draws as ever; the test only looks at what it is given.
 vi.mock('@monster-league/shared-core/ui16', async (original) => {
-  const kit = await original<typeof import('@monster-league/shared-core/ui16')>();
+  const kit = await original<typeof Kit>();
   return { ...kit, drawKickMeter: vi.fn(kit.drawKickMeter) };
 });
 
