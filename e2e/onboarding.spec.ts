@@ -126,3 +126,76 @@ test('control-bar and prompt text list no input the scene does not handle', asyn
     else expect(text, `${label}: ${text}`).not.toMatch(/audible/i);
   }
 });
+
+test.describe('first run on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  // The first two are the inner cabinet frames on 568×320 and 844×390 phones.
+  for (const [width, height] of [
+    [553, 251],
+    [829, 321],
+    [390, 844],
+  ]) {
+    test(`GOT IT stays in reach at ${width}×${height}`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await page.setViewportSize({ width, height });
+      await page.goto('/football/');
+      const card = page.getByTestId('controls-card');
+      const close = card.getByRole('button', { name: 'GOT IT' });
+      await expect(close).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+
+      // Check before a locator tap has a chance to scroll a hidden button into view.
+      const checkClose = async () => {
+        await expectInViewport(page, 'controls-close');
+        const rect = await close.boundingBox();
+        expect(rect!.height).toBeGreaterThanOrEqual(44);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect(
+          await close.evaluate((button) => {
+            const r = button.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === button;
+          }),
+        ).toBe(true);
+      };
+      await checkClose();
+      await expect(card).toHaveAccessibleName('How to play');
+      await expect(card.getByRole('listitem')).toHaveCount(6);
+      const last = card.getByRole('listitem').last();
+      await expect(last).toContainText('Defense');
+      await expect(card.getByRole('list')).toBeInViewport({ ratio: 1 });
+      await expect(last).toBeInViewport({ ratio: 1 });
+      const guide = card.locator('.gsn-controls-card__guide');
+      const fits = await guide.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth);
+      expect(fits).toBe(true);
+      await close.tap();
+      await expect(card).toBeHidden();
+      await expect(page.getByTestId('touch-controls')).toBeVisible();
+      await expect.poll(() => mode(page)).toBe('PICK');
+      await page.reload();
+      await expect(page.getByTestId('touch-controls')).toBeVisible();
+      await expect(card).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a short frame cues scrolling until the end of the guide', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/football/');
+    const card = page.getByTestId('controls-card');
+    const close = page.getByTestId('controls-close');
+    const guide = card.locator('.gsn-controls-card__guide');
+    await expect(card).toContainText('Tap GOT IT');
+    await page.setViewportSize({ width: 390, height: 260 });
+    await expect(card).toContainText('Scroll for more');
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await guide.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(card.getByRole('listitem').last()).toBeInViewport({ ratio: 1 });
+    await expect(card).toContainText('Tap GOT IT');
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await guide.evaluate((el) => el.scrollTo(0, 0));
+    await expect(card).toContainText('Scroll for more');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(card).toContainText('Tap GOT IT');
+  });
+});

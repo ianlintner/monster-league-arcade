@@ -82,10 +82,12 @@ export function buildControlsCard(doc: Document, options: ControlsCardOptions = 
   const rows = touch ? TOUCH_ROWS : KEYBOARD_ROWS;
   const keyRows = rows.map(([k, v]) => `<li><b>${k}</b> <span>${v}</span></li>`).join('');
   card.innerHTML =
+    '<div class="gsn-controls-card__guide">' +
     '<h2 class="gsn-controls-card__title">HOW TO PLAY</h2>' +
     `<p><b>Goal:</b> score more than the ${teamName(opponent)}. Lose 4 monsters and you forfeit.</p>` +
-    '<p><b>Attack direction:</b> you drive <b>→ to the right</b>, toward the glowing arrow in the far end zone.</p>' +
+    '<p><b>Attack:</b> drive <b>→ right</b> toward the glowing arrow in the end zone.</p>' +
     `<ul class="gsn-controls-card__keys">${keyRows}</ul>` +
+    '</div>' +
     `<p class="gsn-controls-card__dismiss">${touch ? 'Tap GOT IT to start.' : 'Press any key to start, or tap GOT IT.'}</p>` +
     '<button class="gsn-controls-card__close" type="button" data-testid="controls-close">GOT IT</button>';
   return card;
@@ -108,8 +110,11 @@ export function mountOnboarding(
 
   let card: HTMLElement | null = null;
   let disposed = false;
+  let stopGuide: (() => void) | undefined;
 
   const removeCard = (): void => {
+    stopGuide?.();
+    stopGuide = undefined;
     card?.remove();
     card = null;
   };
@@ -127,6 +132,23 @@ export function mountOnboarding(
     card = buildControlsCard(doc, resolved);
     card.addEventListener('click', close);
     doc.body.append(card);
+
+    // Keep the action visible and tell touch players when a swipe reveals more.
+    const guide = card.querySelector<HTMLElement>('.gsn-controls-card__guide')!;
+    const hint = card.querySelector<HTMLElement>('.gsn-controls-card__dismiss')!;
+    const ready = hint.textContent;
+    const updateHint = (): void => {
+      const more = guide.scrollHeight - guide.clientHeight - guide.scrollTop > 1;
+      const text = more ? 'Scroll for more ↓' : ready;
+      if (hint.textContent !== text) hint.textContent = text;
+    };
+    guide.addEventListener('scroll', updateHint);
+    win.addEventListener('resize', updateHint);
+    stopGuide = () => {
+      guide.removeEventListener('scroll', updateHint);
+      win.removeEventListener('resize', updateHint);
+    };
+    updateHint();
   };
 
   // Capture phase on `window` runs before the InputManager's bubble listener, so the
