@@ -279,3 +279,105 @@ test('a fresh gamepad press dismisses the guide without picking a play', async (
   await expect(card).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+for (const button of ['A', 'B', 'C'] as const) {
+  test(`closing a reopened guide with ${button} cannot throw a live pass`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await installFakeGamepad(page);
+    await page.goto('/football/');
+    const card = page.getByTestId('controls-card');
+    await expect(card).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(card).toBeHidden();
+    // Quick Slants, snap, open receiver windows. No debug actions or state injection.
+    const receiving = () =>
+      page.evaluate(
+        () => (window as unknown as { __mlf: { windowsOpen: boolean } }).__mlf.windowsOpen,
+      );
+    await tap(page, P1.C);
+    await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+    await tap(page, P1.C);
+    await expect.poll(() => mode(page)).toBe('LIVE');
+    await padTap(page, 'C');
+    await expect.poll(receiving).toBe(true);
+    await page.keyboard.press('KeyH');
+    await expect(card).toBeVisible();
+    await padTap(page, button, 110);
+    await expect(card).toBeHidden();
+    // Observe the release as well as the press. A leaked hold commits on release.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 4; ++i)
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(await mode(page)).toBe('LIVE');
+    expect(await receiving()).toBe(true);
+    await padTap(page, button, 110);
+    await expect.poll(receiving).toBe(false);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const [play, key] of [
+  ['punt', P1.A],
+  ['field goal', P1.B],
+] as const) {
+  test(`guide dismissal cannot charge or commit a ${play}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = trackErrors(page);
+    await installFakeGamepad(page);
+    await page.goto('/football/?quarter=180');
+    const card = page.getByTestId('controls-card');
+    await expect(card).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(card).toBeHidden();
+    // Use ordinary runs to get to special teams. Observe, never mutate the match.
+    const homeDown = () =>
+      page.evaluate(() => {
+        const state = (
+          window as unknown as {
+            __mlf: { mode: string; possession: string; down: number; phase: string };
+          }
+        ).__mlf;
+        return state.mode === 'PICK' &&
+          state.phase === 'HUDDLE_PLAYCALL' &&
+          state.possession === 'home'
+          ? state.down
+          : 0;
+      });
+    for (let i = 0; i < 20; ++i) {
+      await expect.poll(homeDown, { timeout: 60_000 }).toBeGreaterThan(0);
+      if ((await homeDown()) >= 4) break;
+      await tap(page, P1.A);
+      await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+      await tap(page, P1.C);
+      await expect.poll(() => mode(page), { timeout: 15_000 }).toBe('BANNER');
+    }
+    expect(await homeDown()).toBe(4);
+    await tap(page, key);
+    await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+    // The snap itself starts the kick meter. Releasing it before H legitimately
+    // locks a kick on a fast frame. Open the guide with a real charge in flight,
+    // then let go under the guide before dismissing it with a fresh pad press.
+    await page.keyboard.down(P1.C);
+    await expect.poll(() => mode(page)).toBe('LIVE');
+    await page.evaluate(async () => {
+      for (let i = 0; i < 6; ++i)
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    });
+    await page.keyboard.press('KeyH');
+    await expect(card).toBeVisible();
+    await page.keyboard.up(P1.C);
+    expect(await mode(page)).toBe('LIVE');
+    await padTap(page, 'C', 150);
+    await expect(card).toBeHidden();
+    // A leaked C release commits on the following simulation step.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 6; ++i)
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(await mode(page)).toBe('LIVE');
+    await padTap(page, 'C', 180);
+    await expect.poll(() => mode(page)).toBe('BANNER');
+    expect(errors).toEqual([]);
+  });
+}
