@@ -135,7 +135,7 @@ test.describe('first run on a touch screen', () => {
     [553, 251],
     [829, 321],
     [390, 844],
-  ]) {
+  ] as const) {
     test(`GOT IT stays in reach at ${width}×${height}`, async ({ page }) => {
       const errors = trackErrors(page);
       await page.setViewportSize({ width, height });
