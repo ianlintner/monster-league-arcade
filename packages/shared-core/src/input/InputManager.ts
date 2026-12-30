@@ -131,6 +131,9 @@ export class InputManager {
    */
   private pressedKeys = new Map<string, number>();
   private pressedTouch: Record<PlayerIndex, Map<string, number>> = { 0: new Map(), 1: new Map() };
+  // A modal can consume a hold as well as its press. Mask the pad source only:
+  // a new keyboard/touch press of the same action is still valid.
+  private overlayHolds: Record<PlayerIndex, Set<Button>> = { 0: new Set(), 1: new Set() };
   private prevPadButtons: Record<PlayerIndex, Set<Button>> = {
     0: new Set(),
     1: new Set(),
@@ -155,7 +158,8 @@ export class InputManager {
   private onKeyDown = (e: KeyboardEvent): void => {
     // A press the page keeps for itself leaves no trace here.
     if (this.owns && !this.owns(e)) return;
-    this.keys.add(e.code);
+    // An OS repeat after a modal swallowed the original press is not a new hold.
+    if (!e.repeat) this.keys.add(e.code);
     // Only latch a press edge when the key actually reaches the game: a key typed
     // into a form field must not queue a game edge (nor be preventDefault'd).
     if (!this.owns && isInteractiveOrEditableTarget(e.target)) return;
@@ -223,6 +227,8 @@ export class InputManager {
     this.latchedPadButtons[1].clear();
     this.prevPadButtons[0].clear();
     this.prevPadButtons[1].clear();
+    this.overlayHolds[0].clear();
+    this.overlayHolds[1].clear();
   }
 
   /** Let go of every key, and forget key presses nobody has polled yet. Fingers and pads stay. */
@@ -244,6 +250,14 @@ export class InputManager {
       this.touchStick[player] = null;
       this.pressedTouch[player].clear();
       this.latchedPadButtons[player].clear();
+    }
+  }
+
+  /** Discard both edges and holds consumed by a modal, until each button comes up. */
+  releaseForOverlay(): void {
+    this.release();
+    for (const player of [0, 1] as const) {
+      this.overlayHolds[player] = new Set(this.prevPadButtons[player]);
     }
   }
 
@@ -313,8 +327,15 @@ export class InputManager {
   sampleGamepads(): void {
     for (const player of [0, 1] as const) {
       const pad = this.gamepadFor(player);
-      if (!pad) continue;
+      if (!pad) {
+        this.prevPadButtons[player].clear();
+        this.overlayHolds[player].clear();
+        continue;
+      }
       const now = new Set(BUTTONS.filter((b) => padButtonDown(pad, b)));
+      for (const b of this.overlayHolds[player]) {
+        if (!now.has(b)) this.overlayHolds[player].delete(b);
+      }
       for (const b of now) {
         if (!this.prevPadButtons[player].has(b))
           this.latchedPadButtons[player].set(b, ++this.count);
@@ -356,7 +377,9 @@ export class InputManager {
     ({ x: snap.x, y: snap.y } = this.direction(player));
     const pad = this.gamepadFor(player);
     for (const b of BUTTONS)
-      snap.buttons[b] = this.held(player, b) || (pad !== null && padButtonDown(pad, b));
+      snap.buttons[b] =
+        this.held(player, b) ||
+        (pad !== null && !this.overlayHolds[player].has(b) && padButtonDown(pad, b));
 
     // Edge-buffered presses: a button is "pressed" this poll if its key/touch
     // latch fired since the last poll, or its gamepad button transitioned

@@ -152,7 +152,7 @@ export class StageScene extends MatchScene implements MatchDesk {
 
   /** Prompts are part of the picture; no card stops the first match. */
   protected override mountPrompts(): Onboarding {
-    return { isOpen: () => false, setPrompt: () => {}, dispose: () => {} };
+    return { isOpen: () => false, dismiss: () => {}, setPrompt: () => {}, dispose: () => {} };
   }
 
   /** There is no page around the picture. */

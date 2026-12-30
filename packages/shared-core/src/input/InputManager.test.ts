@@ -356,6 +356,64 @@ describe('InputManager', () => {
       });
     });
 
+    it('consumes overlay buttons independently per pad until each one returns to neutral', () => {
+      const im = new InputManager();
+      const pads = [0, 1].map(() => ({
+        buttons: Array.from({ length: 16 }, () => button(false)),
+        axes: [0, 0],
+      }));
+      const original = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads });
+      try {
+        const down = { A: true, B: true, C: true, START: true, SWITCH: true };
+        const up = { A: false, B: false, C: false, START: false, SWITCH: false };
+        for (const pad of pads) {
+          for (const index of [0, 1, 2, 3, 9]) pad.buttons[index] = button(true);
+        }
+        im.releaseForOverlay();
+        for (const player of [0, 1] as const) {
+          expect(im.poll(player)).toMatchObject({ pressed: up, buttons: up });
+        }
+        // A legitimate second device can still use the same action.
+        im.setTouch(0, 'C', true);
+        expect(im.poll(0)).toMatchObject({ pressed: { C: true }, buttons: { C: true } });
+        im.setTouch(0, 'C', false);
+        pads[0]!.buttons[0] = button(false);
+        expect(im.poll(0)).toMatchObject({ pressed: up, buttons: up });
+        pads[0]!.buttons[0] = button(true);
+        const onlyA = { ...up, A: true };
+        expect(im.poll(0)).toMatchObject({ pressed: onlyA, buttons: onlyA });
+        expect(im.poll(1)).toMatchObject({ pressed: up, buttons: up });
+        for (const pad of pads) pad.buttons.fill(button(false));
+        im.sampleGamepads();
+        for (const player of [0, 1] as const) {
+          expect(im.poll(player)).toMatchObject({ pressed: up, buttons: up });
+          pads[player]!.buttons.fill(button(true));
+          expect(im.poll(player)).toMatchObject({ pressed: down, buttons: down });
+          expect(im.poll(player)).toMatchObject({ pressed: up, buttons: down });
+        }
+      } finally {
+        if (original) Object.defineProperty(navigator, 'getGamepads', original);
+        else Reflect.deleteProperty(navigator, 'getGamepads');
+      }
+    });
+
+    it('does not charge from key repeat after opening or dismissing the guide', () => {
+      const im = new InputManager();
+      im.attach(window);
+      try {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+        im.releaseForOverlay();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', repeat: true }));
+        expect(im.poll(0)).toMatchObject({ pressed: { C: false }, buttons: { C: false } });
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyL' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+        expect(im.poll(0)).toMatchObject({ pressed: { C: true }, buttons: { C: true } });
+      } finally {
+        im.detach();
+      }
+    });
+
     it('a gamepad button that is down during a release is not a new press afterwards', () => {
       const buttons = new Array(16).fill(button(false));
       const unplug = plugIn(buttons);

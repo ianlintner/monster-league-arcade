@@ -438,10 +438,29 @@ export class MatchScene extends Phaser.Scene {
    *  time the card opens, so a hybrid that switches to the on-screen pad after kickoff sees
    *  the touch rows, not keyboard keys. */
   protected mountPrompts(): Onboarding {
-    return mountOnboarding(document, window, () => ({
-      touch: isTouchMode(),
-      opponent: MatchScene.setup.away,
-    }));
+    return mountOnboarding(
+      document,
+      window,
+      () => ({ touch: isTouchMode(), opponent: MatchScene.setup.away }),
+      () => this.releaseGuideInputs(),
+    );
+  }
+
+  /** A press can charge a throw or kick before H opens the guide. Dropping the
+   *  device latch alone would turn the next neutral snapshot into a release. */
+  private releaseGuideInputs(): void {
+    this.inputManager.releaseForOverlay();
+    this.inputPollTimer = 0;
+    for (const team of ['home', 'away'] as const) {
+      this.inputs[team] = emptySnapshot();
+      this.prevInputs[team] = emptySnapshot();
+    }
+    if (!cpuOnOffense(this.session, this.controllers)) {
+      this.heldThrowKey = null;
+      this.passHoldMs = 0;
+      this.windowOpenPressConsumed = false;
+      if (this.kickLocked === null) this.kickHoldMs = 0;
+    }
   }
 
   /** Bootstrap a session to the first huddle: home receives the opening kick.
@@ -513,6 +532,14 @@ export class MatchScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     // The first-run controls card pauses the match (play clock included) until dismissed.
     if (this.onboarding?.isOpen()) {
+      // Consume fresh pad edges here, never as a play call. A held button on entry
+      // is ignored until release; neither team's input advances the match.
+      for (const team of ['home', 'away'] as const) {
+        const { pressed } = sampleTeamInput(this.controllers, team, (slot) =>
+          this.inputManager.poll(slot),
+        );
+        if (pressed.A || pressed.B || pressed.C || pressed.START) this.onboarding.dismiss();
+      }
       this.refreshUi();
       return;
     }

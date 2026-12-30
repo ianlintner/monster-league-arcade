@@ -1607,17 +1607,25 @@ article[data-status='preview'] .gsn-cabinet__badge {
   transform: translate(-50%, -50%);
   z-index: 1000;
   width: min(560px, calc(100vw - 24px));
-  /* Measured from the visible frame: internal scrolling, never clipped. */
   max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   padding: 16px 20px;
   font-family: var(--gsn-font-ui);
   font-size: 15px;
   color: var(--gsn-bone-white);
   background: var(--gsn-crypt-slate);
   border: 3px solid var(--gsn-pumpkin-orange);
-  box-shadow: 0 0 0 2px var(--gsn-void-black);
+  box-shadow:
+    0 0 0 2px var(--gsn-void-black),
+    0 0 0 100vmax rgb(11 7 17 / 50%);
+}
+
+/* Scroll the instructions, never the only visible way to start on touch. */
+.gsn-controls-card__guide {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .gsn-controls-card__title {
@@ -1638,6 +1646,8 @@ article[data-status='preview'] .gsn-cabinet__badge {
 }
 
 .gsn-controls-card__keys li {
+  display: flex;
+  gap: 6px;
   margin: 3px 0;
 }
 
@@ -1648,10 +1658,24 @@ article[data-status='preview'] .gsn-cabinet__badge {
 }
 
 .gsn-controls-card__dismiss {
+  display: grid;
   margin-top: 12px;
   text-align: center;
   font-family: var(--gsn-font-pixel);
   color: var(--gsn-ecto-green);
+}
+
+/* Measure both messages in the same cell: switching to the longer one must not
+   shrink the guide and hide the last row a player just scrolled into view. */
+.gsn-controls-card__dismiss::before,
+.gsn-controls-card__dismiss > span {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.gsn-controls-card__dismiss::before {
+  content: attr(data-alternate);
+  visibility: hidden;
 }
 
 .gsn-controls-card__close {
@@ -1665,6 +1689,79 @@ article[data-status='preview'] .gsn-cabinet__badge {
   font-family: var(--gsn-font-pixel);
   font-size: 12px;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .gsn-controls-card {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .gsn-controls-card__keys b {
+    min-width: 60px;
+  }
+}
+
+/* Stacking the labels lets a very narrow cabinet show an entire instruction. */
+@media (max-width: 300px) {
+  .gsn-controls-card {
+    width: calc(100vw - 14px);
+    max-height: calc(100dvh - 14px);
+    padding: 8px;
+  }
+
+  .gsn-controls-card__keys li {
+    display: block;
+    margin: 6px 0;
+  }
+
+  .gsn-controls-card__keys b {
+    min-width: 0;
+  }
+}
+
+/* A landscape cabinet has as little as 553 × 251 left after the hub toolbar. */
+@media (min-width: 480px) and (max-height: 420px) {
+  .gsn-controls-card {
+    width: min(820px, calc(100vw - 24px));
+    max-height: calc(100dvh - 14px);
+    grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
+    gap: 6px 14px;
+    padding: 6px 10px;
+    font-size: clamp(14px, 2vw, 16px);
+    line-height: 1.25;
+  }
+
+  .gsn-controls-card__guide {
+    grid-column: 1 / -1;
+  }
+
+  .gsn-controls-card__title {
+    margin-bottom: 5px;
+  }
+
+  .gsn-controls-card p {
+    margin: 2px 0;
+  }
+
+  .gsn-controls-card__keys {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+    margin: 5px 0 0;
+  }
+
+  .gsn-controls-card__keys li {
+    margin: 1px 0;
+  }
+
+  .gsn-controls-card__dismiss {
+    align-self: center;
+  }
+
+  .gsn-controls-card__close {
+    margin-top: 0;
+  }
 }
 
 /* ── Nasty audibles: in-canvas callout + pre-snap drawer ─────────────────── */
@@ -2004,13 +2101,6 @@ body.gsn-touch-ready .gsn-nasty-presnap {
   .gsn-onboard-prompt {
     max-width: calc(100vw - 16px);
     font-size: 10px;
-  }
-  .gsn-controls-card {
-    padding: 12px;
-    font-size: 13px;
-  }
-  .gsn-controls-card__keys b {
-    min-width: 60px;
   }
   .gsn-nasty-callout {
     max-width: calc(100vw - 16px);
