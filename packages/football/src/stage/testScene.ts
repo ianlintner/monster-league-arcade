@@ -76,7 +76,7 @@ class PlainScene extends MatchScene {
   protected override buildView(): void {}
   protected override drawMatch(): void {}
   protected override mountPrompts(): Onboarding {
-    return { isOpen: () => false, setPrompt: () => {}, dispose: () => {} };
+    return { isOpen: () => false, dismiss: () => {}, setPrompt: () => {}, dispose: () => {} };
   }
 }
 

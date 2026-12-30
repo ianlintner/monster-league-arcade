@@ -1658,10 +1658,24 @@ article[data-status='preview'] .gsn-cabinet__badge {
 }
 
 .gsn-controls-card__dismiss {
+  display: grid;
   margin-top: 12px;
   text-align: center;
   font-family: var(--gsn-font-pixel);
   color: var(--gsn-ecto-green);
+}
+
+/* Measure both messages in the same cell: switching to the longer one must not
+   shrink the guide and hide the last row a player just scrolled into view. */
+.gsn-controls-card__dismiss::before,
+.gsn-controls-card__dismiss > span {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.gsn-controls-card__dismiss::before {
+  content: attr(data-alternate);
+  visibility: hidden;
 }
 
 .gsn-controls-card__close {
@@ -1685,6 +1699,24 @@ article[data-status='preview'] .gsn-cabinet__badge {
 
   .gsn-controls-card__keys b {
     min-width: 60px;
+  }
+}
+
+/* Stacking the labels lets a very narrow cabinet show an entire instruction. */
+@media (max-width: 300px) {
+  .gsn-controls-card {
+    width: calc(100vw - 14px);
+    max-height: calc(100dvh - 14px);
+    padding: 8px;
+  }
+
+  .gsn-controls-card__keys li {
+    display: block;
+    margin: 6px 0;
+  }
+
+  .gsn-controls-card__keys b {
+    min-width: 0;
   }
 }
 

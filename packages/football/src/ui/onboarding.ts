@@ -4,8 +4,8 @@
  * Pure DOM (no Phaser). The prompt strip is `position: fixed` to the bottom of the
  * viewport so the current instruction is visible at any canvas scale (at 1280×720
  * the 2× canvas pushes the control bar below the fold). The controls card is shown
- * on the first huddle, dismissed by any key (the dismissing key is swallowed so it
- * never also picks a play), remembered in `localStorage`, and reopened with `?`/H.
+ * on the first huddle, dismissed by key, pad or tap (the press never also picks a
+ * play), remembered in `localStorage`, and reopened with `?`/H.
  */
 
 import { getFaction, safeStorage, type FactionId } from '@monster-league/shared-core';
@@ -15,9 +15,13 @@ export const SEEN_CONTROLS_KEY = 'mla.football.seenControls';
 /** Keys that reopen the card once dismissed (`?` is Shift+/ on most layouts). */
 const REOPEN_KEYS = new Set(['?', 'h', 'H']);
 
+const SCROLL_HINT = 'Scroll for more ↓';
+
 export interface Onboarding {
   /** True while the card is up (the scene pauses its clocks meanwhile). */
   isOpen(): boolean;
+  /** Consume a controller dismissal just like a key or tap. */
+  dismiss(): void;
   /** Update the in-viewport prompt strip text. */
   setPrompt(text: string): void;
   /** Remove the prompt strip, any open card and the capturing key listener.
@@ -88,7 +92,7 @@ export function buildControlsCard(doc: Document, options: ControlsCardOptions = 
     '<p><b>Attack:</b> drive <b>→ right</b> toward the glowing arrow in the end zone.</p>' +
     `<ul class="gsn-controls-card__keys">${keyRows}</ul>` +
     '</div>' +
-    `<p class="gsn-controls-card__dismiss">${touch ? 'Tap GOT IT to start.' : 'Press any key to start, or tap GOT IT.'}</p>` +
+    `<p class="gsn-controls-card__dismiss" data-alternate="${SCROLL_HINT}"><span>${touch ? 'Tap GOT IT to start.' : 'Press any key to start, or A on a pad.'}</span></p>` +
     '<button class="gsn-controls-card__close" type="button" data-testid="controls-close">GOT IT</button>';
   return card;
 }
@@ -101,6 +105,7 @@ export function mountOnboarding(
   doc: Document = document,
   win: Window = window,
   options: ControlsOptionsSource = {},
+  releaseInput?: () => void,
 ): Onboarding {
   const prompt = doc.createElement('div');
   prompt.className = 'gsn-onboard-prompt';
@@ -121,11 +126,13 @@ export function mountOnboarding(
   /** The player dismissed the card: remember that they have seen it. */
   const close = (): void => {
     if (!card) return;
+    releaseInput?.();
     removeCard();
     safeStorage.setItem(SEEN_CONTROLS_KEY, '1');
   };
   const open = (): void => {
     if (card || disposed) return;
+    releaseInput?.();
     // Input mode can flip after mount (a hybrid that touches the screen adds the
     // touch class), so the rows are chosen when the card actually opens.
     const resolved = typeof options === 'function' ? options() : options;
@@ -136,15 +143,23 @@ export function mountOnboarding(
     // Keep the action visible and tell touch players when a swipe reveals more.
     const guide = card.querySelector<HTMLElement>('.gsn-controls-card__guide')!;
     const hint = card.querySelector<HTMLElement>('.gsn-controls-card__dismiss')!;
-    const ready = hint.textContent;
+    const message = hint.querySelector('span')!;
+    const ready = message.textContent!;
     const updateHint = (): void => {
       const more = guide.scrollHeight - guide.clientHeight - guide.scrollTop > 1;
-      const text = more ? 'Scroll for more ↓' : ready;
-      if (hint.textContent !== text) hint.textContent = text;
+      const text = more ? SCROLL_HINT : ready;
+      if (message.textContent === text) return;
+      hint.dataset.alternate = more ? ready : SCROLL_HINT;
+      message.textContent = text;
     };
+    // Font loads and rotation can rewrap the rows even without a window resize.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateHint);
+    observer?.observe(guide);
+    observer?.observe(guide.querySelector('.gsn-controls-card__keys')!);
     guide.addEventListener('scroll', updateHint);
     win.addEventListener('resize', updateHint);
     stopGuide = () => {
+      observer?.disconnect();
       guide.removeEventListener('scroll', updateHint);
       win.removeEventListener('resize', updateHint);
     };
@@ -171,6 +186,7 @@ export function mountOnboarding(
 
   return {
     isOpen: () => card !== null,
+    dismiss: close,
     setPrompt: (text) => {
       if (prompt.textContent !== text) prompt.textContent = text;
     },

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { screenshotDir } from './screenshot-path';
 import { trackErrors } from './errors';
 import { P1, tap } from './keys';
+import { installFakeGamepad, padTap } from './gamepad';
 
 // Real keys only; `window.__mlf` is read for assertions, never to act.
 test.use({ viewport: { width: 1280, height: 720 } });
@@ -198,4 +199,83 @@ test.describe('first run on a touch screen', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(card).toContainText('Tap GOT IT');
   });
+});
+
+for (const [width, height, touch] of [
+  [320, 240, false],
+  [194, 250, true],
+  [480, 240, false],
+] as const) {
+  test.describe(`wrapped footer at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test('reaching the last line does not move it out of view', async ({ page }) => {
+      await page.goto('/football/');
+      const card = page.getByTestId('controls-card');
+      const guide = card.locator('.gsn-controls-card__guide');
+      const hint = card.locator('.gsn-controls-card__dismiss');
+      await expect(guide).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await expect(hint).toContainText('Scroll for more', { useInnerText: true });
+      const initial = await guide.evaluate((el) => el.clientHeight);
+      expect(initial).toBeGreaterThan(0);
+      expect(await guide.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(card).toBeInViewport({ ratio: 1 });
+      await guide.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(hint).toContainText(touch ? 'Tap GOT IT' : 'Press any key', {
+        useInnerText: true,
+      });
+      const end = await guide.evaluate((el) => ({
+        remaining: el.scrollHeight - el.clientHeight - el.scrollTop,
+        height: el.clientHeight,
+      }));
+      expect(end.remaining).toBeLessThanOrEqual(1);
+      expect(end.height).toBe(initial);
+      await expect(card.getByRole('listitem').last()).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('controls-close')).toBeInViewport({ ratio: 1 });
+      await guide.evaluate((el) => el.scrollTo(0, 0));
+      await expect(hint).toContainText('Scroll for more', { useInnerText: true });
+    });
+  });
+}
+
+test('a fresh gamepad press dismisses the guide without picking a play', async ({ page }) => {
+  const errors = trackErrors(page);
+  await installFakeGamepad(page);
+  await page.goto('/football/');
+  const card = page.getByTestId('controls-card');
+  await expect(card).toBeVisible();
+  // Hold A across the dismissal and a reopen. There is still only one press.
+  const holdA = (held: boolean) =>
+    page.evaluate(async (down) => {
+      const pad = (
+        window as unknown as { __pad: { press(b: string): void; release(b: string): void } }
+      ).__pad;
+      if (down) pad.press('A');
+      else pad.release('A');
+      for (let n = 0; n < 6; ++n)
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    }, held);
+  await holdA(true);
+  await expect(card).toBeHidden();
+  expect(await mode(page)).toBe('PICK');
+  await page.keyboard.press('KeyH');
+  await holdA(true);
+  await expect(card).toBeVisible();
+  await holdA(false);
+  for (const button of ['START', 'B', 'C'] as const) {
+    if (button !== 'START') await page.keyboard.press('KeyH');
+    await expect(card).toBeVisible();
+    await padTap(page, button);
+    await expect(card).toBeHidden();
+    expect(await mode(page)).toBe('PICK');
+  }
+  await padTap(page, 'A');
+  await expect.poll(() => mode(page)).toBe('PRE_SNAP');
+  await padTap(page, 'C');
+  await expect.poll(() => mode(page)).toBe('LIVE');
+  await page.reload();
+  await expect(page.locator('.gsn-control-bar__prompt')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
