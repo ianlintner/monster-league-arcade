@@ -2,16 +2,15 @@
 import { vi } from 'vitest';
 import type { ArcadeButton, ExtraButton } from '@monster-league/shared-core';
 import {
-  NO_COVER,
   Stage,
   makeKit,
-  type Cover,
   type Picture,
   type PropBox,
   type SpriteFrame,
   type Upright,
 } from '@monster-league/shared-core/stage';
 import served from '../../../../public/assets/stage/props.json';
+import { noArt, openWindow, type TestWindow } from '../../../shared-core/src/stage/testWindows';
 import { createHockeyInput } from '../scene/inputModel';
 import type { MatchConfig } from '../sim/types';
 import { HockeyGame, type HockeyGameOptions } from './hockeyGame';
@@ -24,31 +23,6 @@ const block = (width: number, height: number): SpriteFrame => ({
   footY: height - 1,
   pixels: new Uint8Array(width * height).fill(1),
 });
-
-export interface TestWindow {
-  readonly width: number;
-  readonly height: number;
-  /** What the touch controls lie over. */
-  readonly cover: Cover;
-}
-
-/** Windows as the players have them. Held sideways, a thumb lies over each lower corner. */
-export const WINDOWS: Readonly<Record<string, TestWindow>> = {
-  'on a laptop': { width: 480, height: 270, cover: NO_COVER },
-  'in half of a desktop': { width: 240, height: 243, cover: NO_COVER },
-  'on an upright phone': { width: 293, height: 633, cover: { bottom: 190 } },
-  'on a small upright phone': { width: 250, height: 445, cover: { bottom: 107 } },
-  'on a sideways phone': {
-    width: 633,
-    height: 293,
-    cover: { bottom: 0, left: { width: 114, height: 115 }, right: { width: 131, height: 84 } },
-  },
-  'on a small sideways phone': {
-    width: 445,
-    height: 250,
-    cover: { bottom: 0, left: { width: 102, height: 102 }, right: { width: 122, height: 75 } },
-  },
-};
 
 /** Every prop as a solid block of its real size, so it covers at least what the real one does. */
 export const props: PropBox = {
@@ -105,62 +79,53 @@ export interface PlayedGame {
   tap(control: Control, player?: 0 | 1): void;
   /** Press the key with this letter on the keyboard for a moment. */
   type(letter: string): void;
+  /** All that the hidden text next to the picture says right now. */
+  heard(): string;
   end(): void;
 }
 
 export interface Circumstances extends Partial<
-  Pick<HockeyGameOptions, 'onChangeTeams' | 'touch' | 'newSeed'>
+  Pick<HockeyGameOptions, 'onChangeTeams' | 'newSeed' | 'sound'>
 > {
   readonly window?: TestWindow;
 }
 
-const SMALL: TestWindow = { width: 320, height: 240, cover: NO_COVER };
+const SMALL: TestWindow = { width: 320, height: 240, dpr: 1, touch: false };
 
 /** Start a match nobody paints: everything happens, but many times faster. */
 export function startGame(
   config: Partial<MatchConfig> = {},
-  {
-    window: size = SMALL,
-    touch = () => false,
-    newSeed = () => 2,
-    onChangeTeams,
-  }: Circumstances = {},
+  { window: size = SMALL, newSeed = () => 2, onChangeTeams, sound }: Circumstances = {},
 ): PlayedGame {
   let now = 0;
   let asked = 0;
   const waiting = new Map<number, FrameRequestCallback>();
-  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const host = openWindow(size, () => now);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     waiting.set(++asked, callback);
     return asked;
   });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => waiting.delete(id));
-  vi.stubGlobal('ImageData', class {});
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-    this: HTMLCanvasElement,
+  // the ice is not painted, but the interface is: its clock runs with its pictures
+  vi.spyOn(HockeyStage.prototype, 'draw').mockImplementation(function (
+    this: HockeyStage,
+    _,
+    words,
   ) {
-    return { canvas: this, putImageData: () => {}, drawImage: () => {} } as never;
+    words?.(this.stage.picture, this.stage.camera);
   });
-  vi.spyOn(HockeyStage.prototype, 'draw').mockImplementation(() => {});
 
-  const host = document.createElement('div');
-  host.getBoundingClientRect = () => ({ width: size.width, height: size.height }) as DOMRect;
   const input = createHockeyInput(config.humans?.length ?? 1);
   const game = new HockeyGame(
-    { host, covered: () => size.cover },
-    { props, teams: { home: blockTeam(), away: blockTeam() } },
+    { host },
+    { interface: noArt(), props, teams: { home: blockTeam(), away: blockTeam() } },
     {
       config: { seed: 1, humans: ['home'], ...config },
       input,
       audio: null,
-      touch,
       newSeed,
       ...(onChangeTeams ? { onChangeTeams } : {}),
+      ...(sound ? { sound } : {}),
     },
   );
   const frame = (): void => {
@@ -195,6 +160,11 @@ export function startGame(
         frame();
       }
     },
+    heard: () =>
+      [...host.querySelectorAll('[data-testid="ui16-live"] > *')]
+        .map(({ textContent }) => textContent)
+        .filter(Boolean)
+        .join(' | '),
     end() {
       game.stop();
       vi.restoreAllMocks();

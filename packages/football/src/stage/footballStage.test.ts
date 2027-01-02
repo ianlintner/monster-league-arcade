@@ -1,21 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectToScreen } from '@monster-league/shared-core';
-import {
-  Picture,
-  RINGS,
-  drawStandInHud,
-  standInInsets,
-  toPicture,
-  type HudLines,
-} from '@monster-league/shared-core/stage';
+import { Picture, RINGS } from '@monster-league/shared-core/stage';
+import type { BarState, Prompt } from '@monster-league/shared-core/ui16';
+import { WINDOWS, roomIn, writeAll } from '../../../shared-core/src/stage/testWindows';
 import { FootballStage } from './footballStage';
 import type { MatchView } from './matchView';
-import { WINDOWS, anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
+import { anyProp, blockTeam, quietMatch, runningMatch, tagged } from './testMatch';
 
 // Hundreds of finished pictures: that takes a while on a busy machine.
 vi.setConfig({ testTimeout: 60_000 });
-
-const RED = toPicture(0xff2449);
 
 /** Where in the picture a colour shows, as pixel numbers. */
 const spotsOf = ({ stage: { picture } }: FootballStage, colour: number): number[] =>
@@ -39,7 +32,7 @@ describe('FootballStage', () => {
     ['home', 'away', 'GUESTS'],
     ['away', 'home', 'TEST'],
   ] as const)('has %s with the ball at the bottom, attacking up', (offense, defense, target) => {
-    const show = open(quietMatch({ los: 40, possession: offense }));
+    const show = open({ ...runningMatch(40, offense), mode: 'PRE_SNAP' });
     const of = (team: string) => show.cast.filter(({ id }) => id.startsWith(team));
     expect(of(offense)).toHaveLength(7);
     expect(of(defense)).toHaveLength(7);
@@ -48,6 +41,36 @@ describe('FootballStage', () => {
     // The end zone at the top belongs to the team that defends it.
     expect(show.arena.marks.far.name).toBe(target);
   });
+
+  it.each(['home', 'away'] as const)(
+    'has two huddles side by side when %s calls a play',
+    (ball) => {
+      const show = open(quietMatch({ los: 40, possession: ball }));
+      const across = (team: string) =>
+        show.cast.filter(({ id }) => id.startsWith(team)).map(({ u }) => u);
+      expect(across('home')).toHaveLength(7);
+      expect(across('away')).toHaveLength(7);
+      // the home team is always on the left, with air between the two
+      expect(Math.min(...across('away')) - Math.max(...across('home'))).toBeGreaterThan(3);
+    },
+  );
+
+  it.each(Object.entries(WINDOWS))(
+    'has the kicker of a try whole in the picture while he waits %s',
+    (_, window) => {
+      // nobody chooses cards for the computer, so nothing raises the picture
+      const quiet = quietMatch({ los: 40, possession: 'away' });
+      const match = { ...quiet, mode: 'BANNER' as const, patChoice: {} };
+      const { width, height, insets } = roomIn(window);
+      const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
+      show.resize(new Picture(width, height), insets);
+      for (let frame = 0; frame < 90; frame++) show.update(1 / 60, match);
+      const kicker = show.cast.find(({ id }) => id === 'away-RB1')!;
+      const { floor, view, camera } = show.stage;
+      const feet = floor.stand(kicker.u, kicker.w, camera);
+      expect(view.height - feet.y, 'rows under his feet').toBeGreaterThan(2);
+    },
+  );
 
   it('cuts to the new spot when the ball changes hands instead of flying over the field', () => {
     const show = open(quietMatch({ los: 80, possession: 'home' }));
@@ -76,7 +99,9 @@ describe('the ball', () => {
   it('shows on the grass where a throw comes down, closing in on the spot', () => {
     const throwAt = (t: number) => {
       const flight = { fromX: -5, fromY: 0, toX: 12, toY: 6, t, dur: 1, style: 'LOB' as const };
-      const match = { ...runningMatch(40), ballFlight: flight };
+      const match = { ...runningMatch(40), liveElapsed: 9, ballFlight: flight };
+      // nobody stands in the way
+      for (const actor of match.live!.actors) Object.assign(actor, { x: -4, y: -20 });
       const show = open(match);
       show.draw(match);
       const foot = show.stage.floor.stand(6, 50 + 12, show.stage.camera);
@@ -92,6 +117,9 @@ describe('the ball', () => {
   it('is up in the air on the way and in the hands before and after', () => {
     const height = (extra: Partial<MatchView>): number => {
       const match = { ...runningMatch(40), ...extra };
+      // nobody stands in the way of a throw
+      const others = match.live!.actors.filter(({ side }) => side === 'DEFENSE');
+      if (extra.ballFlight) others.forEach((actor) => Object.assign(actor, { x: -4, y: -20 }));
       const show = open(match);
       return show.ball.lift;
     };
@@ -104,26 +132,29 @@ describe('the ball', () => {
 
 describe('the ball in the finished picture', () => {
   /** As much as the interface ever writes while the ball moves. */
-  const words: HudLines = {
-    score: ['STALKERS 21', 'REAPERS 14', 'Q4 2:31', '3RD & GOAL'],
-    headline: 'NASTY REFUSED - THE DEMON REF CANNOT BE BOUGHT',
-    detail: 'STALKERS WIN - REAPERS LOST TOO MANY MONSTERS',
-    prompts: [
-      { button: 'C', text: 'FIND RECEIVERS' },
-      { button: 'B', text: 'DROP THE GAS' },
-    ],
-    meter: null,
+  const bar: BarState = {
+    home: { team: 'nightstalkers', score: 21 },
+    away: { team: 'reapers', score: 14 },
+    ball: 'home',
+    period: '4TH',
+    clock: '2:31',
+    tab: '3RD & GOAL',
   };
+  const notice = 'NASTY REFUSED - THE DEMON REF CANNOT BE BOUGHT';
+  const prompts: readonly Prompt[] = [
+    { button: 'C', label: 'FIND RECEIVERS' },
+    { button: 'B', label: 'DROP THE GAS' },
+  ];
 
   it.each(Object.entries(WINDOWS))('is never covered by anything %s', (_, window) => {
-    const { width, height, cover } = window;
-    const insets = standInInsets(cover, width);
+    const room = roomIn(window);
+    const { width, height, insets } = room;
     const shown = tagged('ball');
     const picture = new Picture(width, height);
     const show = new FootballStage(anyProp(), { home: blockTeam(), away: blockTeam() });
     show.resize(picture, insets);
     const check = (match: MatchView, what: string): void => {
-      show.draw(match, () => drawStandInHud(picture, words, insets));
+      show.draw(match, () => writeAll(picture, room, bar, notice, prompts));
       expect(shown(picture), what).toBe(1);
     };
 
@@ -229,35 +260,20 @@ describe('a casualty', () => {
     const spot = projectToScreen(10 + x, 26.5 + y);
     return [{ x: spot.x, y: spot.y, ttl, label: 'LURCH LIQUIDATED!' }];
   };
-  const reds = (show: FootballStage): number[] => spotsOf(show, RED);
 
   it('is named where it fell', () => {
     const match = quietMatch({ los: 30 });
     const show = open(match);
     show.draw(match);
-    expect(reds(show)).toHaveLength(0);
+    expect(show.labels).toEqual([]);
     show.casualties(fallenAt(34, 5), 1 / 60);
     show.draw(match);
     const foot = show.stage.floor.stand(5, 44, show.stage.camera);
-    const letters = reds(show);
-    expect(letters.length).toBeGreaterThan(30);
-    const middle = letters.reduce((sum, at) => sum + (at % 480), 0) / letters.length;
-    expect(Math.abs(middle - foot.x)).toBeLessThan(12);
-    for (const at of letters) expect(Math.floor(at / 480)).toBeLessThan(foot.y - 20);
-  });
-
-  it('keeps the whole name in the picture, at every edge', () => {
-    for (const side of [-24, 24]) {
-      const match = quietMatch({ los: 30 });
-      const show = open(match);
-      show.casualties(fallenAt(34, 0), 1 / 60);
-      show.draw(match);
-      const whole = reds(show).length;
-      expect(whole).toBeGreaterThan(30);
-      show.casualties(fallenAt(34, side), 1 / 60);
-      show.draw(match);
-      expect(reds(show)).toHaveLength(whole);
-    }
+    expect(show.labels.map(({ text }) => text)).toEqual(['LURCH LIQUIDATED!']);
+    expect(Math.abs(show.labels[0]!.x - foot.x)).toBeLessThan(3);
+    expect(show.labels[0]!.y).toBeLessThan(foot.y - 20);
+    show.draw(match);
+    expect(show.labels, 'only as long as the match says so').toEqual([]);
   });
 
   it('comes apart once, and its name goes away', () => {

@@ -4,8 +4,8 @@ import { emptySnapshot, type InputSnapshot } from '../input/InputManager';
 import type { Art } from './art';
 import type { Choice } from './cards';
 import { HUD_ART, MatchHud, type PlayCall } from './hud';
-import type { BarState } from './scorebar';
-import { TOUCH, testArt, uiFor } from './testKit';
+import { BAR_H, drawScoreBar, type BarState } from './scorebar';
+import { KEYS, TOUCH, WINDOWS, sizeName, testArt, uiFor, unseen } from './testKit';
 import { pick, type Ui } from './ui';
 
 let art: Art;
@@ -94,6 +94,32 @@ it('pauses on a touch of the score bar, and nowhere under the notch above it', (
   const rows = Array.from({ length: ui.h }, (_, y) => pick(hots, ui.w / 2, y + 0.5));
   expect(rows.indexOf('START'), 'the first row that pauses').toBe(top);
   expect(rows.lastIndexOf('START') + 1 - top).toBeGreaterThanOrEqual(ui.touch);
+});
+
+it('opens the pause menu under the score bar, so that no banner lies over the score', () => {
+  const items = ['RESTART', 'NEW TEAMS', 'SOUND: ON', 'LEAVE'];
+  const over: string[] = [];
+  for (const size of WINDOWS)
+    for (const hands of [KEYS, TOUCH]) {
+      ui = uiFor(size, art, hands);
+      hud = new MatchHud({
+        bar: () => BAR,
+        pauseItems: items.map((label) => ({ label, run: vi.fn() })),
+      });
+      const notes = (draw: () => unknown): string[] => {
+        ui.s.notes = [];
+        unseen(ui, draw);
+        return ui.s.notes.map((n) => JSON.stringify(n));
+      };
+      const bar = new Set(notes(() => drawScoreBar(ui, BAR)));
+      hud.pause(true);
+      const menu = notes(() => hud.draw(ui, 0, 1 / 60)).filter((n) => !bar.has(n));
+      expect(menu.length).toBeGreaterThan(5);
+      const under = ui.safe.top + 2 + BAR_H;
+      const high = menu.map((n) => JSON.parse(n) as { y: number }).filter((n) => n.y < under);
+      if (high.length) over.push(`${sizeName(size)} ${hands.device} at ${high[0]!.y}<${under}`);
+    }
+  expect(over).toEqual([]);
 });
 
 describe('a stick that is still pushed', () => {

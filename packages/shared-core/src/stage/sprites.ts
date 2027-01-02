@@ -19,6 +19,9 @@ export interface SpriteFrame {
 /** The drawn sizes for distance: full size near the action, then ever smaller sheets. */
 export const SIZE_STEPS = [1, 0.88, 0.76, 0.64] as const;
 
+/** Things that stand around are seen from further away than the players, and have more sizes. */
+export const FAR_STEPS = [...SIZE_STEPS, 0.55, 0.47, 0.4, 0.34] as const;
+
 /** What a colour number looks like, for each band of light. */
 export interface Kit {
   readonly bands: readonly Uint32Array[];
@@ -145,19 +148,23 @@ export function drawnFrame(
 /**
  * The size step for a body on a line `ratio` times as big as the line where the action rests.
  * Pass the step it had: it changes only when clearly past a border, so nobody flickers between
- * two sizes.
+ * two sizes. A view that reaches far has more `borders` than there are drawn sizes.
  */
-export function sizeStepAt(ratio: number, before = -1): number {
-  const at = (step: number): number => STEP_BORDERS[step] ?? 0;
+export function sizeStepAt(
+  ratio: number,
+  before = -1,
+  borders: readonly number[] = STEP_BORDERS,
+): number {
+  const at = (step: number): number => borders[step] ?? 0;
   if (before >= 0) {
     const nearer = before === 0 ? Infinity : at(before - 1) + STEP_SLACK;
     if (ratio < nearer && ratio >= at(before) - STEP_SLACK) return before;
   }
   let step = 0;
-  while (step < SIZE_STEPS.length - 1 && ratio < at(step)) step++;
+  while (step < borders.length && ratio < at(step)) step++;
   return step;
 }
 
 /** Below each of these the next smaller sheet is used. */
-const STEP_BORDERS = [0.965, 0.905, 0.845] as const;
+const STEP_BORDERS: readonly number[] = [0.965, 0.905, 0.845];
 const STEP_SLACK = 0.006;

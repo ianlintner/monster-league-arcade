@@ -28,17 +28,25 @@ export interface CharacterNote {
 /** Numbers per frame: left, top, width, height, foot, held ball from the foot, ball in front. */
 const NUMBERS = 9;
 
-/** What the stage's moves are called in the sheets. */
-const NAMES: Readonly<Record<Move, string>> = {
-  stand: 'stance',
-  run: 'run',
-  aim: 'throw',
-  throw: 'throw',
-  dive: 'dive',
-  fall: 'fall',
-  die: 'fall',
-  cheer: 'celebrate',
+/** What the stage's moves are called in the sheets. A sheet shows the first one it has. */
+const NAMES: Readonly<Record<Move, readonly string[]>> = {
+  stand: ['stance'],
+  set: ['line', 'stance'],
+  run: ['run'],
+  carry: ['carry', 'run'],
+  push: ['push', 'run'],
+  aim: ['throw', 'stance'],
+  throw: ['throw', 'stance'],
+  // whoever cheers begins with a jump, both arms up
+  catch: ['catch', 'celebrate'],
+  dive: ['dive'],
+  fall: ['fall'],
+  rise: ['getup', 'stance'],
+  die: ['fall'],
+  cheer: ['celebrate'],
 };
+/** These follow the ground that is covered, so that feet do not slide. */
+const STRIDES = ['run', 'carry'];
 
 /** The frame that shows `seconds` after the start. */
 function frameAt({ ms, loop }: MoveNote, seconds: number, first = 0): number {
@@ -66,9 +74,9 @@ class CharacterBook implements SpriteBook {
 
   drawing(pose: Pose, size: number): Drawing {
     const { moves } = this.note;
-    const name = NAMES[pose.move] in moves ? NAMES[pose.move] : NAMES.stand;
+    const name = NAMES[pose.move].find((one) => one in moves) ?? 'stance';
     const move = moves[name]!;
-    const frame = this.frameOf(pose, move);
+    const frame = this.frameOf(pose, move, name);
     const key = `${size} ${name} ${pose.facing} ${frame}`;
     let drawing = this.cut.get(key);
     if (!drawing) {
@@ -78,9 +86,9 @@ class CharacterBook implements SpriteBook {
     return drawing;
   }
 
-  private frameOf({ move, clock, strides }: Pose, note: MoveNote): number {
-    if (move === 'run') return Math.floor((strides % 1) * note.ms.length);
-    if (move !== 'aim' && move !== 'throw') return frameAt(note, clock);
+  private frameOf({ move, clock, strides }: Pose, note: MoveNote, name: string): number {
+    if (STRIDES.includes(name)) return Math.floor((strides % 1) * note.ms.length);
+    if (name !== 'throw') return frameAt(note, clock);
     // The arm is back on the frame before the ball leaves the hand.
     const release = Object.keys(note.events).find((frame) => note.events[frame] === 'release');
     const back = Math.max(0, Number(release ?? 1) - 1);

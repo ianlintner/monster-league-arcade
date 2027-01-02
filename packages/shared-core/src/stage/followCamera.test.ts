@@ -229,6 +229,20 @@ describe('FollowCamera', () => {
       expect(lifted).toBeGreaterThan(3);
     });
 
+    it('above words that lie over the lower edge, and frames the picture as before', () => {
+      const [free, camera] = [make(), make()];
+      camera.keepAbove(25);
+      expect(camera.jumpTo(still(0, 50))).toEqual(free.jumpTo(still(0, 50)));
+      // somebody who drops far back while the camera looks downfield of him
+      const passer = { u: 0, w: 50 };
+      for (let frame = 0; frame < 120; frame++) {
+        passer.w -= 8 / 60;
+        camera.update(still(0, passer.w + 10), 1 / 60, passer);
+        const { y } = view.project(passer.u, passer.w, camera.camera);
+        expect(y, `frame ${frame}`).toBeLessThanOrEqual(269 - 25 - 8 + 1);
+      }
+    });
+
     it('also right after a cut', () => {
       const camera = make();
       const ball = { u: 20, w: 40 };
@@ -247,5 +261,76 @@ describe('FollowCamera', () => {
     };
     expect(Math.abs(run(30) - run(144))).toBeLessThan(0.25);
     expect(Math.abs(run(60) - run(144))).toBeLessThan(0.25);
+  });
+});
+
+describe('FollowCamera with the far end of the place always in the picture', () => {
+  const wide = new GroundView({
+    width: 456,
+    height: 256,
+    nearScale: 16,
+    tilt: 1.15,
+    farRatio: 0.069,
+    horizon: 33,
+  });
+  const make = () => new FollowCamera(wide, bounds, { ...settings, last: 112 });
+  const rowOf = (camera: FollowCamera, w: number) => wide.project(0, w, camera.camera).y;
+
+  it('goes no further than the last point the action may rest at', () => {
+    const camera = make();
+    settle(camera, still(0, 60));
+    expect(rowOf(camera, 60)).toBeCloseTo(0.66 * 255, -1);
+    settle(camera, still(0, 140));
+    expect(camera.focus.w).toBeGreaterThan(108);
+    expect(camera.focus.w).toBeLessThanOrEqual(112);
+  });
+
+  it('backs away while the lower part is covered, and comes back without a jump', () => {
+    const camera = make();
+    settle(camera, still(0, 60));
+    const near = rowOf(camera, 60);
+    camera.raise({ line: 95, covered: 138 });
+    let before = near;
+    for (let i = 0; i < 120; i++) {
+      camera.update(still(0, 60), 1 / 60);
+      const row = rowOf(camera, 60);
+      expect(Math.abs(row - before)).toBeLessThan(8);
+      before = row;
+    }
+    expect(Math.abs(before - 95)).toBeLessThanOrEqual(1);
+    camera.raise(null);
+    settle(camera, still(0, 60), 120);
+    expect(rowOf(camera, 60)).toBe(near);
+  });
+
+  it('may show what lies behind the near end under the cover', () => {
+    const camera = make();
+    camera.raise({ line: 95, covered: 138 });
+    camera.jumpTo(still(0, 12));
+    expect(rowOf(camera, 12)).toBeLessThanOrEqual(97);
+    camera.raise(null);
+    settle(camera, still(0, 12));
+    expect(camera.camera.w).toBeGreaterThan(bounds.minW - 0.1);
+  });
+
+  it('never looks for the action above the horizon, however much is covered', () => {
+    const camera = make();
+    settle(camera, still(0, 60));
+    camera.raise({ line: 12, covered: 250 });
+    for (let i = 0; i < 120; i++) {
+      const { u, w } = camera.update(still(0, 60), 1 / 60);
+      expect(Number.isFinite(u) && Number.isFinite(w)).toBe(true);
+    }
+    camera.raise(null);
+    settle(camera, still(0, 60));
+    expect(rowOf(camera, 60)).toBeCloseTo(0.66 * 255, -1);
+  });
+
+  it('takes the new line at once when the picture gets another size', () => {
+    const camera = make();
+    settle(camera, still(0, 60));
+    camera.raise({ line: 95, covered: 138 });
+    camera.resize(wide);
+    expect(Math.abs(rowOf(camera, 60) - 95)).toBeLessThanOrEqual(1);
   });
 });

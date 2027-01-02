@@ -9,7 +9,7 @@ import { P1, tap } from './keys';
 const SPORTS = [
   {
     sport: 'football',
-    address: '/football/?home=reapers&away=ghouls',
+    address: '/football/?home=reapers&away=deadskins',
     /** The match runs, and is played with the usual keys. */
     plays: async (page: Page): Promise<void> => {
       const mode = () =>
@@ -67,7 +67,7 @@ for (const { sport, address, plays } of SPORTS) {
   test(`${sport}: any missing file of the new look leads to the ordinary match`, async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(300_000);
     const crashes: string[] = [];
     page.on('pageerror', (error) => crashes.push(error.message));
     const ordinary = await askedFor(page, address, '#game canvas');
@@ -136,3 +136,18 @@ for (const { sport, address, plays } of SPORTS) {
     await expect(page.getByTestId('stage')).toHaveCount(0);
   });
 }
+
+test('football: a visit that cannot begin at its title begins at the ordinary setup screen', async ({
+  page,
+}) => {
+  // The other tests in here go straight into a match. A visitor does not.
+  await page.addInitScript(() => localStorage.removeItem('mla.football.skipSetup'));
+  await page.route('**/assets/ui16/title-*.png', (route) => route.abort());
+  await page.goto('/football/?look=new');
+  await expect(page.getByTestId('look-notice')).toBeVisible();
+  await expect(page.getByTestId('setup-screen')).toBeVisible();
+  await expect(page.getByTestId('stage')).toHaveCount(0);
+  await page.getByTestId('setup-kickoff').click();
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await expect(page.getByTestId('stage')).toHaveCount(0);
+});

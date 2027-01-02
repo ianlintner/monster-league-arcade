@@ -59,6 +59,14 @@ html,
 body {
   margin: 0;
   padding: 0;
+  /* A transformed full-width banner (e.g. the play-result slam) must never
+     widen the document or flash a horizontal scrollbar / phone zoom-out.
+     `clip` removes scrollable overflow without creating a scroll container.
+     This is intentionally global: styles.css is shared by every route, and
+     the primary fix is the banner animation itself (see gsn-banner-slam);
+     this backstop only ensures no other transformed element can widen the
+     document either. */
+  overflow-x: clip;
 }
 
 body.gsn-app {
@@ -1050,14 +1058,30 @@ body.gsn-game-over::after {
   color: var(--gsn-hex-purple);
 }
 
+/* The 2P "whose turn" hint is its own full-width row, in flow. It used to be
+   absolutely positioned at top:8px, which pinned it over the first play card
+   as soon as a frame-anchored (fixed) #huddle became its containing block. */
+.gsn-huddle__player {
+  order: -1;
+  flex: 1 1 100%;
+  text-align: center;
+  color: #fff;
+  font: 700 16px monospace;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+
 /* ── Kinematic broadcast banner ──────────────────────────────────────────── */
 
 .gsn-banner--kinetic {
   font-family: var(--gsn-font-display);
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .gsn-banner--enter {
-  animation: gsn-banner-slam 240ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: gsn-banner-slam 240ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transform-origin: center;
 }
 
 .gsn-banner__head {
@@ -1074,13 +1098,25 @@ body.gsn-game-over::after {
 }
 
 @keyframes gsn-banner-slam {
+  /* Never scale above 1: a scale(1.6) from centre on a full-width / fixed
+     banner grows the scrollable overflow area past the viewport, so the
+     document widens (phone zoom-out, desktop h-scrollbar) for the whole
+     animation. Pop in from just under 1 instead — same slam, no overflow.
+     The timing function must also keep y <= 1: a y2 of 1.2 overshoots to
+     ~1.059 progress, which would push even a 0.92 start above scale 1. */
   from {
-    transform: scale(1.6);
+    transform: scale(0.92);
     opacity: 0;
   }
   to {
     transform: scale(1);
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsn-banner--enter {
+    animation: none;
   }
 }
 
@@ -1571,17 +1607,25 @@ article[data-status='preview'] .gsn-cabinet__badge {
   transform: translate(-50%, -50%);
   z-index: 1000;
   width: min(560px, calc(100vw - 24px));
-  /* Measured from the visible frame: internal scrolling, never clipped. */
   max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   padding: 16px 20px;
   font-family: var(--gsn-font-ui);
   font-size: 15px;
   color: var(--gsn-bone-white);
   background: var(--gsn-crypt-slate);
   border: 3px solid var(--gsn-pumpkin-orange);
-  box-shadow: 0 0 0 2px var(--gsn-void-black);
+  box-shadow:
+    0 0 0 2px var(--gsn-void-black),
+    0 0 0 100vmax rgb(11 7 17 / 50%);
+}
+
+/* Scroll the instructions, never the only visible way to start on touch. */
+.gsn-controls-card__guide {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .gsn-controls-card__title {
@@ -1602,6 +1646,8 @@ article[data-status='preview'] .gsn-cabinet__badge {
 }
 
 .gsn-controls-card__keys li {
+  display: flex;
+  gap: 6px;
   margin: 3px 0;
 }
 
@@ -1612,10 +1658,24 @@ article[data-status='preview'] .gsn-cabinet__badge {
 }
 
 .gsn-controls-card__dismiss {
+  display: grid;
   margin-top: 12px;
   text-align: center;
   font-family: var(--gsn-font-pixel);
   color: var(--gsn-ecto-green);
+}
+
+/* Measure both messages in the same cell: switching to the longer one must not
+   shrink the guide and hide the last row a player just scrolled into view. */
+.gsn-controls-card__dismiss::before,
+.gsn-controls-card__dismiss > span {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.gsn-controls-card__dismiss::before {
+  content: attr(data-alternate);
+  visibility: hidden;
 }
 
 .gsn-controls-card__close {
@@ -1629,6 +1689,79 @@ article[data-status='preview'] .gsn-cabinet__badge {
   font-family: var(--gsn-font-pixel);
   font-size: 12px;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .gsn-controls-card {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .gsn-controls-card__keys b {
+    min-width: 60px;
+  }
+}
+
+/* Stacking the labels lets a very narrow cabinet show an entire instruction. */
+@media (max-width: 300px) {
+  .gsn-controls-card {
+    width: calc(100vw - 14px);
+    max-height: calc(100dvh - 14px);
+    padding: 8px;
+  }
+
+  .gsn-controls-card__keys li {
+    display: block;
+    margin: 6px 0;
+  }
+
+  .gsn-controls-card__keys b {
+    min-width: 0;
+  }
+}
+
+/* A landscape cabinet has as little as 553 × 251 left after the hub toolbar. */
+@media (min-width: 480px) and (max-height: 420px) {
+  .gsn-controls-card {
+    width: min(820px, calc(100vw - 24px));
+    max-height: calc(100dvh - 14px);
+    grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
+    gap: 6px 14px;
+    padding: 6px 10px;
+    font-size: clamp(14px, 2vw, 16px);
+    line-height: 1.25;
+  }
+
+  .gsn-controls-card__guide {
+    grid-column: 1 / -1;
+  }
+
+  .gsn-controls-card__title {
+    margin-bottom: 5px;
+  }
+
+  .gsn-controls-card p {
+    margin: 2px 0;
+  }
+
+  .gsn-controls-card__keys {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+    margin: 5px 0 0;
+  }
+
+  .gsn-controls-card__keys li {
+    margin: 1px 0;
+  }
+
+  .gsn-controls-card__dismiss {
+    align-self: center;
+  }
+
+  .gsn-controls-card__close {
+    margin-top: 0;
+  }
 }
 
 /* ── Nasty audibles: in-canvas callout + pre-snap drawer ─────────────────── */
@@ -1673,6 +1806,9 @@ article[data-status='preview'] .gsn-cabinet__badge {
   font-size: 11px;
   color: var(--gsn-aged-parchment);
   pointer-events: none;
+  /* The border+padding count against any cap (JS sets max-height in px), so the
+     box never exceeds the band it was pinned into. */
+  box-sizing: border-box;
 }
 
 .gsn-nasty-presnap .gsn-huddle__drawer {
@@ -1966,13 +2102,6 @@ body.gsn-touch-ready .gsn-nasty-presnap {
     max-width: calc(100vw - 16px);
     font-size: 10px;
   }
-  .gsn-controls-card {
-    padding: 12px;
-    font-size: 13px;
-  }
-  .gsn-controls-card__keys b {
-    min-width: 60px;
-  }
   .gsn-nasty-callout {
     max-width: calc(100vw - 16px);
     font-size: 14px;
@@ -2101,6 +2230,21 @@ body.gsn-touch-ready .gsn-nasty-presnap {
    of chrome, so the whole field, the play result and the pinned prompt share the screen.
    `applyIntegerScale` + `keepFieldOnScreen` size the canvas from what is left. */
 @media (min-width: 641px) and (pointer: fine) {
+  /* The in-flow control bar is the copy kept on desktop and it carries
+     `role="status"` (football/index.html), so hiding the pinned strip keeps
+     live announcements. Only a same-text duplicate is dropped. */
+  body.gsn-match-live .gsn-onboard-prompt {
+    display: none;
+  }
+  body.gsn-match-live .gsn-control-bar {
+    padding: 0 8px;
+    box-sizing: border-box;
+  }
+  body.gsn-match-live .gsn-control-bar__prompt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: calc(100vw - 16px);
+  }
   body.gsn-match-live .gsn-scorebug__meta,
   body.gsn-match-live .gsn-scorebug__playclock,
   body.gsn-match-live .gsn-scorebug__los,
@@ -3012,13 +3156,14 @@ body.gsn-touch-ready .gsn-result__change {
    pointer, or the `gsn-touch-ready` class the first real touch adds — the same
    condition that shows the pad), promote the host to a frame-anchored scroller.
 
-   A mouse/keyboard desktop must NOT be promoted: it has no pad to clear, and a
-   fixed host with `top: auto` keeps its static offset, which page scrolling
-   cannot move into view (measured in PICK at 1280x720: y=930-1186, fully
-   off-screen). The PAT overlay also carries `.gsn-huddle`, but it is already
-   `position: fixed` with its own `top: 50%`; promoting `#banner` for it would
-   create a containing block and clip its buttons (the GO FOR 2 tap then
-   misses). Exclude it. */
+   A mouse/keyboard desktop also promotes the host: it has no pad, but the field
+   fills the window and in flow the huddle sits below the fold (measured in PICK
+   at 1280x720: y=930-1186, fully off-screen). A fixed host with only `top` would
+   keep its static offset and page scrolling could not bring it into view, so the
+   desktop rule anchors it from the bottom of the frame instead. The PAT overlay
+   also carries `.gsn-huddle`, but it is already `position: fixed` with its own
+   `top: 50%`; promoting `#banner` for it would create a containing block and clip
+   its buttons (the GO FOR 2 tap then misses). Exclude it. */
 @media (pointer: coarse) {
   #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
     position: fixed;
@@ -3111,6 +3256,67 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
   }
 }
 
+/* Mouse/keyboard desktop: anchor the huddle from the bottom of the frame
+   instead of leaving it in flow below the fold. The bottom offset clears a
+   wrapped pinned prompt (bottom:8px in flow, several lines at narrow widths),
+   and the max-height reserves a 56px band above for the toolbar/scorebug so a
+   tall huddle can never grow into the chrome. An explicit `bottom` is the
+   whole fix — a fixed host that only sets `top` would keep its static offset
+   below the fold. */
+@media (min-width: 641px) and (pointer: fine) {
+  #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+    position: fixed;
+    top: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    box-sizing: border-box;
+    width: min(720px, calc(100vw - 16px));
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 128px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px;
+    pointer-events: auto;
+  }
+  /* In a short desktop window (750x260) the band between the toolbar/scorebug
+     (~72px) and the prompt (~56px) is all the room there is: pin both edges
+     and compact the huddle into a single row so nothing escapes it. */
+  @media (max-height: 360px) {
+    #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
+      top: 72px;
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+      max-height: none;
+    }
+    #huddle > .gsn-huddle {
+      gap: 4px;
+      padding: 4px 6px;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+    }
+    #huddle .gsn-huddle__player {
+      font-size: 12px;
+      padding: 2px 0;
+    }
+    #huddle .gsn-huddle__cards {
+      flex-direction: row;
+      gap: 4px;
+      align-items: flex-start;
+    }
+    #huddle .gsn-huddle__card {
+      padding: 2px 6px;
+      gap: 4px;
+      align-self: flex-start;
+    }
+    #huddle .gsn-huddle__drawer {
+      max-height: 56px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+}
+
 /* ── Pre-snap dirty-tricks drawer ───────────────────────────────────────────
    A fixed, non-interactive overlay (`pointer-events: none`) that lists this
    half's dirty tricks and their `A→C → slot` combos. It must never cover the
@@ -3129,6 +3335,31 @@ body.gsn-touch-ready #huddle:has(> .gsn-huddle:not(.gsn-pat)) {
 .gsn-nasty-presnap {
   max-height: calc(100dvh - 8px - 48px);
   overflow: hidden;
+}
+/* Desktop (fine pointer): the panel is placed by `positionNastyDrawer` (football.ts)
+   into the gap between the scorebug above and the control bar below, so it covers
+   canvas only and never text. The inline `top`/`max-height` set by JS pin it
+   (CSS height cap remains as a fallback). No `body.gsn-match-live` descendant
+   rules: the new look has no page DOM and still needs a valid drawer. */
+@media (min-width: 641px) and (pointer: fine) {
+  .gsn-nasty-presnap {
+    top: auto;
+    bottom: auto;
+    max-height: 240px;
+  }
+}
+/* Short desktop windows pin the drawer into a ~100px band (750x260); tighten
+   its chrome so every row fits inside the cap instead of clipping the last. */
+@media (min-width: 641px) and (pointer: fine) and (max-height: 360px) {
+  .gsn-nasty-presnap {
+    padding: 4px 8px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer {
+    gap: 2px;
+  }
+  .gsn-nasty-presnap .gsn-huddle__drawer-list {
+    gap: 1px;
+  }
 }
 @media (pointer: coarse) {
   .gsn-nasty-presnap {

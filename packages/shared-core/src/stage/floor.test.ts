@@ -137,4 +137,42 @@ describe('Floor', () => {
     expect(pixels[201 * W + 19]).toBe(0xffdbdbdb);
     expect(pixels[201 * W + 20]).toBe(lut[1]);
   });
+
+  it('has the ground ready before it comes into view, as far as there is time', () => {
+    const lazy = (): { ground: GroundPicture; drawn: Set<string> } => {
+      const drawn = new Set<string>();
+      const plain = plainGround();
+      const levels = plain.levels.map((level, i) => ({
+        ...level,
+        need: (row: number) => {
+          expect(row).toBeGreaterThanOrEqual(0);
+          expect(row).toBeLessThan(level.height);
+          const before = drawn.size;
+          return drawn.add(`${i}/${row}`).size > before;
+        },
+      }));
+      return { ground: { ...plain, levels }, drawn };
+    };
+    const pixels = new Uint32Array(W * H);
+    const { ground, drawn } = lazy();
+    const floor = new Floor(view, ground);
+    floor.draw(pixels, { u: 0, w: 10 }, lut);
+    floor.prepare({ u: 0, w: 10 }, 20, () => true);
+    const ready = drawn.size;
+    for (let w = 10; w <= 29.5; w += 0.25) floor.draw(pixels, { u: 0, w }, lut);
+    expect(drawn.size, 'nothing was missing on the way').toBe(ready);
+
+    // without time it does a little and goes on in the next frame
+    const slow = lazy();
+    const other = new Floor(view, slow.ground);
+    other.prepare({ u: 0, w: 10 }, 20, () => false);
+    expect(slow.drawn.size).toBe(0);
+    let asked = 0;
+    for (const least of [2, 4, 6]) {
+      other.prepare({ u: 0, w: 10 }, 20, () => ++asked % 3 !== 0);
+      expect(slow.drawn.size).toBe(least);
+    }
+    // the end of the ground is no reason to stumble
+    other.prepare({ u: 0, w: 125 }, 40, () => true);
+  });
 });

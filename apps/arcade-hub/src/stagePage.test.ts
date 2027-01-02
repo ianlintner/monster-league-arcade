@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { openStagePage } from './stagePage';
 
-/** A finger leaves a button. Tells whether the browser may still take it for a tap. */
-const lift = (button: HTMLElement): boolean =>
-  button.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
+/** A finger leaves something. Tells whether the browser may still take it for a tap. */
+const lift = (from: HTMLElement): boolean =>
+  from.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
 
 describe('the page around a match on the stage', () => {
   afterEach(() => {
@@ -12,24 +12,24 @@ describe('the page around a match on the stage', () => {
   });
 
   function open() {
-    const pad = document.createElement('div');
-    const button = document.createElement('button');
-    pad.append(button);
-    document.body.append(pad);
-    return { pad, button, page: openStagePage(pad) };
+    const page = openStagePage();
+    const target = document.createElement('div');
+    page.host.append(target);
+    return { page, target };
   }
 
   it('lets no finger tap what comes to light when it leaves the match', () => {
-    const { pad, button, page } = open();
-    expect(lift(button)).toBe(true);
+    const { page, target } = open();
+    expect(lift(target)).toBe(true);
     page.close();
-    pad.remove();
-    expect(lift(button)).toBe(false);
+    expect(lift(target)).toBe(false);
   });
 
-  it('leaves the pad alone when the ordinary match goes on with it', () => {
-    const { button, page } = open();
+  it('gives the window back as it was', () => {
+    const { page } = open();
+    expect(document.body.classList.contains('stage-live')).toBe(true);
     page.close();
-    expect(lift(button)).toBe(true);
+    expect(document.body.childElementCount).toBe(0);
+    expect(document.body.className).toBe('');
   });
 });

@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { Touch } from './hockey-hands';
+import { choosing, heard, onKeys } from './stage-hands';
 import {
   drift,
   hockeyState,
@@ -90,6 +91,29 @@ test('hockey: a restart after a failure does not try the new look again', async 
   expect((await hockeyState(page)).humans.map(({ team }) => team)).toEqual(['away']);
   await expect(page.locator('#game canvas')).toBeVisible();
   await expect(page.getByTestId('stage')).toHaveCount(0);
+});
+
+test('football: the teams chosen since are the ones that go on', async ({ page }) => {
+  // The ghouls have no characters yet, so a match against them fetches none until new teams come.
+  await page.route('**/assets/characters/zombie-lineman*', (route) => route.abort());
+  await page.goto('/football/?look=new&home=reapers&away=ghouls');
+  const hands = onKeys(page);
+  await expect.poll(choosing(page), { timeout: 20_000 }).toBe(true);
+  await hands.press('START');
+  await expect.poll(() => heard(page)).toMatch(/Time out/);
+  await expect(async () => {
+    await hands.steer('down');
+    await page.waitForTimeout(60);
+    await hands.steer();
+    expect(await heard(page)).toMatch(/New teams, /);
+  }).toPass();
+  await hands.press('A');
+  await expect.poll(() => heard(page)).toMatch(/^Pick your team: Boneyard Reapers/);
+  // only two teams have characters: the other one is the rival, and their kit is fetched now
+  await hands.press('A');
+  await ordinaryLook(page);
+  const match = () => page.evaluate(() => (window as FootballWindow).__mlf?.setup());
+  await expect.poll(match).toMatchObject({ home: 'reapers', away: 'deadskins' });
 });
 
 test('football: a Monster Bowl goes on in the ordinary look after a failure', async ({ page }) => {
@@ -211,9 +235,9 @@ for (const { name, use } of DEVICES) {
         const finger = new Touch(await page.context().newCDPSession(page));
         const holds = touches && sport === 'hockey';
         if (holds) {
-          // Impatient: this thumb is on the pad while the pad goes away.
-          const { x, y, width, height } = (await page.getByTestId('touch-left').boundingBox())!;
-          await finger.put(1, { x: x + width / 2, y: y + height / 2 });
+          // Impatient: this thumb lies where the stick will be while the picture goes away.
+          const { height } = page.viewportSize()!;
+          await finger.put(1, { x: 70, y: height - 70 });
         }
         await giveUp();
         await ordinaryLook(page);

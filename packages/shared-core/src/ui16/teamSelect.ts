@@ -34,7 +34,11 @@ export interface TeamSelectState {
   taken?: FactionId | null;
   /** Seconds since the highlight moved. */
   moved: number;
+  /** The teams there are to choose from; all of them when it is left out. */
+  teams?: readonly FactionId[];
 }
+
+export const teamsOf = ({ teams = TEAM_IDS }: TeamSelectState): readonly FactionId[] => teams;
 
 export const TEAM_PROMPTS: readonly Prompt[] = ARENA_PROMPTS;
 const TITLES = { home: 'PICK YOUR TEAM', away: 'PICK A RIVAL' } as const;
@@ -57,17 +61,24 @@ export interface TeamSelectLayout {
 /** Three star players on their plate. */
 const starsHeight = (ui: Ui): number => snapUp((capHeight(ui.plain) + 3) * 3 - 3 + RAIL * 2 + 1);
 
-/** Four crest cards around `mid`: six tiles large, five where the column is narrow or low. */
-function crestRow(mid: number, y: number, room: number, low = false): Rect[] {
+/** The crest cards around `mid`: six tiles large, five where the column is narrow or low. */
+function crestRow(count: number, mid: number, y: number, room: number, low = false): Rect[] {
   const [size, gap] = !low && room >= 48 * 4 + GAP * 3 + 6 ? [48, GAP] : [40, 4];
-  const x = mid - Math.floor((size * 4 + gap * 3) / 2);
-  return TEAM_IDS.map((_, i) => ({ x: x + i * (size + gap), y, w: size, h: size }));
+  // fewer than four stand further apart, so each one has its own place under the title
+  const step = size + (count < 4 ? gap * 3 : gap);
+  const x = mid - Math.floor((step * (count - 1) + size) / 2);
+  return Array.from({ length: count }, (_, i) => ({ x: x + i * step, y, w: size, h: size }));
 }
 
 const footerTop = (ui: Ui): number => ui.h - ui.safe.bottom - stripHeight(ui) - 10;
 
 /** Places for the hero, the four crests, the ratings and the star players. */
-export function layoutTeamSelect(ui: Ui, step: 'home' | 'away', team: FactionId): TeamSelectLayout {
+export function layoutTeamSelect(
+  ui: Ui,
+  step: 'home' | 'away',
+  team: FactionId,
+  count = TEAM_IDS.length,
+): TeamSelectLayout {
   const footer = footerTop(ui);
   const top = ui.safe.top + KNOB + 1;
   const right = step === 'away';
@@ -83,7 +94,7 @@ export function layoutTeamSelect(ui: Ui, step: 'home' | 'away', team: FactionId)
     const spare = all - (starred ? starsH : 0);
     const low = spare < 48 + 4 * 2;
     const gap = Math.max(0, Math.min(14, Math.floor((spare - (low ? 40 : 48)) / 4)));
-    const cards = crestRow(side, top + TITLE_H + gap + 4, sideW, low);
+    const cards = crestRow(count, side, top + TITLE_H + gap + 4, sideW, low);
     const barsY = cards[0]!.y + cards[0]!.h + gap;
     const x = side - barsW / 2;
     return {
@@ -105,7 +116,7 @@ export function layoutTeamSelect(ui: Ui, step: 'home' | 'away', team: FactionId)
   spare -= homeH;
   const gap = Math.max(6, Math.min(24, Math.floor(spare / (homeH ? 6 : 5))));
   const plateY = top + TITLE_H + gap + seen;
-  const cards = crestRow(mid, plateY + 40 + gap + 4, free);
+  const cards = crestRow(count, mid, plateY + 40 + gap + 4, free);
   const barsY = cards[0]!.y + 48 + gap;
   const starsY = barsY + bars + gap - 4;
   return {
@@ -132,7 +143,7 @@ const CARD = 40;
 const BLOCK = CARD * 2 + KNOB * 2;
 
 /** The form for windows too small for the big one; null where that one fits. */
-export function tightTeamSelect(ui: Ui): TightTeamSelect | null {
+export function tightTeamSelect(ui: Ui, count = TEAM_IDS.length): TightTeamSelect | null {
   const footer = footerTop(ui);
   const top = ui.safe.top + KNOB + 1 + TITLE_H;
   const bars = RATINGS * meterStep(ui);
@@ -163,7 +174,7 @@ export function tightTeamSelect(ui: Ui): TightTeamSelect | null {
   const { mid, w: free } = across(ui);
   const starsW = snap(Math.min(240, free - 12));
   return {
-    cards: TEAM_IDS.map((_, i) => ({
+    cards: Array.from({ length: count }, (_, i) => ({
       x: x + (i % 2) * (CARD + KNOB * 2),
       y: y + (i >> 1) * (CARD + KNOB * 2),
       w: CARD,
@@ -184,7 +195,7 @@ export function drawTeamSelect(
   t: number,
   prompts: readonly Prompt[] = TEAM_PROMPTS,
 ): Hot[] {
-  const tight = tightTeamSelect(ui);
+  const tight = tightTeamSelect(ui, teamsOf(st).length);
   drawBackdrop(ui, Math.round(ui.h * 0.295), 1);
   const hots = tight ? small(ui, st, tight) : large(ui, st, t);
   return [...hots, ...drawFooter(ui, prompts)];
@@ -199,11 +210,13 @@ function small(ui: Ui, st: TeamSelectState, at: TightTeamSelect): Hot[] {
   drawNumbers(ui, at.numbers, [st.team], RATINGS);
   if (at.stars) stars(ui, st.team, at.stars);
   // the tag on your own team hangs into the gap below its card, so its face stays free
-  return at.cards.flatMap((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, 0, box.y + CARD + 4));
+  const teams = teamsOf(st);
+  return at.cards.flatMap((box, i) => crestCard(ui, st, teams[i]!, box, 0, box.y + CARD + 4));
 }
 
 function large(ui: Ui, st: TeamSelectState, t: number): Hot[] {
-  const at = layoutTeamSelect(ui, st.step, st.team);
+  const teams = teamsOf(st);
+  const at = layoutTeamSelect(ui, st.step, st.team, teams.length);
   const faction = getFaction(st.team);
   const slide = ui.calm
     ? 0
@@ -223,7 +236,7 @@ function large(ui: Ui, st: TeamSelectState, t: number): Hot[] {
     drawText(ui.s, kind, x + 13, y, { font, style: 'gold' });
   }
   drawTitle(ui, TITLES[st.step], { mid: at.title.mid, y: at.title.y, room: at.title.w });
-  const hots = at.cards.flatMap((box, i) => crestCard(ui, st, TEAM_IDS[i]!, box, 4, at.bars.y));
+  const hots = at.cards.flatMap((box, i) => crestCard(ui, st, teams[i]!, box, 4, at.bars.y));
   teamRatings(st.team).forEach((r, i) => {
     const fill = ui.calm ? 1 : ease((st.moved - i * 0.04) / 0.3);
     const y = at.bars.y + i * meterStep(ui);

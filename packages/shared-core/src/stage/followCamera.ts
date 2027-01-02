@@ -49,6 +49,19 @@ export interface FollowSettings {
   readonly stiffness: number;
   /** Units before a limit at which the camera starts to slow down. */
   readonly softness: number;
+  /**
+   * The furthest point ahead at which the action may rest. For a view that always has the far end
+   * in the picture; any other view stops where the ground that may be shown ends.
+   */
+  readonly last?: number;
+}
+
+/** A while in which something covers the lower part of the picture, like cards to choose from. */
+export interface Raised {
+  /** The line on which the action rests meanwhile. */
+  readonly line: number;
+  /** Lines at the bottom that are covered. */
+  readonly covered: number;
 }
 
 export interface FollowTarget {
@@ -83,6 +96,9 @@ function softClamp(value: number, lo: number, hi: number, soft: number): number 
   if (value < lo + room) return lo + room * Math.exp(-(lo + room - value) / room);
   return value;
 }
+
+/** How fast the action moves to another line of the picture; about a second. */
+const SWOOP = 5.5;
 
 /** Slower than this (units per second) for `CALM_SECONDS` counts as standing still. */
 const CALM_SPEED = 1.2;
@@ -147,6 +163,12 @@ export class FollowCamera {
   private readonly w = new Glide();
   private readonly goalU = new Goal();
   private readonly goalW = new Goal();
+  /** The line on which the action rests, and how many lines at the bottom are covered. */
+  private readonly line = new Glide();
+  private readonly covered = new Glide();
+  private raised: Raised | null = null;
+  /** Lines at the bottom that something lies over without the picture being framed around it. */
+  private low = 0;
   private current: GroundCamera = { u: 0, w: 0 };
 
   constructor(
@@ -159,6 +181,7 @@ export class FollowCamera {
     this.bounds = bounds;
     this.settings = settings;
     this.insets = insets;
+    this.frame();
   }
 
   /** Whole-pixel camera of the last update. */
@@ -175,6 +198,7 @@ export class FollowCamera {
   resize(view: GroundView, insets: PictureInsets = this.insets): void {
     this.view = view;
     this.insets = insets;
+    this.frame();
     this.place();
   }
 
@@ -183,8 +207,22 @@ export class FollowCamera {
     this.settings = settings;
   }
 
+  /** Back away until the action rests on a line above what covers the picture; null comes back. */
+  raise(raised: Raised | null): void {
+    this.raised = raised;
+  }
+
+  /**
+   * Words over the lower edge, like those beside the keys: the picture stays as it is, but the ball
+   * is not let down behind them.
+   */
+  keepAbove(lines: number): void {
+    this.low = lines;
+  }
+
   /** Cut to the target without a move. */
   jumpTo(target: FollowTarget, keep: Kept = target): GroundCamera {
+    this.frame();
     const want = this.wanted(target);
     this.goalU.jump(want.u);
     this.goalW.jump(want.w);
@@ -200,6 +238,8 @@ export class FollowCamera {
     const { slack, stiffness } = this.settings;
     const want = this.wanted(target);
     const time = clamp(dt, 0, 0.1);
+    this.line.step(this.restLine(), SWOOP, time);
+    this.covered.step(this.coveredLines, SWOOP, time);
     this.goalU.aim(want.u, slack.u, time);
     this.goalW.aim(want.w, slack.w, time);
     const end = this.limited({ u: this.goalU.value, w: this.goalW.value });
@@ -212,7 +252,7 @@ export class FollowCamera {
   /** The leash: move the camera just as far as the ball needs to be in view. */
   private hold({ u, w, lift = 0 }: Kept): void {
     const { view, insets } = this;
-    const behind = view.ahead[this.anchorLine()]!;
+    const behind = view.aheadOf(this.line.value);
     let line = view.rowOf(w - this.w.value + behind);
     const toLine = (wanted: number): void => {
       line = wanted;
@@ -223,7 +263,7 @@ export class FollowCamera {
     const taller = (view.scaleAt(1) - view.scaleAt(0)) * lift;
     const highest = (insets.top + ROOM.above + tall) / (1 - taller);
     if (line < highest) toLine(highest);
-    const lowest = this.lastFreeLine - ROOM.below;
+    const lowest = this.floor;
     if (line > lowest) {
       toLine(lowest);
       this.w.value = Math.max(this.w.value, this.nearLimit(behind));
@@ -242,14 +282,30 @@ export class FollowCamera {
 
   /** The last line that is free, `gap` pixels from the side where a thumb covers the corner. */
   private lineBeside(thumb: Patch | undefined, gap: number): number {
-    const free = this.lastFreeLine - ROOM.below;
+    const free = this.floor;
     if (!thumb) return free;
     const above = this.view.height - 1 - thumb.height - ROOM.below;
     return above + (free - above) * clamp((gap - thumb.width - ROOM.side) / SLOPE, 0, 1);
   }
 
+  /** The lowest line the ball may be on. */
+  private get floor(): number {
+    return Math.min(this.lastFreeLine, this.view.height - 1 - this.low) - ROOM.below;
+  }
+
+  /** Take the part of the picture that is free now, without a move. */
+  private frame(): void {
+    this.line.jump(this.restLine());
+    this.covered.jump(this.coveredLines);
+  }
+
+  private get coveredLines(): number {
+    return Math.max(this.insets.bottom, this.raised?.covered ?? 0);
+  }
+
   private get lastFreeLine(): number {
-    return clamp(this.view.height - 1 - this.insets.bottom, 0, this.view.height - 1);
+    const last = this.view.height - 1;
+    return clamp(Math.round(last - this.covered.value), Math.min(last, this.view.top + 1), last);
   }
 
   /** The least the camera may look at so that the free part ends at the near limit. */
@@ -265,7 +321,9 @@ export class FollowCamera {
     };
   }
 
-  private anchorLine(): number {
+  private restLine(): number {
+    // on the horizon and above it there is no ground to rest on
+    if (this.raised) return Math.max(this.raised.line, this.view.top + 1);
     const { top, bottom } = this.insets;
     const free = Math.max(1, this.view.height - top - bottom);
     return clamp(Math.round(top + this.settings.anchor * (free - 1)), 0, this.view.height - 1);
@@ -273,23 +331,23 @@ export class FollowCamera {
 
   /** The goal, held inside the ground that may be shown. */
   private limited(goal: GroundPoint): GroundPoint {
-    const { softness } = this.settings;
-    const line = this.anchorLine();
+    const { softness, last } = this.settings;
+    const line = this.line.value;
     const { left, right } = this.insets;
-    const scale = this.view.scale[line]!;
+    const scale = this.view.scaleAt(line);
     const toLeft = (this.view.width / 2 - left) / scale;
     const toRight = (this.view.width / 2 - right) / scale;
-    const behind = this.view.ahead[line]!;
+    const behind = this.view.aheadOf(line);
     const beyond = this.view.ahead[Math.max(0, this.insets.top)]! - behind;
     return {
       u: softClamp(goal.u, this.bounds.minU + toLeft, this.bounds.maxU - toRight, softness),
       // Under the touch controls more may show: only the free part has to end at the near limit.
-      w: softClamp(goal.w, this.nearLimit(behind), this.bounds.maxW - beyond, softness),
+      w: softClamp(goal.w, this.nearLimit(behind), last ?? this.bounds.maxW - beyond, softness),
     };
   }
 
   private place(): GroundCamera {
-    const behind = this.view.ahead[this.anchorLine()]!;
+    const behind = this.view.aheadOf(this.line.value);
     this.current = this.view.snap({ u: this.u.value, w: this.w.value - behind });
     return this.current;
   }

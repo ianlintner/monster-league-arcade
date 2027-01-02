@@ -22,7 +22,7 @@ export interface Grid {
 }
 
 export const readGrid = (page: Page): Promise<Grid> =>
-  page.evaluate(() => (window as unknown as { __stage: { grid: Grid } }).__stage.grid);
+  page.evaluate(() => (window as unknown as { __screen: { grid: Grid } }).__screen.grid);
 
 /**
  * Take the picture the player sees and check it pixel by pixel: every game pixel must be a square
@@ -52,27 +52,37 @@ export async function measureGrid(
 }
 
 /**
- * How much of the words the player gets to see: the share of their golden pixels that have the same
- * colour on the screen as in the picture that the stage painted. Whatever lies over it, or darkens
- * it, changes them. Only for moments that last, because the match goes on in between.
+ * How much of the picture the player gets to see: the share of its pixels that have the same colour
+ * on the screen as in memory. Whatever lies over it, or darkens it, changes them. Only for moments in
+ * which nothing much moves, because the match goes on in between.
  */
-export async function wordsOnScreen(page: Page): Promise<number> {
-  const painted = await page.evaluate(() => {
+export async function pictureOnScreen(page: Page): Promise<number> {
+  const { grid, painted, at } = await page.evaluate(() => {
     const { picture, grid } = (
-      window as unknown as { __stage: { picture: { pixels: Uint32Array }; grid: Grid } }
-    ).__stage;
-    // A pixel of the picture keeps its red in the lowest byte.
-    const golden = picture.pixels.filter((pixel) => (pixel & 0xffffff) === 0x49dbff).length;
-    return golden * grid.scale ** 2;
+      window as unknown as { __screen: { picture: { pixels: Uint32Array }; grid: Grid } }
+    ).__screen;
+    const box = document.querySelector('[data-testid="stage"]')!.getBoundingClientRect();
+    return { grid, painted: [...picture.pixels], at: { x: box.x, y: box.y } };
   });
-  expect(painted).toBeGreaterThan(1000);
   const shot = await page.screenshot({ scale: 'device' });
   const { data, info } = await sharp(shot).raw().toBuffer({ resolveWithObject: true });
-  let seen = 0;
-  for (let at = 0; at < data.length; at += info.channels) {
-    if (data[at] === 0xff && data[at + 1] === 0xdb && data[at + 2] === 0x49) seen++;
+  let same = 0;
+  let all = 0;
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const [left, top] = [
+        Math.round(at.x * grid.dpr) + x * grid.scale,
+        Math.round(at.y * grid.dpr) + y * grid.scale,
+      ];
+      if (left >= info.width || top >= info.height) continue;
+      const from = (top * info.width + left) * info.channels;
+      // A pixel of the picture keeps its red in the lowest byte.
+      const seen = data[from]! | (data[from + 1]! << 8) | (data[from + 2]! << 16);
+      all++;
+      if (seen === (painted[y * grid.width + x]! & 0xffffff)) same++;
+    }
   }
-  return seen / painted;
+  return same / all;
 }
 
 /**

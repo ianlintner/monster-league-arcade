@@ -24,7 +24,6 @@ function begin(start: () => void = vi.fn()) {
   const files = later<void>();
   const [stop, instead] = [vi.fn(), vi.fn()];
   const leave = showOnStage({
-    pad: document.createElement('div'),
     load: async () => {
       await files.promise;
       return () => {
@@ -98,6 +97,24 @@ describe('a match in the new look', () => {
     await settled();
     expectOrdinary(instead);
     expect(start).toHaveBeenCalledTimes(0);
+  });
+
+  it('is the ordinary one when a picture that is needed later does not come', async () => {
+    let complain!: (error: unknown) => void;
+    const [stop, instead] = [vi.fn(), vi.fn()];
+    showOnStage({
+      load: async (fail) => {
+        complain = fail;
+        return () => stop;
+      },
+      instead,
+    });
+    await settled();
+    expect(open()).toBe(true);
+    complain(new Error('HTTP 503'));
+    complain(new Error('HTTP 503'));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expectOrdinary(instead);
   });
 
   it('is the ordinary one when it cannot start', async () => {

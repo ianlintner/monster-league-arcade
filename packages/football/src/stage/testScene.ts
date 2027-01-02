@@ -5,21 +5,22 @@
  */
 import { vi } from 'vitest';
 import { InputManager, type ArcadeButton } from '@monster-league/shared-core';
+import type { StageHandle } from '@monster-league/shared-core/stage';
 import {
-  NO_COVER,
-  type HudLines,
-  type StageHandle,
-  type StagePlace,
-} from '@monster-league/shared-core/stage';
+  openWindow,
+  testScreen,
+  type TestWindow,
+} from '../../../shared-core/src/stage/testWindows';
 import { MatchScene } from '../scenes/MatchScene';
 import { prepareMatch, type MatchOptions } from '../scenes/matchBoot';
 import type { MatchRuntime } from '../scenes/matchController';
-import type { BallPlace } from './ball';
 import type { Onboarding } from '../ui/onboarding';
+import type { BallPlace } from './ball';
 import { FootballStage } from './footballStage';
-import { hudLines } from './hudLines';
-import { StageScene } from './stageScene';
-import { anyProp, blockTeam, type TestWindow } from './testMatch';
+import type { FootballArt } from './loadArt';
+import type { MatchInterface } from './matchInterface';
+import { StageScene, type Ways } from './stageScene';
+import { anyProp, blockTeam } from './testMatch';
 
 const FRAME = 1 / 60;
 
@@ -43,10 +44,17 @@ export interface Play<S extends MatchScene = MatchScene> {
 
 export interface PlayedMatch extends Play<StageScene> {
   readonly stage: StageHandle & { readonly ball: BallPlace };
-  /** The words in the picture. */
-  words(touch?: boolean): HudLines;
+  readonly ui: MatchInterface;
+  /** All that the hidden text next to the picture says right now. */
+  heard(): string;
   /** Whether the last frame was painted. */
   painted(): boolean;
+  /** Wait until the cards are up and can be chosen. */
+  asked(): void;
+  /** Press the card with this play, turning the pages until it is there. */
+  choose(play: string): void;
+  /** Snap the ball as soon as everybody stands. */
+  snap(): void;
 }
 
 export interface Circumstances {
@@ -54,16 +62,13 @@ export interface Circumstances {
   /** Paint only every so many frames, or none at all with 0: many times faster. */
   readonly paintEvery?: number;
   readonly window?: TestWindow;
+  readonly ways?: Ways;
+  readonly onAnswer?: (by: string) => void;
+  /** Real pictures instead of blocks, to look at what a match shows. */
+  readonly art?: FootballArt;
 }
 
-const SMALL: TestWindow = { width: 320, height: 240, cover: NO_COVER };
-
-/** A window whose pixels are the game's. Its size is read each time, so a test may change it. */
-function place(room: TestWindow = SMALL): StagePlace {
-  const host = document.createElement('div');
-  host.getBoundingClientRect = () => ({ width: room.width, height: room.height }) as DOMRect;
-  return { host, covered: () => room.cover };
-}
+const SMALL: TestWindow = { width: 320, height: 240, dpr: 1, touch: false };
 
 /** A match with no picture at all, for tests of rules and words. */
 class PlainScene extends MatchScene {
@@ -71,23 +76,22 @@ class PlainScene extends MatchScene {
   protected override buildView(): void {}
   protected override drawMatch(): void {}
   protected override mountPrompts(): Onboarding {
-    return { isOpen: () => false, setPrompt: () => {}, dispose: () => {} };
+    return { isOpen: () => false, dismiss: () => {}, setPrompt: () => {}, dispose: () => {} };
   }
 }
 
 type Options = Omit<MatchOptions, 'input'>;
 
-function play<S extends MatchScene>(options: Options, reducedMotion: boolean, make: () => S) {
+function play<S extends MatchScene>(
+  options: Options,
+  { window: size = SMALL, reducedMotion = false }: Circumstances,
+  make: (host: HTMLElement, input: InputManager) => S,
+) {
   let now = 0;
-  vi.spyOn(performance, 'now').mockImplementation(() => now);
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('reduced-motion') && reducedMotion,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  const host = openWindow(size, () => now, reducedMotion);
   const input = new InputManager();
   prepareMatch({ ...options, input });
-  const scene = make();
+  const scene = make(host, input);
   scene.create();
 
   const frame = (): void => {
@@ -143,22 +147,18 @@ function play<S extends MatchScene>(options: Options, reducedMotion: boolean, ma
 
 /** Only the rules and the buttons. */
 export function startRules(options: Options = {}, reducedMotion = false): Play<PlainScene> {
-  const match = play(options, reducedMotion, () => new PlainScene());
+  const match = play(options, { reducedMotion }, () => new PlainScene());
   match.scene.skipFreeze = reducedMotion;
   return match;
 }
 
 /** The whole match as `?look=new` shows it. */
-export function startMatch(
-  options: Options = {},
-  { reducedMotion = false, paintEvery = 1, window: size }: Circumstances = {},
-): PlayedMatch {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-    this: HTMLCanvasElement,
-  ) {
-    return { canvas: this, putImageData: () => {}, drawImage: () => {} } as never;
+export function startMatch(options: Options = {}, around: Circumstances = {}): PlayedMatch {
+  const { paintEvery = 1, ways = {}, onAnswer } = around;
+  const blocks = (): FootballArt => ({
+    props: anyProp(),
+    teams: { home: blockTeam(), away: blockTeam() },
   });
-  vi.stubGlobal('ImageData', class {});
   const { draw } = FootballStage.prototype;
   let frames = 0;
   let painted = false;
@@ -168,14 +168,47 @@ export function startMatch(
   ) {
     painted = paintEvery > 0 && frames++ % paintEvery === 0;
     if (painted) draw.apply(this, frame);
+    // the field may be left out, but not the interface: its clock runs with its pictures
+    else frame[1]?.(this.stage.picture, this.stage.camera);
   });
-  StageScene.place = place(size);
-  StageScene.art = { props: anyProp(), teams: { home: blockTeam(), away: blockTeam() } };
-  const match = play(options, reducedMotion, () => new StageScene());
+  let page!: HTMLElement;
+  const match = play(options, around, (host, input) => {
+    page = host;
+    StageScene.canvas = testScreen(host, input, onAnswer);
+    StageScene.art = around.art ?? blocks();
+    StageScene.stadium = 'THE YARD';
+    StageScene.ways = ways;
+    return new StageScene();
+  });
+  const { scene, until, tap, push, frame } = match;
+  const { ui } = scene;
+  const asked = (): void => until(() => scene.mode === 'PICK' && ui.choosing);
   return {
     ...match,
     stage: (window as unknown as { __stage: PlayedMatch['stage'] }).__stage,
-    words: (touch = false) => hudLines(match.scene, MatchScene.setup, touch),
+    ui,
+    heard: () =>
+      [...page.querySelectorAll('[data-testid="ui16-live"] > *')]
+        .map(({ textContent }) => textContent)
+        .filter(Boolean)
+        .join(' | '),
     painted: () => painted,
+    asked,
+    choose(play) {
+      asked();
+      for (let page = 0; !ui.hud.shown.includes(play); page++) {
+        if (page > 9) throw new Error(`no card for ${play}`);
+        push('right');
+        frame();
+        push();
+        for (let i = 0; i < 12; i++) frame();
+      }
+      tap((['A', 'B', 'C'] as const)[ui.hud.shown.indexOf(play)]!);
+    },
+    snap() {
+      until(() => scene.mode === 'PRE_SNAP');
+      tap('C');
+      until(() => scene.mode === 'LIVE');
+    },
   };
 }

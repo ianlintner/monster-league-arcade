@@ -54,11 +54,15 @@ class SheetBook implements SpriteBook {
     const calm = (): Drawing => cell(RUN_ROW + RUN_ORDER[pose.facing], CALM_FRAME);
     const left = pose.facing > 4;
     switch (pose.move) {
-      case 'run': {
+      case 'run':
+      case 'carry':
+      case 'push': {
         const frame = Math.floor((pose.strides % 1) * RUN_FRAMES);
         return cell(RUN_ROW + RUN_ORDER[pose.facing], frame);
       }
+      case 'rise':
       case 'stand':
+      case 'set':
         // There is a standing drawing toward the camera only; other ways use a calm run frame.
         return pose.facing === 4 ? cell(0, tick % 4) : calm();
       case 'aim':
@@ -66,6 +70,7 @@ class SheetBook implements SpriteBook {
         // The old sheet throws sideways only; upfield the calm run frame looks better.
         if (pose.facing < 2 || pose.facing === 7) return calm();
         return cell(THROW_ROW, pose.move === 'aim' ? 1 : 3, left);
+      case 'catch':
       case 'cheer':
         return cell(13, tick % 4);
       default: {

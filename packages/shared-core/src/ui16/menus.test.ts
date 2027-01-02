@@ -228,6 +228,25 @@ describe('choosing a team', () => {
     expect(seen).toEqual([0, 0, 1, 2, 1, 1]);
   });
 
+  it('offers only the teams it is given, and with two of them there is no rival to pick', () => {
+    const onDone = vi.fn();
+    const teams = ['reapers', 'deadskins'] as const;
+    // the team of the last visit is not on offer any more
+    const s = new TeamSelectScreen({ home: 'ghouls', away: 'ghouls', teams, onDone });
+    expect(s.state.team).toBe('reapers');
+    const ids = s.draw(ui, 0).map((h) => h.id);
+    expect(ids.filter((id) => id.startsWith('team:'))).toEqual(['team:reapers', 'team:deadskins']);
+    step(s, 1, 0, 1);
+    expect(s.state.team).toBe('deadskins');
+    step(s, 1, 0, 2);
+    expect(s.state.team, 'round the end of the list').toBe('reapers');
+    step(s, 1, 0, 3);
+    s.draw(ui, 4);
+    s.input(press('A'), 5);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith('deadskins', 'reapers');
+    expect(s.actions(ui)).not.toContain('Ghouls');
+  });
+
   it('starts the entrance of a captain when he comes up, by push, by touch and by step', () => {
     const s = new TeamSelectScreen({ onDone: vi.fn(), onBack: vi.fn() });
     s.draw(ui, 3);

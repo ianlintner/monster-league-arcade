@@ -33,6 +33,11 @@ function shareOf(name: string): number {
 
 /** Longest head start of an idle move, in seconds. */
 const HEAD_START = 2.4;
+/** A lag so small, in ground units, is none: whoever is held by a hit stands perfectly still. */
+const NOTHING = 0.001;
+/** What is left of a push after taking it away is rounding, not a step. */
+const ROUNDING = 1e-9;
+const STILL = { u: 0, w: 0 };
 
 export class Mover {
   u: number;
@@ -65,7 +70,9 @@ export class Mover {
 
   get pose(): Pose {
     const { move, facing, strides } = this;
-    return { move, facing, strides, clock: this.clock + (move === 'stand' ? this.ahead : 0) };
+    // nobody breathes or jumps in step with the others
+    const own = move === 'stand' || move === 'cheer' ? this.ahead : 0;
+    return { move, facing, strides, clock: this.clock + own };
   }
 
   get speed(): number {
@@ -76,17 +83,20 @@ export class Mover {
     return this.speed > this.settings.standing;
   }
 
-  /** Be where the engine is. A distance left over from a walk fades out in a quarter second. */
-  follow(u: number, w: number, dt: number): void {
+  /**
+   * Be where the engine is. A distance left over from a walk fades out in a quarter second. `shoved`
+   * is the part of the way that somebody else has pushed it: it takes no steps for that.
+   */
+  follow(u: number, w: number, dt: number, shoved = STILL): void {
     if (!this.exact) {
       this.lagU = this.u - u;
       this.lagW = this.w - w;
       this.exact = true;
     }
-    const keep = Math.exp(-dt * 14);
+    const keep = Math.hypot(this.lagU, this.lagW) < NOTHING ? 0 : Math.exp(-dt * 14);
     this.lagU *= keep;
     this.lagW *= keep;
-    this.go(u + this.lagU, w + this.lagW, dt);
+    this.go(u + this.lagU, w + this.lagW, dt, shoved);
   }
 
   /** Walk to a place, slow down before it and stop there. */
@@ -109,11 +119,13 @@ export class Mover {
     }
   }
 
-  private go(u: number, w: number, dt: number): void {
+  private go(u: number, w: number, dt: number, shoved = STILL): void {
     if (dt > 0) {
-      this.vu = (u - this.u) / dt;
-      this.vw = (w - this.w) / dt;
-      this.strides += Math.hypot(u - this.u, w - this.w) / this.settings.stride;
+      let [du, dw] = [u - this.u - shoved.u, w - this.w - shoved.w];
+      if (Math.hypot(du, dw) < ROUNDING) [du, dw] = [0, 0];
+      this.vu = du / dt;
+      this.vw = dw / dt;
+      this.strides += Math.hypot(du, dw) / this.settings.stride;
     }
     this.u = u;
     this.w = w;

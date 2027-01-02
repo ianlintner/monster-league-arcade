@@ -35,8 +35,13 @@ export class FrameClock {
     this.from = performance.now();
   }
 
+  /** How long the frame has taken so far. */
+  get spent(): number {
+    return performance.now() - this.from;
+  }
+
   stop(): void {
-    this.times.push(performance.now() - this.from);
+    this.times.push(this.spent);
     if (this.times.length > 600) this.times.shift();
   }
 }

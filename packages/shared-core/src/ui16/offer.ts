@@ -22,6 +22,11 @@ export class Offer {
     return this.seen !== null;
   }
 
+  /** Whose cards the last picture showed, from left to right. */
+  get ids(): readonly string[] {
+    return (this.seen ?? []).map(({ choice }) => choice.id);
+  }
+
   /** Another page comes up. A press for the last picture is still on its way, so that is not forgotten. */
   turn(): void {
     this.seen = null;

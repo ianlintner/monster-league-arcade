@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Picture, RINGS, drawStandInHud, standInInsets } from '@monster-league/shared-core/stage';
+import { Picture, RINGS } from '@monster-league/shared-core/stage';
+import type { BarState, Prompt } from '@monster-league/shared-core/ui16';
+import { WINDOWS, roomIn, writeAll, type Room } from '../../../shared-core/src/stage/testWindows';
 import { createMatch, step } from '../sim/sim';
 import type { MatchState, TeamId } from '../sim/types';
 import { HockeyStage } from './hockeyStage';
-import { hudLines } from './hudLines';
-import { Human } from './humans';
-import { WINDOWS, blockTeam as team, props, tagged } from './testGame';
+import { blockTeam as team, props, tagged } from './testGame';
 
 // Whole matches: they take a while on a busy machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -82,17 +82,33 @@ describe('HockeyStage', () => {
   });
 });
 
+/** As much as the interface ever writes over the ice while the puck can be seen. */
+const BAR: BarState = {
+  home: { team: 'nightstalkers', score: 10 },
+  away: { team: 'reapers', score: 12 },
+  period: '3RD',
+  clock: '0:59',
+  tab: 'OPENING RUSH',
+};
+const PROMPTS: readonly Prompt[] = [
+  { button: 'A', label: 'SHOOT' },
+  { button: 'B', label: 'PASS' },
+  { button: 'C', label: 'TURBO' },
+  { button: 'B', label: 'SWITCH' },
+  { button: 'C', label: 'CHECK' },
+];
+const words = (picture: Picture, room: Room) => (): void =>
+  writeAll(picture, room, BAR, 'OPENING RUSH IN 5 - THE CLOCK WAITS', PROMPTS);
+
 describe('the puck', () => {
   it.each(Object.entries(WINDOWS))('is in view on every frame of a match %s', (_, window) => {
-    const { width, height, cover } = window;
-    const insets = standInInsets(cover, width);
+    const room = roomIn(window);
+    const { width, height, insets } = room;
     const { lowerLeft: left = { width: 0, height: 0 }, lowerRight: right = left } = insets;
     const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
     const shown = tagged('puck');
     const picture = new Picture(width, height);
     show.resize(picture, insets);
-    const humans = [new Human('home', 0), new Human('away', 1)];
-    const state = { humans, paused: false, settled: true, canChangeTeams: true, touch: false };
     const seen = new Set<string>();
     let frames = 0;
     /** Moments in which the puck was not to be seen. */
@@ -113,12 +129,14 @@ describe('the puck', () => {
         const underThumb =
           (x - 6 < left.width && y >= height - left.height) ||
           (x + 6 >= width - right.width && y >= height - right.height);
-        const inView = x >= 6 && x < width - 6 && y >= insets.top + 8 && y < height - insets.bottom;
+        // the prompts have the last sixteen lines
+        const low = height - insets.bottom - 16;
+        const inView = x >= 6 && x < width - 6 && y >= insets.top + 8 && y < low;
         const name = `${match.phase} at ${match.time.toFixed(2)} s: ${x}, ${y}`;
         if (underThumb || !inView) lost.push(name);
         // Once a second with all that is drawn over the ice, and the words of the moment.
         if (frames++ % 60 > 0) continue;
-        show.draw([], () => drawStandInHud(picture, hudLines({ match, ...state }), insets));
+        show.draw([], words(picture, room));
         if (shown(picture) !== 1) lost.push(`${name}, covered`);
       }
     };
@@ -136,26 +154,18 @@ describe('the puck', () => {
   const PLACES = [-100, -95, 0, 95, 100].flatMap((x) => [-45, 0, 45].map((y) => ({ x, y })));
 
   it.each(Object.entries(WINDOWS))('is never covered by anything %s', (_, window) => {
-    const { width, height, cover } = window;
-    const insets = standInInsets(cover, width);
+    const room = roomIn(window);
+    const { width, height, insets } = room;
     const shown = tagged('puck');
     const picture = new Picture(width, height);
     const show = new HockeyStage(props, { home: team(), away: team() }, 'home');
     show.resize(picture, insets);
     const match = createMatch({ seed: 1, humans: ['home', 'away'] });
-    const moment = {
-      match,
-      humans: [new Human('home', 0), new Human('away', 1)],
-      paused: false,
-      settled: true,
-      canChangeTeams: true,
-      touch: false,
-    };
     const pass = (frames: number): void => {
       for (let i = 0; i < frames; i++) show.update(1 / 60, match, (skater) => skater, match.puck);
     };
     const check = (what: string): void => {
-      show.draw(['home-1', 'away-1'], () => drawStandInHud(picture, hudLines(moment), insets));
+      show.draw(['home-1', 'away-1'], words(picture, room));
       expect(shown(picture), `${match.phase}, ${what}`).toBe(1);
     };
     match.winner = 'home';

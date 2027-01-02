@@ -56,6 +56,7 @@ import {
 import { ActorPresenter, type PresentScene, type BallMarker } from './actorPresenter';
 import { installDebugHandle, type DebugHandleSurface } from './debugHandle';
 import { MatchController, resetMatchPresentation } from './matchController';
+import type { PatChoice } from './matchOutcome';
 import { cpuOnOffense } from './cpuOpponent';
 import {
   CONTROLLERS_1P,
@@ -107,7 +108,7 @@ export class MatchScene extends Phaser.Scene {
   /** The live-play mode state machine + sim loop, extracted to `matchController`.
    *  It owns no state: it reads/writes this scene through the `MatchRuntime`
    *  surface. Constructed lazily because it holds a back-reference to `this`. */
-  private match!: MatchController;
+  protected match!: MatchController;
 
   session!: GameSession;
   live: LivePlay | null = null;
@@ -129,6 +130,8 @@ export class MatchScene extends Phaser.Scene {
   nastyNoticeTimer = 0;
   /** Set once the session reaches GAME_OVER; disables play selection + dismiss. */
   gameOver = false;
+  /** The try after a touchdown that is still to be chosen or kicked. */
+  patChoice: PatChoice | null = null;
   highlightDefender = -1;
   private inputPollTimer = 0;
   /** Fingerprint of the last huddle overlay build; skips redundant DOM rebuilds. */
@@ -207,6 +210,8 @@ export class MatchScene extends Phaser.Scene {
   cpuPlayId: string | null = null;
   /** The nasty the CPU coach armed with `cpuPlayId` (null = none). */
   cpuNasty: NastyKind | null = null;
+  /** Defence the human called for this down (null = the default one). */
+  defensePlayId: string | null = null;
   /** Wall-clock reference for when the CPU finishes its huddle and selects the play. */
   cpuHuddleClock = 0;
   /** Wall-clock reference for when the CPU snaps after its PRE_SNAP beat. */
@@ -433,10 +438,29 @@ export class MatchScene extends Phaser.Scene {
    *  time the card opens, so a hybrid that switches to the on-screen pad after kickoff sees
    *  the touch rows, not keyboard keys. */
   protected mountPrompts(): Onboarding {
-    return mountOnboarding(document, window, () => ({
-      touch: isTouchMode(),
-      opponent: MatchScene.setup.away,
-    }));
+    return mountOnboarding(
+      document,
+      window,
+      () => ({ touch: isTouchMode(), opponent: MatchScene.setup.away }),
+      () => this.releaseGuideInputs(),
+    );
+  }
+
+  /** A press can charge a throw or kick before H opens the guide. Dropping the
+   *  device latch alone would turn the next neutral snapshot into a release. */
+  private releaseGuideInputs(): void {
+    this.inputManager.releaseForOverlay();
+    this.inputPollTimer = 0;
+    for (const team of ['home', 'away'] as const) {
+      this.inputs[team] = emptySnapshot();
+      this.prevInputs[team] = emptySnapshot();
+    }
+    if (!cpuOnOffense(this.session, this.controllers)) {
+      this.heldThrowKey = null;
+      this.passHoldMs = 0;
+      this.windowOpenPressConsumed = false;
+      if (this.kickLocked === null) this.kickHoldMs = 0;
+    }
   }
 
   /** Bootstrap a session to the first huddle: home receives the opening kick.
@@ -467,6 +491,7 @@ export class MatchScene extends Phaser.Scene {
     this.live = null;
     this.liveResult = null;
     this.gameOver = false;
+    this.patChoice = null;
     this.selectedPlayIndex = 0;
     this.bannerText = '';
     this.bannerKind = 'NEUTRAL';
@@ -479,6 +504,7 @@ export class MatchScene extends Phaser.Scene {
     this.isKickPlay = false;
     this.cpuPlayId = null;
     this.cpuNasty = null;
+    this.defensePlayId = null;
     this.cpuHuddleClock = 0;
     this.cpuSnapClock = 0;
     this.cpuPassClock = 0;
@@ -506,6 +532,14 @@ export class MatchScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     // The first-run controls card pauses the match (play clock included) until dismissed.
     if (this.onboarding?.isOpen()) {
+      // Consume fresh pad edges here, never as a play call. A held button on entry
+      // is ignored until release; neither team's input advances the match.
+      for (const team of ['home', 'away'] as const) {
+        const { pressed } = sampleTeamInput(this.controllers, team, (slot) =>
+          this.inputManager.poll(slot),
+        );
+        if (pressed.A || pressed.B || pressed.C || pressed.START) this.onboarding.dismiss();
+      }
       this.refreshUi();
       return;
     }
@@ -581,7 +615,7 @@ export class MatchScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- inputs
 
-  private sampleInput(dt: number): void {
+  protected sampleInput(dt: number): void {
     // Poll at a fixed 60 Hz so edge presses and holds land on the same cadence
     // regardless of render refresh rate. `InputManager.poll` accumulates
     // keydown/touch/gamepad edges between polls, so a fast sub-frame tap is still
@@ -697,7 +731,8 @@ export class MatchScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- HUD / dom
 
-  private refreshUi(): void {
+  /** Everything on the page around the picture. The stage look has no page and replaces this. */
+  protected refreshUi(): void {
     const hudState = {
       session: this.session,
       mode: this.mode,
@@ -718,10 +753,10 @@ export class MatchScene extends Phaser.Scene {
     this.huddleFingerprint = hudState.huddleFingerprint;
     this.readyText?.setText(readyText);
     this.onboarding?.setPrompt(promptLine);
-    this.updateDom(controlLine);
+    this.updateDom(controlLine, promptLine);
   }
 
-  private updateDom(line: string): void {
+  private updateDom(line: string, promptLine?: string): void {
     const hudState = {
       session: this.session,
       mode: this.mode,
@@ -743,7 +778,14 @@ export class MatchScene extends Phaser.Scene {
     syncHuddle(document, hudState); // mutates hudState.huddleFingerprint in place
     this.huddleFingerprint = hudState.huddleFingerprint;
     const prompt = document.querySelector('.gsn-control-bar__prompt');
-    if (prompt) prompt.textContent = line;
+    if (prompt && prompt.textContent !== line) prompt.textContent = line;
+    // Announce only the clock-free instruction, and only when it changes —
+    // writing the clock-carrying `line` here (or rewriting identical text)
+    // would queue a fresh announcement every frame / every clock tick.
+    if (promptLine !== undefined) {
+      const status = document.querySelector('[data-testid="control-bar-status"]');
+      if (status && status.textContent !== promptLine) status.textContent = promptLine;
+    }
     clearBannerIfNotActive(document, this.mode);
   }
 

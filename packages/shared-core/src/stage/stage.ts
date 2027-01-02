@@ -4,7 +4,15 @@
  * It knows nothing about a sport. An arena brings the ground, its paint, its light and the things
  * that stand around; the match brings its players on every frame.
  */
-import { ARROW, BADGES, BADGE_COLOURS, type BadgeLetter } from './badges';
+import {
+  ARROW,
+  BADGES,
+  BADGE_COLOURS,
+  FAINT,
+  badgeFrame,
+  type BadgeFace,
+  type BadgeLetter,
+} from './badges';
 import { Bursts, type BurstPlace } from './burst';
 import { toPicture } from './colour9';
 import { Floor } from './floor';
@@ -52,7 +60,11 @@ export interface Upright {
   readonly ring?: number;
   /** How much of the ring is lit, 0 to 1, for a player's stamina. */
   readonly ringShare?: number;
+  /** The button that picks him, and what it is called on the device in use. */
   readonly badge?: BadgeLetter;
+  readonly face?: BadgeFace;
+  /** Its badge has no colour: a press for this one would do no good now. */
+  readonly faint?: boolean;
   /** Lit by itself: the arena's light does not touch it. */
   readonly bright?: boolean;
   /** Drawn over everything else in the place: the ball and the puck are never hidden. */
@@ -76,7 +88,8 @@ export interface Backdrop {
 }
 
 export interface Arena {
-  readonly ground: GroundPicture;
+  /** The ground, or how to make it for the view it is seen in. */
+  readonly ground: GroundPicture | ((view: GroundView) => GroundPicture);
   readonly light: LightMap;
   readonly bounds: CameraBounds;
   /** Things that stand still. */
@@ -93,12 +106,28 @@ export interface Arena {
   foreground?(scene: Backdrop): void;
 }
 
-/** How a sport is looked at, wide and upright. */
-export interface Lens {
+/** How a sport is looked at: the same for every size of picture, or made to measure. */
+export type Lens = EvenLens | MadeLens;
+
+interface EvenLens {
   readonly nearScale: { readonly landscape: number; readonly portrait: number };
   readonly tilt: { readonly landscape: number; readonly portrait: number };
   readonly farRatio: number;
   readonly follow: FollowSettings;
+}
+
+export interface MadeLens {
+  view(width: number, height: number): GroundView;
+  readonly follow: FollowSettings;
+  /** Shares of the scale where the action rests, below which the next smaller drawing is used. */
+  readonly borders: readonly number[];
+}
+
+function viewOf(lens: Lens, width: number, height: number): GroundView {
+  if ('view' in lens) return lens.view(width, height);
+  const shape = height > width ? 'portrait' : 'landscape';
+  const [nearScale, tilt] = [lens.nearScale[shape], lens.tilt[shape]];
+  return new GroundView({ width, height, nearScale, tilt, farRatio: lens.farRatio });
 }
 
 /** Something else that is drawn into the frame. */
@@ -130,6 +159,24 @@ function hidden(placed: readonly Placed[], i: number): boolean {
   return covered.size > reach * 0.9;
 }
 
+/**
+ * Who is piled on somebody with a ring: they are drawn one step darker, so that he and the ball win.
+ * A pile is a matter of what overlaps in the picture, not of places on the field.
+ */
+function piledOn(placed: readonly Placed[]): boolean[] {
+  const marked = placed.filter(({ item }) => item.ring !== undefined && item.shadow === 'body');
+  return placed.map(({ item, x, groundY, drawing: { frame } }) => {
+    if (item.ring !== undefined || item.onTop || item.shadow !== 'body') return false;
+    return marked.some(
+      (him) =>
+        Math.abs(x - him.x) < (frame.width + him.drawing.frame.width) * PILE.wide &&
+        Math.abs(groundY - him.groundY) < him.drawing.frame.height * PILE.deep,
+    );
+  });
+}
+/** So near, as shares of their widths and of his height, bodies are on each other. */
+const PILE = { wide: 0.36, deep: 0.55 };
+
 /** Whether a body stands before something small, so it is one of many colours in a pile. */
 const inPile = (placed: readonly Placed[], { x, y, groundY }: Placed): boolean =>
   placed.some(({ item, drawing: { frame }, x: at, y: foot, groundY: ground }) => {
@@ -140,8 +187,8 @@ const inPile = (placed: readonly Placed[], { x, y, groundY }: Placed): boolean =
 const HALO = 10;
 
 /** The colour that marks a body: its ring, or that of its letter. */
-const markOf = ({ ring, badge }: Upright): number | undefined =>
-  ring ?? (badge && BADGE_COLOURS[badge]);
+const markOf = ({ ring, badge, faint }: Upright): number | undefined =>
+  ring ?? (badge && !faint ? BADGE_COLOURS[badge] : undefined);
 
 /** Rings on the ground: under you, and under whoever has the ball or the puck when it is not you. */
 export const RINGS = {
@@ -179,17 +226,14 @@ export class Stage {
 
   /** Use a new picture. `insets` are the parts the interface and touch controls cover. */
   resize(picture: Picture, insets: PictureInsets = NO_INSETS): void {
-    const shape = picture.height > picture.width ? 'portrait' : 'landscape';
+    const before = this.view;
     this.picture = picture;
     this.insets = insets;
-    this.view = new GroundView({
-      width: picture.width,
-      height: picture.height,
-      nearScale: this.lens.nearScale[shape],
-      tilt: this.lens.tilt[shape],
-      farRatio: this.lens.farRatio,
-    });
-    this.floor = new Floor(this.view, this.arena.ground);
+    if (picture.width !== before?.width || picture.height !== before.height) {
+      const { ground } = this.arena;
+      this.view = viewOf(this.lens, picture.width, picture.height);
+      this.floor = new Floor(this.view, typeof ground === 'function' ? ground(this.view) : ground);
+    }
     this.painter = new GroundPainter(this.floor);
     if (this.follow) this.follow.resize(this.view, insets);
     else this.follow = new FollowCamera(this.view, this.arena.bounds, this.lens.follow, insets);
@@ -234,7 +278,7 @@ export class Stage {
     arena.paint(this.painter, floor, camera);
     under?.(picture, camera);
     const action = this.actionScale;
-    const sizeAt = (row: number): number => sizeStepAt(view.scaleAt(row) / action);
+    const sizeAt = (row: number): number => this.sizeOf(view.scaleAt(row) / action);
     const scene: Backdrop = { picture, view, camera, time: this.time, sizeAt };
     arena.backdrop?.(scene);
 
@@ -267,7 +311,12 @@ export class Stage {
       picture.sprite(drawing.frame, x, y, item.kit.bands[band]!, drawing.flip, item.ghost);
       item.infront?.(picture, x, y, size);
     };
-    for (const one of placed) if (!one.item.onTop) body(one);
+    const dimmed = piledOn(placed);
+    placed.forEach((one, i) => {
+      // one shade darker, but never the darkest one: that would turn him into a shadow
+      const band = dimmed[i] ? Math.max(Math.min(one.band, 1), one.band - 1) : one.band;
+      if (!one.item.onTop) body({ ...one, band });
+    });
     // Whoever has a ring or a letter and is buried in a pile shows through it as an outline.
     const buried = placed.map(({ item }, i) => markOf(item) !== undefined && hidden(placed, i));
     placed.forEach(({ item, drawing, x, y }, i) => {
@@ -280,8 +329,9 @@ export class Stage {
     placed.forEach(({ item, drawing, x, y }, i) => {
       const above = y - drawing.frame.footY - 3 - bob;
       if (item.badge) {
-        const { frame, kit } = BADGES[item.badge];
-        picture.sprite(frame, x, above, kit.bands[2]!);
+        const { badge, face = { label: badge } } = item;
+        const kit = item.faint ? FAINT : BADGES[badge];
+        picture.sprite(badgeFrame(face), x, above, kit.bands[2]!);
       } else if (buried[i]) {
         picture.sprite(ARROW, x, above, Uint32Array.of(0, RING_EDGE, item.ring!));
       }
@@ -305,6 +355,10 @@ export class Stage {
     return this.view.scaleAt(top + this.lens.follow.anchor * free);
   }
 
+  private sizeOf(ratio: number, before?: number): number {
+    return sizeStepAt(ratio, before, 'borders' in this.lens ? this.lens.borders : undefined);
+  }
+
   /** Everything in view, far to near. */
   private place(bodies: readonly Upright[], camera: GroundCamera, action: number): Placed[] {
     const { view, floor } = this;
@@ -314,7 +368,7 @@ export class Stage {
       if (foot.y < 0 || foot.y > view.height + BELOW) return;
       if (foot.x < -BESIDE || foot.x > view.width + BESIDE) return;
       const before = item.id === undefined ? undefined : this.seen.get(item.id);
-      const size = sizeStepAt(foot.scale / action, before?.size);
+      const size = this.sizeOf(foot.scale / action, before?.size);
       const band = item.bright ? 2 : this.arena.light.bandAt(item.u, item.w, before?.band);
       if (item.id !== undefined) this.seen.set(item.id, { size, band });
       placed.push({

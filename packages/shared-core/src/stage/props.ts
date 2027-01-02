@@ -1,10 +1,10 @@
 /**
- * Painted things that stand around: each has one kit and a drawing for each of the four sizes.
+ * Painted things that stand around: each has one kit and a drawing for every size, near and far.
  * They come as one picture and a list of places in it.
  */
 import type { ImagePixels } from './pose';
 import type { Upright } from './stage';
-import { SIZE_STEPS, makeKit, type Kit, type SpriteFrame } from './sprites';
+import { FAR_STEPS, makeKit, type Kit, type SpriteFrame } from './sprites';
 
 /** How many different monsters sit in a crowd. */
 export const FAN_KINDS = 12;
@@ -41,7 +41,7 @@ export const PROP_NAMES: readonly PropName[] = [
   ),
 ].flat();
 
-/** For each prop, where its four sizes are: left, top, width, height. */
+/** For each prop, where its sizes are, largest first: left, top, width, height. */
 export type PropPlaces = Readonly<Record<string, readonly (readonly number[])[]>>;
 
 export interface PropArt {
@@ -66,7 +66,7 @@ export function cutProps(image: ImagePixels, places: PropPlaces): PropBox {
       ([left = 0, top = 0, width = 0, height = 0]) =>
         width > 0 && height > 0 && left + width <= image.width && top + height <= image.height,
     );
-    if (boxes.length !== SIZE_STEPS.length || !fits) throw new Error(`props: no usable ${name}`);
+    if (boxes.length !== FAR_STEPS.length || !fits) throw new Error(`props: no usable ${name}`);
     const numbers = new Map<number, number>();
     const sizes = boxes.map((place): SpriteFrame => {
       const [left, top, width, height] = place as [number, number, number, number];

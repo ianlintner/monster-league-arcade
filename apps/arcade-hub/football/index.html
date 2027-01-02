@@ -32,7 +32,7 @@
         <div class="gsn-canvas-bezel" id="game" data-testid="game"></div>
       </div>
       <div class="gsn-huddle" id="huddle" data-testid="huddle"></div>
-      <div class="gsn-banner" id="banner"></div>
+      <div class="gsn-banner" id="banner" role="status" aria-live="polite"></div>
       <div class="gsn-nasty-callout" id="nasty-callout" data-testid="nasty-callout" hidden></div>
       <div
         class="gsn-nasty-presnap"
@@ -44,6 +44,15 @@
         <span class="gsn-control-bar__prompt"
           >Pre-Snap: <b>[C=L]</b> Hike · <b>[A=J]</b> Audible</span
         >
+        <!-- Clock-free live region: the visible prompt carries the ticking
+             clock, so announcing it would re-announce the whole line every
+             second. This mirror receives only the instruction, on change. -->
+        <span
+          class="gsn-visually-hidden"
+          data-testid="control-bar-status"
+          role="status"
+          aria-live="polite"
+        ></span>
       </div>
     </div>
     <script type="module" src="/src/football.ts"></script>

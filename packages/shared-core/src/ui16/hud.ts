@@ -3,14 +3,14 @@
  * banner after big plays, and the pause menu. During a play only the bar is left.
  */
 import type { InputSnapshot } from '../input/InputManager';
-import { bannerTime, drawBanner, type Banner } from './banner';
+import { bannerLeaves, bannerTime, drawBanner, type Banner } from './banner';
 import type { Choice } from './cards';
 import type { Screen } from './host';
 import { Meaning } from './meaning';
 import { Offer, READY, type Slot } from './offer';
 import { PAUSE_PROMPTS, drawPause } from './pause';
 import { PauseMenu, type PauseItem } from './pauseMenu';
-import { drawPlayCall, type PlayCallState } from './playcall';
+import { drawPlayCall, planPlayCall, type PlayCallState } from './playcall';
 import type { Prompt } from './prompt';
 import { drawScoreBar, type BarState } from './scorebar';
 import {
@@ -101,6 +101,8 @@ export class MatchHud implements Screen {
   private up: { banner: Banner; at: number; done?: () => void } | null = null;
   private readonly waiting: { banner: Banner; done?: () => void }[] = [];
   private menu: PauseMenu | null = null;
+  /** The line from which on cards cover the picture, or will after a banner; null without cards. */
+  top: number | null = null;
   /** START opens the menu once a picture has shown the match without it. */
   private readonly start = new Meaning({ START: 'pause' });
 
@@ -110,6 +112,11 @@ export class MatchHud implements Screen {
 
   get paused(): boolean {
     return this.menu !== null;
+  }
+
+  /** The lines of the pause menu while it is open. */
+  get menuState(): PauseMenu['state'] | null {
+    return this.menu?.state ?? null;
   }
 
   /** True while a play is asked for, with no banner in front of it: the time for the play clock. */
@@ -126,12 +133,18 @@ export class MatchHud implements Screen {
     return this.live && this.open!.offer.shown;
   }
 
+  /** The cards on show, by their ids, as the last picture had them. */
+  get shown(): readonly string[] {
+    return this.open?.offer.ids ?? [];
+  }
+
   private get live(): boolean {
     const { open } = this;
     return open !== null && this.calling && !open.trick && this.clock >= open.ready;
   }
 
-  private get busy(): boolean {
+  /** A banner is up or about to come. */
+  get busy(): boolean {
     return this.up !== null || this.waiting.length > 0;
   }
 
@@ -159,9 +172,22 @@ export class MatchHud implements Screen {
     this.open = null;
   }
 
+  /** A new match: the cards and banners of the last one are gone, those still unseen too. */
+  reset(): void {
+    this.open = this.up = null;
+    this.waiting.length = 0;
+  }
+
   /** Show a banner; more than one queue up. `done` runs when it has left. */
   announce(banner: Banner, done?: () => void): void {
     this.waiting.push({ banner, done });
+  }
+
+  /** Nobody wants to wait: the banner on show leaves at once, and those behind it never come. */
+  hurry(): void {
+    for (const { done } of this.waiting.splice(0)) done?.();
+    const { up } = this;
+    if (up) up.at = Math.min(up.at, this.clock - bannerLeaves(up.banner));
   }
 
   pause(on: boolean): void {
@@ -180,10 +206,14 @@ export class MatchHud implements Screen {
     // touching the score pauses the match
     const hots: Hot[] = hot(ui, 'START', bar);
     const open = this.open;
+    this.top = null;
     if (open) {
       // asked once, so that what is drawn is what a press is for
       const page = this.page(open);
-      const cards = drawPlayCall(ui, this.cards(open, page));
+      const state = this.cards(open, page);
+      const plan = planPlayCall(ui, state);
+      const cards = drawPlayCall(ui, state, plan);
+      this.top = open.called ? null : (plan.cards[0]?.y ?? plan.strip.y);
       open.offer.show(page, this.clock, this.live, ui.moment);
       // a target only where a touch does something: the strip at once, a card a moment later, and
       // neither of them while the trick that was just set stands in gold
@@ -195,7 +225,8 @@ export class MatchHud implements Screen {
     // the match goes dark behind the menu; the score stays readable
     ui.s.shade(0, 0, ui.w, ui.h, 3);
     drawScoreBar(ui, line);
-    return drawPause(ui, { ...this.menu.show(ui.moment), hints: this.hints }, t);
+    const under = { hints: this.hints, clear: bar.y + bar.h };
+    return drawPause(ui, { ...this.menu.show(ui.moment), ...under }, t);
   }
 
   private advance(dt: number): void {
@@ -208,7 +239,7 @@ export class MatchHud implements Screen {
       open.ready = this.clock + READY;
     }
     if (open?.refused && this.clock - open.refused.at > REFUSED_SHOWN) open.refused = null;
-    if (up && this.clock - up.at >= bannerTime(up.banner.kind)) {
+    if (up && this.clock - up.at >= bannerTime(up.banner.kind, up.banner.hold)) {
       this.up = null;
       up.done?.();
     }

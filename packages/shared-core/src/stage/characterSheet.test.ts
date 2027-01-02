@@ -85,6 +85,31 @@ describe('readCharacter', () => {
 
   it('stands for a move the sheet does not have', () => {
     expect(width('cheer', 4, 0)).toBe(lengthOf('stance', 4, 0));
+    expect(width('rise', 4, 0)).toBe(lengthOf('stance', 4, 0));
+  });
+
+  it('shows a better move as soon as a sheet brings it, and the plain one until then', () => {
+    expect(width('carry', 2, 99, 0.3)).toBe(lengthOf('run', 2, 1));
+    expect(width('push', 0, 99, 0.3)).toBe(lengthOf('run', 0, 1));
+    // the same frames under the names of the better moves
+    const { stance, run, throw: pass, fall } = note.sizes['1']!.frames;
+    const frames = { stance: stance!, run: run!, carry: fall!, push: pass!, getup: fall! };
+    const richer: CharacterNote = {
+      ...note,
+      moves: {
+        ...MOVES,
+        carry: MOVES.fall,
+        push: { ...MOVES.throw, loop: true },
+        getup: MOVES.fall,
+      },
+      sizes: Object.fromEntries(SIZE_STEPS.map((step) => [step, { sheet: '', frames }])),
+    };
+    const { book: better } = readCharacter(richer, sheets);
+    const shown = (move: Move, clock: number, strides = 0): number =>
+      better.drawing({ move, facing: 0, clock, strides }, 0).frame.width;
+    expect(shown('carry', 99, 0.4), 'feet follow the ground').toBe(lengthOf('fall', 0, 1));
+    expect(shown('push', 0.1, 99), 'and a block follows the clock').toBe(lengthOf('throw', 0, 1));
+    expect(shown('rise', 0)).toBe(lengthOf('fall', 0, 0));
   });
 
   it('knows where a ball in the hands belongs', () => {

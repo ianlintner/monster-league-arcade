@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { trackErrors } from './errors';
 import { P1, P2, tap } from './keys';
 import { WINDOWS, measureGrid, readGrid, stageCodeOf } from './stage-grid';
+import { heard } from './stage-hands';
 
 interface Seen {
   match: { phase: string; period: number; clock: number; carrier: string | null };
@@ -149,10 +150,7 @@ test('the setup screen comes first, and its choices reach the ice', async ({ pag
   await page.getByTestId('hockey-row-players').getByRole('button', { name: '2 Players' }).click();
   await page.getByTestId('hockey-faceoff').click();
   await expect(page.getByTestId('stage')).toBeVisible();
-  const words = await page.evaluate(
-    () => (window as unknown as { __stage: { words: { score: string[] } } }).__stage.words.score,
-  );
-  expect(words).toContain('REAPERS 0');
+  await expect.poll(() => heard(page)).toContain('Boneyard Reapers 0');
 
   // Nothing of the page is left that could take the keys of either player.
   await playing(page);
