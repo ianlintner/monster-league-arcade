@@ -93,8 +93,10 @@ export interface BallPlace {
   readonly turn?: number;
   /** Drawn large however far away it is: everybody looks after a kick. */
   readonly large?: boolean;
-  /** Beyond the goal, whose posts are before it. */
+  /** Beyond the goal or behind the player who holds it, drawn in depth order. */
   readonly beyond?: boolean;
+  /** Already painted into the carrier's sprite frame: track its spot, do not draw a second ball. */
+  readonly drawn?: boolean;
 }
 
 /** The size of a ball that must not get lost in front of the graveyard. */
@@ -102,8 +104,9 @@ const LARGE = 1;
 /** A ball in the air points up and to the right, unless somebody knows better. */
 const UP = -1.1;
 
-/** Pixels from the lowest row of the largest ball to its middle, where a hand holds it. */
-export const gripOf = (how: keyof typeof frames): number => frames[how][0]!.height >> 1;
+/** Pixels from the lowest row of the ball at `size` to its middle, where a hand holds it. */
+export const gripOf = (how: keyof typeof frames, size = 0): number =>
+  frames[how][Math.min(size, frames[how].length - 1)]!.height >> 1;
 
 /** The ball where it is now. `time` turns it while it flies. */
 export function ballAt(place: BallPlace, time: number): Upright {

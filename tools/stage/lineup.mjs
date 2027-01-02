@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import sharp from 'sharp';
-import { ballInHand, ballPlace } from './ball-in-hand.mjs';
+import { ballInHand, withBall } from './ball-in-hand.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const assets = join(root, 'public', 'assets');
@@ -143,14 +143,19 @@ function block(one, two, u, w, facing = 0) {
   });
 }
 
-/** The ball in somebody's right hand, if his picture does not have it: none or one body to draw. */
-function ballOf({ name, move, number, facing, u, w }) {
-  const { scale } = stage.view.project(u, w, stage.camera);
-  const sizeStep = game.SIZE_STEPS[game.sizeStepAt(scale / stage.actionScale)];
+/** A man with the ball in his right hand, if his picture does not have it: what the stage draws. */
+function carrying(body) {
+  const { name, move, number, facing, u, w } = body;
+  const { scale } = stage.floor.stand(u, w, stage.camera);
+  const borders = 'borders' in game.FOOTBALL_LENS ? game.FOOTBALL_LENS.borders : undefined;
+  const size = Math.min(
+    game.sizeStepAt(scale / stage.actionScale, undefined, borders),
+    game.SIZE_STEPS.length - 1,
+  );
+  const sizeStep = game.SIZE_STEPS[size];
   const hand = ballInHand(cast.get(name).note, { move, facing, number, sizeStep });
-  if (!hand) return [];
-  const { onTop, ...place } = ballPlace(hand, { u, w }, scale, game.gripOf('lying'));
-  return [{ ...game.ballAt(place, 0), onTop }];
+  const ball = game.ballAt({ u, w, lift: 0, how: 'lying' }, 0);
+  return withBall(body, hand, ball, game.gripOf('lying', size));
 }
 
 const passer = man(us.passer, 'stance', 0, 0, -0.6, LINE - 7.6, { ring: game.RINGS.you });
@@ -159,8 +164,7 @@ stage.draw([
   ...block([us.line, 'push', 1], [them.line, 'engage', 5], -9.4, LINE),
   ...block([us.line, 'push', 0], [them.second, 'pushed', 4], 0, LINE, 7),
   ...block([us.line, 'push', 5], [them.line, 'push', 7], 9.4, LINE, 1),
-  passer,
-  ...ballOf(passer),
+  ...carrying(passer),
   man(us.runner, 'run', 1, 1, 13.4, LINE - 7),
   man(us.runner, 'run', 5, 0, -14.5, LINE + 9.5),
   man(them.runner, 'run', 1, 5, -11, LINE + 12),

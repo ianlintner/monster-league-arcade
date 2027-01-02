@@ -16,15 +16,28 @@ export function ballInHand(note, { move, facing, number, sizeStep }) {
 }
 
 /**
- * The ball on the field for a man at `u`, `w`, where `scale` pixels are a yard. It comes after all
- * that stands, unless it goes behind him: then it is drawn like a body that is a little farther.
+ * What the stage draws for a man and the ball in his hand, in the order it has to get them.
+ *
+ * The ball stands on the very point of the field he stands on, so that the stage rounds both the
+ * same way; only its drawing is moved, to put its middle `x`, `y` pixels from his foot point.
+ * Behind him it comes first and he covers it; before him it comes after all that stands. `grip` is
+ * the height of its middle above its lowest row.
  */
-export function ballPlace({ x, y, behind }, { u, w }, scale, grip) {
-  return {
-    u: u + x / scale,
-    w: behind ? w + 0.01 : w - 0.01,
-    lift: (-y - grip) / scale,
-    how: 'lying',
-    onTop: !behind,
+export function withBall(man, hand, ball, grip) {
+  if (!hand) return [man];
+  const drawing = (size) => {
+    const { frame, flip } = ball.drawing(size);
+    const moved = { ...frame, footX: frame.footX - hand.x, footY: frame.footY - grip - hand.y };
+    return { frame: moved, flip };
   };
+  const held = {
+    ...ball,
+    u: man.u,
+    w: man.w,
+    lift: 0,
+    shadow: 'none',
+    onTop: !hand.behind,
+    drawing,
+  };
+  return hand.behind ? [held, man] : [man, held];
 }

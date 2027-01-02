@@ -112,9 +112,43 @@ describe('readCharacter', () => {
     expect(shown('rise', 0)).toBe(lengthOf('fall', 0, 0));
   });
 
-  it('knows where a ball in the hands belongs', () => {
+  it('knows where a ball in the hands belongs and whether it is behind, in front, or drawn', () => {
     const pose = { move: 'stand', facing: 1, clock: 0.15, strides: 0 } as const;
-    expect(book.drawing(pose, 0).hold).toEqual({ x: 5 + 3, y: -20 - 3 });
+    expect(book.drawing(pose, 0).hold).toEqual({ x: 5 + 3, y: -20 - 3, ball: 'front' });
+    const frames = {
+      ...note.sizes['1']!.frames,
+      stance: Array.from({ length: 16 }, (_, i) => [
+        0,
+        0,
+        2,
+        1,
+        1,
+        0,
+        10 + i,
+        -30 - i,
+        i % 3,
+      ]).flat(),
+    };
+    const flagged: CharacterNote = {
+      ...note,
+      sizes: Object.fromEntries(SIZE_STEPS.map((step) => [step, { sheet: '', frames }])),
+    };
+    const { book: read } = readCharacter(flagged, sheets);
+    expect(read.drawing({ move: 'stand', facing: 0, clock: 0, strides: 0 }, 0).hold).toEqual({
+      x: 10,
+      y: -30,
+      ball: 'behind',
+    });
+    expect(read.drawing({ move: 'stand', facing: 0, clock: 0.15, strides: 0 }, 0).hold).toEqual({
+      x: 11,
+      y: -31,
+      ball: 'front',
+    });
+    expect(read.drawing({ move: 'stand', facing: 1, clock: 0, strides: 0 }, 0).hold).toEqual({
+      x: 12,
+      y: -32,
+      ball: 'drawn',
+    });
   });
 
   it('changes the kit without touching the drawing', () => {

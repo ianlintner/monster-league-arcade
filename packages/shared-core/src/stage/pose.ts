@@ -36,8 +36,16 @@ export interface Pose {
 export interface Drawing {
   readonly frame: SpriteFrame;
   readonly flip: boolean;
-  /** Where a ball in the hands belongs, in pixels from the foot point; not every sheet knows. */
-  readonly hold?: { readonly x: number; readonly y: number };
+  /**
+   * Where a ball in the hands belongs, in pixels from the foot point; not every sheet knows.
+   * `ball` says whether a separate ball goes `'front'` (after the body), `'behind'` (before it),
+   * or `'drawn'` (already painted into the frame, so draw no second ball).
+   */
+  readonly hold?: {
+    readonly x: number;
+    readonly y: number;
+    readonly ball?: 'behind' | 'front' | 'drawn';
+  };
 }
 
 /** All frames of one character, in every size. */

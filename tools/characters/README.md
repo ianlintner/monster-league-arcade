@@ -177,7 +177,8 @@ the lineman shows a third more of himself than the quarterback, that those two s
 asked for (52 and 58 pixels, standing and running), that a move which runs into another ends in the
 picture the other starts with, that a block closes at the distance the files give, whoever fights
 whom, that the ball lies in the hand and can be seen, and that every packed frame comes back pixel for
-pixel. The one test that needs the render samples skips without them.
+pixel. Ball depth occlusion always runs against the committed Blender sample fixture in `tests/fixtures/`,
+and also checks every frame in `build/` whenever full local samples are present.
 
 `node tools/stage/lineup.mjs line.png` draws a whole line of scrimmage with these files and the stage of
 the game, without a browser. That is the quickest way to see whether new sheets fit.

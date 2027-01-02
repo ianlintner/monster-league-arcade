@@ -28,6 +28,19 @@ def drawn_grip(st, pose, facing, size):
     return view.to_pixels(hand[:3, :3] @ np.array(scene.GRIP) + hand[:3, 3] + nudge, b, cell)[0], cell
 
 
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "real-ball-samples.npz"
+
+
+def middle_covered(st, pose, facing, size, one, meta, ball):
+    """True when ``ballInFront == 1`` yet a nearer non-hand pixel sits inside the ball's 2x2 middle."""
+    (_, _, close), cell = drawn_grip(st, pose, facing, size)
+    col, row = cell["anchor"] + ball[:2]  # the numbers in the file, as the game gets them
+    middle = slice(row - 1, row + 1), slice(col - 1, col + 1)
+    hand = np.isin(one["part"][middle], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
+    nearer = (view.AWAY - one["depth"][middle].astype(float)) * cell["px"] > close
+    return bool(ball[2] == 1 and (nearer & ~hand & (one["cover"][middle] > 127)).any())
+
+
 class Exported(unittest.TestCase):
     """The numbers in public/assets/characters, all of them."""
 
@@ -86,24 +99,46 @@ class Exported(unittest.TestCase):
                         self.assertGreater(ball, 12 * float(size) ** 2, f"{cid} {size} {facing} frame {f + 1}")
 
     def test_the_ball_never_covers_a_nearer_body_at_its_middle(self):
-        for cid in CAST:
-            try:
+        self.assertTrue(FIXTURE.exists(), f"missing committed Blender sample fixture: {FIXTURE}")
+        flags_seen = set()
+        with np.load(FIXTURE) as data:
+            for item in json.loads(str(data["manifest"])):
+                cid, move, size, f, meta = item["cid"], item["move"], item["size"], item["frame"], item["meta"]
                 st = preview.settings(cid)
+                self.assertEqual(meta["recipe"], facts.recipe(st, move, size), f"{cid} {move}@{size} fixture stale")
+                note = json.loads((pack.PUBLIC / f"{cid}.json").read_text())
+                wide = len(note["frame"])
+                rows = np.array(note["sizes"][f"{size:g}"]["frames"][move]).reshape(8, -1, wide)
+                pose = moves.clip(move, st)[f]["pose"]
+                part, cover, depth = (data[f"{item['key']}__{k}"] for k in ("part", "cover", "depth"))
+                for d, facing in enumerate(note["facings"]):
+                    shown = self.shown_from(note, rows[:, f], move, facing)
+                    side_idx = meta["dirs"].index(shown)
+                    one = {"part": part[side_idx], "cover": cover[side_idx], "depth": depth[side_idx]}
+                    ball = rows[d, f][note["frame"].index("ballX") :]
+                    recomputed = scene.held_ball(st, pose, view.turned(shown, pose), one, meta)
+                    self.assertEqual(recomputed, [int(v) for v in ball], f"{cid} {move}@{size} {facing} f={f}")
+                    flags_seen.add(int(ball[2]))
+                    self.assertFalse(
+                        middle_covered(st, pose, shown, size, one, meta, ball),
+                        f"{cid} {move}@{size} {facing} f={f}: the ball lies on something that is in front of it",
+                    )
+        self.assertTrue({0, 1} <= flags_seen, f"fixture must cover both behind (0) and front (1): {flags_seen}")
+
+        # When full local Blender samples exist in build/, verify every frame of every character too.
+        for cid in CAST:
+            st = preview.settings(cid)
+            try:
                 facts.check(cid, st, moves.names(st), view.SIZES, pack.FACINGS)
-            except facts.Stale as why:
-                self.skipTest(f"needs the samples the sheets were made from: {why}")
+            except facts.Stale:
+                continue
             wrong, loaded = [], {}
             for st, size, move, f, pose, facing, ball in self.every_frame(cid):
                 if (size, move) not in loaded:
                     loaded = {(size, move): facts.load(cid, move, size, st)}
                 samples, meta = loaded[size, move]
                 one = facts.one(samples, meta, f, facing)
-                (_, _, close), cell = drawn_grip(st, pose, facing, size)
-                col, row = cell["anchor"] + ball[:2]  # the numbers in the file, as the game gets them
-                middle = slice(row - 1, row + 1), slice(col - 1, col + 1)
-                hand = np.isin(one["part"][middle], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
-                nearer = (view.AWAY - one["depth"][middle].astype(float)) * cell["px"] > close
-                if ball[2] == 1 and (nearer & ~hand & (one["cover"][middle] > 127)).any():
+                if middle_covered(st, pose, facing, size, one, meta, ball):
                     wrong.append((size, move, facing, f))
             self.assertEqual(wrong, [], f"{cid}: the ball lies on something that is in front of it")
 

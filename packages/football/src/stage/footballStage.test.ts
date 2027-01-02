@@ -128,6 +128,50 @@ describe('the ball', () => {
     expect(height({ ballFlight: { ...flight, t: 0.5 } })).toBeGreaterThan(6);
     expect(height({ ballFlight: { ...flight, t: 1 } })).toBeLessThan(4);
   });
+
+  it('leaves out a second ball when the carrier sprite already draws it, and hides behind-body balls', () => {
+    const teamWith = (ball: 'behind' | 'front' | 'drawn') => {
+      const base = blockTeam();
+      return {
+        ...base,
+        dressed: (pos: string) => {
+          const { book, kit } = base.dressed(pos);
+          return {
+            kit,
+            book: {
+              drawing: (pose, size) => ({
+                ...book.drawing(pose, size),
+                hold: { x: 0, y: -24, ball },
+              }),
+            },
+          };
+        },
+      } satisfies ReturnType<typeof blockTeam>;
+    };
+    const drawCase = (ball: 'behind' | 'front' | 'drawn') => {
+      vi.restoreAllMocks();
+      const shown = tagged('ball');
+      const match = runningMatch(40);
+      const show = new FootballStage(anyProp(), { home: teamWith(ball), away: blockTeam() });
+      show.resize(new Picture(480, 270));
+      show.update(0, match);
+      show.draw(match);
+      return { show, shown: shown(show.stage.picture) };
+    };
+
+    const drawnCase = drawCase('drawn');
+    expect(drawnCase.show.ball.drawn).toBe(true);
+    expect(Number.isNaN(drawnCase.shown)).toBe(true);
+
+    const behindCase = drawCase('behind');
+    expect(behindCase.show.ball.beyond).toBe(true);
+    expect(behindCase.shown).toBe(0);
+
+    const frontCase = drawCase('front');
+    expect(frontCase.show.ball.beyond).toBeUndefined();
+    expect(frontCase.show.ball.drawn).toBeUndefined();
+    expect(frontCase.shown).toBe(1);
+  });
 });
 
 describe('the ball in the finished picture', () => {

@@ -7,6 +7,7 @@ import {
   RING_EDGE,
   SIZE_STEPS,
   Stage,
+  sizeStepAt,
   type BadgeFace,
   type BadgeLetter,
   type FollowTarget,
@@ -138,7 +139,15 @@ export class FootballStage {
     const loose = this.special.ball ?? this.air?.tipped;
     if (loose) this.track.place = loose;
     else
-      this.track.update(dt, match, line, this.holder(match), cut, this.everybody.middle, this.air);
+      this.track.update(
+        dt,
+        match,
+        line,
+        this.holder(match, cut),
+        cut,
+        this.everybody.middle,
+        this.air,
+      );
     const flew = before.how === 'flying' && this.ball.how === 'flying';
     if (flew && (match.ballFlight || loose)) this.weather.trail(before, this.ball);
     const target = cameraTarget(match, {
@@ -248,7 +257,8 @@ export class FootballStage {
   draw(match: MatchView, words?: Layer): void {
     const { arena, stage } = this;
     const traps = arena.hazards.bodies(stage.time);
-    const bodies = [...traps, ...this.bodies(match), ballAt(this.ball, stage.time)];
+    const ball = this.ball.drawn ? [] : [ballAt(this.ball, stage.time)];
+    const bodies = [...traps, ...this.bodies(match), ...ball];
     const landing: Layer = (picture, camera) => {
       const spot = catchSpot(match);
       if (!spot || this.air?.touched) return;
@@ -285,18 +295,28 @@ export class FootballStage {
   }
 
   /** The player with the ball, and his hand if his drawing knows it. */
-  private holder(match: MatchView): Holder | null {
+  private holder(match: MatchView, cut: boolean): Holder | null {
     const { extra } = this.special;
     const id = extra ? extra.carrier : (this.air?.thief ?? match.ballHolderId);
     const player = this.everybody.get(id);
     if (!player) return null;
     const { book } = this.teams[player.team].dressed(player.position);
-    const { hold } = book.drawing(player.pose, 0);
+    const action = this.stage.actionScale;
+    const standing = cut
+      ? action
+      : this.stage.floor.stand(player.u, player.w, this.stage.camera).scale;
+    const pixels = standing > 0 ? standing : action;
+    const size = cut
+      ? 0
+      : Math.min(sizeStepAt(pixels / action, undefined, FOOTBALL_LENS.borders), SMALLEST);
+    const { hold } = book.drawing(player.pose, size);
     if (!hold) return { player, hand: null };
-    const pixels = this.stage.actionScale;
     const upright = player.move === 'aim' || player.move === 'throw';
-    const grip = gripOf(upright ? 'upright' : 'lying');
-    return { player, hand: { u: hold.x / pixels, lift: (-hold.y - grip) / pixels } };
+    const grip = gripOf(upright ? 'upright' : 'lying', size);
+    return {
+      player,
+      hand: { u: hold.x / pixels, lift: (-hold.y - grip) / pixels, ball: hold.ball },
+    };
   }
 
   private *bodies(match: MatchView): Generator<Upright> {
