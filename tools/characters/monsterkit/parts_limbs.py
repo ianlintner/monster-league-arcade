@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from .parts_torso import saw
-from .shapes import block, ellipsoid, loft, long_bone, tube
+from .shapes import block, ellipsoid, loft, long_bone, sculpt, tube
 
 
 def build_limbs(look):
@@ -20,33 +20,29 @@ def build_limbs(look):
     return parts
 
 
-def notch(mesh, z):
-    """A dark line round a bone where it meets a joint, so that elbow and knee read as balls of their own."""
-    return mesh.paint("hollow", lambda x, y, pz: np.abs(pz - z) < 0.36)
-
-
 def bone_arm(a, name):
-    """Upper arm: one bone. Forearm: one bone or a pair with a gap you can see through."""
+    """Upper arm: one bone. Forearm: a thicker one. The elbow is a ball that runs into both."""
     u, f, r = a["upper"], a["fore"], a["elbow"]
-    parts = [("arm" + name, "arm" + name, notch(long_bone(u[0], u[1], u[2], "bone").move(z=0.4), r + 0.4 - u[0]))]
-    parts += [("fore" + name, "fore" + name, notch(m, -r - 0.3)) for m in bone_pair(f, "R" == name)]
+    parts = [("arm" + name, "arm" + name, long_bone(*u[:3], "bone").move(z=0.4))]
+    parts.append(("fore" + name, "fore" + name, grooved(f, "R" == name)))
     parts.append(("fore" + name, "fore" + name, ellipsoid([r] * 3, "bone", seg=(28, 16))))
     parts += bands(a, name)
     return parts
 
 
-def bone_pair(f, right):
-    """``[length, shaft, knob]`` for one bone, plus ``[gap, thin]`` for a second and a dark core between."""
-    n, shaft, knob, *pair = f
-    if not pair:
-        return [long_bone(n, shaft, knob, "bone").move(z=0.5)]
-    gap, thin = pair
-    s = 1 if right else -1
-    off = gap / 2
-    main = long_bone(n, shaft, knob, "bone").move(x=-s * (off + shaft * 0.5), z=0.5)
-    second = long_bone(n * 0.94, thin, thin * 1.35, "bone").move(x=s * (off + thin), z=0.2)
-    core = block((gap + 0.3, shaft * 1.5, n * 0.74), "hollow", 4.0, (20, 12)).move(z=-n * 0.47)
-    return [main, second, core]
+def grooved(f, right):
+    """``[length, shaft, knob, turned, width]``: two bones grown together, with a dark line where they meet.
+
+    The limb is ``turned`` outward by so many degrees when he stands, so the line has to lie turned inward to run down
+    the middle of what we see, from the front and from behind.
+    """
+    n, shaft, knob, *groove = f
+    m = long_bone(n, shaft, knob, "bone").move(z=0.5)
+    if groove:
+        a, wide = np.radians(groove[0] if right else -groove[0]), groove[1]
+        across = lambda x, y: np.abs(x * np.cos(a) + y * np.sin(a))
+        m.paint("crease", lambda x, y, z: (across(x, y) < wide) & (z < -0.16 * n) & (z > -0.88 * n))
+    return m
 
 
 def bands(a, name):
@@ -59,8 +55,8 @@ def bands(a, name):
 
 def flesh_arm(a, name, s):
     """Thick arm with a biceps and a forearm like a club; a sleeve that is whole or torn off."""
-    up = loft(a["upperRings"], "skin", 72, 6)
-    fore = loft(a["foreRings"], "skin", 72, 6)
+    up = sculpt(loft(a["upperRings"], "skin", 72, 6), a.get("upperBumps", []), s)
+    fore = sculpt(loft(a["foreRings"], "skin", 72, 6), a.get("foreBumps", []), s)
     for joint, x, y, z, r, label in a.get("marks", []):
         m = up if joint == "arm" else fore
         blotch = lambda px, py, pz, x=x, y=y, z=z, r=r: (
@@ -117,6 +113,7 @@ def hands(h, name, s):
         return (y > d * 0.18) & (np.abs(u - np.round(u)) < 0.17) & (np.round(u) > 0) & (np.round(u) < n)
 
     fist.paint(gap, between)
+    fist.paint(gap, lambda x, y, z: (y < 0.1 * d) & (z < -0.3 * t) & (np.abs(np.abs(x) - w / 6) < 0.3))  # its back
     thumb = ellipsoid((w * 0.22, d * 0.42, w * 0.24), lab, seg=(24, 14)).move(-s * w * 0.42, d * 0.32, -t * 0.25)
     parts = [("hand" + name, "fist" + name, fist), ("hand" + name, "fist" + name, thumb)]
     palm = block((w * 0.95, d * 0.62, t * 0.72), lab, 3.2, (48, 24)).move(0, 0, -t * 0.36)
@@ -145,7 +142,7 @@ def legs(k, name, s):
     """Pants to the knee, then bone or bare shin."""
     thigh = loft(k["thighRings"], k["label"], 84, 8)
     if k.get("stripe"):
-        thigh.paint("trim", lambda x, y, z: (s * x > 0) & (np.abs(y - k.get("stripeY", 0)) < k["stripe"]))
+        thigh.paint("trim", lambda x, y, z: (s * x > 0) & (np.abs(np.abs(y) - k.get("stripeY", 0)) < k["stripe"]))
     for f in k.get("folds", []):
         z0, slope, width = f
         thigh.paint("fold", lambda x, y, z: np.abs(z - z0 - slope * np.abs(x)) < width)
@@ -175,9 +172,12 @@ def legs(k, name, s):
         )
         parts.append(("thigh" + name, "cuff" + name, roll))
     if k["type"] == "bone":
-        parts += [("shin" + name, "shin" + name, notch(m, -k["knee"][2][2] - 0.3)) for m in bone_pair(k["shin"], s > 0)]
+        parts.append(("shin" + name, "shin" + name, grooved(k["shin"], s > 0)))
     else:
-        parts.append(("shin" + name, "shin" + name, loft(k["shinRings"], k.get("shinLabel", "skin"), 64, 7)))
+        shin = sculpt(loft(k["shinRings"], k.get("shinLabel", "skin"), 64, 7), k.get("shinBumps", []), s)
+        for z0, slope, width in k.get("shinCreases", []):
+            shin.paint("crease", lambda x, y, z, z0=z0, k=slope, w=width: np.abs(z - z0 - k * x) < w)
+        parts.append(("shin" + name, "shin" + name, shin))
     if k.get("knee"):
         y, z, r, label = k["knee"]
         parts.append(("thigh" + name, "knee" + name, ellipsoid(r, label, seg=(36, 20)).move(0, y, z)))

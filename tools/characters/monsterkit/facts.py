@@ -8,20 +8,19 @@ from pathlib import Path
 
 import numpy as np
 
-from . import choose, moves
+from . import choose, moves, view
 
 ROOT = Path(__file__).resolve().parent.parent
 ZOOM = 8  # samples per pixel, across and down, that finished sheets are made from
 # Settings that only matter once the samples are there: colours, marks and names. All others shape the samples.
 LATER = {"palette", "materials", "style", "marks", "number", "id", "name", "team", "role", "height", "paint"}
-SHAPERS = [  # the code that shapes them too
+SHAPERS = [  # the code that shapes them too. The files with moves only write poses, and ``poses`` looks at those.
     "render_blender.py",
     *(
         f"monsterkit/{name}.py"
         for name in (
             "body",
-            "moves",
-            "moves_action",
+            "parts_extra",
             "parts_head",
             "parts_limbs",
             "parts_torso",
@@ -43,10 +42,27 @@ def file_of(cid, move, size):
     return ROOT / "build" / choose.monster(cid) / "facts" / f"{move}@{size:g}.npz"
 
 
+def poses(st, move):
+    """All that a move has to say to Blender: its poses as each side of the sheet sees them, and the open hands.
+
+    In whole ten-thousandths, cut at an odd place: the computer with Blender may round the last digit another way.
+    """
+
+    def whole(v):
+        if isinstance(v, dict):
+            return {k: whole(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [whole(x) for x in v]
+        return v if isinstance(v, str) or v is None else int(np.floor(v * 1e4 + 0.318))
+
+    turns = view.HEADINGS.values()
+    return whole([[*(moves.seen_from(s["pose"], h) for h in turns), s.get("hands")] for s in moves.clip(move, st)])
+
+
 def recipe(st, move, size):
-    """A fingerprint of all that decides what the samples of one move look like: body, acting, camera, code."""
+    """A fingerprint of all that decides what the samples of one move look like: body, poses, camera, code."""
     shape = {k: v for k, v in st.items() if k not in LATER and k != "moves"}
-    text = json.dumps([shape, move, moves.acting(move, st), f"{size:g}", CODE], sort_keys=True)
+    text = json.dumps([shape, move, poses(st, move), f"{size:g}", CODE], sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 

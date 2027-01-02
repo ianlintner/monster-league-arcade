@@ -47,11 +47,12 @@ def finish(samples, meta, st, dirs):
     for f, shot in enumerate(moves.clip(meta["move"], st)):
         row = []
         for d in dirs:
-            joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
+            side = view.turned(d, shot["pose"])
+            joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[side]))
             one = facts.one(samples, meta, f, d)
             one["behind"] = tones.behind(one, st["camera"]["tilt"], meta["cell"]["px"])
             slots = tones.finish(one, style, meta["parts"])
-            row.append(decals.draw(slots, one, meta, st, joints, d, meta["size"]))
+            row.append(decals.draw(slots, one, meta, st, joints, side, meta["size"]))
         out.append(row)
     return np.array(out)
 

@@ -36,8 +36,9 @@ BIG = {
 }
 
 
-FACE = ["skull", "face", "brow", "jaw", "eyes"]
+FACE = ["skull", "face", "brow", "jaw", "eyes", "maw"]
 ON = {"head": FACE, "jaw": FACE, "chest": ["jersey", "yoke"]}  # what a mark may be drawn on, unless it says so
+TURNS = {"front": 24, "turned": 66, "side": 112, "away": 152}  # up to how many degrees off the viewer each face is good
 USUAL = {"spot": {"size": [1, 1]}, "number": {"joint": "chest", "slot": "trim1"}}
 
 
@@ -57,15 +58,14 @@ class Marker:
         n = self.joints[joint][:3, :3] @ np.array(out, float)
         return float(self.basis[2] @ n / np.linalg.norm(n))
 
-    def dot(self, x, y, slot, allowed):
+    def takes(self, x, y, allowed):
+        """Whether a mark may be drawn on this pixel: a pixel of the body, and of a part that the mark names."""
         h, w = self.out.shape
-        if (
-            0 <= x < w
-            and 0 <= y < h
-            and self.cover[y, x] > 110
-            and self.out[y, x]
-            and self.parts[self.part[y, x]] in allowed
-        ):
+        inside = 0 <= x < w and 0 <= y < h
+        return bool(inside and self.cover[y, x] > 110 and self.out[y, x] and self.parts[self.part[y, x]] in allowed)
+
+    def dot(self, x, y, slot, allowed):
+        if self.takes(x, y, allowed):
             self.out[y, x] = slot
 
     def spot(self, d, flip):
@@ -86,6 +86,31 @@ class Marker:
         for y in range(y0, y0 + tall):
             for x in range(x0, x0 + wide):
                 self.dot(x, y, self.slot[d["slot"]], d["on"])
+
+    def face(self, d):
+        """A face drawn pixel by pixel: one drawing each for a head seen from the front, half turned, from the side and
+        over its shoulder.
+
+        ``at`` is a point between the eyes; ``views`` says which pixel of each drawing lies on it. They look to the
+        right and are mirrored for the left. A head that lies down or looks away gets none. Returns whether it drew.
+        """
+        head = self.joints[d["joint"]][:3, :3]
+        ahead, up = self.basis @ head[:, 1], self.basis @ head[:, 2]
+        flat = self.basis[2] * [1, 1, 0]
+        turn = np.degrees(np.arctan2(ahead[0], head[:, 1] @ flat / np.linalg.norm(flat)))
+        tilt = np.degrees(np.arctan2(abs(up[0]), up[1]))
+        name = next((n for n, most in TURNS.items() if abs(turn) <= most), None)
+        if name not in d["views"] or tilt > d.get("tilt", 30) or up[1] < 0.35:
+            return False
+        (col, row), rows = d["views"][name]["at"], d["views"][name]["rows"]
+        px, py, _ = self.place(d["joint"], d["at"])
+        way = -1 if turn < 0 and name != "front" else 1
+        for y, line in enumerate(rows):
+            for x, letter in enumerate(line):
+                if letter in d["letters"]:
+                    where = int(np.floor(px)) + way * (x - col), int(np.floor(py)) + y - row
+                    self.dot(*where, self.slot[d["letters"][letter]], d["on"])
+        return True
 
     def row(self, d):
         """A line of pixels between two points: teeth (a repeating pattern) or a seam with stitches."""
@@ -109,22 +134,29 @@ class Marker:
         face = self.facing(d["joint"], d["out"])
         up = self.basis @ self.joints[d["joint"]][:3, :3] @ np.array(d.get("up", [0, 0, 1.0]))
         lean = np.degrees(np.arctan2(abs(up[0]), up[1]))
-        if face < d.get("least", 0.42) or lean > 32:
+        if face < d.get("least", 0.42) or lean > d.get("tilt", 32):
             return
         flat = abs((self.basis @ self.joints[d["joint"]][:3, 0])[0])  # how much of its width we see
-        font = BIG if d.get("big") and self.size > 0.8 and flat > 0.85 else SMALL
+        font = BIG if d.get("big") and self.size > 0.8 and flat > d.get("flat", 0.85) else SMALL
         glyphs = [font[c].split() for c in text]
         if flat < d.get("narrow", 0.76) and font is SMALL:
             glyphs = [[r if len(r) < 3 else r[0] + r[2] for r in g] if len(g[0]) == 3 else g for g in glyphs]
         wide = sum(len(g[0]) for g in glyphs) + len(glyphs) - 1
         px, py, _ = self.place(d["joint"], d["at"])
         x, y0 = int(np.floor(px - wide / 2 + 0.5)), int(np.floor(py - len(glyphs[0]) / 2 + 0.5))
+        strokes, left = [], x
         for g in glyphs:
-            for r, bits in enumerate(g):
-                for c, b in enumerate(bits):
-                    if b == "1":
-                        self.dot(x + c, y0 + r, self.slot[d["slot"]], d["on"])
-            x += len(g[0]) + 1
+            strokes += [(left + c, y0 + r) for r, bits in enumerate(g) for c, b in enumerate(bits) if b == "1"]
+            left += len(g[0]) + 1
+        # half a number reads as dirt, or as another number: then there is none
+        if sum(self.takes(*at, d["on"]) for at in strokes) < d.get("whole", 0.7) * len(strokes):
+            return
+        if d.get("rim"):  # one darker pixel round the strokes, so that they stand out in any light
+            for col, row in strokes:
+                for dy, dx in tones.RING:
+                    self.dot(col + dx, row + dy, self.slot[d["rim"]], d["on"])
+        for col, row in strokes:
+            self.dot(col, row, self.slot[d["slot"]], d["on"])
 
     def rivets(self, d):
         """Single studs, each a point and the way it faces. ``pair`` sets each one left and right of the middle.
@@ -140,12 +172,12 @@ class Marker:
     def ribs(self, d, direction):
         """A rib cage in lines one pixel wide. The body model says where it shows, this says how.
 
-        A beaded column runs down the middle: the spine from behind and from the side, the breastbone
-        from the front. Ribs fall away from it, lit on the left: a bright row, a shaded row, a gap, or
-        on small drawings a row and a gap. Rows count from the chest's own pixel, so the pattern rides
-        along and never crawls.
+        A thin, knotted spine runs down the middle; from the front it is the breastbone. Many fine ribs slant down from
+        it, lit on the left, darker and shorter toward the waist: a row of bone, a row of dark. Rows count from the
+        chest's own pixel, so the pattern rides along and never crawls.
         """
-        pitch = 3 if self.size > d.get("thin", 0.7) else 2
+        column = ((3, 4, 2), (1, 3, 0))
+        pitch = len(column)
         on = np.isin(self.part, [i for i, n in enumerate(self.parts) if n.startswith(tuple(d["on"]))]) & (self.out > 0)
         other = (self.out > 0) & ~on
         near = np.zeros_like(on)  # one dark pixel stays next to the cloth
@@ -163,16 +195,21 @@ class Marker:
             a, b = self.place(d["joint"], (0, deep, z0)), self.place(d["joint"], (0, deep, z0 + 8))
             axis = int(np.floor(a[0] + (b[0] - a[0]) * np.clip((a[1] - y) / max(a[1] - b[1], 1e-6), -1, 1.5)))
             dim = 2 if front and not inside else 0  # the spine seen through the belly lies in the dark
+            reach = (
+                d.get("wide", 99)
+                if y < y0 - d.get("full", 99)
+                else d.get("wide", 99) - 1 - (y - y0 + d.get("full", 99)) // 3
+            )
             for x in np.nonzero(on[y])[0]:
                 u = x - axis
-                far = max(-u, u - 1, 0)
-                beat = (y - y0 + int(far * far * d["fall"])) % pitch
+                far = max(abs(u) - 1, 0)
+                beat = (y - y0 - int(far * d["fall"])) % pitch
                 if far == 0:
-                    tone = (4, 4, 3)[beat] - u
-                elif near[y, x] or beat == pitch - 1 or not (inside or far == 1):
+                    tone = column[beat][u + 1]
+                elif near[y, x] or beat == pitch - 1 or not (inside or far == 1) or far > reach:
                     tone = -9
                 else:
-                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1) - beat
+                    tone = 3 - (u > 0) - (far > d["round"]) - (0 if inside else 1)
                 self.out[y, x] = tones.INK if tone < 0 else bone[max(tone - dim, 0)]
 
 
@@ -182,13 +219,16 @@ def draw(slots, facts, meta, settings, joints, direction, size):
     joints = view.placed(joints, basis, meta["cell"], settings)
     names = {n: i + 1 for i, n in enumerate(settings["palette"]["slots"])}
     m = Marker(slots.copy(), facts, meta, joints, basis, names, size)
+    drawn = False  # whether the face is there already; marks with ``spare`` only stand in for it
     for d in settings.get("marks", []):
         kind = d.get("kind", "spot")
         d = {"kind": kind, **USUAL.get(kind, {}), **d}
         d.setdefault("on", ON.get(d["joint"], [d["joint"]]))
-        if d.get("sizes") and size not in d["sizes"]:
+        if (d.get("sizes") and size not in d["sizes"]) or (d.get("spare") and drawn):
             continue
-        if d["kind"] == "number":
+        if d["kind"] == "face":
+            drawn = m.face(d) or drawn
+        elif d["kind"] == "number":
             if settings.get("number"):
                 m.number(d, settings["number"])
         elif d["kind"] == "ribs":

@@ -91,8 +91,12 @@ class Rig:
         pos[2] += b.get("lie", 0) * (1 - rot[2, 2]) if rot[2, 2] < 1 else 0  # a thick body lies higher
         out["pelvis"] = frame(rot, pos)
 
-        waist = pos + rot @ np.array([0, 0, b["waist"]])
         chest = rot @ turn(pose.get("chest", {}))
+        if "meet" in p:  # against another man: the pads come up to the line where both meet, the hips follow
+            front = rot @ [0, 0, b["waist"]] + chest @ [0, b.get("deep", 6), b["shoulderZ"]]
+            pos[1] = b["reach"] + p["meet"] - front[1]
+            out["pelvis"] = frame(rot, pos)
+        waist = pos + rot @ np.array([0, 0, b["waist"]])
         out["chest"] = frame(chest, waist)
         out["belly"] = frame(rot @ turn(_scaled(pose.get("chest", {}), 0.5)), waist)
 
@@ -100,7 +104,11 @@ class Rig:
         head = pose.get("head", {})
         base = chest if head.get("free") else np.eye(3)
         hrot = base @ turn(head)
-        lift = np.array([0, head.get("fwd", 0), head.get("up", 0)])
+        lift = np.array([head.get("right", 0), head.get("fwd", 0), head.get("up", 0)])
+        if "meet" in p:  # no face crosses that line, and it gives way to the other one, as far as the neck may bend
+            nose = neck + hrot @ (lift + [0, b.get("face", 7.5), 4.0])
+            give = np.array([p["pass"] - nose[0], min(b["reach"] - 1.0 - nose[1], 0), 0])
+            neck = neck + np.clip(give, -p["bend"], p["bend"])
         out["head"] = frame(hrot, neck + hrot @ lift)
         jaw = np.array([0, b.get("jawY", 1.0), b.get("jawZ", 1.6)])
         out["jaw"] = frame(hrot @ rx(-head.get("jaw", 0)), neck + hrot @ (lift + jaw))
@@ -108,7 +116,47 @@ class Rig:
         for name, s in SIDES:
             self._arm(out, pose, name, s, waist, chest, pos)
             self._leg(out, pose, name, s, pos, rot)
+        if "ball" in pose:
+            out["ball"] = self._ball(out, pose["ball"], pose.get("armR", {}))
+        if b.get("tail"):
+            self._tail(out, pose)
         return out
+
+    def _tail(self, out, pose):
+        """Three lengths of loose cloth. ``tail`` in a pose: how far it lifts, how much it waves, and when.
+
+        The body says where it is tied (``knot``: a joint and a point on it) and ``wind``, how far to his left it flies,
+        so that it shows from all sides.
+        """
+        lift, wave, when = pose.get("tail", (24, 8, 0))
+        n, wind = self.b["tail"], self.b.get("wind", 0)
+        joint, *point = self.b["knot"]
+        at = (out[joint] @ np.array([*point, 1.0]))[:3]
+        for k in range(3):
+            a = lift + wave * np.sin(when - 1.2 * k) + 4 * k
+            drop = np.clip((at[2] - 0.8) / n, -0.2, 1)  # it lies on the ground, never in it
+            a = max(a, np.degrees(np.arccos(drop)))
+            m = rz(-wind + 1.2 * wave * np.sin(when - 1.1 * k)) @ rx(-a)
+            out[f"tail{k}"] = frame(m, at)
+            at = at + m @ np.array([0, 0, -n])
+
+    def _ball(self, out, how, arm):
+        """A ball in the drawing. Its long axis is its Z.
+
+        ``tuck``: in the crook of the right arm, where the arm says (``ball``: inwards, in front of it, and down in
+        forearm lengths). ``belly``: across the belly, under both arms. ``palm``: in the right hand. ``both``: between
+        two open hands.
+        """
+        if how == "tuck":
+            x, y, z = arm.get("ball", (-3.0, 2.8, -0.60))
+            return out["foreR"] @ frame(rx(8), [x, y, z * self.b["forearm"]])
+        if how == "belly":
+            deep = self.b.get("belly", 7.0)
+            return out["chest"] @ frame(ry(78), [1.0, deep, 3.2])
+        if how == "palm":
+            return out["handR"] @ frame(rx(70), [0, 2.4, -5.0])
+        middle = np.mean([(out["hand" + n] @ [0, 1.6, -5.0, 1])[:3] for n in "RL"], 0)
+        return frame(out["chest"][:3, :3] @ rx(60), middle)
 
     def _arm(self, out, pose, name, s, waist, chest, hips):
         b, a = self.b, pose["arm" + name]
@@ -120,6 +168,11 @@ class Rig:
             goal = np.array([hips[0], hips[1], 0]) + level + [0, 0, a.get("high", 0.12) * self.arm]
             pole = np.array([s * a.get("poleX", 0.7), a.get("poleY", -0.4), a.get("poleZ", 0.8)])
             up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
+        elif "touch" in a:  # a palm on whoever stands in front: across, beyond the line where both meet, and up
+            x, y, z = a["touch"]  # in pixels, because the spot belongs to the other man, whoever he is
+            goal = np.array([s * x, b["reach"] + y, z])
+            pole = np.array([s * a.get("poleX", 0.8), a.get("poleY", -0.5), a.get("poleZ", -0.6)])
+            up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], pole, -1)
         elif "reach" in a:
             goal = waist + chest @ (np.array(a["reach"]) * [s, 1, 1] * self.arm + [0, 0, b["shoulderZ"]])
             pole = chest @ np.array([s * a.get("poleX", 0.6), a.get("poleY", -0.6), a.get("poleZ", -0.6)])
@@ -130,7 +183,13 @@ class Rig:
             elbow = joint + up @ np.array([0, 0, -b["upperArm"]])
             wrist = elbow + low @ np.array([0, 0, -b["forearm"]])
         hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
-        if "plant" in a and a.get("high", 0.12) < 0.2:  # the hand lies flat, fingers the way the forearm points
+        tips = (wrist + hand @ np.array([0, 0, -b.get("hand", 0)]))[2]  # how high the finger tips are
+        flat = "plant" in a and a.get("high", 0.12) < 0.2
+        if tips < 0 and not flat:  # no hand goes through the ground: the wrist comes up, the elbow stays on its side
+            goal = wrist - [0, 0, tips]
+            up, low, elbow, wrist = two_bone(joint, goal, b["upperArm"], b["forearm"], elbow - joint, -1)
+            hand = low @ rx(a.get("wrist", 0)) @ rz(s * a.get("palm", 0)) @ ry(-s * a.get("cock", 0))
+        if flat:  # it lies on the grass, fingers the way the forearm points
             along = _unit(np.array([*(wrist - elbow)[:2], 0.0]) + [s * 1e-3, 0, 0])
             hand = np.stack([np.cross([0, 0, -1.0], -along), [0, 0, -1.0], -along], axis=1)
         out["arm" + name] = frame(up, joint)

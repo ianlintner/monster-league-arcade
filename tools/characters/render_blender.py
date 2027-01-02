@@ -23,21 +23,25 @@ from mathutils import Matrix
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from monsterkit import choose, facts, moves, resolve, view  # noqa: E402
-from monsterkit.body import build, scaled_look  # noqa: E402
+from monsterkit.body import build, scaled_look, seed_of  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
+from monsterkit.shapes import grain  # noqa: E402
+
+CHANNELS = ("label", "grain")  # what each face carries besides its shape
 
 
 def label_material():
-    """Flat white surface that also writes each face's label number to its own channel."""
+    """Flat white surface that also writes each face's label number and its grain to channels of their own."""
     m = bpy.data.materials.new("label")
     m.use_nodes = True
     t = m.node_tree
     t.nodes.clear()
-    attr = t.nodes.new("ShaderNodeAttribute")
-    attr.attribute_name = "label"
-    aov = t.nodes.new("ShaderNodeOutputAOV")
-    aov.aov_name = "label"
-    t.links.new(attr.outputs["Fac"], aov.inputs["Value"])
+    for name in CHANNELS:
+        attr = t.nodes.new("ShaderNodeAttribute")
+        attr.attribute_name = name
+        aov = t.nodes.new("ShaderNodeOutputAOV")
+        aov.aov_name = name
+        t.links.new(attr.outputs["Fac"], aov.inputs["Value"])
     white = t.nodes.new("ShaderNodeBsdfDiffuse")
     white.inputs[0].default_value = (1, 1, 1, 1)
     end = t.nodes.new("ShaderNodeOutputMaterial")
@@ -45,7 +49,7 @@ def label_material():
     return m
 
 
-def add_parts(parts, material):
+def add_parts(parts, material, size):
     """One object per mesh. Meshes with the same part name count as one lump when lines are drawn."""
     objs, names = [], ["none"]
     for joint, name, mesh in parts:
@@ -55,7 +59,9 @@ def add_parts(parts, material):
         me.from_pydata(mesh.v.tolist(), [], mesh.f.tolist())
         me.polygons.foreach_set("use_smooth", np.full(len(mesh.f), mesh.smooth))
         ids = np.array([resolve.INDEX[x] for x in mesh.label], np.float32)
-        me.attributes.new("label", "FLOAT", "FACE").data.foreach_set("value", ids)
+        rough = grain(mesh.centres(), seed_of(name), size).astype(np.float32)
+        for channel, values in zip(CHANNELS, (ids, rough)):
+            me.attributes.new(channel, "FLOAT", "FACE").data.foreach_set("value", values)
         me.materials.append(material)
         ob = bpy.data.objects.new(name, me)
         ob.pass_index = len(objs) + 1
@@ -90,9 +96,10 @@ def set_up_scene(cell, zoom, cpu_threads):
     vl = sc.view_layers[0]
     for p in ("normal", "z", "object_index", "ambient_occlusion", "diffuse_direct"):
         setattr(vl, "use_pass_" + p, True)
-    if "label" not in vl.aovs:
-        a = vl.aovs.add()
-        a.name, a.type = "label", "VALUE"
+    for name in CHANNELS:
+        if name not in vl.aovs:
+            a = vl.aovs.add()
+            a.name, a.type = name, "VALUE"
     w = bpy.data.worlds.new("w")
     w.light_settings.distance = 9.0
     sc.world = w
@@ -116,7 +123,7 @@ class Camera:
         self.st, self.zoom = st, zoom
         self.cell = view.cell(st, size)
         self.sc, self.cam, self.sun = set_up_scene(self.cell, zoom, threads)
-        self.objs, self.names, self.part_of = add_parts(build(scaled_look(st, size)), label_material())
+        self.objs, self.names, self.part_of = add_parts(build(scaled_look(st, size)), label_material(), size)
         self.tmp = os.path.join(tempfile.mkdtemp(prefix="mla-"), "s.exr")
         self.count = 0
 
@@ -124,8 +131,9 @@ class Camera:
         basis = view.basis(direction, self.st["camera"])
         joints = view.placed(joints, basis, self.cell, self.st)
         for o in self.objs:
-            o.matrix_world = Matrix(joints[o["joint"]].tolist())
             o.hide_render = not moves.shows(o["part"], shot)
+            if not o.hide_render:
+                o.matrix_world = Matrix(joints[o["joint"]].tolist())
         self.cam.matrix_world = Matrix(view.camera_matrix(basis, self.cell).tolist())
         self.sun.matrix_world = Matrix(view.sun_matrix(basis, self.st["camera"]["light"]).tolist())
         self.sc.render.filepath = self.tmp
@@ -148,6 +156,7 @@ class Camera:
         return {
             "label": np.where(solid, np.round(ch["label.X"]), 0).astype(np.int32),
             "part": self.part_of[owner],
+            "grain": np.where(solid, ch["grain.X"], 0),
             "normal": np.stack([ch["Normal.X"], ch["Normal.Y"], ch["Normal.Z"]], -1) @ basis.T,
             "light": ch["Diffuse Direct.R"],
             "sky": ch["Ambient Occlusion.R"],
@@ -180,8 +189,9 @@ def main():
             for shot in clip:
                 row = []
                 for d in dirs:
-                    joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[d]))
-                    row.append(resolve.resolve(cam.shoot(joints, d, shot), a.zoom, voice))
+                    side = view.turned(d, shot["pose"])
+                    joints = rig.solve(moves.seen_from(shot["pose"], view.HEADINGS[side]))
+                    row.append(resolve.resolve(cam.shoot(joints, side, shot), a.zoom, voice))
                 frames.append(row)
             meta = {
                 "move": move,

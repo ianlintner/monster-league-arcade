@@ -4,9 +4,11 @@
 folder, and what goes through ``ssh`` really runs there in a shell, so a badly quoted word would do its damage.
 """
 
+import ast
 import contextlib
 import io
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -163,6 +165,22 @@ class Commands(unittest.TestCase):
             self.assertIn("stance@1.npz is missing", job.stderr)
             self.assertNotIn("Traceback", job.stderr)
         self.assertNotEqual(self.make("repaint", "skeleton-qb", *pictures).returncode, 0)
+
+
+class Packages(unittest.TestCase):
+    def test_every_outside_package_is_listed(self):
+        """So that a fresh setup packs the same sheets as everybody else's."""
+        brought = {"bpy", "mathutils", "OpenImageIO", "ai_sheet"}  # come with Blender, or with the painter
+        used = set()
+        for path in [*TOOLS.glob("*.py"), *(TOOLS / "monsterkit").glob("*.py")]:
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Import):
+                    used |= {name.name.split(".")[0] for name in node.names}
+                elif isinstance(node, ast.ImportFrom) and not node.level:
+                    used.add(node.module.split(".")[0])
+        outside = used - set(sys.stdlib_module_names) - brought - {"monsterkit", "make"}
+        listed = {re.split("[<>=~]", line)[0].lower() for line in (TOOLS / "requirements.txt").read_text().split()}
+        self.assertEqual({{"PIL": "pillow"}.get(name, name.lower()) for name in outside} - listed, set())
 
 
 class Words(unittest.TestCase):

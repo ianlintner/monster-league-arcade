@@ -34,9 +34,20 @@ LABELS = [
     "seam",
     "hollow",
     "shade",
+    "mud",
+    "strap",
+    "leather",
+    "shell",
+    "ball",
+    "lace",
+    "hair",
+    "scarf",
+    "wood",
+    "steel",
 ]
 INDEX = {n: i for i, n in enumerate(LABELS)}
 VOICE = {
+    "lace": 1.0,
     "eye": 4.0,
     "tooth": 1.8,
     "spike": 1.5,
@@ -46,7 +57,7 @@ VOICE = {
     "sore": 1.1,
 }
 LINES = ("fold", "lite", "crease", "seam", "hollow")  # modelled about 0.7 pixels wide, see weights()
-FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth")
+FACTS = ("label", "part", "cover", "share", "normal", "light", "sky", "depth", "grain")
 
 
 def weights(extra=None, size=1.0):
@@ -62,7 +73,7 @@ def weights(extra=None, size=1.0):
 
 
 def resolve(samples, zoom, voice):
-    """``samples`` holds full-size arrays: label, part, normal (camera), light, sky, depth."""
+    """``samples`` holds full-size arrays: label, part, normal (camera), light, sky, depth, grain."""
     lab = samples["label"]
     h, w = lab.shape[0] // zoom, lab.shape[1] // zoom
     n = h * w
@@ -105,6 +116,7 @@ def resolve(samples, zoom, voice):
         "light": np.round(np.clip(mean(samples["light"]), 0, 1) * 255).astype(np.uint8),
         "sky": np.round(np.clip(mean(samples["sky"]), 0, 1) * 255).astype(np.uint8),
         "depth": mean(samples["depth"]).astype(np.float16),
+        "grain": np.round(np.clip(mean(samples["grain"]), -1, 1) * 127).astype(np.int8),
     }
     return {a: v.reshape(h, w, *v.shape[1:]) for a, v in out.items()}
 

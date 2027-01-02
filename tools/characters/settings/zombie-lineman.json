@@ -3,200 +3,230 @@
   "name": "Lurch McSlab",
   "team": "Fester Valley Stiffs",
   "role": "lineman",
-  "height": 52,
-  "fit": 1.0,
+  "height": 62,
+  "fit": 0.935,
   "number": "66",
-  "camera": { "tilt": 25, "light": [-0.56, 0.68, 0.48], "cell": [136, 120, 68, 88] },
+  "camera": {
+    "tilt": 25,
+    "light": [-0.56, 0.68, 0.48],
+    "cell": [172, 152, 86, 112]
+  },
   "body": {
-    "hipX": 5.4,
+    "hipX": 5.6,
     "hipZ": -0.5,
-    "thigh": 10.4,
-    "shin": 9.8,
-    "ankle": 4.0,
-    "ball": 4.4,
+    "thigh": 16.6,
+    "shin": 16.6,
+    "ankle": 4.2,
+    "ball": 5.6,
     "waist": 3.4,
-    "neckY": 3.8,
-    "neckZ": 19.4,
-    "shoulderX": 12.6,
-    "shoulderY": 0.6,
-    "shoulderZ": 15.6,
-    "padX": 11.0,
-    "padY": 0.2,
-    "padZ": 16.4,
-    "upperArm": 9.8,
-    "forearm": 9.4,
-    "jawY": 1.6,
-    "jawZ": 0.8,
-    "lie": 3.4
+    "neckY": 5.4,
+    "neckZ": 18.2,
+    "shoulderX": 12.7,
+    "shoulderY": 0.8,
+    "shoulderZ": 13.2,
+    "padX": 10.4,
+    "padY": 0.4,
+    "padZ": 13.4,
+    "upperArm": 11.2,
+    "forearm": 11.0,
+    "jawY": 1.8,
+    "jawZ": 0.6,
+    "lie": 3.0,
+    "reach": 20,
+    "deep": 8.2,
+    "hand": 9.0,
+    "face": 8.1
   },
   "look": {
     "head": {
       "face": "zombie",
-      "neck": [3.6, 3.6],
+      "neck": [3.4, 3.4],
       "neckLabel": "skin",
-      "helmet": {
-        "centre": [0, 0.4, 5.3],
-        "size": [6.1, 6.4, 5.2],
-        "brow": 1.7,
-        "openX": 4.8,
-        "openY": 1.3,
-        "chin": 3.3,
-        "lip": 0.8,
-        "stripeLabel": "metal",
-        "dent": {
-          "at": [3.3, 1.9, 9.2],
-          "radius": 3.8,
-          "depth": 2.0,
-          "mid": 5.3,
-          "star": 2.2,
-          "cracks": [
-            [205, 5.0],
-            [325, 4.8],
-            [80, 3.4]
-          ]
-        },
-        "hem": [1.0, "metal"]
-      },
       "zombie": {
-        "centre": [0, 2.2, 4.2],
-        "size": [4.9, 5.5, 4.4],
-        "eyeX": 2.0,
-        "eyeZ": 4.8,
+        "centre": [0, 2.6, 3.6],
+        "size": [4.8, 5.4, 5.2],
+        "eyeX": 1.9,
+        "eyeZ": 4.9,
         "eyeR": [0.01, 0.01],
         "glow": [0.01, 0.01],
         "noseZ": -50,
-        "jaw": [8.6, 7.2, 4.5],
-        "teeth": []
+        "jaw": [8.6, 8.1, 4.8],
+        "teeth": [],
+        "maw": [7.4, 6.5, 5.7, 3.6, -0.2]
+      },
+      "crown": {
+        "centre": [0, 0.2, 5.4],
+        "size": [5.0, 5.6, 5.2],
+        "square": [2.5, 2.4],
+        "low": 0.2,
+        "label": "skin"
       }
     },
     "torso": {
       "type": "barrel",
       "body": [
-        [-2.5, 7.2, 7.0, 0, 2.4],
-        [2.0, 9.4, 10.0, 0, 4.0],
-        [7.0, 10.8, 10.6, 0, 3.2],
-        [12.0, 11.4, 9.4, 0, 1.0],
-        [16.5, 9.4, 7.2, 0, 0.4],
-        [19.5, 4.6, 4.6, 0, 2.0]
+        [-2.6, 6.0, 5.2, 0, 0.6],
+        [1.7, 6.2, 5.6, 0, 1.0],
+        [6.4, 7.9, 7.07, 0, 1.0],
+        [12.0, 10.82, 8.32, 0, 0.8],
+        [16.2, 8.94, 6.45, 0, 0.6],
+        [18.6, 4.78, 4.58, 0, 2.0]
+      ],
+      "bumps": [
+        [4.4, 7.2, 12.6, 3.6, 1.4],
+        [1.9, 6.6, 5.6, 1.8, 0.9],
+        [1.9, 6.2, 1.6, 1.8, 0.8],
+        [5.0, -6.4, 11.0, 3.4, 0.6],
+        [2.6, -5.8, 4.8, 2.4, 0.9]
+      ],
+      "creases": [
+        [[-7.5, 10.0], [-0.8, 8.6], 0.42, 1],
+        [[7.5, 10.0], [0.8, 8.6], 0.42, 1],
+        [[0, 8.8], [0, -1.5], 0.36, 1],
+        [[-3.6, 3.6], [3.6, 3.6], 0.34, 1],
+        [[0, 12], [0, -2], 0.4, -1]
       ],
       "jersey": {
         "rings": [
-          [0.2, 9.6, 10.1, 0, 4.0],
-          [7.0, 11.4, 11.2, 0, 3.2],
-          [12.0, 12.0, 10.0, 0, 1.0],
-          [16.5, 10.0, 7.8, 0, 0.4],
-          [19.0, 5.4, 5.2, 0, 1.8]
+          [1.0, 6.4, 6.0, 0, 1.0],
+          [6.4, 8.0, 7.3, 0, 1.0],
+          [12.0, 11.0, 8.7, 0, 0.8],
+          [15.6, 10.0, 7.6, 0, 0.6],
+          [18.2, 6.0, 5.4, 0, 1.6]
         ],
-        "hem": 3.8,
-        "ragged": 2.4,
-        "teeth": 8,
+        "hem": 4.4,
+        "ragged": 2.8,
+        "teeth": 7,
+        "archFront": [0.6, 4.4],
+        "archBack": [-1.4, 7.0],
         "folds": [
-          [[-9, 12], [-3, 8], 0.5, 1],
-          [[9, 12], [4, 7], 0.5, 1],
-          [[-9, 11], [-4, 6], 0.5, -1],
-          [[9, 11], [4, 6], 0.5, -1]
-        ],
-        "archBack": [-3.2, 9.0]
+          [[-9, 13.5], [-3, 9.2], 0.5, 1],
+          [[9, 13.5], [4, 8.8], 0.5, 1],
+          [[-9, 13], [-4, 7], 0.5, -1],
+          [[9, 13], [4, 7], 0.5, -1]
+        ]
       }
     },
     "pads": {
-      "size": [8.4, 9.0, 5.6],
-      "cut": 0.44,
-      "slope": 17,
-      "offset": [2.2, 0, 0.8],
-      "edge": 1.2,
-      "edgeLabel": "metal",
+      "size": [7.62, 7.0, 5.97],
+      "square": [2.1, 2.1],
+      "cut": 0.5,
+      "slope": 20,
+      "offset": [1.4, 0, 0.6],
+      "edge": 0,
+      "edgeLabel": "strap",
+      "seams": [
+        [1.6, "lite"],
+        [0.5, "seam"],
+        [-0.5, "lite"]
+      ],
+      "straps": [],
+      "scuffs": [[-4, 1.4, 30, 0.02, 0.4, "seam"]],
       "L": {
-        "size": [7.9, 8.7, 5.3],
-        "ragged": 2.6,
+        "size": [7.31, 6.8, 5.74],
+        "ragged": 2.0,
         "teeth": 5,
         "edge": 0,
-        "cracks": [[1.0, 1.6, 6.0, -0.3]],
-        "holes": [[4.6, 1.5, 0.6, 2.0, "skin"]],
-        "seams": [
-          [1.5, "seam"],
-          [0.8, "lite"]
-        ],
-        "scuffs": [
-          [70, 2.6, 30, -0.05, 0.4, "seam"],
-          [-70, 2.8, 26, -0.04, 0.4, "seam"]
-        ]
+        "cracks": [[1.0, 1.4, 6.0, -0.3]],
+        "holes": [[4.6, 2.2, 0.6, 1.9, "skin"]],
+        "straps": [],
+        "scuffs": [[60, 1.2, 26, -0.04, 0.4, "seam"]],
+        "cut": 0.55
       },
-      "yoke": { "size": [10.5, 7.0, 3.6], "at": [0, 0.4, 16.4] },
-      "square": [2.25, 2.15],
-      "seams": [
-        [1.7, "seam"],
-        [1.0, "lite"]
-      ],
-      "scuffs": [
-        [30, 3.6, 26, -0.03, 0.4, "seam"],
-        [-52, 3.2, 22, 0.05, 0.4, "seam"],
-        [96, 0.6, 18, 0.05, 0.4, "lite"],
-        [-10, 0.4, 16, -0.05, 0.4, "lite"]
-      ]
+      "yoke": {
+        "size": [9.3, 7.4, 3.8],
+        "at": [0, 0.0, 14.6]
+      },
+      "skirt": {
+        "wide": 0.94,
+        "top": -0.6,
+        "low": -3.8,
+        "hem": 0.0,
+        "square": 2.1
+      }
     },
     "hips": {
-      "size": [8.2, 6.4, 4.6],
+      "size": [7.8, 6.0, 4.8],
       "label": "pants",
-      "at": [0, 0.4, -0.4],
-      "seat": [3.6, -2.4, -1.2, [4.6, 4.4, 4.2]],
-      "belt": { "z": 3.2, "h": 1.5, "rx": 8.0, "ry": 6.8, "label": "dark", "buckle": 2.6 }
+      "at": [0, 0.2, -0.8],
+      "seat": [3.6, -2.0, -1.6, [4.8, 4.3, 4.8]],
+      "belt": {
+        "z": 3.2,
+        "h": 1.5,
+        "rx": 6.4,
+        "ry": 5.6,
+        "label": "dark",
+        "buckle": 2.6
+      },
+      "crease": 0.5
     },
     "arms": {
       "type": "flesh",
       "upperRings": [
-        [1.5, 3.4, 3.4],
-        [-1.5, 4.4, 4.3],
-        [-5.2, 4.6, 4.5],
-        [-9.8, 3.5, 3.5]
+        [1.5, 3.33, 3.33],
+        [-1.5, 4.26, 4.16],
+        [-5.6, 4.58, 4.58],
+        [-10.6, 3.22, 3.33]
+      ],
+      "upperBumps": [
+        [1.0, 3.6, -5.2, 2.6, 1.0],
+        [1.4, -3.4, -4.4, 2.8, 0.7]
       ],
       "foreRings": [
-        [0.5, 3.6, 3.6],
-        [-3.0, 4.7, 4.5],
-        [-6.6, 4.3, 4.1],
-        [-9.4, 3.3, 3.3]
+        [0.5, 3.33, 3.33],
+        [-3.2, 4.78, 4.68],
+        [-6.8, 4.26, 4.06],
+        [-10.4, 2.91, 2.91]
       ],
-      "elbow": 3.7,
+      "foreBumps": [[2.6, 1.0, -3.2, 2.6, 0.9]],
+      "elbow": 3.2,
       "R": {
         "sleeve": {
           "rings": [
-            [2.0, 4.8, 4.8],
-            [-2.0, 5.7, 5.5],
-            [-7.6, 5.5, 5.3]
+            [2.0, 4.6, 4.6],
+            [-2.0, 5.2, 5.1],
+            [-6.2, 5.1, 5.0]
           ],
-          "hem": -7.6,
-          "teeth": 6,
-          "stripe": [-7.6, -6.2]
+          "hem": -5.4,
+          "ragged": 2.4,
+          "teeth": 5
+        },
+        "wrap": {
+          "rings": [
+            [-6.8, 4.3, 4.1],
+            [-8.6, 3.8, 3.7],
+            [-10.0, 3.2, 3.2]
+          ],
+          "pitch": 1.7
         }
       },
       "L": {
         "sleeve": {
           "rings": [
-            [2.0, 4.8, 4.8],
-            [-2.0, 5.5, 5.3],
-            [-7.5, 5.3, 5.1]
+            [2.0, 4.6, 4.6],
+            [-2.0, 5.1, 5.0],
+            [-6.2, 4.9, 4.8]
           ],
-          "hem": -7.2,
-          "ragged": 5.4,
+          "hem": -4.8,
+          "ragged": 4.6,
           "teeth": 4
         },
-        "marks": [["arm", 3.4, 2.0, -5.5, 1.3, "sore"]],
-        "creases": [
-          ["arm", -7.4, 0.1, 0.45],
-          ["fore", -1.0, 0.15, 0.45],
-          ["fore", -7.4, -0.1, 0.4]
+        "marks": [
+          ["arm", 3.2, 1.8, -5.5, 1.3, "sore"],
+          ["fore", 2.4, 2.8, -4.6, 1.2, "sore"]
         ]
       },
       "creases": [
-        ["fore", -1.0, 0.15, 0.45],
-        ["fore", -7.6, -0.1, 0.4]
+        ["arm", -8.6, 0.12, 0.42],
+        ["fore", -1.2, 0.15, 0.42],
+        ["fore", -5.6, -0.25, 0.36]
       ]
     },
     "hands": {
       "label": "skin",
-      "palm": [6.6, 6.0, 6.8],
-      "finger": [5.4, 1.3],
-      "spread": 0.8,
+      "palm": [7.2, 6.0, 6.4],
+      "finger": [6.4, 1.5],
+      "spread": 1.05,
       "gap": "crease",
       "fingers": 3
     },
@@ -204,111 +234,356 @@
       "type": "flesh",
       "label": "pants",
       "thighRings": [
-        [2.0, 5.0, 5.0],
-        [-2.4, 5.9, 5.8],
-        [-6.2, 5.7, 5.6],
-        [-9.4, 5.5, 5.4]
+        [2.4, 5.62, 5.82],
+        [-3.1, 6.86, 6.76],
+        [-9.52, 6.34, 6.34],
+        [-15.71, 5.41, 5.51]
       ],
       "shinRings": [
-        [1.0, 3.9, 3.9],
-        [-2.6, 4.5, 4.5],
-        [-6.4, 3.9, 3.9],
-        [-9.8, 3.3, 3.3]
+        [1.0, 4.06, 4.26],
+        [-4.65, 4.68, 4.89],
+        [-10.62, 3.85, 3.95],
+        [-16.6, 3.33, 3.43]
       ],
-      "torn": [-8.4, 3.0, 5],
-      "knee": [0.5, -9.6, [4.2, 4.4, 4.4], "skin"]
+      "shinBumps": [[0.8, -4.0, -5.09, 3.0, 1.1]],
+      "shinCreases": [[-9.74, 0.2, 0.36]],
+      "torn": [-13.94, 3.2, 5],
+      "folds": [
+        [-3.76, 0.35, 0.42],
+        [-8.19, -0.3, 0.42]
+      ],
+      "knee": [1.2, -16.49, [4.2, 4.3, 4.5], "skin"]
     },
     "boots": {
-      "size": [7.6, 12.8, 5.2],
-      "ankle": 4.0,
-      "forward": 2.2,
+      "size": [8.6, 14.0, 5.6],
+      "ankle": 4.2,
+      "forward": 2.4,
       "sole": 1.2,
-      "cap": 2.2,
-      "collar": [0.2, 4.1, 2.8],
+      "cap": 2.4,
+      "collar": [1.0, 4.6, 4.2],
       "collarLabel": "boot"
-    }
+    },
+    "grime": [
+      {
+        "on": ["shin"],
+        "label": "mud",
+        "z": [-15.0, -6],
+        "share": 0.55,
+        "cell": 2.6,
+        "seed": 3,
+        "over": ["skin", "crease"]
+      },
+      {
+        "on": ["knee"],
+        "label": "mud",
+        "share": 0.34,
+        "cell": 2.4,
+        "seed": 5,
+        "over": ["skin"]
+      },
+      {
+        "on": ["thigh", "seat", "hips"],
+        "label": "mud",
+        "share": 0.3,
+        "cell": 3.0,
+        "seed": 6,
+        "over": ["pants"]
+      },
+      {
+        "on": ["foot"],
+        "label": "mud",
+        "share": 0.4,
+        "cell": 2.4,
+        "seed": 2,
+        "over": ["boot", "bootCap"]
+      },
+      {
+        "on": ["jersey"],
+        "label": "mud",
+        "z": [3, 12],
+        "share": 0.5,
+        "cell": 3.0,
+        "seed": 8,
+        "over": ["cloth"]
+      },
+      {
+        "on": ["pad"],
+        "label": "shade",
+        "share": 0.2,
+        "cell": 2.6,
+        "seed": 9,
+        "over": ["kit"]
+      },
+      {
+        "on": ["fore", "fist", "open"],
+        "label": "mud",
+        "share": 0.24,
+        "cell": 2.2,
+        "seed": 4,
+        "over": ["skin"]
+      },
+      {
+        "on": ["arm", "belly"],
+        "label": "sore",
+        "share": 0.14,
+        "cell": 2.2,
+        "seed": 7,
+        "over": ["skin"]
+      },
+      {
+        "on": ["face"],
+        "label": "crease",
+        "share": 0.2,
+        "cell": 1.7,
+        "seed": 12,
+        "over": ["skin"]
+      },
+      {
+        "on": ["face"],
+        "label": "sore",
+        "z": [11.5, 7.0],
+        "share": 0.5,
+        "cell": 1.9,
+        "seed": 5,
+        "over": ["skin"]
+      }
+    ]
   },
   "moves": {
     "stance": {
-      "stance": "lineman",
       "scan": 10,
-      "breath": 1.2,
-      "stancePose": {
-        "pelvis": { "z": -0.3, "lean": 17 },
-        "chest": { "lean": 18 },
-        "armR": { "reach": [0.96, 0.58, -0.52] },
-        "armL": { "reach": [0.92, 0.8, -0.36] },
-        "footR": { "x": 1.02, "y": -0.24, "turn": 34, "knee": 46 },
-        "footL": { "x": 1.02, "y": 0.22, "turn": 32, "knee": 44 },
-        "other": {
-          "armR": { "reach": [-0.04, 0.22, 0.16] },
-          "armL": { "reach": [0.04, -0.22, -0.16] }
-        }
+      "breath": 1.1,
+      "tempo": 1.15,
+      "stance": "lineman",
+      "hands": {
+        "R": "open",
+        "L": "open"
       },
-      "tempo": 1.15
+      "stancePose": {
+        "side": {
+          "armR": {
+            "reach": [-0.24, 0.16, 0.9]
+          },
+          "armL": {
+            "reach": [-0.24, 0.2, 0.9]
+          }
+        },
+        "back": {
+          "armR": {
+            "reach": [0.36, 0.0, 0.0]
+          },
+          "armL": {
+            "reach": [0.36, 0.0, 0.0]
+          },
+          "head": {
+            "up": 1.6
+          },
+          "pads": {
+            "lift": 2.0
+          },
+          "pelvis": {
+            "z": 0.02
+          },
+          "footR": {
+            "x": 0.08
+          },
+          "footL": {
+            "x": 0.08
+          }
+        },
+        "footR": {
+          "x": 0.74
+        },
+        "footL": {
+          "x": 0.74
+        },
+        "pelvis": {
+          "z": -0.12,
+          "lean": 18
+        },
+        "armR": {
+          "reach": [1.2, 0.52, -0.52]
+        },
+        "armL": {
+          "reach": [1.16, 0.72, -0.32]
+        }
+      }
     },
     "run": {
-      "stride": 0.98,
-      "lift": 1.0,
-      "lean": 11,
-      "sway": 1.8,
-      "width": 0.5,
-      "arm": 46,
-      "armOut": 34,
-      "elbow": 62,
-      "ms": 71,
-      "twist": 1.3,
-      "pads": 1.4,
+      "stride": 1.0,
+      "lean": 30,
+      "sway": 1.6,
+      "width": 0.35,
+      "arm": 72,
+      "armOut": 44,
+      "elbow": 88,
+      "ms": 74,
+      "twist": 1.2,
+      "pads": 1.3,
       "turnout": 14,
-      "bob": 1.25,
-      "sideLean": 9
+      "bob": 1.2,
+      "sideLean": 5,
+      "apart": 0.42,
+      "look": -21
     },
-    "dive": { "tempo": 1.1 },
-    "fall": { "tempo": 1.1 },
-    "getup": { "tempo": 1.3 },
-    "celebrate": { "tempo": 1.2 },
-    "throw": { "tempo": 1.15 }
+    "dive": {
+      "tempo": 1.1
+    },
+    "fall": {
+      "tempo": 1.1
+    },
+    "getup": {
+      "tempo": 1.3
+    },
+    "celebrate": {
+      "tempo": 1.2
+    },
+    "throw": {
+      "tempo": 1.15
+    },
+    "list": [
+      "stance",
+      "run",
+      "line",
+      "explode",
+      "engage",
+      "push",
+      "pushed",
+      "pancake",
+      "dive",
+      "fall",
+      "trip",
+      "slam",
+      "getup",
+      "pushup",
+      "celebrate"
+    ],
+    "crouch": -0.02
   },
   "palette": [
-    ["ink", "240024"],
-    ["kit0", "492424", "492424"],
-    ["kit1", "6D2424", "6D4949"],
+    ["ink", "000000"],
+    ["leather", "B64900"],
+    ["kit0", "492424"],
+    ["kit1", "6D2424", "6D6D49"],
     ["kit2", "922424", "92926D"],
     ["kit3", "B64924", "B6B692"],
-    ["kit4", "DB6D49", "DBDBB6"],
-    ["trim0", "92926D", "6D2424"],
+    ["kit4", "B66D49", "FFFFDB"],
     ["trim1", "DBDB92", "B62424"],
     ["skin0", "244924"],
     ["skin1", "496D24"],
     ["skin2", "6D9249"],
     ["skin3", "92B66D"],
     ["cream", "DBB692"],
-    ["metal", "6D6D6D"],
-    ["eye", "FFDB00"]
+    ["mud", "6D4949"],
+    ["eye", "FFB600"]
   ],
   "materials": {
     "kit": {
-      "ramp": [1, 2, 3, 4, 5, 6],
-      "steps": [0.239, 0.541, 0.731, 0.912, 1.095],
-      "gloss": 1.0
+      "ramp": [1, 3, 4, 5, 6, 7],
+      "steps": [-0.051, 0.294, 0.574, 0.898, 1.134],
+      "gloss": 1.0,
+      "grain": 0.51
     },
-    "fold": { "ramp": [1, 2, 3, 3], "steps": [0.26, 0.52, 0.94] },
-    "trim": { "ramp": [7, 8], "steps": [0.34], "line": 3 },
-    "skin": { "ramp": [1, 9, 10, 11, 12], "steps": [0.04, 0.232, 0.334, 0.622], "gloss": 0.35 },
-    "sore": { "ramp": [2, 3] },
-    "tooth": { "ramp": [13] },
-    "cream": { "ramp": [14, 13], "steps": [0.4], "line": 14 },
-    "creamShade": { "ramp": [14] },
-    "metal": { "ramp": [1, 14, 13], "steps": [0.28, 0.95] },
-    "pants": { "ramp": [1, 2, 3, 4], "steps": [0.19, 0.39, 0.81], "bias": 0.2 },
-    "boot": { "ramp": [1, 2, 14], "steps": [0.3, 0.78], "gloss": 0.8, "bias": 0.06 },
-    "bootCap": { "ramp": [1, 2, 14], "steps": [0.26, 0.54], "gloss": 0.8 },
-    "lite": { "ramp": [3, 4, 5, 6], "steps": [0.25, 0.55, 0.86] },
-    "crease": { "ramp": [9] },
-    "seam": { "ramp": [1, 1, 2, 3], "steps": [0.26, 0.57, 0.89] },
-    "shade": { "ramp": [2, 2, 3, 4], "steps": [0.3, 0.5, 0.8] },
-    "cloth": { "ramp": [1, 2, 3, 4, 5, 6], "steps": [0.179, 0.295, 0.491, 0.774, 0.957] },
-    "sole": { "ramp": [1, 14, 7], "steps": [0.12, 0.62] }
+    "fold": {
+      "ramp": [1, 3, 4],
+      "steps": [0.325, 0.59]
+    },
+    "trim": {
+      "ramp": [8]
+    },
+    "strap": {
+      "ramp": [3, 14, 13],
+      "steps": [0.284, 0.665],
+      "grain": 0.51
+    },
+    "skin": {
+      "ramp": [1, 9, 10, 11, 12],
+      "steps": [-0.271, 0.078, 0.344, 0.864],
+      "gloss": 0.3,
+      "grain": 0.612
+    },
+    "sore": {
+      "ramp": [1, 4, 5],
+      "steps": [0.216, 0.345]
+    },
+    "mud": {
+      "ramp": [3, 14],
+      "steps": [0.132],
+      "grain": 0.34
+    },
+    "tooth": {
+      "ramp": [13]
+    },
+    "cream": {
+      "ramp": [14, 13],
+      "steps": [0.444],
+      "line": 14,
+      "grain": 0.425
+    },
+    "creamShade": {
+      "ramp": [14]
+    },
+    "metal": {
+      "ramp": [14, 13],
+      "steps": [0.45]
+    },
+    "pants": {
+      "ramp": [1, 3, 4, 5],
+      "steps": [-0.103, 0.232, 0.758],
+      "grain": 0.544
+    },
+    "boot": {
+      "ramp": [1, 3, 14],
+      "steps": [0.163, 0.583],
+      "gloss": 0.5,
+      "grain": 0.442
+    },
+    "bootCap": {
+      "ramp": [1, 3, 14],
+      "steps": [0.127, 0.51],
+      "gloss": 0.5,
+      "grain": 0.442
+    },
+    "lite": {
+      "ramp": [4, 5, 6, 7],
+      "steps": [0.14, 0.387, 0.669]
+    },
+    "crease": {
+      "ramp": [1, 9],
+      "steps": [0.41]
+    },
+    "seam": {
+      "ramp": [1, 3, 4],
+      "steps": [0.42, 0.74]
+    },
+    "shade": {
+      "ramp": [1, 3, 4, 5],
+      "steps": [0.07, 0.35, 0.71]
+    },
+    "cloth": {
+      "ramp": [1, 3, 4, 5, 6],
+      "steps": [-0.224, 0.143, 0.52, 0.741],
+      "grain": 0.51
+    },
+    "sole": {
+      "ramp": [1, 3],
+      "steps": [0.141]
+    },
+    "leather": {
+      "ramp": [1, 3, 14, 13],
+      "steps": [-0.038, 0.333, 0.705],
+      "gloss": 0.9,
+      "grain": 0.272
+    },
+    "ball": {
+      "ramp": [14, 2],
+      "steps": [-0.07],
+      "line": 1
+    },
+    "lace": {
+      "ramp": [13, 8],
+      "steps": [0.0]
+    }
   },
   "paint": {
     "who": "a huge zombie lineman. Rust red football helmet, battered: a big dent in the front right of the crown with cracks, chipped paint, tarnished grey band from front to back, no face cage. Broad olive green face under a heavy brow, glowing yellow eyes in black sockets, two black nostrils, a giant square underbite jaw held on by a horizontal seam with thick pale cross stitches, a few crooked cream teeth sticking up. Enormous rounded rust red shoulder pads: his right one whole with a worn grey metal hem, his left one cracked with a torn hole that shows green flesh. Rust red jersey with folds, ragged hem, green belly showing below it. His right arm has a red sleeve to the elbow with one cream band, his left sleeve is torn off at the shoulder and the whole green arm is bare. Both forearms are bare. Arms as thick as legs, lumpy muscles, huge green fists. Black belt with a grey buckle. Dark maroon pants, torn off in a ragged edge at the knee, bare green knees and shins. Huge near-black boots with grey toe caps",
@@ -316,57 +591,148 @@
   },
   "marks": [
     {
+      "kind": "face",
       "joint": "head",
-      "at": [2.67, 6.81, 4.88],
+      "at": [0, 7.5, 4.7],
+      "sizes": [1.0, 0.88],
+      "letters": {
+        "k": "ink",
+        "1": "skin0",
+        "2": "skin1",
+        "3": "skin2",
+        "4": "skin3",
+        "Y": "eye",
+        "O": "kit4",
+        "T": "cream",
+        "t": "mud",
+        "r": "kit1",
+        "R": "kit2",
+        "m": "mud",
+        "i": "ink"
+      },
+      "on": ["face", "brow", "jaw", "eyes", "maw", "helmetIn"],
+      "views": {
+        "front": {
+          "at": [5, 3],
+          "rows": [
+            ".33243432..",
+            "33342343322",
+            "3kk34433kk2",
+            "23kk343kk21",
+            "33kYk3kYk21",
+            "2433332k221",
+            "2343k3k2321",
+            ".233322321.",
+            ".223kkk221.",
+            ".12kTkTk21.",
+            "..12kkk21..",
+            "..122k221..",
+            "...12221..."
+          ]
+        },
+        "turned": {
+          "at": [6, 3],
+          "rows": [
+            "...3324333.",
+            "...33432433",
+            "...3kk344kk",
+            "...23kk34kk",
+            "..333kYk3kY",
+            "..3343k3322",
+            "..23433k3k1",
+            "..223333221",
+            "..2223kkk1.",
+            "..122kTkTk.",
+            "...122kkk1.",
+            "...1222k...",
+            "....1221..."
+          ]
+        },
+        "side": {
+          "at": [9, 3],
+          "rows": [
+            "...2333444",
+            "...2233434",
+            "...2223kkk",
+            "..22233kYk",
+            "..2223343k",
+            "..22233433",
+            "..2223332k",
+            "..12223kkk",
+            "..11223kTk",
+            "..112222kk",
+            "..1122222.",
+            "...112222.",
+            "....11221."
+          ]
+        },
+        "away": {
+          "at": [8, 3],
+          "rows": [
+            "..233344",
+            "..223334",
+            "..2223kk",
+            "..2223kY",
+            "..222333",
+            "..222223",
+            "..122222",
+            "..1222kk",
+            "..1122kT",
+            "..11222k",
+            "...1122.",
+            "....111."
+          ]
+        }
+      }
+    },
+    {
+      "joint": "head",
+      "at": [2.2399999999999998, 6.9, 4.4],
       "out": [0.6, 1, 0.1],
       "size": [3, 2],
       "slot": "ink",
-      "pair": true
+      "pair": true,
+      "spare": true
     },
     {
       "joint": "head",
-      "at": [2.39, 6.9, 4.6],
+      "at": [2.08, 6.9, 3.9999999999999996],
       "out": [0.6, 1, 0.1],
       "size": [2, 1],
       "slot": "eye",
-      "pair": true
-    },
-    {
-      "joint": "head",
-      "at": [0.92, 7.36, 2.94],
-      "out": [0.2, 1, 0.1],
-      "slot": "ink",
       "pair": true,
-      "least": 0.5
+      "spare": true
     },
     {
       "kind": "row",
       "joint": "jaw",
-      "from": [-4.4, 6.3, 1.4],
-      "to": [4.4, 6.3, 1.4],
+      "from": [-3.2, 6.4, 0.6],
+      "to": [3.2, 6.4, 0.6],
       "out": [0, 1, 0],
-      "pattern": ["ink"],
-      "stitch": { "every": 3, "slot": "ink" },
-      "least": 0.45
+      "pattern": ["ink", "cream"],
+      "least": 0.45,
+      "spare": true
     },
     {
-      "joint": "jaw",
-      "at": [-3.7, 6.0, 2.6],
-      "out": [-0.3, 1, 0],
-      "size": [1, 2],
-      "slot": "cream",
-      "least": 0.5
+      "kind": "number",
+      "at": [0, -8.6, 11.6],
+      "out": [0, -1, 0.3],
+      "big": true,
+      "narrow": 0.45,
+      "rim": "ink",
+      "least": 0.28,
+      "on": ["jersey", "yoke", "padR", "padL", "belly", "lining"],
+      "tilt": 46
     },
     {
-      "joint": "jaw",
-      "at": [4.3, 6.0, 2.6],
-      "out": [0.3, 1, 0],
-      "size": [1, 2],
-      "slot": "cream",
-      "least": 0.5
+      "kind": "number",
+      "at": [0, 9.4, 10.0],
+      "out": [0, 1, 0],
+      "big": false,
+      "narrow": 0.45,
+      "rim": "ink",
+      "whole": 0.8
     },
-    { "kind": "number", "at": [0, -9.0, 11.4], "out": [0, -1, 0.3], "big": true, "narrow": 0.45 },
-    { "kind": "number", "at": [0, 13.0, 10.6], "out": [0, 1, 0], "big": true, "narrow": 0.45 },
     {
       "kind": "rivets",
       "joint": "padR",
@@ -394,5 +760,23 @@
       "pair": true
     }
   ],
-  "style": { "calm": 0.35, "far": { "free": 4.0, "slope": 0.024, "most": 0.24 } }
+  "style": {
+    "calm": 0.08,
+    "lamp": {
+      "base": -0.02,
+      "key": 0.5,
+      "sky": 0.2,
+      "side": -0.1,
+      "up": 0.36,
+      "face": 0.02,
+      "shine": 0.6,
+      "tight": 70,
+      "rim": 0.12
+    },
+    "far": {
+      "free": 4.0,
+      "slope": 0.02,
+      "most": 0.2
+    }
+  }
 }

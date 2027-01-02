@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from .rig import rx, ry
-from .shapes import block, ellipsoid, loft, tube
+from .shapes import block, ellipsoid, loft, sculpt, spike, tube
 
 
 def saw(a, teeth, seed=0.0):
@@ -59,8 +59,13 @@ def rib_cage(t):
 
 
 def barrel(t):
-    """One heavy sack of a body: belly forward, hump behind. The skin shows where the shirt ends."""
-    return [("chest", "belly", loft(t["body"], "skin", 72, 7))]
+    """One heavy trunk of flesh with its muscles. The skin shows where the shirt ends."""
+    m = loft(t["body"], "skin", 96, 9)
+    for side in (1, -1):
+        sculpt(m, t.get("bumps", []), side)
+    for f in t.get("creases", []):
+        m.paint("crease", _fold(f))
+    return [("chest", "belly", m)]
 
 
 def jersey(j):
@@ -142,15 +147,25 @@ def pads(p):
             )
         for u in k.get("scuffs", []):
             m.paint(u[5] if len(u) > 5 else "lite", _stroke(u, s))
+        for across, ahead, up, far, width, label in k.get("straps", []):  # a flat band laid over the dome
+            m.paint(label, _band((s * across, ahead, up), far, width))
+        horns = [
+            spike((s * x, y, z), (s * dx, dy, dz), r, h, "spike", 8) for x, y, z, dx, dy, dz, r, h in k.get("horns", [])
+        ]
         skirt = _skirt(k) if k.get("skirt") else []
-        for q in (m, inner, *skirt):
+        for q in (m, inner, *skirt, *horns):
             q.turn(rx(k.get("pitch", 0)) @ ry(s * k["slope"])).move(s * k["offset"][0], k["offset"][1], k["offset"][2])
         parts += [("pad" + name, "pad" + name, m), ("pad" + name, "padIn", inner)]
+        parts += [("pad" + name, "horn" + name, q) for q in horns]
         parts += [("pad" + name, "skirt" + name if i == 0 else "padIn", q) for i, q in enumerate(skirt)]
     if p.get("yoke"):
         y = p["yoke"]
         parts.append(("chest", "yoke", ellipsoid(y["size"], "kit", (2.6, 2.4), (72, 36)).move(*y["at"])))
     return parts
+
+
+def _band(across, far, width):
+    return lambda x, y, z: abs(across[0] * x + across[1] * y + across[2] * z - far) < width
 
 
 def _skirt(k):

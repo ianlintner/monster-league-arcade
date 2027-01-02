@@ -11,10 +11,18 @@ from .shapes import block, ellipsoid, loft, spike, tube
 def build_head(look):
     """Parts of the head as ``(joint, name, mesh)``."""
     h = look["head"]
-    parts = helmet(h) if h.get("helmet") else []
+    parts = helmet(h) if h.get("helmet") else crown(h)
     parts += {"skull": skull, "zombie": zombie}[h["face"]](h)
     parts += [("head", "neck", loft([(-3.2, *h["neck"]), (2.2, *h["neck"])], h["neckLabel"], 24, 4))]
     return parts
+
+
+def crown(h):
+    """The dome of a bare head. It carries the name of the face, so no line is drawn where the two meet."""
+    k = h["crown"]
+    name = {"skull": "skull", "zombie": "face"}[h["face"]]
+    dome = ellipsoid(k["size"], k["label"], k["square"], (120, 72)).move(*k["centre"])
+    return [("head", name, dome.cut(lambda x, y, z: z < k["low"]))]
 
 
 def helmet(h):
@@ -22,7 +30,8 @@ def helmet(h):
     cx, cy, cz = k["centre"]
     r = np.array(k["size"], float)
     square = k.get("square", (2.35, 2.25))
-    shell = ellipsoid(r, "kit", square, (120, 72)).move(cx, cy, cz)
+    label = k.get("label", "kit")
+    shell = ellipsoid(r, label, square, (120, 72)).move(cx, cy, cz)
     brow, open_x, open_y, chin = k["brow"], k["openX"], k["openY"], k["chin"]
 
     def face_hole(x, y, z):
@@ -65,10 +74,10 @@ def helmet(h):
 def _rim(k, r, c):
     """A thick lip above the eyes, so the brow throws a clear dark line on the face."""
     a = np.linspace(-1, 1, 15)
-    x = a * (k["openX"] + 0.2)
+    x = a * min(k["openX"] + 0.2, 0.86 * r[0])  # never wider than the head itself
     y = c[1] + r[1] * np.sqrt(np.clip(1 - (x / r[0]) ** 2 - (k["brow"] / r[2]) ** 2, 0.02, 1))
     pts = np.stack([x, y - 0.1, np.full_like(x, c[2] + k["brow"])], 1)
-    return [tube(pts, k.get("lip", 0.7), k.get("lipLabel", "kit"))]
+    return [tube(pts, k.get("lip", 0.7), k.get("label", "kit"))]
 
 
 def spikes(k, r, c):
@@ -79,7 +88,7 @@ def spikes(k, r, c):
         foot = np.array([0, d[1] * r[1], d[2] * r[2]]) * 0.95 + c
         lean = k.get("spikeSplay", 0) * (1 if i % 2 else -1)
         size = k["spikeSize"]
-        grow = 1 - k.get("spikeTaper", 0.1) * abs(i - (len(k["spikes"]) - 1) / 2)
+        grow = 1 - k.get("spikeTaper", 0.1) * abs(i - k.get("spikeTop", (len(k["spikes"]) - 1) / 2))
         tooth = spike(
             foot,
             ry(lean) @ d,
@@ -143,7 +152,8 @@ def _cracks(shell, d):
         u, v, near = flat(x, y, z)
         return near & (np.abs(np.hypot(u, v) - r - 0.3) < 0.4) & (v < 0.2 * r)
 
-    shell.paint("shade", shade).paint("lite", lip)
+    if d.get("lit", True):
+        shell.paint("shade", shade).paint("lite", lip)
     for angle, length in d.get("cracks", []):
         c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
 
@@ -153,6 +163,14 @@ def _cracks(shell, d):
             return near & (a > r * 0.7) & (a < length) & (np.abs(b - 0.5 * np.sin(1.9 * a)) < 0.36)
 
         shell.paint("seam", crack)
+
+
+def maw(k):
+    """The dark behind the teeth: it fills the gap when the jaw drops."""
+    if not k.get("maw"):
+        return []
+    w, d, t, y, z = k["maw"]
+    return [("head", "maw", block((w, d, t), "dark", 3.0, (28, 16)).move(0, y, z))]
 
 
 def skull(h):
@@ -173,7 +191,7 @@ def skull(h):
     m.paint("dark", socket)
     m.paint("dark", lambda x, y, z: front(y) & (abs(x) < 0.75) & (abs(z - k["noseZ"]) < 0.7))
     m.paint("dark", lambda x, y, z: front(y) & (z < k["mouthZ"]) & (z > k["mouthZ"] - 0.9))
-    parts = [("head", "skull", m)]
+    parts = [("head", "skull", m), *maw(k)]
     for s in (-1, 1):
         y = cy + r[1] * np.sqrt(max(1 - (ex / r[0]) ** 2 - ((ez - cz) / r[2]) ** 2, 0.05))
         spark = ellipsoid((k["spark"], 0.5, k["spark"]), "eye", seg=(20, 12)).move(s * ex, y + 0.35, ez - 0.15)
@@ -200,7 +218,7 @@ def zombie(h):
 
     m.paint("dark", socket)
     m.paint("dark", lambda x, y, z: front(y) & (abs(abs(x) - 0.6) < 0.45) & (abs(z - k["noseZ"]) < 0.5))
-    parts = [("head", "face", m)]
+    parts = [("head", "face", m), *maw(k)]
     y = cy + r[1] * np.sqrt(max(1 - (ex / r[0]) ** 2 - ((ez - cz) / r[2]) ** 2, 0.05))
     for s, size in ((-1, k["glow"][0]), (1, k["glow"][1])):
         parts.append(
@@ -208,7 +226,7 @@ def zombie(h):
         )
     a = np.linspace(-1, 1, 15)
     brow = np.stack([a * (ex + 1.9), y + 0.5 - 1.4 * a**2, ez + er[1] + 0.5 + 0.35 * np.abs(a)], 1)
-    parts.append(("head", "brow", tube(brow, 0.95, "skin")))
+    parts.append(("head", "brow" if h.get("helmet") else "face", tube(brow, 0.95, "skin")))
     w, d, t = k["jaw"]
     jaw = block((w, d, t), "skin", 3.6, (110, 60))
     jaw.move(0, d / 2 - 0.8, -t * 0.22)

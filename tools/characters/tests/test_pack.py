@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from monsterkit import pack  # noqa: E402
+from monsterkit import moves, pack, preview  # noqa: E402
 
 STEPS = [0, 36, 73, 109, 146, 182, 219, 255]
 COLOURS = ["%02X%02X49" % (STEPS[i % 8], STEPS[i // 8]) for i in range(15)]
@@ -94,6 +94,24 @@ class Colours(unittest.TestCase):
             pack.check_colours([*COLOURS[:-1], COLOURS[0]])
         with self.assertRaises(ValueError):
             pack.check_colours([*COLOURS, "FFFFFF"])
+
+
+class DrawnSmaller(unittest.TestCase):
+    """``fit`` draws a whole man smaller, so what the file says in pixels has to shrink with him."""
+
+    def test_his_block_and_his_stride_are_told_in_the_pixels_he_is_drawn_in(self):
+        st = preview.settings("skeleton-defender")
+        full, small = {**st, "fit": 1.0}, {**st, "fit": 0.5}
+        block, told = pack.blocking(full), pack.blocking(small)
+        self.assertEqual((told["reach"], told["aside"]), (block["reach"] / 2, block["aside"] / 2))
+        np.testing.assert_allclose(told["meet"], np.array(block["meet"]) / 2, atol=0.06)
+        self.assertAlmostEqual(moves.ground_per_cycle(small), moves.ground_per_cycle(full) / 2)
+
+
+class Unfinished(unittest.TestCase):
+    def test_a_man_who_does_not_block_needs_no_reach(self):
+        """The ghoul, whom the read-me tells to sample and pack, has none."""
+        self.assertIsNone(pack.blocking(preview.settings("ghoul-runner")))
 
 
 class Description(unittest.TestCase):

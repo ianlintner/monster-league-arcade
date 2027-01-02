@@ -9,7 +9,14 @@ import type { FactionId } from '@monster-league/shared-core';
 import type { DefenseSlot, OffenseSlot } from '../sim/index';
 
 /** Characters whose sheets are in the game. */
-export const FINISHED: readonly string[] = ['skeleton-qb', 'zombie-lineman'];
+export const FINISHED: readonly string[] = [
+  'skeleton-qb',
+  'skeleton-runner',
+  'skeleton-defender',
+  'zombie-lineman',
+  'zombie-runner',
+  'zombie-defender',
+];
 
 export type Position = OffenseSlot | DefenseSlot;
 type Part = 'passer' | 'runner' | 'catcher' | 'blocker' | 'rusher' | 'backer' | 'cover';

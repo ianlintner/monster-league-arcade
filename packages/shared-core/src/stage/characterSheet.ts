@@ -97,14 +97,15 @@ class CharacterBook implements SpriteBook {
 
   private cutOut(name: string, index: number, size: number): Drawing {
     const { frames } = this.note.sizes[SIZE_STEPS[size]!]!;
-    const [left, top, width, height, footX, footY, x, y] = frames[name]!.slice(
+    const [left, top, width, height, footX, footY, x, y, flag] = frames[name]!.slice(
       index * NUMBERS,
       (index + 1) * NUMBERS,
-    ) as [number, number, number, number, number, number, number, number];
+    ) as [number, number, number, number, number, number, number, number, number];
     const box = { width, height };
     const pixels = this.numbered(this.sheets[size]!, left, top, box);
     const frame: SpriteFrame = cutFrame({ width, pixels }, 0, 0, box, { x: footX, y: footY });
-    return { frame, flip: false, hold: { x, y } };
+    const ball = flag === 0 ? 'behind' : flag === 2 ? 'drawn' : 'front';
+    return { frame, flip: false, hold: { x, y, ball } };
   }
 
   /** A piece of a sheet with colour numbers instead of colours. */

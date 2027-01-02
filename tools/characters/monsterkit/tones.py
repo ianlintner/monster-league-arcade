@@ -6,7 +6,7 @@ import numpy as np
 
 from .resolve import INDEX
 
-CLEAR, INK = 0, 1
+CLEAR, INK = 0, 1  # clear, and the near-black of outlines, cavities and deep gaps
 
 
 def shift(a, dy, dx, fill=0):
@@ -84,7 +84,9 @@ def paint(facts, style, parts=()):
             continue
         ramp = np.array(mat["ramp"], np.uint8)
         steps = np.array(mat.get("steps", style["steps"][str(len(ramp))]), float) if len(ramp) > 1 else np.array([])
-        out[here] = ramp[np.digitize(v[here] + mat.get("bias", 0.0) + mat.get("gloss", 0.0) * extra[here], steps)]
+        level = v[here] + mat.get("bias", 0.0) + mat.get("gloss", 0.0) * extra[here]
+        level += mat.get("grain", 0.0) * facts["grain"][here].astype(float) / 127  # mottled skin, worn cloth
+        out[here] = ramp[np.digitize(level, steps)]
     return out
 
 
@@ -143,10 +145,26 @@ def outline(slots, mask):
     return out
 
 
+def soften(slots, facts, style):
+    """Where the dark line turns a corner, the pixel in its bend gets a darker tone, so curves do not look stepped."""
+    ink = slots == INK
+    up, down, left, right = (shift(ink, *d, fill=False) for d in CROSS)
+    bend = (up ^ down) & (left ^ right) & (slots > INK)
+    out, darker = slots.copy(), np.arange(256, dtype=np.uint8)
+    for name, mat in style["materials"].items():
+        ramp = [s for s in mat["ramp"] if s != INK]
+        darker[:] = np.arange(256)
+        for a, b in zip(ramp[1:], ramp):
+            darker[a] = b
+        here = bend & (facts["label"] == INDEX[name])
+        out[here] = darker[slots[here]]
+    return out
+
+
 def finish(facts, style, parts=()):
     """Facts of one picture to a finished slot picture."""
     mask = solid_mask(facts, style)
     slots = paint(facts, style, parts)
     slots = tidy(slots, facts, mask, style)
     slots = inner_lines(facts, slots, mask, style)
-    return outline(slots, mask)
+    return soften(outline(slots, mask), facts, style)

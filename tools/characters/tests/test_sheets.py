@@ -3,6 +3,8 @@
 import json
 import sys
 import unittest
+from collections import Counter
+from itertools import combinations, product
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from monsterkit import moves, pack, preview, view  # noqa: E402
 
 NOTES = sorted(pack.PUBLIC.glob("*.json"))
+CAST = {"skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender"}
+ALIKE = 2 / 3  # so much of what two black shapes cover together may be covered by both, at the best shift
 
 
 class Shipped(unittest.TestCase):
@@ -38,8 +42,40 @@ class Shipped(unittest.TestCase):
                         for f in range(len(about["ms"])):
                             yield note, size, move, facing, f, *self.frame(note, sheets, size, move, facing, f)
 
-    def test_both_characters_are_there(self):
-        self.assertLessEqual({"skeleton-qb", "zombie-lineman"}, {n["id"] for n, _ in self.cast})
+    def test_three_of_each_team_are_there_with_numbers_of_their_own(self):
+        self.assertEqual(CAST, {n["id"] for n, _ in self.cast})
+        self.assertEqual(sorted(Counter(n["team"] for n, _ in self.cast).values()), [3, 3])
+        self.assertEqual(len({n["number"] for n, _ in self.cast}), len(CAST))
+
+    def test_the_passer_and_the_lineman_stay_within_the_sizes_asked_for(self):
+        """Standing and running, seen from any side: 52 pixels for the quarterback, 58 for the lineman."""
+        limits = {"skeleton-qb": 52, "zombie-lineman": 58}
+        for note, sheets in (one for one in self.cast if one[0]["id"] in limits):
+            above = [
+                self.frame(note, sheets, "1", move, facing, f)[1][5]  # the foot point, counted from the top
+                for move in ("stance", "run")
+                for facing in note["facings"]
+                for f in range(len(note["moves"][move]["ms"]))
+            ]
+            self.assertLessEqual(max(*above, note["tall"]), limits[note["id"]], note["id"])
+
+    def test_moves_that_run_into_each_other_show_the_same_picture(self):
+        """No jump where the game goes from one move straight into the next: same drawing, foot and ball."""
+        joins = [("fall", -1, "getup", 0), ("slam", -1, "getup", 0), ("stiffarm", 0, "carry", 0)]
+        joins += [(move, 7, "carry", 7) for move in ("take", "catchover", "breaktackle")]
+        for note, sheets in self.cast:
+            here = [join for join in joins if {join[0], join[2]} <= set(note["moves"])]
+            for size, (one, f, two, g), facing in product(note["sizes"], here, note["facings"]):
+                a, m = self.frame(note, sheets, size, one, facing, f % len(note["moves"][one]["ms"]))
+                b, n = self.frame(note, sheets, size, two, facing, g)
+                why = f"{note['id']} at {size}, {facing}: {one} into {two}"
+                self.assertEqual(m[4:], n[4:], why)
+                self.assertTrue(np.array_equal(a, b), why)
+
+    def test_one_character_stays_under_900_kilobytes(self):
+        for note, _ in self.cast:
+            weight = sum((pack.PUBLIC / size["sheet"]).stat().st_size for size in note["sizes"].values())
+            self.assertLess(weight, 900 * 1024, f"{note['id']}: {weight / 1024:.0f} KB")
 
     def test_moves_sizes_and_facings(self):
         for note, _ in self.cast:
@@ -47,7 +83,7 @@ class Shipped(unittest.TestCase):
             self.assertEqual([float(s) for s in note["sizes"]], [float(s) for s in view.SIZES])
             self.assertLessEqual({"stance", "run", "dive", "fall"}, set(note["moves"]))
             for move, about in note["moves"].items():
-                self.assertIn(len(about["ms"]), range(8, 13))
+                self.assertIn(len(about["ms"]), range(8 if move in moves.MOVES else 4, 13), f"{note['id']} {move}")
                 for size in note["sizes"].values():
                     self.assertEqual(len(size["frames"][move]), len(about["ms"]) * 8 * len(note["frame"]))
 
@@ -56,7 +92,8 @@ class Shipped(unittest.TestCase):
             st = preview.settings(note["id"])
             self.assertAlmostEqual(note["moves"]["run"].get("ground", 0), moves.ground_per_cycle(st), delta=0.6)
             for move, about in note["moves"].items():
-                self.assertEqual("ground" in about, move == "run", f"{note['id']} {move}")
+                self.assertEqual("ground" in about, move in moves.STRIDES, f"{note['id']} {move}")
+                self.assertEqual(about.get("ground"), note["moves"]["run"]["ground"] if "ground" in about else None)
 
     def test_colours(self):
         for note, _ in self.cast:
@@ -96,8 +133,16 @@ class Shipped(unittest.TestCase):
                 self.frame(*cast[c], "1", "stance", facing, 0)[0] > 0 for c in ("skeleton-qb", "zombie-lineman")
             )
             self.assertGreater(wide.sum(), 4 / 3 * thin.sum(), f"{facing}: the zombie has to look much heavier")
-            best = max(self.overlap(thin, wide, shift) for shift in range(-15, 16))
-            self.assertLess(best, 2 / 3, f"{facing}: the two shapes are too much alike")
+
+    def test_no_two_black_shapes_can_be_confused(self):
+        """Standing, from every side: where two shapes cover each other best, a good part of them still sticks out."""
+        cast = {n["id"]: (n, s) for n, s in self.cast}
+        shapes = {(c, d): self.frame(*cast[c], "1", "stance", d, 0)[0] > 0 for c in cast for d in pack.FACINGS}
+        for one, two in combinations(sorted(cast), 2):
+            best = {
+                d: max(self.overlap(shapes[one, d], shapes[two, d], s) for s in range(-15, 16)) for d in pack.FACINGS
+            }
+            self.assertLess(max(best.values()), ALIKE, f"{one} and {two}: {best}")
 
     @staticmethod
     def overlap(a, b, shift):

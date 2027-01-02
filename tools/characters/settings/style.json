@@ -21,13 +21,25 @@
   "cover": 0.44,
   "lineDeep": 4.5,
   "lineSoft": 0.9,
-  "neverLine": ["eye", "tooth", "spike", "metal"],
+  "neverLine": ["eye", "tooth", "metal"],
   "neverTidy": ["eye", "tooth", "metal", "dark", "trim", "cream", "creamShade"],
-  "far": { "free": 5.0, "slope": 0.016, "most": 0.12 },
+  "far": {
+    "free": 5.0,
+    "slope": 0.016,
+    "most": 0.12
+  },
   "materials": {
-    "dark": { "ramp": [1] },
-    "sole": { "ramp": [1] },
-    "hollow": { "ramp": [1] },
-    "eye": { "ramp": [15] }
+    "dark": {
+      "ramp": [1]
+    },
+    "sole": {
+      "ramp": [1]
+    },
+    "hollow": {
+      "ramp": [1]
+    },
+    "eye": {
+      "ramp": [15]
+    }
   }
 }

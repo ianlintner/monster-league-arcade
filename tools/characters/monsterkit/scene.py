@@ -38,8 +38,9 @@ def put(pic, slots, pal, anchor, at):
     pic[py[ok], px[ok]] = pal[slots[ys[ok], xs[ok]], :3]
 
 
-GRIP = (0, 1.8, -4.4)  # middle of a held ball, seen from the wrist
+GRIP = (0, 1.2, -7.0)  # middle of a held ball, seen from the wrist: between the fingers
 BALL = 5  # half a ball in pixels at full size, between its long and its short side
+DRAWN = 2  # said of a frame that shows the ball already: under an arm or between the hands
 
 
 def held_ball(st, pose, d, one, meta):
@@ -50,14 +51,19 @@ def held_ball(st, pose, d, one, meta):
 
     The game draws it whole, after the body or before it. The samples of the same picture say what is nearer at each
     pixel of the ball. It goes in front when nothing but the hand that holds it covers the four pixels at its middle,
-    and when that gets more of its pixels right than hiding it. With nothing at all behind it, the fingers may lie
-    over it.
+    and when that gets more of its pixels right than hiding it. With nothing but the hand behind it, the fingers lie
+    over it, so that it looks gripped.
+
+    A frame that shows the ball already answers ``DRAWN``: there is nothing left to draw.
     """
     cell, b = meta["cell"], view.basis(d, st["camera"])
     joints = view.placed(Rig(st["body"]).solve(moves.seen_from(pose, view.HEADINGS[d])), b, cell, st)
+    ax, ay = cell["anchor"]
+    if "ball" in pose:
+        x, y, _ = view.to_pixels(joints["ball"][:3, 3], b, cell)[0]
+        return [round(float(x - ax)), round(float(y - ay)), DRAWN]
     hand = joints["handR"]
     x, y, close = view.to_pixels(hand[:3, :3] @ np.array(GRIP) + hand[:3, 3], b, cell)[0]
-    ax, ay = cell["anchor"]
     right, down = round(float(x - ax)), round(float(y - ay))
     col, row = ax + right, ay + down
     h, w = one["part"].shape
@@ -67,12 +73,14 @@ def held_ball(st, pose, d, one, meta):
     holds = np.isin(one["part"], [i for i, n in enumerate(meta["parts"]) if n in ("fistR", "openR")])
     under = body & (dome > 0)
     over = under & (ahead > dome)
+    grips = under & holds & (ahead > -BALL * meta["size"])  # the hand goes round it, so some of it shows on every side
+    behind = under & ~over & ~grips
     if (body & ~holds & (ahead > 0))[row - 1 : row + 1, col - 1 : col + 1].any():
         front = False
-    elif (under & ~over).any():
-        front = (over & ~holds).sum() <= (under & ~over).sum()
+    elif behind.any():
+        front = (over & ~holds).sum() <= behind.sum()
     else:
-        front = not over.any()
+        front = not (over | grips).any()
     return [right, down, int(front)]
 
 

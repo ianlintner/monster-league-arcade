@@ -1,0 +1,631 @@
+{
+  "id": "skeleton-defender",
+  "name": "Coffin Kowalski",
+  "team": "Boneyard Reapers",
+  "role": "defender",
+  "height": 70,
+  "fit": 0.92,
+  "number": "90",
+  "camera": {
+    "tilt": 25,
+    "light": [-0.56, 0.68, 0.48],
+    "cell": [172, 152, 86, 112]
+  },
+  "body": {
+    "hipX": 5.4,
+    "hipZ": -0.5,
+    "thigh": 16.8,
+    "shin": 16.8,
+    "ankle": 4.0,
+    "ball": 5.5,
+    "waist": 3.4,
+    "neckY": 4.6,
+    "neckZ": 18.4,
+    "shoulderX": 13.0,
+    "shoulderY": 0.6,
+    "shoulderZ": 14.0,
+    "padX": 11.8,
+    "padY": 0.2,
+    "padZ": 13.93,
+    "upperArm": 11.6,
+    "forearm": 11.8,
+    "jawY": 1.8,
+    "jawZ": 0.8,
+    "lie": 2.4,
+    "reach": 20,
+    "deep": 7.6,
+    "belly": 7.6,
+    "hand": 9.4,
+    "face": 8.3
+  },
+  "look": {
+    "head": {
+      "face": "skull",
+      "neck": [2.6, 2.6],
+      "neckLabel": "bone",
+      "helmet": {
+        "centre": [0, 0.2, 5.6],
+        "size": [5.9, 6.4, 5.4],
+        "square": [2.3, 2.3],
+        "brow": 1.7,
+        "openX": 5.0,
+        "openY": 0.6,
+        "chin": 4.2,
+        "lip": 0.9,
+        "stripe": 0,
+        "ear": 1.2,
+        "label": "steel",
+        "hem": [0.9, "kit"],
+        "marks": [],
+        "spikes": [40, 66, 92, 118, 144],
+        "spikeSize": [2.2, 7.6],
+        "spikeSides": 8,
+        "spikeTaper": 0.12,
+        "spikeBend": 0.16,
+        "spikeTop": 2
+      },
+      "skull": {
+        "centre": [0, 2.4, 3.6],
+        "size": [4.9, 5.6, 4.9],
+        "eyeX": 2.25,
+        "eyeZ": 5.5,
+        "eyeR": [0.01, 0.01],
+        "spark": 0.01,
+        "noseZ": -50,
+        "mouthZ": -50,
+        "jaw": [8.2, 7.8, 3.4],
+        "maw": [7.6, 7.0, 5.8, 3.6, -0.5]
+      }
+    },
+    "torso": {
+      "type": "ribs",
+      "ribs": {
+        "hollow": [
+          [2.12, 3.48, 2.95],
+          [4.24, 5.9, 4.82],
+          [8.06, 7.5, 5.9],
+          [12.72, 8.04, 6.16],
+          [16.54, 6.16, 4.82]
+        ],
+        "spineY": -3.6,
+        "spineW": 3.6,
+        "vertebrae": 8,
+        "step": 2.5,
+        "rows": [
+          [14.84, 7.24, 6.03],
+          [12.51, 8.17, 6.7],
+          [10.18, 8.31, 6.83],
+          [7.84, 7.77, 6.57],
+          [5.51, 6.7, 5.63]
+        ],
+        "droop": 0.9,
+        "thick": 0.7,
+        "breast": [11.6, 3.8],
+        "fall": [3.0, 3.8],
+        "breastThick": 0.8
+      },
+      "jersey": {
+        "rings": [
+          [1.71, 6.7, 5.9],
+          [5.35, 7.91, 6.57],
+          [9.63, 9.38, 7.5],
+          [13.27, 10.59, 7.77],
+          [16.05, 9.38, 6.57],
+          [18.19, 4.82, 4.42]
+        ],
+        "hem": 3.2,
+        "ragged": 2.8,
+        "teeth": 9,
+        "archBack": [9.2, 7.2],
+        "archFront": [7.8, 5.0],
+        "folds": [
+          [[-8.844, 13.696000000000002], [-6.968000000000001, 4.922], 0.42, -1],
+          [[8.844, 13.696000000000002], [7.236000000000001, 5.992], 0.42, -1],
+          [[-8.576, 13.054], [-6.7, 4.708000000000001], 0.42, 1],
+          [[8.576, 13.054], [6.7, 5.7780000000000005], 0.42, 1]
+        ]
+      }
+    },
+    "pads": {
+      "size": [8.8, 7.1, 6.5],
+      "square": [2.05, 2.05],
+      "cut": 0.55,
+      "slope": 14,
+      "offset": [1.2, 0, 0.4],
+      "yoke": {
+        "size": [11.4, 6.6, 3.6],
+        "at": [0, 0, 15.0]
+      },
+      "skirt": {
+        "wide": 0.94,
+        "top": -0.74,
+        "low": -4.34,
+        "hem": 0.5,
+        "hemLabel": "seam",
+        "square": 2.1
+      },
+      "seams": [],
+      "scuffs": [
+        [62, 3.6, 24, -0.02, 0.4, "seam"],
+        [-30, 4.22, 16, 0.05, 0.38, "seam"]
+      ],
+      "horns": [
+        [4.8, 0.4, 5.2, 0.3, 0.05, 1.0, 2.0, 7.4],
+        [7.6, 0.2, 2.6, 1.0, 0.05, 0.8, 1.8, 6.6]
+      ]
+    },
+    "hips": {
+      "size": [7.2, 5.8, 4.6],
+      "label": "cloth",
+      "at": [0, 0, -0.6],
+      "seat": [3.4, -2.0, -1.6, [4.5, 4.2, 4.7]],
+      "belt": {
+        "z": 3.1,
+        "h": 0.8,
+        "rx": 6.0,
+        "ry": 5.2,
+        "label": "dark",
+        "buckle": 0
+      },
+      "crease": 0.5
+    },
+    "arms": {
+      "type": "bone",
+      "upper": [12.0, 3.4, 4.7],
+      "fore": [12.4, 3.9, 5.2, 16, 0.46],
+      "elbow": 4.7
+    },
+    "hands": {
+      "label": "bone",
+      "palm": [7.8, 6.4, 6.8],
+      "finger": [6.6, 1.5],
+      "spread": 1.1,
+      "gap": "hollow",
+      "fingers": 3
+    },
+    "legs": {
+      "type": "bone",
+      "label": "cloth",
+      "thighRings": [
+        [2.3, 5.4, 5.6],
+        [-3.43, 6.6, 6.6],
+        [-9.46, 6.1, 6.1],
+        [-14.67, 5.2, 5.3]
+      ],
+      "stripe": 0.9,
+      "cuff": [-14.44, 5.7, 2.0],
+      "shin": [17.73, 4.2, 5.2, 20, 0.56],
+      "knee": [1.2, -16.8, [5.4, 5.4, 5.5], "bone"],
+      "folds": [[-4.74, 0.35, 0.4]],
+      "stripeY": 0.0
+    },
+    "boots": {
+      "size": [8.4, 13.8, 5.6],
+      "ankle": 4.0,
+      "forward": 2.3,
+      "sole": 1.1,
+      "cap": 2.8,
+      "collar": [2.2, 4.2, 6.4],
+      "collarLabel": "trim"
+    },
+    "grime": [
+      {
+        "on": ["shin", "knee"],
+        "label": "mud",
+        "z": [-14, -2],
+        "share": 0.45,
+        "cell": 2.4,
+        "seed": 3,
+        "over": ["bone"]
+      },
+      {
+        "on": ["thigh", "seat", "hips"],
+        "label": "mud",
+        "share": 0.1,
+        "cell": 2.8,
+        "seed": 6,
+        "over": ["cloth"]
+      },
+      {
+        "on": ["foot"],
+        "label": "mud",
+        "share": 0.36,
+        "cell": 2.4,
+        "seed": 2,
+        "over": ["boot", "bootCap", "trim"]
+      },
+      {
+        "on": ["pad", "helmet", "skirt"],
+        "label": "seam",
+        "share": 0.12,
+        "cell": 2.4,
+        "seed": 9,
+        "over": ["kit", "trim"]
+      },
+      {
+        "on": ["fore", "arm", "fist", "open"],
+        "label": "mud",
+        "share": 0.2,
+        "cell": 2.2,
+        "seed": 4,
+        "over": ["bone"]
+      }
+    ]
+  },
+  "moves": {
+    "stance": {
+      "scan": 14,
+      "overShoulder": 34,
+      "breath": 1.1,
+      "stance": "wall",
+      "hands": {
+        "R": "open",
+        "L": "open"
+      },
+      "stancePose": {
+        "front": {
+          "armR": {
+            "reach": [0.1, 0.0, 0.18]
+          },
+          "armL": {
+            "reach": [0.1, 0.0, 0.18]
+          }
+        }
+      }
+    },
+    "run": {
+      "stride": 1.02,
+      "arm": 76,
+      "armOut": 42,
+      "elbow": 88,
+      "width": 0.33,
+      "apart": 0.44,
+      "lean": 32,
+      "sideLean": 4,
+      "sway": 1.4,
+      "twist": 1.1,
+      "ms": 73,
+      "turnout": 13,
+      "look": -23
+    },
+    "list": [
+      "stance",
+      "run",
+      "line",
+      "explode",
+      "engage",
+      "push",
+      "pushed",
+      "pancake",
+      "dive",
+      "fall",
+      "trip",
+      "slam",
+      "getup",
+      "pushup",
+      "celebrate"
+    ],
+    "tempo": 1.0
+  },
+  "palette": [
+    ["ink", "000024"],
+    ["leather", "B64924"],
+    ["kit0", "492449", "49496D"],
+    ["kit1", "49246D", "6D6D92"],
+    ["kit2", "6D2492", "9292B6"],
+    ["kit3", "9249B6", "B6B6DB"],
+    ["kit4", "B692DB", "FFFFFF"],
+    ["trim0", "6D496D", "492492"],
+    ["trim1", "DBB6DB", "6D24B6"],
+    ["mud", "6D4949"],
+    ["bone1", "926D49"],
+    ["bone2", "B6926D"],
+    ["bone3", "DBB692"],
+    ["bone4", "FFDBB6"],
+    ["eye", "00DBFF"]
+  ],
+  "materials": {
+    "kit": {
+      "ramp": [1, 3, 4, 5, 6, 7],
+      "steps": [0.031, 0.272, 0.547, 0.935, 1.125],
+      "gloss": 1.0,
+      "grain": 0.34
+    },
+    "fold": {
+      "ramp": [1, 3, 4],
+      "steps": [0.249, 0.575]
+    },
+    "trim": {
+      "ramp": [8, 9],
+      "steps": [0.245],
+      "line": 4,
+      "grain": 0.1
+    },
+    "bone": {
+      "ramp": [1, 10, 11, 12, 13, 14],
+      "steps": [-0.216, -0.06, 0.217, 0.497, 0.841],
+      "gloss": 0.5,
+      "grain": 0.51
+    },
+    "spike": {
+      "ramp": [11, 12, 13, 14],
+      "steps": [0.121, 0.319, 0.554],
+      "gloss": 0.5,
+      "line": 10
+    },
+    "tooth": {
+      "ramp": [14]
+    },
+    "metal": {
+      "ramp": [10]
+    },
+    "mud": {
+      "ramp": [1, 10],
+      "steps": [0.22],
+      "grain": 0.34
+    },
+    "boot": {
+      "ramp": [1, 3, 4, 5],
+      "steps": [0.061, 0.381, 0.81],
+      "gloss": 0.8,
+      "grain": 0.408
+    },
+    "bootCap": {
+      "ramp": [1, 3, 4, 5],
+      "steps": [-0.14, 0.103, 0.605],
+      "gloss": 0.8,
+      "grain": 0.408
+    },
+    "lite": {
+      "ramp": [5, 6, 7],
+      "steps": [0.3, 0.8]
+    },
+    "cream": {
+      "ramp": [13]
+    },
+    "seam": {
+      "ramp": [1, 3, 4],
+      "steps": [0.383, 0.699]
+    },
+    "cloth": {
+      "ramp": [1, 3, 4, 5, 6],
+      "steps": [-0.208, 0.16, 0.436, 0.874],
+      "grain": 0.24
+    },
+    "sole": {
+      "ramp": [1, 8],
+      "steps": [0.285]
+    },
+    "shell": {
+      "ramp": [1, 10, 11, 12, 13, 14],
+      "steps": [-0.125, -0.013, 0.193, 0.473, 0.822],
+      "gloss": 0.7,
+      "grain": 0.272
+    },
+    "ball": {
+      "ramp": [10, 2],
+      "steps": [-0.07],
+      "line": 1
+    },
+    "lace": {
+      "ramp": [13, 14],
+      "steps": [0.0]
+    },
+    "steel": {
+      "ramp": [3, 8, 9, 14],
+      "steps": [0.16, 0.52, 1.12],
+      "gloss": 0.9,
+      "grain": 0.2,
+      "line": 1
+    },
+    "crease": {
+      "ramp": [1, 10],
+      "steps": [0.4],
+      "line": 1
+    }
+  },
+  "marks": [
+    {
+      "kind": "ribs",
+      "joint": "chest",
+      "on": ["hollow", "rib", "spine", "breast"],
+      "ramp": ["mud", "bone1", "bone2", "bone3", "bone4"],
+      "back": [-2.7, 0.4],
+      "front": [4.8, 3.6],
+      "fall": 0.5,
+      "round": 2,
+      "wide": 8,
+      "full": 7
+    },
+    {
+      "kind": "face",
+      "joint": "head",
+      "at": [0, 7.7, 4.8],
+      "sizes": [1.0, 0.88],
+      "letters": {
+        "k": "ink",
+        "1": "mud",
+        "2": "bone1",
+        "3": "bone2",
+        "4": "bone3",
+        "5": "bone4",
+        "E": "eye",
+        "i": "ink"
+      },
+      "on": ["skull", "jaw", "eyes", "maw", "helmetIn"],
+      "views": {
+        "front": {
+          "at": [5, 4],
+          "rows": [
+            ".445555443.",
+            "44555555443",
+            "4kk4555kk43",
+            "kkkk455kkk3",
+            "kkEkk5kEkk2",
+            "4kkk4k4kkk2",
+            "3444k4k4432",
+            ".34kk4kk43.",
+            ".k5k5k5k4k.",
+            ".kkkkkkkkk.",
+            ".k5k4k4k3k.",
+            ".345444332.",
+            "..2333222.."
+          ]
+        },
+        "turned": {
+          "at": [6, 4],
+          "rows": [
+            "...4455554.",
+            "..344555554",
+            "..344k555kk",
+            "..34kkk5kkk",
+            "..34kkEk4kE",
+            "..3444kk4k4",
+            "..2344444k4",
+            "...2344k5k.",
+            "...2k5k5k5k",
+            "....kkkkkkk",
+            "...2k5k4k4k",
+            "...23444433",
+            "....222222."
+          ]
+        },
+        "side": {
+          "at": [8, 4],
+          "rows": [
+            "...455555..",
+            "..445555555",
+            "..444555555",
+            "..344kkk555",
+            "..34kkkkk54",
+            "..34kkEkk5k",
+            "..334kkk45k",
+            "...234444kk",
+            "...22k5k5k5",
+            "...22kkkkkk",
+            "...23k5k4k4",
+            "...23344444",
+            "....223332."
+          ]
+        },
+        "away": {
+          "at": [7, 4],
+          "rows": [
+            "...4455..",
+            "..344555.",
+            "..3445555",
+            "..3445kkk",
+            "..2344kkE",
+            "..2334kkk",
+            "..2234445",
+            "...22344k",
+            "...22k5k5",
+            "....2kkkk",
+            "...22k5k4",
+            "...223444",
+            "....2333."
+          ]
+        }
+      }
+    },
+    {
+      "joint": "head",
+      "at": [2.0, 7.2, 4.6],
+      "out": [0.55, 1, 0.1],
+      "size": [3, 3],
+      "slot": "ink",
+      "pair": true,
+      "spare": true
+    },
+    {
+      "joint": "head",
+      "at": [1.8, 7.2, 4.4],
+      "out": [0.55, 1, 0.1],
+      "slot": "eye",
+      "pair": true,
+      "spare": true
+    },
+    {
+      "kind": "row",
+      "joint": "head",
+      "from": [-3.6, 6.8, 0.6],
+      "to": [3.6, 6.8, 0.6],
+      "out": [0, 1, 0],
+      "pattern": ["bone4", "ink"],
+      "least": 0.5,
+      "spare": true
+    },
+    {
+      "kind": "rivets",
+      "joint": "footR",
+      "slot": "ink",
+      "least": 0.5,
+      "sizes": [1.0, 0.88],
+      "places": [
+        [1.35, -1.9, -3.2, 0, 0, -1],
+        [1.35, 2.0, -3.2, 0, 0, -1],
+        [1.35, 4.4, -3.2, 0, 0, -1]
+      ],
+      "twin": "footL",
+      "pair": true
+    },
+    {
+      "kind": "number",
+      "at": [0, -7.6, 11.6],
+      "out": [0, -1, 0.3],
+      "big": true,
+      "narrow": 0.45,
+      "slot": "trim1",
+      "rim": "kit0",
+      "least": 0.28,
+      "on": [
+        "jersey",
+        "yoke",
+        "hollow",
+        "spine",
+        "rib0",
+        "rib1",
+        "rib2",
+        "rib3",
+        "rib4",
+        "breast",
+        "skirtR",
+        "skirtL",
+        "padR",
+        "padL",
+        "lining"
+      ],
+      "tilt": 46
+    },
+    {
+      "kind": "number",
+      "at": [0, 7.6, 13.6],
+      "out": [0, 1, 0],
+      "big": true,
+      "narrow": 0.45,
+      "slot": "trim1",
+      "rim": "kit0",
+      "whole": 0.8
+    }
+  ],
+  "style": {
+    "calm": 0.08,
+    "partBias": {},
+    "lamp": {
+      "base": -0.02,
+      "key": 0.5,
+      "sky": 0.2,
+      "side": -0.1,
+      "up": 0.36,
+      "face": 0.02,
+      "shine": 0.6,
+      "tight": 70,
+      "rim": 0.12
+    },
+    "far": {
+      "free": 4.0,
+      "slope": 0.018,
+      "most": 0.15
+    }
+  }
+}

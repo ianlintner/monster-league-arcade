@@ -29,6 +29,7 @@ def ball(size=24, radius=8.0, label="kit"):
         "light": np.round(light * inside * 255).astype(np.uint8),
         "sky": (inside * 200).astype(np.uint8),
         "depth": (300 - z).astype(np.float16),
+        "grain": np.zeros((size, size), np.int8),
     }
 
 
@@ -48,6 +49,13 @@ class Shading(unittest.TestCase):
         used = set(np.unique(tones.finish(ball(label="bone"), STYLE))) - {0, tones.INK}
         self.assertLessEqual(used, set(STYLE["materials"]["bone"]["ramp"]))
 
+    def test_worn_cloth_gets_other_tones_but_no_new_colours(self):
+        """Mottling moves a pixel up or down the ramp of its own material."""
+        rough = {**ball(), "grain": np.random.default_rng(1).integers(-127, 128, (24, 24)).astype(np.int8)}
+        plain, worn = tones.finish(ball(), STYLE), tones.finish(rough, STYLE)
+        self.assertGreater((plain != worn).sum(), 20)
+        self.assertLessEqual(set(np.unique(worn)) - {0}, {tones.INK, *STYLE["materials"]["kit"]["ramp"]})
+
     def test_far_limbs_are_darker(self):
         near = ball()
         far = {**near, "behind": np.full(near["cover"].shape, 40.0)}
@@ -56,14 +64,21 @@ class Shading(unittest.TestCase):
 
 
 class Marks(unittest.TestCase):
-    def number(self, facing, text="13"):
-        """The back number of a body that faces ``facing``, as rows of 0 and 1."""
+    def number(self, facing, text="13", head_from=60, lean=0, **more):
+        """The back number of a body that faces ``facing``, as rows of 0 and 1.
+
+        A head covers the picture from column ``head_from`` on, and the chest leans ``lean`` degrees to the right.
+        """
         h = w = 60
         part = np.ones((h, w), np.uint8)
+        part[:, head_from:] = 2
         facts = {"part": part, "cover": np.full((h, w), 255, np.uint8)}
-        joints = {"chest": np.eye(4)}
+        chest = np.eye(4)
+        c, s = np.cos(np.radians(lean)), np.sin(np.radians(lean))
+        chest[:3, :3] = [[c, 0, s], [0, 1, 0], [-s, 0, c]]
+        joints = {"chest": chest}
         st = preview.settings("skeleton-qb")
-        meta = {"parts": ["none", "jersey"], "cell": {"size": [w, h], "anchor": [30, 40], "px": 1.0}}
+        meta = {"parts": ["none", "jersey", "skull"], "cell": {"size": [w, h], "anchor": [30, 40], "px": 1.0}}
         m = decals.Marker(
             np.full((h, w), 3, np.uint8),
             facts,
@@ -81,6 +96,7 @@ class Marks(unittest.TestCase):
                 "out": [0, -1, 0.3],
                 "slot": "trim1",
                 "on": ["jersey"],
+                **more,
             },
             text,
         )
@@ -98,6 +114,17 @@ class Marks(unittest.TestCase):
     def test_number_hides_when_the_back_turns_away(self):
         self.assertIsNone(self.number("S"))
         self.assertIsNone(self.number("E"))
+
+    def test_half_a_number_is_not_drawn(self):
+        """A head over one of the two digits would leave "1", which is another man."""
+        whole = self.number("N")
+        self.assertIsNone(self.number("N", head_from=30))
+        np.testing.assert_array_equal(self.number("N", head_from=32), whole[:, :-1])  # one column is no harm
+        self.assertIsNotNone(self.number("N", head_from=30, whole=0.2))
+
+    def test_a_mark_can_allow_more_lean_for_a_man_who_runs_bent_over(self):
+        self.assertIsNone(self.number("N", lean=40))
+        self.assertIsNotNone(self.number("N", lean=40, tilt=46))
 
 
 class Flicker(unittest.TestCase):

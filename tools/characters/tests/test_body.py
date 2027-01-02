@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from monsterkit import moves, parts_limbs, preview, resolve, view  # noqa: E402
+from monsterkit import body, moves, parts_limbs, preview, resolve, view  # noqa: E402
 from monsterkit.rig import Rig  # noqa: E402
 
-CAST = ("skeleton-qb", "zombie-lineman")
+CAST = ("skeleton-runner", "skeleton-qb", "skeleton-defender", "zombie-runner", "zombie-lineman", "zombie-defender")
 
 
 class Bones(unittest.TestCase):
@@ -65,12 +65,81 @@ class Cloth(unittest.TestCase):
         )
 
 
+class Football(unittest.TestCase):
+    def test_it_is_the_same_ball_in_the_hand_of_a_man_drawn_smaller(self):
+        """The game throws one ball, whoever had it: ``fit`` shrinks the man and not the football."""
+        st = preview.settings("skeleton-qb")
+        for size in view.SIZES:
+            full, small = (body.scaled_look({**st, "fit": fit}, size)["ball"] * size * fit for fit in (1.0, 0.8))
+            self.assertAlmostEqual(small, full, msg=f"at {size:g}")
+
+
 class Clips(unittest.TestCase):
-    def test_every_move_has_eight_to_twelve_frames(self):
+    def test_strides_have_eight_frames_and_nothing_is_longer_than_twelve(self):
         for cid in CAST:
             st = preview.settings(cid)
             for move in moves.names(st):
-                self.assertIn(len(moves.clip(move, st)), range(8, 13), f"{cid} {move}")
+                count = len(moves.clip(move, st))
+                fewest = 8 if move in moves.MOVES else 4  # the first seven keep their old smoothness
+                self.assertIn(count, range(fewest, 13), f"{cid} {move}")
+                if move in moves.STRIDES:
+                    self.assertEqual(count, 8, f"{cid} {move}: he would fall out of step with the run")
+
+    def test_everybody_has_the_moves_of_his_job(self):
+        everyone = {"stance", "run", "carry", "dive", "fall", "trip", "slam", "getup", "pushup", "celebrate"}
+        jobs = {
+            "quarterback": {"throw", "give", "stiffarm", "engage", "push", "pushed"},
+            "runner": {"take", "catch", "catchover", "stiffarm", "breaktackle", "give", "throw"},
+            "lineman": {"line", "explode", "engage", "push", "pushed", "pancake"},
+            "defender": {"line", "explode", "engage", "push", "pushed", "pancake"},
+        }
+        for cid in CAST:
+            st = preview.settings(cid)
+            has = set(moves.names(st))
+            heavy = st["role"] in ("lineman", "defender")  # their sheets need not hold the ball moves
+            self.assertLessEqual(everyone - ({"carry"} if heavy else set()), has, cid)
+            self.assertLessEqual(jobs[st["role"]], has, cid)
+
+    def test_a_run_with_the_ball_keeps_the_legs_of_the_run(self):
+        """So the game can change between them in the middle of a stride."""
+        for cid in CAST:
+            st = preview.settings(cid)
+            run = moves.clip("run", st)
+            for move in moves.STRIDES & set(moves.names(st)):
+                for i, shot in enumerate(moves.clip(move, st)):
+                    for part in ("footR", "footL", "legR", "legL"):
+                        self.assertEqual(
+                            shot["pose"].get(part), run[i]["pose"].get(part), f"{cid} {move} frame {i + 1}"
+                        )
+
+    def test_he_gets_up_from_exactly_where_he_lay(self):
+        """The game plays the one straight after the other, so the last picture and the next first match."""
+        for cid in CAST:
+            st = preview.settings(cid)
+            for down, up in (("fall", "getup"), ("slam", "getup"), ("trip", "pushup")):
+                first, last = moves.clip(up, st)[0]["pose"], moves.clip(down, st)[-1]["pose"]
+                self.assertEqual(first, last, f"{cid}: {up} does not start where {down} ends")
+
+    def test_a_man_who_shows_the_ball_his_own_way_does_so_in_every_move(self):
+        for cid in CAST:
+            st = preview.settings(cid)
+            own = st["moves"].get("carry", {}).get("show", {})
+            for move in moves.names(st) if own else ():
+                for i, shot in enumerate(moves.clip(move, st)):
+                    for side, more in own.items() if shot["pose"].get("ball") == "tuck" else ():
+                        arm = shot["pose"].get(side, {}).get("armR", {})
+                        self.assertEqual({k: arm.get(k) for k in more}, more, f"{cid} {move} frame {i + 1}")
+
+    def test_the_run_with_the_ball_goes_on_unchanged_in_the_moves_that_end_in_it(self):
+        """The game changes into carry in the middle of a stride: the arm and the ball must not jump."""
+        joins = {"take": (5, 6, 7), "catchover": (6, 7), "breaktackle": (6, 7), "stiffarm": (0, 7)}
+        for cid in CAST:
+            st = preview.settings(cid)
+            has = set(moves.names(st))
+            for move in joins.keys() & has if "carry" in has else ():
+                clip, carry = moves.clip(move, st), moves.clip("carry", st)
+                for i in joins[move]:
+                    self.assertEqual(clip[i]["pose"], carry[i]["pose"], f"{cid} {move} frame {i + 1}")
 
     def test_run_is_the_same_step_on_the_other_foot(self):
         clip = moves.clip("run", preview.settings("skeleton-qb"))
@@ -83,7 +152,7 @@ class Clips(unittest.TestCase):
         for cid in CAST:
             st = preview.settings(cid)
             rig, stands = Rig(st["body"]), moves.clip("stance", st)[0]["pose"]
-            for move in ("throw", "dive", "getup"):
+            for move in {"throw", "dive", "getup", "pushup", "pancake"} & set(moves.names(st)):
                 last, own = rig.solve(moves.clip(move, st)[-1]["pose"]), rig.solve(stands)
                 for joint in ("handR", "handL", "footR", "footL"):
                     way = np.linalg.norm(last[joint][:3, 3] - own[joint][:3, 3])
@@ -105,7 +174,7 @@ class Clips(unittest.TestCase):
         for cid in CAST:
             st = preview.settings(cid)
             rig, clip = Rig(st["body"]), moves.clip("run", st)
-            back = [rig.solve(shot["pose"])["footR"][1, 3] for shot in clip[:3]]
+            back = [st.get("fit", 1.0) * rig.solve(shot["pose"])["footR"][1, 3] for shot in clip[:3]]
             per_frame = moves.ground_per_cycle(st) / len(clip)
             self.assertLess(abs((back[0] - back[2]) / 2 - per_frame), 0.05 * rig.leg, f"{cid} would slide")
 
@@ -118,7 +187,10 @@ class Clips(unittest.TestCase):
 
     def test_side_view_changes_fade_out_from_behind(self):
         pose = moves.stance_pose({"stance": "passer"})
-        self.assertEqual(moves.seen_from(pose, 0), {k: v for k, v in pose.items() if k not in ("side", "other")})
+        plain = {k: v for k, v in pose.items() if k != "back"}  # what shows from behind alone is its own matter
+        self.assertEqual(
+            moves.seen_from(plain, 0), {k: v for k, v in plain.items() if k not in ("side", "front", "other")}
+        )
         self.assertLess(moves.seen_from(pose, 90)["footR"]["x"], pose["footR"]["x"])
 
     def test_boots_stay_apart_when_running_at_us_at_an_angle(self):
@@ -153,6 +225,7 @@ class Pixels(unittest.TestCase):
             "light": np.ones((h, w)),
             "sky": np.ones((h, w)),
             "depth": np.zeros((h, w)),
+            "grain": np.zeros((h, w)),
         }
 
     def test_thin_line_never_breaks_and_hardly_ever_doubles(self):

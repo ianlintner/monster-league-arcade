@@ -1,69 +1,14 @@
 """Action moves: throw, dive, big hit and fall, get up, celebrate. Key poses, one per frame.
 
 Every move starts and ends in the stance, except the fall, which ends on the back where the get-up
-begins. ``leg`` poses swing freely from the hips, ``foot`` poses stand on the ground.
-
-Each pose reads: body, chest and head; then the right and the left arm; then the right and the left
-leg, and what the shoulder pads do.
+begins. How to read a pose: see ``poses``.
 """
 
 from __future__ import annotations
 
 from .body import merge
-from .moves import BOOK, stance_pose
-
-OPEN = {"R": "open", "L": "open"}
-
-
-def arm(swing, out, elbow, twist=0, **k):
-    return {"swing": swing, "out": out, "elbow": elbow, "twist": twist, **k}
-
-
-def hand(x, y, z, pole=(0.7, -0.5, -0.7), **k):
-    return {"reach": [x, y, z], "poleX": pole[0], "poleY": pole[1], "poleZ": pole[2], **k}
-
-
-def plant(x, y, high=0.12, **k):
-    """A hand on the ground."""
-    return {"plant": [x, y], "high": high, **k}
-
-
-def leg(hip, knee, toe=-20, splay=9, turn=10):
-    return {"hip": hip, "knee": knee, "toe": toe, "splay": splay, "turn": turn}
-
-
-def foot(x, y, z=0.0, toe=0, heel=0, turn=16, knee=18, **k):
-    return {"x": x, "y": y, "z": z, "toe": toe, "heel": heel, "turn": turn, "knee": knee, **k}
-
-
-def body(z, lean, yaw=0, roll=0, x=0.0, y=0.0):
-    return {"z": z, "lean": lean, "yaw": yaw, "roll": roll, "x": x, "y": y}
-
-
-def turn(lean, yaw=0, roll=0, **k):
-    return {"lean": lean, "yaw": yaw, "roll": roll, **k}
-
-
-def pose(pelvis, chest, head, arm_r, arm_l, right, left, pads=None):
-    """``right`` and ``left`` are a :func:`foot` or a :func:`leg`."""
-    out = {"pelvis": pelvis, "chest": chest, "head": head, "armR": arm_r, "armL": arm_l, "pads": pads or {}}
-    for side, limb in (("R", right), ("L", left)):
-        out[("foot" if "heel" in limb else "leg") + side] = limb
-    return out
-
-
-ARMS_IN = {
-    "armR": {"plant": [-0.55, 0.0]},
-    "armL": {"plant": [-0.55, 0.0]},
-}  # seen from the side they lie along the body
-
-
-def lying(p, side=ARMS_IN):
-    return {**p, "side": side}
-
-
-def frame(p, ms, event=None, hands=None):
-    return {"pose": p, "ms": ms, **({"event": event} if event else {}), **({"hands": hands} if hands else {})}
+from .moves import BOOK, FLAT, stance_pose, waving
+from .poses import OPEN, arm, body, foot, frame, hand, leg, lying, plant, pose, turn
 
 
 # fmt: off
@@ -160,7 +105,7 @@ def dive(style):
             leg(4, 14, -48, 14), leg(18, 50, -40, 16)
         ), slide), 110, None, OPEN),
         frame(lying(pose(
-            body(-0.66, 60), turn(4), turn(34),
+            body(-0.60, 60), turn(4), turn(34),
             plant(0.86, 1.02), plant(0.86, 1.12),
             leg(52, 98, -36, 14), leg(64, 100, -30, 16)
         ), slide), 90, None, OPEN),
@@ -224,12 +169,9 @@ def getup(style):
     """Sit up, tuck the feet, rise over one knee, stand, shake it off."""
     rest = stance_pose(style)
     up = {"poleZ": 1.6}
+    lay = waving(fall(style))[-1]["pose"]  # exactly as the fall left him, so that one runs into the other
     return [
-        frame(lying(pose(
-            body(-0.89, -80), turn(12), turn(-58, 14),
-            plant(1.24, -0.66), plant(1.20, -0.80),
-            foot(0.42, 1.10, turn=10, **up), foot(0.42, 0.86, turn=10, **up)
-        )), 110, None, OPEN),
+        frame(lay, 110, None, OPEN),
         frame(lying(pose(
             body(-0.86, -40, y=-0.10), turn(28), turn(-8, 6),
             plant(0.98, -0.66), arm(-20, 34, 40),
@@ -318,3 +260,4 @@ def celebrate(style):
 
 
 BOOK.update(throw=throw, dive=dive, fall=fall, getup=getup, celebrate=celebrate)
+FLAT.update({"dive", "fall", "getup"})

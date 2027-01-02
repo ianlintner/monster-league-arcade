@@ -19,6 +19,8 @@ const QUICKEST = 60;
 export interface Hand {
   readonly u: number;
   readonly lift: number;
+  /** Whether a separate ball goes behind the holder, in front, or is already drawn in his sprite. */
+  readonly ball?: 'behind' | 'front' | 'drawn';
 }
 
 export interface Holder {
@@ -77,6 +79,8 @@ export class BallTrack {
       w: w + dw * share,
       lift: lift + (goal.lift - lift) * glide,
       how: goal.how,
+      ...(goal.beyond ? { beyond: true } : {}),
+      ...(goal.drawn ? { drawn: true } : {}),
     };
   }
 
@@ -105,8 +109,19 @@ function wayOf(from: BallPlace, to: BallPlace): number | undefined {
 function inHands({ player, hand }: Holder): BallPlace {
   const { move } = player;
   const how = move === 'aim' || move === 'throw' ? 'upright' : 'lying';
-  const w = player.w - 0.02;
-  if (hand) return { u: player.u + hand.u, w, lift: Math.max(0.1, hand.lift), how };
+  const behind = hand?.ball === 'behind';
+  const drawn = hand?.ball === 'drawn';
+  const w = player.w + (behind ? 0.01 : -0.02);
+  if (hand) {
+    return {
+      u: player.u + hand.u,
+      w,
+      lift: Math.max(0.1, hand.lift),
+      how,
+      ...(behind ? { beyond: true } : {}),
+      ...(drawn ? { drawn: true } : {}),
+    };
+  }
   const down = move === 'fall' || move === 'die';
   const side = player.facing > 4 ? -1 : 1;
   const lift = down ? 0.3 : how === 'upright' ? SHOULDER : HAND;
